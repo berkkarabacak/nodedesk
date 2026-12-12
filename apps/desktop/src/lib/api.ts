@@ -36,6 +36,7 @@ export interface ManualHost {
 export interface Settings {
   mode: UsageMode
   startOnBoot: boolean
+  autoHeadless?: boolean
   clipboardSync: boolean
   tailscaleEnabled: boolean
   codec: 'auto' | 'h264' | 'hevc' | 'av1'
@@ -123,6 +124,8 @@ export interface TransferProgress {
 export interface HeadlessStatus {
   supported: boolean
   vddInstalled: boolean
+  virtualActive: boolean
+  recoveryError?: string | null
   displayCount: number
 }
 
@@ -177,6 +180,7 @@ const mockComputers: Computer[] = [
   },
 ]
 
+let mockStream: string | null = null
 let mockSettings: Settings = { ...defaultSettings }
 let mockOnboarded = false
 
@@ -240,9 +244,13 @@ async function mockInvoke<T>(cmd: string, args?: Record<string, unknown>): Promi
     case 'approve_pairing':
       return undefined as T
     case 'connect_computer':
-      setTimeout(() => mockEmit('stream-started', String(args?.address ?? '')), 300)
+      mockStream = String(args?.address ?? '')
       return undefined as T
+    case 'active_stream':
+      return mockStream as T
     case 'disconnect_computer':
+      mockStream = null
+      return undefined as T
     case 'power_action':
     case 'wake_computer':
       return undefined as T
@@ -297,8 +305,8 @@ async function mockInvoke<T>(cmd: string, args?: Record<string, unknown>): Promi
     case 'cancel_transfer':
       return undefined as T
     case 'headless_status':
-      return { supported: true, vddInstalled: false, displayCount: 1 } as T
-    case 'enable_headless':
+      return { supported: true, vddInstalled: false, virtualActive: false, displayCount: 1 } as T
+    case 'open_driver_setup':
       await delay(1500)
       return undefined as T
     case 'terminal_exec': {
@@ -327,9 +335,10 @@ export const api = {
   addManualHost: (address: string, code: string) => invoke<string>('add_manual_host', { address, code }),
   forgetHost: (address: string) => invoke<void>('forget_host', { address }),
   approvePairing: (pin: string) => invoke<void>('approve_pairing', { pin }),
-  pairComputer: (address: string) => invoke<void>('pair_computer', { address }),
+  pairComputer: (address: string, name?: string) => invoke<void>('pair_computer', { address, name }),
   connect: (address: string) => invoke<void>('connect_computer', { address }),
-  disconnect: () => invoke<void>('disconnect_computer'),
+  activeStream: () => invoke<string | null>('active_stream'),
+  disconnect: (address?: string) => invoke<void>('disconnect_computer', { address }),
   power: (address: string, action: 'sleep' | 'restart' | 'shutdown' | 'lock') =>
     invoke<void>('power_action', { address, action }),
   wake: (address: string) => invoke<void>('wake_computer', { address }),
@@ -348,5 +357,5 @@ export const api = {
   terminalExec: (address: string, command: string, cwd: string) =>
     invoke<TerminalResult>('terminal_exec', { address, command, cwd }),
   headlessStatus: () => invoke<HeadlessStatus>('headless_status'),
-  enableHeadless: () => invoke<void>('enable_headless'),
+  openDriverSetup: () => invoke<void>('open_driver_setup'),
 }

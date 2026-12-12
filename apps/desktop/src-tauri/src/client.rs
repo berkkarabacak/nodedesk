@@ -11,7 +11,7 @@ use crate::auth;
 
 /// Percent-encodes everything outside the unreserved set, so the encoded form
 /// survives URL parsing unchanged.
-fn encode(value: &str) -> String {
+pub(crate) fn encode(value: &str) -> String {
     let mut out = String::with_capacity(value.len());
     for byte in value.as_bytes() {
         match byte {

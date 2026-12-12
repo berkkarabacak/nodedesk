@@ -28,6 +28,8 @@ pub struct ManualHost {
 pub struct Settings {
     pub mode: String, // "controller" | "host" | "both"
     pub start_on_boot: bool,
+    #[serde(default)]
+    pub auto_headless: bool,
     pub clipboard_sync: bool,
     pub tailscale_enabled: bool,
     pub codec: String,      // "auto" | "h264" | "hevc" | "av1"
@@ -51,6 +53,7 @@ impl Default for Settings {
         Self {
             mode: "both".into(),
             start_on_boot: true,
+            auto_headless: false,
             clipboard_sync: true,
             tailscale_enabled: true,
             codec: "auto".into(),
@@ -65,6 +68,16 @@ impl Default for Settings {
     }
 }
 
+impl Settings {
+    /// The preferences screen can predate adding or forgetting a computer.
+    pub fn apply_preferences(&mut self, mut incoming: Self) {
+        incoming.manual_hosts = std::mem::take(&mut self.manual_hosts);
+        incoming.legacy_host_codes = std::mem::take(&mut self.legacy_host_codes);
+        incoming.onboarded = self.onboarded;
+        *self = incoming;
+    }
+}
+
 pub struct AppState {
     pub config_dir: PathBuf,
     pub settings: RwLock<Settings>,
@@ -72,7 +85,8 @@ pub struct AppState {
     /// Insecure (self-signed-accepting) client — ONLY for 127.0.0.1 Sunshine API.
     pub http_local: reqwest::Client,
     /// Running Moonlight stream process, if we started one.
-    pub stream_child: Mutex<Option<std::process::Child>>,
+    pub stream_child: Mutex<Option<crate::moonlight::Stream>>,
+    pub moonlight_setup: tokio::sync::Mutex<()>,
     /// Cancellation flag for the active file transfer.
     pub transfer_cancel: std::sync::atomic::AtomicBool,
 }
@@ -88,6 +102,8 @@ impl AppState {
         let http_local = reqwest::Client::builder()
             .user_agent("NodeDesk/1.0")
             .danger_accept_invalid_certs(true)
+            .redirect(reqwest::redirect::Policy::none())
+            .timeout(std::time::Duration::from_secs(8))
             .build()
             .expect("local http client");
         let state = Self {
@@ -96,6 +112,7 @@ impl AppState {
             http,
             http_local,
             stream_child: Mutex::new(None),
+            moonlight_setup: tokio::sync::Mutex::new(()),
             transfer_cancel: std::sync::atomic::AtomicBool::new(false),
         };
         state.migrate_host_codes();
@@ -361,6 +378,22 @@ mod tests {
     #[test]
     fn forgetting_an_unknown_host_is_not_an_error() {
         assert!(forget_host_code("10.9.9.254").is_ok());
+    }
+
+    #[test]
+    fn stale_preferences_cannot_erase_or_restore_computers() {
+        let mut current = Settings { onboarded: true, ..Default::default() };
+        current.manual_hosts.push(ManualHost {
+            name: "Laptop".into(), address: "10.0.0.5".into(), mac: None,
+        });
+        let stale = current.clone();
+        current.apply_preferences(Settings { fps: 90, ..Default::default() });
+        assert!(current.onboarded);
+        assert_eq!(current.fps, 90);
+        assert_eq!(current.manual_hosts.len(), 1);
+        current.manual_hosts.clear();
+        current.apply_preferences(stale);
+        assert!(current.manual_hosts.is_empty());
     }
 
     #[test]

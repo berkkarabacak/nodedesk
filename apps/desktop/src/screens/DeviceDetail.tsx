@@ -263,12 +263,30 @@ export default function DeviceDetail({ computer, onBack }: { computer: Computer;
     setTimeout(() => setMessage(null), 7000)
   }, [])
 
+  useEffect(() => {
+    let cancelled = false
+    if (busy) return
+    const check = async () => {
+      try {
+        const active = await api.activeStream()
+        if (!cancelled) setStreaming(active === computer.address)
+      } catch (e) {
+        if (!cancelled) notify(String(e), true)
+      }
+    }
+    void check()
+    const timer = setInterval(() => void check(), 1500)
+    return () => {
+      cancelled = true
+      clearInterval(timer)
+    }
+  }, [busy, computer.address, notify])
+
   const connect = async () => {
     setBusy(true)
     try {
       await api.connect(computer.address)
       setStreaming(true)
-      notify(`Remote desktop opened — ${computer.name}`)
     } catch (e) {
       notify(String(e), true)
     } finally {
@@ -278,7 +296,7 @@ export default function DeviceDetail({ computer, onBack }: { computer: Computer;
 
   const disconnect = async () => {
     try {
-      await api.disconnect()
+      await api.disconnect(computer.address)
       setStreaming(false)
     } catch (e) {
       notify(String(e), true)
@@ -387,8 +405,8 @@ export default function DeviceDetail({ computer, onBack }: { computer: Computer;
             <MonitorPlay className="mx-auto h-10 w-10 text-emerald-400" />
             <h2 className="mt-4 font-semibold">Remote desktop</h2>
             <p className="mx-auto mt-2 max-w-sm text-sm text-zinc-400">
-              Hardware-accelerated session with synced clipboard. Quality is automatic; tune it in Settings →
-              Advanced.
+              {streaming ? 'Moonlight is open. Check its window for the remote desktop or any connection error.'
+                : 'Use Pair on the dashboard before your first connection.'}
             </p>
             {streaming ? (
               <button

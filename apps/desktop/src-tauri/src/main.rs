@@ -157,30 +157,9 @@ async fn complete_onboarding(app: AppHandle, state: State<'_, AppState>, mode: S
         // Host capability: start agent now, bootstrap Sunshine in background.
         let code = ensure_access_code();
         tauri::async_runtime::spawn(agent::run(code));
-        let app2 = app.clone();
         tauri::async_runtime::spawn(async move {
-            let _ = app2.emit("bootstrap-progress", "Installing Sunshine host…");
-            let state2 = app2.state::<AppState>();
-            let result = sunshine::ensure_installed(&state2.http).await;
-            match result {
-                Ok(tag) => {
-                    let _ = app2.emit("bootstrap-progress", format!("Sunshine ready ({tag})"));
-                    let _ = app2.emit("bootstrap-progress", "Securing host…".to_string());
-                    let creds = sunshine::ensure_credentials();
-                    if let Err(e) = creds {
-                        let _ = app2.emit("bootstrap-error", e);
-                        return;
-                    }
-                    let started = sunshine::start_service();
-                    if let Err(e) = started {
-                        let _ = app2.emit("bootstrap-error", e);
-                        return;
-                    }
-                    let _ = app2.emit("bootstrap-done", true);
-                }
-                Err(e) => {
-                    let _ = app2.emit("bootstrap-error", e);
-                }
+            if let Err(error) = bootstrap_host(app.clone()).await {
+                let _ = app.emit("bootstrap-error", error);
             }
         });
     } else {
@@ -196,8 +175,11 @@ async fn bootstrap_host(app: AppHandle) -> Result<(), String> {
     let state = app.state::<AppState>();
     let tag = sunshine::ensure_installed(&state.http).await?;
     let _ = app.emit("bootstrap-progress", format!("Sunshine ready ({tag})"));
+    #[cfg(not(windows))]
     sunshine::ensure_credentials()?;
     sunshine::start_service()?;
+    #[cfg(windows)]
+    sunshine::initialize_windows_api(&state.http_local).await?;
     let _ = app.emit("bootstrap-done", true);
     Ok(())
 }
@@ -295,7 +277,10 @@ async fn add_manual_host(state: State<'_, AppState>, address: String, code: Stri
         .ok_or("Can't reach a NodeDesk host at that address — check the address and access code")?;
     state::store_host_code(&address, &code)?;
     let mut settings = state.settings.write().map_err(|e| e.to_string())?;
-    if !settings.manual_hosts.iter().any(|h| h.address == address) {
+    if let Some(host) = settings.manual_hosts.iter_mut().find(|h| h.address == address) {
+        host.name = metrics.host_name.clone();
+        host.mac = metrics.mac.clone();
+    } else {
         settings.manual_hosts.push(state::ManualHost {
             name: metrics.host_name.clone(),
             address: address.clone(),
@@ -327,26 +312,48 @@ async fn approve_pairing(state: State<'_, AppState>, pin: String) -> Result<(), 
 }
 
 #[tauri::command]
-async fn pair_computer(app: AppHandle, address: String) -> Result<(), String> {
+async fn pair_computer(app: AppHandle, address: String, name: Option<String>) -> Result<(), String> {
     let state = app.state::<AppState>();
+    let _setup = state.moonlight_setup.try_lock().map_err(|_| "Moonlight is busy. Try again shortly.")?;
     let exe = moonlight::ensure_available(&state.http, &state.config_dir).await?;
-    moonlight::pair(app, exe, address).await
+    moonlight::pair(app.clone(), exe, address.clone()).await?;
+    // Moonlight owns the trust certificate. Save only a bookmark here.
+    {
+        let mut settings = state.settings.write().map_err(|e| e.to_string())?;
+        if !settings.manual_hosts.iter().any(|h| h.address == address) {
+            settings.manual_hosts.push(state::ManualHost {
+                name: name.unwrap_or_else(|| address.clone()),
+                address,
+                mac: None,
+            });
+        }
+    }
+    state.save_settings();
+    Ok(())
 }
 
 #[tauri::command]
 async fn connect_computer(app: AppHandle, address: String) -> Result<(), String> {
     let state = app.state::<AppState>();
+    let _setup = state.moonlight_setup.try_lock().map_err(|_| "Moonlight is busy. Try again shortly.")?;
     let exe = moonlight::ensure_available(&state.http, &state.config_dir).await?;
     let settings = state.settings.read().map(|s| s.clone()).unwrap_or_default();
     moonlight::start_stream(&state, exe, &settings, &address)?;
-    let _ = app.emit("stream-started", &address);
+    tokio::time::sleep(std::time::Duration::from_millis(750)).await;
+    if moonlight::active_host(&state)?.as_deref() != Some(&address) {
+        return Err("Moonlight exited during startup. Check pairing and host display settings.".into());
+    }
     Ok(())
 }
 
 #[tauri::command]
-fn disconnect_computer(state: State<'_, AppState>) -> Result<(), String> {
-    moonlight::stop_stream(&state);
-    Ok(())
+fn active_stream(state: State<'_, AppState>) -> Result<Option<String>, String> {
+    moonlight::active_host(&state)
+}
+
+#[tauri::command]
+fn disconnect_computer(state: State<'_, AppState>, address: Option<String>) -> Result<(), String> {
+    moonlight::stop_stream(&state, address.as_deref())
 }
 
 #[tauri::command]
@@ -391,7 +398,6 @@ async fn run_diagnostics(state: State<'_, AppState>) -> Result<Vec<DiagnosticsIt
         .map(|o| o.status.success())
         .unwrap_or(false);
     let moonlight_ok = moonlight::moonlight_exe(&state.config_dir).is_some();
-    // Each call shells out to pnputil and PowerShell; gather it once.
     let headless = headless::status();
 
     Ok(vec![
@@ -436,13 +442,15 @@ async fn run_diagnostics(state: State<'_, AppState>) -> Result<Vec<DiagnosticsIt
         },
         DiagnosticsItem {
             label: "Virtual display".into(),
-            ok: headless.vdd_installed || headless.display_count > 0,
-            detail: Some(if headless.vdd_installed {
-                "Virtual display driver installed — headless ready".into()
+            ok: !headless.supported || headless.display_count > 0,
+            detail: Some(if !headless.supported {
+                "Automatic display checks are available on Windows".into()
+            } else if headless.virtual_active {
+                "Virtual display active".into()
             } else if headless.display_count > 0 {
-                format!("{} display(s) attached", headless.display_count)
+                format!("{} active display(s), no active virtual display", headless.display_count)
             } else {
-                "No display detected — enable headless mode in Settings".into()
+                headless.recovery_error.unwrap_or_else(|| "No active display. Check headless mode in Settings.".into())
             }),
         },
     ])
@@ -485,7 +493,7 @@ fn save_settings(state: State<'_, AppState>, settings: Settings) -> Result<(), S
     set_autostart(settings.start_on_boot);
     {
         let mut guard = state.settings.write().map_err(|e| e.to_string())?;
-        *guard = settings;
+        guard.apply_preferences(settings);
     }
     state.save_settings();
     Ok(())
@@ -560,8 +568,17 @@ fn headless_status() -> headless::HeadlessStatus {
 }
 
 #[tauri::command]
-async fn enable_headless(state: State<'_, AppState>) -> Result<(), String> {
-    headless::install_vdd(&state.http).await
+fn open_driver_setup() -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        std::process::Command::new("explorer.exe")
+            .arg("https://github.com/VirtualDrivers/Virtual-Display-Driver/releases/latest")
+            .spawn()
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    Err("Virtual display setup is Windows-only".into())
 }
 
 #[tauri::command]
@@ -639,6 +656,8 @@ fn main() {
             let onboarded = app_state.settings.read().map(|s| s.onboarded).unwrap_or(false);
             let mode = app_state.settings.read().map(|s| s.mode.clone()).unwrap_or_default();
             app.manage(app_state);
+            #[cfg(windows)]
+            headless::start_monitor(app.handle().clone());
 
             discovery::start_responder();
             if onboarded && (mode == "host" || mode == "both") {
@@ -674,7 +693,8 @@ fn main() {
             cancel_transfer,
             terminal_exec,
             headless_status,
-            enable_headless,
+            open_driver_setup,
+            active_stream,
         ])
         .run(tauri::generate_context!())
         .expect("error while running NodeDesk");
