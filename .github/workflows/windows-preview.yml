@@ -1,0 +1,61 @@
+name: Windows setup preview
+on:
+  push:
+    branches: [preview/windows-setup]
+    paths:
+      - 'apps/desktop/**'
+      - 'installer/windows/**'
+permissions:
+  contents: read
+concurrency:
+  group: windows-setup-preview
+  cancel-in-progress: true
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri
+      - run: npm ci
+        working-directory: apps/desktop
+      - run: npm test
+        working-directory: apps/desktop
+      - run: cargo test --locked
+        working-directory: apps/desktop/src-tauri
+      - name: Build and smoke-test offline setup
+        shell: pwsh
+        run: ./installer/windows/build.ps1 -SmokeTest
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NodeDesk-Windows-x64
+          path: installer/windows/dist/*
+          if-no-files-found: error
+  preview:
+    if: github.repository == 'berkkarabacak/nodedesk' && github.ref == 'refs/heads/preview/windows-setup' && contains(github.event.head_commit.message, '[publish preview]')
+    needs: installer
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: NodeDesk-Windows-x64
+          path: dist
+      - name: Publish a separate prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist
+          sha256sum -c SHA256SUMS.txt
+          gh release create "v1.4.0-preview.${GITHUB_RUN_NUMBER}" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "NodeDesk 1.4 Windows preview ${GITHUB_RUN_NUMBER}" --notes-file RELEASE.md NodeDesk-Setup-x64.exe SHA256SUMS.txt
