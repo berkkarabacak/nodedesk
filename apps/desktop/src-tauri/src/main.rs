@@ -145,32 +145,31 @@ fn get_app_info(state: State<'_, AppState>) -> AppInfo {
 
 #[tauri::command]
 async fn complete_onboarding(app: AppHandle, state: State<'_, AppState>, mode: String) -> Result<(), String> {
+    if !matches!(mode.as_str(), "controller" | "host" | "both") {
+        return Err("Choose how to use this computer.".into());
+    }
+    let host = mode == "host" || mode == "both";
+    // Never persist a failed setup or start a host while consent is pending.
+    if host {
+        bootstrap_host(app.clone()).await?;
+    }
     {
         let mut settings = state.settings.write().map_err(|e| e.to_string())?;
-        settings.mode = mode.clone();
+        settings.mode = mode;
         settings.onboarded = true;
     }
     state.save_settings();
     set_autostart(state.settings.read().map(|s| s.start_on_boot).unwrap_or(true));
-
-    if mode == "host" || mode == "both" {
-        // Host capability: start agent now, bootstrap Sunshine in background.
-        let code = ensure_access_code();
-        tauri::async_runtime::spawn(agent::run(code));
-        tauri::async_runtime::spawn(async move {
-            if let Err(error) = bootstrap_host(app.clone()).await {
-                let _ = app.emit("bootstrap-error", error);
-            }
-        });
-    } else {
-        let _ = app.emit("bootstrap-done", true);
+    if host {
+        discovery::start_responder();
+        tauri::async_runtime::spawn(agent::run(ensure_access_code()));
     }
+    let _ = app.emit("bootstrap-done", true);
     Ok(())
 }
 
 #[tauri::command]
 async fn bootstrap_host(app: AppHandle) -> Result<(), String> {
-    // Retry path identical to the onboarding background task.
     let _ = app.emit("bootstrap-progress", "Installing Sunshine host…".to_string());
     let state = app.state::<AppState>();
     let tag = sunshine::ensure_installed(&state.http).await?;
@@ -180,7 +179,6 @@ async fn bootstrap_host(app: AppHandle) -> Result<(), String> {
     sunshine::start_service()?;
     #[cfg(windows)]
     sunshine::initialize_windows_api(&state.http_local).await?;
-    let _ = app.emit("bootstrap-done", true);
     Ok(())
 }
 
@@ -420,7 +418,7 @@ async fn run_diagnostics(state: State<'_, AppState>) -> Result<Vec<DiagnosticsIt
         DiagnosticsItem {
             label: "Controller".into(),
             ok: moonlight_ok,
-            detail: Some(if moonlight_ok { "Moonlight client ready".into() } else { "Will download on first connect".into() }),
+            detail: Some(if moonlight_ok { "Moonlight client ready".into() } else { "Controller unavailable".into() }),
         },
         DiagnosticsItem {
             label: "GPU".into(),
@@ -659,8 +657,8 @@ fn main() {
             #[cfg(windows)]
             headless::start_monitor(app.handle().clone());
 
-            discovery::start_responder();
             if onboarded && (mode == "host" || mode == "both") {
+                discovery::start_responder();
                 let code = ensure_access_code();
                 tauri::async_runtime::spawn(agent::run(code));
             }

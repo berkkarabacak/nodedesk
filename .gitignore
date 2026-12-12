@@ -24,3 +24,6 @@ Thumbs.db
 # Logs
 *.log
 npm-debug.log*
+
+# Staged Windows bundle, regenerated from pinned releases
+apps/desktop/src-tauri/payload/

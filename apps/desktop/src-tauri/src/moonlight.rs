@@ -4,7 +4,6 @@
 //! streaming. That gives v1 hardware H.264/HEVC/AV1 decoding, 4K, HDR, high
 //! refresh, gamepad/mouse/keyboard input and clipboard sync — all upstream.
 
-use serde::Deserialize;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
@@ -12,22 +11,15 @@ use tauri::{AppHandle, Emitter};
 
 use crate::state::{AppState, Settings};
 
-const GITHUB_RELEASE: &str = "https://api.github.com/repos/moonlight-stream/moonlight-qt/releases/latest";
-
-#[derive(Deserialize)]
-struct GithubRelease {
-    assets: Vec<GithubAsset>,
-}
-
-#[derive(Deserialize)]
-struct GithubAsset {
-    name: String,
-    browser_download_url: String,
-}
-
-/// Locates a Moonlight executable: previously downloaded portable copy,
-/// a system install, or PATH.
+/// Prefer the tested Windows payload over stale cached or system copies.
 pub fn moonlight_exe(config_dir: &Path) -> Option<PathBuf> {
+    #[cfg(windows)]
+    if let Ok(exe) = std::env::current_exe() {
+        let bundled = exe.with_file_name("payload").join("Moonlight").join("Moonlight.exe");
+        if bundled.is_file() {
+            return Some(bundled);
+        }
+    }
     let portable_root = config_dir.join("moonlight");
     if portable_root.exists() {
         if let Some(found) = find_moonlight_in(&portable_root, 3) {
@@ -88,67 +80,14 @@ fn which_in_path(name: &str) -> Option<PathBuf> {
     })
 }
 
-/// Downloads the Moonlight-Qt portable build and extracts it under the
-/// NodeDesk config directory. No installer, no system changes.
-pub async fn ensure_available(client: &reqwest::Client, config_dir: &Path) -> Result<PathBuf, String> {
-    if let Some(exe) = moonlight_exe(config_dir) {
-        return Ok(exe);
-    }
-    if !cfg!(windows) {
-        return Err(
-            "Automatic Moonlight download is Windows-only for now — install Moonlight from moonlight-stream.org and NodeDesk will use it"
-                .into(),
-        );
-    }
-
-    let release: GithubRelease = client
-        .get(GITHUB_RELEASE)
-        .send()
-        .await
-        .map_err(|e| format!("cannot reach GitHub: {e}"))?
-        .json()
-        .await
-        .map_err(|e| format!("cannot parse Moonlight release info: {e}"))?;
-
-    let asset = release
-        .assets
-        .iter()
-        .find(|a| {
-            let n = a.name.to_lowercase();
-            n.contains("portable") && n.ends_with(".zip") && !n.contains("arm")
-        })
-        .ok_or("no portable Windows build found in the latest Moonlight release")?;
-
-    crate::release::safe_asset_name(&asset.name)?;
-    crate::release::verify_asset_url(
-        &asset.browser_download_url,
-        "moonlight-stream",
-        "moonlight-qt",
-    )?;
-    let bytes = client
-        .get(&asset.browser_download_url)
-        .send()
-        .await
-        .map_err(|e| format!("download failed: {e}"))?
-        .bytes()
-        .await
-        .map_err(|e| format!("download failed: {e}"))?;
-
-    let zip_path = std::env::temp_dir().join("nodedesk-moonlight-portable.zip");
-    std::fs::write(&zip_path, &bytes).map_err(|e| e.to_string())?;
-
-    let target = config_dir.join("moonlight");
-    let _ = std::fs::remove_dir_all(&target);
-    std::fs::create_dir_all(&target).map_err(|e| e.to_string())?;
-
-    let file = std::fs::File::open(&zip_path).map_err(|e| e.to_string())?;
-    let mut archive = zip::ZipArchive::new(file).map_err(|e| format!("invalid Moonlight archive: {e}"))?;
-    archive
-        .extract(&target)
-        .map_err(|e| format!("failed to extract Moonlight: {e}"))?;
-    let _ = std::fs::remove_file(&zip_path);
-
-    moonlight_exe(config_dir).ok_or_else(|| "Moonlight.exe not found after extraction".into())
+pub async fn ensure_available(_client: &reqwest::Client, config_dir: &Path) -> Result<PathBuf, String> {
+    moonlight_exe(config_dir).ok_or_else(|| {
+        if cfg!(windows) {
+            "Controller component missing. Run NodeDesk Setup again.".into()
+        } else {
+            "Install Moonlight from moonlight-stream.org, then try again.".into()
+        }
+    })
 }
 
 /// Moonlight presents its own dialogs. Closing either the success or error

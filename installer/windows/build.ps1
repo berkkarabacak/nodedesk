@@ -1,0 +1,71 @@
+# Run in PowerShell 7 on x64 Windows after npm ci in apps/desktop.
+[CmdletBinding()]
+param([switch] $SmokeTest)
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+if (!$IsWindows -or [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture -ne 'X64') {
+    throw 'Build the x64 installer on x64 Windows.'
+}
+if ($SmokeTest -and ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted')) {
+    throw 'Installation tests require a disposable GitHub-hosted Windows runner.'
+}
+$root = (Resolve-Path "$PSScriptRoot/../..").Path
+$app = "$root/apps/desktop"
+$tauri = "$app/src-tauri"
+$stage = "$tauri/payload"
+$out = "$PSScriptRoot/dist"
+$hostDigest = '1d7fed8beecd5889dc7ff14cf9f42d6d38f37c3066c13c6c2a5f4e91847e0ccf'
+$clientDigest = '6f91d268b41ed5ca8066d9d7578dc403b8db190991ff48f00b1700465f8f7ebf'
+function Save-VerifiedAsset([string]$Url, [string]$Destination, [string]$Digest) {
+    Invoke-WebRequest -Uri $Url -OutFile $Destination -MaximumRetryCount 3 -RetryIntervalSec 5
+    if ((Get-FileHash -LiteralPath $Destination -Algorithm SHA256).Hash -ne $Digest) {
+        throw "Digest mismatch for $Url"
+    }
+}
+if (Test-Path -LiteralPath $stage) { throw "Build from a clean checkout. Staging directory already exists at $stage" }
+$work = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString()))
+$null = New-Item -ItemType Directory -Path $stage
+$null = New-Item -ItemType Directory -Path $out -Force
+Save-VerifiedAsset 'https://github.com/SunshineStream/Sunshine/releases/download/v2026.914.233613/Sunshine-Windows-AMD64-installer.msi' "$stage/Sunshine.msi" $hostDigest
+Save-VerifiedAsset 'https://github.com/moonlight-stream/moonlight-qt/releases/download/v6.2.0/MoonlightPortable-x64-6.2.0.zip' "$work/Moonlight.zip" $clientDigest
+Expand-Archive -LiteralPath "$work/Moonlight.zip" -DestinationPath "$work/client"
+$client = @(Get-ChildItem -LiteralPath "$work/client" -Recurse -File -Filter Moonlight.exe)
+if ($client.Count -ne 1) { throw 'Expected exactly one x64 controller executable.' }
+Copy-Item -LiteralPath $client[0].Directory.FullName -Destination "$stage/Moonlight" -Recurse
+Copy-Item -LiteralPath "$root/LICENSE","$root/THIRD_PARTY_NOTICES.md","$PSScriptRoot/SOURCES.txt" -Destination $stage
+$commit = git -C $root rev-parse HEAD
+if ($LASTEXITCODE -ne 0) { throw 'Expected a Git checkout' }
+Add-Content -LiteralPath "$stage/SOURCES.txt" -Value "NodeDesk source for this build https://github.com/berkkarabacak/nodedesk/tree/$commit"
+Push-Location $app
+try {
+    npm.cmd run tauri build -- --bundles nsis --config "$PSScriptRoot/bundle.json"
+    if ($LASTEXITCODE -ne 0) { throw 'Tauri build failed.' }
+} finally { Pop-Location }
+$setups = @(Get-ChildItem -LiteralPath "$tauri/target/release/bundle/nsis" -File -Filter '*x64*setup.exe')
+if ($setups.Count -ne 1) { throw 'Expected a single Windows x64 setup file.' }
+$setup = "$out/NodeDesk-Setup-x64.exe"
+Copy-Item -LiteralPath $setups[0].FullName -Destination $setup -Force
+if ((Get-Item -LiteralPath $setup).Length -lt 150MB) { throw 'Offline Windows runtime or streaming payload missing.' }
+if ($SmokeTest) {
+    $target = Join-Path $env:LOCALAPPDATA 'NodeDesk'
+    if (Test-Path -LiteralPath $target) { throw 'Test machine already has NodeDesk.' }
+    $install = Start-Process -FilePath $setup -ArgumentList '/S' -PassThru -Wait -WindowStyle Hidden
+    if ($install.ExitCode -ne 0) { throw "Setup failed with $($install.ExitCode)" }
+    foreach ($path in @('nodedesk.exe','payload/Sunshine.msi','payload/Moonlight/Moonlight.exe','payload/SOURCES.txt','payload/LICENSE')) {
+        if (!(Test-Path -LiteralPath "$target/$path" -PathType Leaf)) { throw "Missing $path after installation" }
+    }
+    if ((Get-FileHash -LiteralPath "$target/payload/Sunshine.msi").Hash -ne $hostDigest) { throw 'Embedded MSI mismatch' }
+    if (Test-Path -LiteralPath "$env:ProgramFiles/Sunshine/sunshine.exe") { throw 'Host installed before consent.' }
+    $ui = Start-Process -FilePath "$target/nodedesk.exe" -PassThru -WindowStyle Hidden
+    Start-Sleep -Seconds 7
+    if ($ui.HasExited) { throw "App quit at startup with $($ui.ExitCode)" }
+    Stop-Process -Id $ui.Id
+    $msi = Start-Process -FilePath "$env:SystemRoot\System32\msiexec.exe" -ArgumentList ('/i "' + $target + '\payload\Sunshine.msi" /qn /norestart') -PassThru -Wait -WindowStyle Hidden
+    if ($msi.ExitCode -notin 0,3010) { throw "Host MSI failed with $($msi.ExitCode)" }
+    if (!(Test-Path -LiteralPath "$env:ProgramFiles/Sunshine/sunshine.exe")) { throw 'Host executable missing.' }
+    Get-Service -Name SunshineService
+    Write-Host 'Verified clean install, launch, controller files, host opt-in boundary and host MSI.'
+}
+$hash = (Get-FileHash -LiteralPath $setup).Hash.ToLowerInvariant()
+"$hash  NodeDesk-Setup-x64.exe" | Set-Content -LiteralPath "$out/SHA256SUMS.txt" -Encoding ascii
+Copy-Item -LiteralPath "$PSScriptRoot/RELEASE.md" -Destination $out -Force

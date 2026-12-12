@@ -7,7 +7,7 @@
 
 use base64::Engine;
 // Only the gated release structs derive it.
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(target_os = "linux")]
 use serde::Deserialize;
 use std::path::PathBuf;
 
@@ -46,8 +46,13 @@ pub fn is_installed() -> bool {
 }
 
 fn run(cmd: &str, args: &[&str]) -> Result<String, String> {
-    let out = std::process::Command::new(cmd)
-        .args(args)
+    let mut command = std::process::Command::new(cmd);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x08000000);
+    }
+    let out = command.args(args)
         .output()
         .map_err(|e| format!("failed to run {cmd}: {e}"))?;
     Ok(format!(
@@ -82,6 +87,7 @@ pub fn service_running() -> bool {
 
 #[cfg(windows)]
 pub fn start_service() -> Result<(), String> {
+    if service_running() { return Ok(()); }
     let out = run("net", &["start", "SunshineService"])?;
     if service_running() || out.contains("already been started") {
         Ok(())
@@ -113,23 +119,21 @@ pub fn start_service() -> Result<(), String> {
     Err("Sunshine is not installed".into())
 }
 
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(target_os = "linux")]
 #[derive(Deserialize)]
 struct GithubRelease {
     tag_name: String,
     assets: Vec<GithubAsset>,
 }
 
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(target_os = "linux")]
 #[derive(Deserialize)]
 struct GithubAsset {
     name: String,
     browser_download_url: String,
-    #[cfg(windows)]
-    digest: Option<String>,
 }
 
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(target_os = "linux")]
 async fn latest_release(client: &reqwest::Client) -> Result<GithubRelease, String> {
     client
         .get("https://api.github.com/repos/SunshineStream/Sunshine/releases/latest")
@@ -141,7 +145,7 @@ async fn latest_release(client: &reqwest::Client) -> Result<GithubRelease, Strin
         .map_err(|e| format!("cannot parse Sunshine release info: {e}"))
 }
 
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(target_os = "linux")]
 async fn download_asset(
     client: &reqwest::Client,
     url: &str,
@@ -162,25 +166,38 @@ async fn download_asset(
 }
 
 #[cfg(windows)]
-fn install_windows(installer: &std::path::Path, digest: &str) -> Result<(), String> {
+const INSTALLER_HASH: &str = "1d7fed8beecd5889dc7ff14cf9f42d6d38f37c3066c13c6c2a5f4e91847e0ccf";
+
+#[cfg(windows)]
+fn install_windows(installer: &std::path::Path) -> Result<(), String> {
     use sha2::{Digest, Sha256};
-    let bytes = std::fs::read(installer).map_err(|e| e.to_string())?;
-    if crate::auth::hex(&Sha256::digest(bytes)) != digest {
-        return Err("Sunshine installer checksum mismatch".into());
+    use std::os::windows::fs::OpenOptionsExt;
+    use std::os::windows::process::CommandExt;
+    // Keep the file open, denying writes or deletion through the UAC prompt.
+    let mut file = std::fs::OpenOptions::new().read(true).share_mode(1).open(installer)
+        .map_err(|_| "Host component missing. Run NodeDesk Setup again.")?;
+    let mut hash = Sha256::new();
+    std::io::copy(&mut file, &mut hash).map_err(|e| e.to_string())?;
+    if crate::auth::hex(&hash.finalize()) != INSTALLER_HASH {
+        return Err("Host installer checksum mismatch. Download a fresh copy of NodeDesk Setup.".into());
     }
-    let status = std::process::Command::new("powershell.exe")
+    let system = PathBuf::from(std::env::var_os("SystemRoot").ok_or("Missing Windows directory")?).join("System32");
+    let status = std::process::Command::new(system.join(r"WindowsPowerShell\v1.0\powershell.exe"))
         .env("NODEDESK_INSTALLER", installer)
+        .current_dir(&system)
+        .creation_flags(0x08000000)
         .args(["-NoProfile", "-NonInteractive", "-Command",
-            "$ErrorActionPreference='Stop'; $p=Start-Process -FilePath $env:NODEDESK_INSTALLER -ArgumentList '/S' -Verb RunAs -Wait -PassThru; exit $p.ExitCode"])
-        .status()
-        .map_err(|e| format!("Could not launch Sunshine installer: {e}"))?;
-    if !status.success() {
-        return Err("Sunshine setup was cancelled or failed".into());
+            r#"$ErrorActionPreference='Stop'; $argsMsi='/i "' + $env:NODEDESK_INSTALLER + '" /qn /norestart'; $p=Start-Process -FilePath "$env:SystemRoot\System32\msiexec.exe" -ArgumentList $argsMsi -Verb RunAs -Wait -PassThru; exit $p.ExitCode"#])
+        .status().map_err(|e| format!("Cannot open Windows Installer: {e}"))?;
+    match status.code() {
+        Some(0) => Ok(()),
+        Some(3010) => Err("Restart Windows to finish host setup, then open NodeDesk again.".into()),
+        Some(1618) => Err("Another installation is running. Wait for it to finish and try again.".into()),
+        _ => Err("Host setup was cancelled or failed. Allow Windows Installer to set up Sunshine, or choose controller mode.".into()),
     }
-    Ok(())
 }
 
-/// Downloads and installs the latest upstream Sunshine release.
+/// Windows ships the pinned MSI. It only runs after the user selects a host role.
 pub async fn ensure_installed(client: &reqwest::Client) -> Result<String, String> {
     if is_installed() {
         return Ok("already installed".into());
@@ -188,36 +205,14 @@ pub async fn ensure_installed(client: &reqwest::Client) -> Result<String, String
 
     #[cfg(windows)]
     {
-        let release = latest_release(client).await?;
-        let asset = release
-            .assets
-            .iter()
-            .find(|a| {
-                let n = a.name.to_lowercase();
-                n.contains("windows") && n.contains("installer") && n.ends_with(".exe")
-            })
-            .ok_or("no Windows installer found in the latest Sunshine release")?;
-
-        let digest = asset.digest.as_deref().and_then(|d| d.strip_prefix("sha256:"))
-            .ok_or("Sunshine release is missing its installer checksum")?;
-        let installer = std::env::temp_dir().join(format!("nodedesk-{}.exe", crate::state::random_code(16)));
-        download_asset(client, &asset.browser_download_url, &installer).await?;
-
-        // NodeDesk stays unprivileged. Only the verified installer requests UAC.
-        let result = install_windows(&installer, digest);
-        let _ = std::fs::remove_file(&installer);
-        result?;
-
-        for _ in 0..60 {
-            if is_installed() {
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_secs(2));
-        }
+        let _ = client;
+        let installer = std::env::current_exe().map_err(|e| e.to_string())?
+            .with_file_name("payload").join("Sunshine.msi");
+        install_windows(&installer)?;
         if !is_installed() {
-            return Err("Sunshine installer completed but sunshine.exe was not found".into());
+            return Err("Sunshine did not finish installing. Try setup again.".into());
         }
-        Ok(release.tag_name)
+        Ok("included with NodeDesk".into())
     }
 
     #[cfg(target_os = "linux")]
