@@ -106,7 +106,7 @@ pub fn scan_on(port: u16, timeout_ms: u64, include_loopback: bool) -> Vec<FoundH
 #[derive(Deserialize)]
 struct TailscaleStatus {
     #[serde(rename = "Peer", default)]
-    peers: Vec<TailscalePeer>,
+    peers: std::collections::BTreeMap<String, TailscalePeer>,
 }
 
 #[derive(Deserialize)]
@@ -131,7 +131,7 @@ pub fn tailscale_peers() -> Vec<FoundHost> {
     };
     status
         .peers
-        .into_iter()
+        .into_values()
         .filter(|p| p.online)
         .filter_map(|p| {
             p.ips.first().map(|ip| FoundHost {
@@ -144,11 +144,11 @@ pub fn tailscale_peers() -> Vec<FoundHost> {
         .collect()
 }
 
-/// Quick check whether a NodeDesk agent answers at this address. Any HTTP
-/// response (even 401) proves a NodeDesk host is there.
+/// Probe a public route so polling never consumes the host's login attempts.
+/// Older agents return 404 for this route but still confirm reachability.
 pub async fn agent_present(client: &reqwest::Client, address: &str) -> bool {
     client
-        .get(format!("http://{address}:{}/metrics", agent_port()))
+        .get(format!("http://{address}:{}/health", agent_port()))
         .timeout(Duration::from_millis(700))
         .send()
         .await
@@ -179,6 +179,14 @@ mod tests {
         let back: FoundHost = serde_json::from_str(&text).unwrap();
         assert_eq!(back.name, "AI-PC");
         assert_eq!(back.via, "lan");
+    }
+
+    #[test]
+    fn tailscale_status_keys_peers_by_public_key() {
+        let status: TailscaleStatus = serde_json::from_str(
+            r#"{"Peer":{"nodekey:example":{"HostName":"laptop","TailscaleIPs":["100.64.0.2"],"Online":true}}}"#,
+        ).unwrap();
+        assert_eq!(status.peers["nodekey:example"].host_name, "laptop");
     }
 
     #[test]

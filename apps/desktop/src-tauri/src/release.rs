@@ -1,7 +1,6 @@
 //! Shared guards for fetching upstream release artifacts.
 //!
-//! NodeDesk downloads and then *executes* third-party installers, including a
-//! kernel-mode display driver. HTTPS protects the connection, not the choice
+//! NodeDesk downloads and then *executes* third-party installers. HTTPS protects the connection, not the choice
 //! of artifact: the download URL comes out of a JSON response, and a redirect
 //! or a tampered field could point it anywhere. Two things are checked before
 //! anything is written or run — that the asset really comes from the expected
@@ -26,10 +25,6 @@ pub fn verify_asset_url(url: &str, owner: &str, repo: &str) -> Result<(), String
 /// The name is attacker-influenced input used to build a local path; a value
 /// containing separators or `..` would write outside the intended folder.
 ///
-/// Only the Windows virtual-display installer currently derives a local path
-/// from a remote name, so on other platforms this has no call site — but the
-/// rule belongs with the other release guards, and its tests run everywhere.
-#[cfg_attr(not(windows), allow(dead_code))]
 pub fn safe_asset_name(name: &str) -> Result<&str, String> {
     let bad = name.is_empty()
         || name.contains('/')
