@@ -4,18 +4,12 @@
 
 <h1 align="center">NodeDesk</h1>
 
-<p align="center"><strong>Your computers. One interface. Anywhere.</strong></p>
+<p align="center"><strong>Free, open-source remote desktop for trusted networks.</strong></p>
 
 <p align="center">
-  An open-source, one-click remote-computing application built around the
-  <a href="https://github.com/LizardByte/Sunshine">Sunshine</a> /
-  <a href="https://github.com/moonlight-stream">Moonlight</a> ecosystem.<br/>
-  Use your desktops, laptops, workstations and AI machines remotely — without
-  manually configuring remote-streaming infrastructure.
-</p>
-
-<p align="center">
-  <code>Install → Find your computer → Connect</code>
+  <a href="https://berkkarabacak.github.io/nodedesk/">Website and downloads</a> ·
+  <a href="https://berkkarabacak.github.io/nodedesk/?help=1#setup">Send a friend the setup guide</a> ·
+  <a href="#install">Install</a>
 </p>
 
 <p align="center">
@@ -25,7 +19,6 @@
 </p>
 
 <p align="center">
-  <a href="https://berkkarabacak.github.io/nodedesk/">Website</a> ·
   <a href="docs/architecture.md">Architecture</a> ·
   <a href="docs/security.md">Security</a> ·
   <a href="CONTRIBUTING.md">Contributing</a> ·
@@ -36,26 +29,9 @@
 
 ## What is NodeDesk?
 
-NodeDesk turns the (excellent, but enthusiast-oriented) Sunshine + Moonlight
-streaming stack into a product anyone can use:
+Use your own PC from a laptop, help someone with their desktop or check a workstation. NodeDesk pairs [Sunshine](https://github.com/SunshineStream/Sunshine) on the shared PC with [Moonlight](https://moonlight-stream.org/) on the controller. You do not need a NodeDesk account or subscription.
 
-> **The simplicity of Parsec, powered by open-source Sunshine/Moonlight,
-> designed for computers rather than gaming.**
-
-- **One application** — host and controller in a single installer. You never
-  download, install, configure or pair Sunshine and Moonlight yourself.
-- **Fresh PC → working remote desktop in under 2 minutes.**
-- **General-purpose**: coding, browsers, office work, creative apps, terminals,
-  AI interfaces — gaming works too, but it doesn't drive the UX.
-- **AI-workstation aware**: GPU/VRAM monitoring, headless virtual displays,
-  and (post-MVP) discovery of local services like Ollama, Open WebUI and
-  ComfyUI.
-- **Secure by default**: authenticated pairing, encrypted streaming sessions,
-  signed and replay-protected agent requests, OS secure credential storage, no
-  silent public-internet exposure.
-
-You will never need to know what a codec, port, pairing PIN, firewall rule or
-virtual display is — unless you open **Advanced Settings** on purpose.
+The computers must be able to reach each other over a trusted LAN or private VPN. **There is no public relay.** To reach a friend on another network, arrange private connectivity first, for example by [sharing a machine with Tailscale](https://tailscale.com/docs/features/sharing).
 
 ## The dashboard
 
@@ -78,20 +54,21 @@ CPU 8%
 
 ## Install
 
-**Windows (first-class at MVP):** download `NodeDesk-Setup-x64.exe` from the
-latest [release](https://github.com/berkkarabacak/nodedesk/releases) and run
-it. The installer:
+### Windows x64 preview
 
-- installs the application and required host components
-- configures the Sunshine-compatible host service automatically
-- configures firewall rules and startup
-- detects your GPU and supported encoders
-- generates a secure device identity
-- picks sensible defaults
+[Download NodeDesk-Setup-x64.exe](https://github.com/berkkarabacak/nodedesk/releases/download/v1.4.0-preview.1/NodeDesk-Setup-x64.exe) · [Release notes and checksum](https://github.com/berkkarabacak/nodedesk/releases/tag/v1.4.0-preview.1) · [Source for this build](https://github.com/berkkarabacak/nodedesk/tree/v1.4.0-preview.1)
 
-Clean uninstall removes services, drivers, firewall rules and configuration.
-Linux (AppImage/deb) and macOS (dmg) packages follow the MVP — see the
-[roadmap](#roadmap).
+The unsigned preview is built from its own tag. It includes the host MSI, portable client and offline WebView2 setup. The stable v1.3.0 build on the releases page predates the Windows installer and pairing fixes.
+
+1. Run the same EXE on both PCs. On the helper's computer choose **Control my computers**. On the other PC choose **Allow this computer to be controlled** and approve the included Sunshine host installation.
+2. On the helper's computer choose **Scan network**, then **Pair** next to the correct PC. Read the four-digit PIN to the owner.
+3. The owner enters it under **Approve a pairing** and clicks **Approve**. If Sunshine already has its own login, approve in Sunshine. The helper closes the Moonlight confirmation, chooses **Done** and selects **Connect**.
+
+Only approve trusted computers. Pairing persists after disconnect. You do not need to share the separate Settings access code for desktop control. It enables access to files, terminal commands and power controls. Revoke paired clients in Sunshine and remove any VPN share when finished. If you shared the Settings code, regenerate it. Removing NodeDesk leaves the Sunshine service installed. Remove it separately in Windows Installed apps if it is no longer needed.
+
+### Linux and macOS
+
+[Get the v1.3.0 packages](https://berkkarabacak.github.io/nodedesk/#downloads) for Linux x86-64 or Apple silicon. Controllers require Moonlight on these platforms. Linux hosts use Sunshine. The macOS build only controls other computers.
 
 ## How it works
 
@@ -107,9 +84,7 @@ Linux (AppImage/deb) and macOS (dmg) packages follow the MVP — see the
 ```
 
 NodeDesk wraps upstream Sunshine/Moonlight technology — managed, configured and
-kept compatible — rather than re-implementing streaming. LAN discovery is
-automatic; [Tailscale](https://tailscale.com) is a first-class *optional*
-integration for reaching your machines anywhere. Details in
+kept compatible — rather than re-implementing streaming. LAN discovery is automatic. NodeDesk also detects reachable [Tailscale](https://tailscale.com) peers. Details in
 [docs/architecture.md](docs/architecture.md) and
 [docs/networking.md](docs/networking.md).
 
