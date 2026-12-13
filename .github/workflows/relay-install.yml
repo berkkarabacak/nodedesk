@@ -13,23 +13,27 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Verify official Tailscale static packages
+      - name: Verify fresh install and repeat setup, without a Tailscale login
+        working-directory: deploy/relay
         run: |
-          for arch in amd64 arm64; do
-            url="https://pkgs.tailscale.com/stable/tailscale_1.106.5_${arch}.tgz"
-            digest=$(curl -fsSL --retry 2 "$url.sha256" | awk 'NR == 1 { print $1 }')
-            [[ "$digest" =~ ^[a-f0-9]{64}$ ]]
-            curl -fsSL --retry 2 "$url" -o "$arch.tgz"
-            echo "$digest  $arch.tgz" | sha256sum -c -
-            sha256sum "$arch.tgz"
-            tar -tzf "$arch.tgz" | head -12
-          done
-      - name: Check the available CLI and init system
+          bash -n setup.sh
+          sha256sum setup.sh
+          sudo bash setup.sh --local-only
+          sudo bash setup.sh --local-only
+          sudo systemctl is-enabled nodedesk-relay nodedesk-funnel
+          sudo systemctl is-active nodedesk-relay nodedesk-funnel
+          curl -fsS http://127.0.0.1:8787/v1/health | grep 'NodeDesk relay v1'
+          sudo /opt/nodedesk-funnel/tailscale --socket=/run/nodedesk-funnel/control.sock status --json | jq -r .BackendState | grep NeedsLogin
+          sudo /opt/nodedesk-funnel/tailscale up --help 2>&1 | grep -E 'accept-routes|accept-dns|hostname|ssh'
+          sudo systemctl restart nodedesk-relay nodedesk-funnel
+          curl --retry 4 --retry-connrefused -fsS http://127.0.0.1:8787/v1/health | grep 'NodeDesk relay v1'
+          sleep 3
+          sudo systemctl is-active nodedesk-relay nodedesk-funnel
+          sudo /opt/nodedesk-funnel/tailscale --socket=/run/nodedesk-funnel/control.sock status --json | jq -r .BackendState | grep NeedsLogin
+          sudo bash setup.sh --stop
+          ! systemctl is-active --quiet nodedesk-relay
+          ! systemctl is-active --quiet nodedesk-funnel
+      - name: Report setup diagnostics
+        if: failure()
         run: |
-          tar -xzf amd64.tgz
-          cd tailscale_1.106.5_amd64
-          ./tailscale version
-          ./tailscale funnel --help 2>&1 | head -40
-          ./tailscaled --help 2>&1 | grep -E 'state|socket|tun |netfilter|port |no-logs'
-          systemctl --version
-          systemctl is-system-running || true
+          sudo journalctl -u nodedesk-relay -u nodedesk-funnel --no-pager -n 30
