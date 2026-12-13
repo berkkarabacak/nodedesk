@@ -1,0 +1,25 @@
+import { chromium } from 'playwright'
+import assert from 'node:assert/strict'
+const base = 'https://berkkarabacak.github.io/nodedesk/'
+const download = 'https://github.com/berkkarabacak/nodedesk/releases/download/' + process.env.TEST_TAG + '/NodeDesk-Setup-x64.exe'
+const browser = await chromium.launch({channel:'chrome'})
+try {
+  for (const width of [390,1366]) {
+    const page = await browser.newPage({viewport:{width,height:850}})
+    const errors = []
+    page.on('pageerror',e=>errors.push(e.message))
+    await page.goto(base + '?help=1#setup')
+    await page.getByRole('button',{name:'I need help'}).waitFor()
+    await page.getByText('Open Internet support',{exact:true}).waitFor()
+    const hrefs = await page.locator('a[href$=".exe"]').evaluateAll(a=>a.map(x=>x.href))
+    assert(hrefs.length >= 3 && hrefs.every(link=>link===download))
+    await page.getByRole('button',{name:'I’m helping'}).click()
+    await page.getByText('Enter their code',{exact:true}).waitFor()
+    await page.getByText('Using your own computers?').click()
+    await page.getByRole('button',{name:'See private network setup'}).click()
+    await page.getByRole('button',{name:'Close tour'}).click()
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth + 1))
+    assert.deepEqual(errors,[])
+    console.log('Friend guide, helper steps, Windows links, private tour and page width verified at',width)
+  }
+} finally { await browser.close() }

@@ -1,0 +1,33 @@
+name: Verify published Windows download
+on:
+  push:
+    branches: [preview/windows-setup]
+    paths: ['.github/workflows/check-download.yml','installer/check-download.mjs']
+permissions:
+  contents: read
+jobs:
+  published:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    env:
+      TEST_TAG: v1.4.0-preview.2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install --ignore-scripts --no-save --no-audit --no-fund playwright@1.56.1
+      - name: Test both roles on the public site
+        run: node installer/check-download.mjs
+      - name: Validate the public files without running them
+        run: |
+          prefix="https://github.com/berkkarabacak/nodedesk/releases/download/$TEST_TAG"
+          curl --retry 3 -fsSLO "$prefix/SHA256SUMS.txt"
+          curl --retry 3 -fsSLO "$prefix/NodeDesk-Setup-x64.exe"
+          sha256sum --check SHA256SUMS.txt
+          sha256sum NodeDesk-Setup-x64.exe
+          file NodeDesk-Setup-x64.exe
+          curl -fsS https://berkkarabacak.github.io/nodedesk/relay.json | jq -er '.url | select(startswith("https://"))' > relay-address
+          curl -fsS "$(cat relay-address)/v1/health" | grep 'NodeDesk relay v1'
