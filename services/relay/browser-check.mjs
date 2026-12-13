@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 
 const browser = await chromium.launch({ channel: 'chrome' })
 const origin = 'http://tauri.localhost'
-async function open(jpeg) {
+async function open(jpeg, simulatedHost) {
   const page = await browser.newPage({ viewport: {width:860,height:720} })
   page.setDefaultTimeout(18000)
   page.on('pageerror', e => console.error(e.message))
@@ -17,7 +17,30 @@ async function open(jpeg) {
     if (name !== '/index.html' && !/^\/assets\/[a-zA-Z0-9_-]+\.(css|js)$/.test(name)) return route.fulfill({status:404})
     return route.fulfill({path:resolve('apps/desktop/dist' + name)})
   })
-  await page.addInitScript(fallback => {
+  await page.addInitScript(([fallback, mock]) => {
+    if (mock) {
+      window.inputEvents = []
+      window.revoked = false
+      window.__TAURI_INTERNALS__ = {
+        transformCallback: () => 1, unregisterCallback: () => {},
+        async invoke(name, args) {
+          switch(name) {
+            case 'get_app_info': return {onboarded:false}
+            case 'get_settings': return {}
+            case 'plugin:event|listen': return 1
+            case 'plugin:event|unlisten': return
+            case 'request_control': return 'synthetic-token'
+            case 'support_input':
+              if (args.token !== 'synthetic-token' || window.revoked) throw Error('Invalid lease')
+              window.inputEvents.push(args.event)
+              return
+            case 'end_control': window.revoked = true; return
+            default: throw Error('Unexpected test bridge invocation ' + name)
+          }
+        },
+      }
+      window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => {} }
+    }
     if (fallback) Object.defineProperty(window, 'VideoDecoder', {value:undefined})
     window.captures = 0
     navigator.mediaDevices.getDisplayMedia = async () => {
@@ -28,6 +51,9 @@ async function open(jpeg) {
       const g = canvas.getContext('2d')
       window.color = '#dd1100'
       window.source = canvas.captureStream(20)
+      const track = window.source.getVideoTracks()[0]
+      const settings = track.getSettings()
+      track.getSettings = () => ({...settings,displaySurface:'monitor'})
       const paint = () => {
         g.fillStyle = window.color
         g.fillRect(0,0,480,270)
@@ -36,15 +62,15 @@ async function open(jpeg) {
       paint()
       return window.source
     }
-  }, jpeg)
+  }, [jpeg,simulatedHost])
   await page.goto(origin)
   await page.getByRole('button',{name:/Internet support/}).click()
   await page.getByRole('button',{name:'Create one-time code'}).waitFor()
   return page
 }
 try {
-  for (const jpeg of [false,true]) {
-    const [host,helper] = await Promise.all([open(jpeg),open(jpeg)])
+  for (const [jpeg,control] of [[false,false],[true,false],[false,true]]) {
+    const [host,helper] = await Promise.all([open(jpeg,control),open(jpeg,false)])
     const btn = (p,name) => p.getByRole('button',{name,exact:true})
     await btn(host,'Create one-time code').click()
     const code = await host.locator('p.font-mono').innerText()
@@ -58,7 +84,7 @@ try {
     assert.equal(await btn(host,'Share view only').isEnabled(),false)
     console.log('Default relay and matching verification confirmed. No capture before consent.')
     await host.getByRole('checkbox').check()
-    await btn(host,'Share view only').click()
+    await btn(host,control ? 'Allow remote control' : 'Share view only').click()
     await btn(host,'Stop sharing').waitFor()
     const pixel = async channel => helper.waitForFunction(ch => {
       const canvas = document.querySelector('canvas')
@@ -70,6 +96,22 @@ try {
     await host.evaluate(()=> { window.color = '#00dd11' })
     await pixel(1)
     console.log(jpeg ? 'JPEG fallback delivered both colors' : 'Default codec delivered both colors')
+    if (control) {
+      await helper.locator('canvas').click()
+      await helper.keyboard.press('a')
+      await host.waitForFunction(() => window.inputEvents.some(e => e.kind === 'pointer' && e.action === 'up') &&
+        window.inputEvents.some(e => e.kind === 'key' && e.vk === 65 && !e.down))
+      await btn(host,'Switch to view only').click()
+      await helper.getByText('View only',{exact:true}).waitFor()
+      assert.equal(await host.evaluate(()=>window.revoked), true)
+      const count = await host.evaluate(()=>window.inputEvents.length)
+      await helper.locator('canvas').click()
+      await helper.keyboard.press('a')
+      await host.evaluate(()=>{ window.color = '#dd1100' })
+      await pixel(0)
+      assert.equal(await host.evaluate(()=>window.inputEvents.length),count)
+      console.log('Mock native bridge received approved pointer and keyboard events. Revocation prevented further inputs.')
+    }
     await btn(host,'Stop sharing').click()
     await helper.getByRole('button',{name:'Create one-time code'}).waitFor()
     assert.equal(await host.evaluate(()=>window.source.active),false)

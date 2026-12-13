@@ -1,0 +1,30 @@
+name: Review compatible dependency updates
+on:
+  push:
+    branches: [preview/windows-setup]
+    paths: ['.github/workflows/review-updates.yml']
+permissions:
+  contents: read
+jobs:
+  preview:
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [apps/desktop, website]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Check compatible lockfile fixes without executing install scripts
+        working-directory: ${{ matrix.project }}
+        run: |
+          npm audit fix --package-lock-only --ignore-scripts || true
+          git diff --stat
+          git diff -U3 -- package.json package-lock.json
+          npm audit --audit-level=high
