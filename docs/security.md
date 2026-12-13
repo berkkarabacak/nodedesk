@@ -1,15 +1,18 @@
 # NodeDesk Security Model
 
-Security is a launch blocker, not a follow-up. NodeDesk never weakens
-Sunshine/Moonlight security to make onboarding easier — it automates the hard
-parts instead.
+## Internet support in the Windows preview
 
-This document describes **what is implemented today**, and marks anything that
-is not yet built as *planned*. A security document that describes intentions as
-if they were mechanisms is worse than none, because it is what a reviewer
-trusts before installing.
+Both computers make outbound WebSocket connections to the relay. This mode accepts one helper per invitation and requires the person at the sharing PC to approve each session. A fresh installation can use it without enabling the private network agent. Existing local sharing settings remain in effect independently.
 
-## Two channels, two trust models
+The invitation is a private, randomly generated 16-character code. The clients derive a room identifier and a separate secret with PBKDF2-SHA256. They combine the secret with ephemeral P-256 ECDH and the ordered public keys using HKDF-SHA256. Each direction has an AES-GCM key and a monotonically increasing message counter. Both clients must authenticate encrypted messages before the verification step. Check the six digits on a separate call before sharing. Anyone who learns the invitation can try to join until it expires or is used.
+
+The relay forwards encrypted content. The service and network providers can observe connection metadata such as timing, traffic volume and addresses. The preview uses a temporary tunnel. This protocol has not been independently audited. Avoid sharing sensitive content during testing.
+
+An approved controller can interact with apps, make changes and access whatever the signed-in user can access through the desktop. Native input requires an explicit confirmation and a short local permission renewed during the session. The sharing PC can revoke control with **Ctrl+Shift+F11** or end the session with **Stop sharing**. The session ends on disconnect or timeout. Closing a session cannot undo actions taken while access was granted.
+
+See [deployment, scope and test limits](internet-support.md) and the [preview source](https://github.com/berkkarabacak/nodedesk/tree/v1.4.0-preview.2/apps/desktop/src/support).
+
+## Saved devices on private networks
 
 NodeDesk has two separate paths between computers, and they are not equally
 protected:

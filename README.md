@@ -4,7 +4,7 @@
 
 <h1 align="center">NodeDesk</h1>
 
-<p align="center"><strong>Free, open-source remote desktop for trusted networks.</strong></p>
+<p align="center"><strong>Free, open-source remote desktop for Windows.</strong></p>
 
 <p align="center">
   <a href="https://berkkarabacak.github.io/nodedesk/">Website and downloads</a> ·
@@ -29,9 +29,9 @@
 
 ## What is NodeDesk?
 
-Use your own PC from a laptop, help someone with their desktop or check a workstation. NodeDesk pairs [Sunshine](https://github.com/SunshineStream/Sunshine) on the shared PC with [Moonlight](https://moonlight-stream.org/) on the controller. You do not need a NodeDesk account or subscription.
+Help a friend over the internet with a one-time code, or save your own computers on a private network. No NodeDesk account or subscription is required.
 
-The computers must be able to reach each other over a trusted LAN or private VPN. **There is no public relay.** To reach a friend on another network, arrange private connectivity first, for example by [sharing a machine with Tailscale](https://tailscale.com/docs/features/sharing).
+**Internet support** is part of the [Windows preview](https://github.com/berkkarabacak/nodedesk/tree/v1.4.0-preview.2). The default test relay is temporary. The stable release and main desktop source use a private LAN or VPN for saved computers.
 
 ## The dashboard
 
@@ -56,9 +56,20 @@ CPU 8%
 
 ### Windows x64 preview
 
-[Download NodeDesk-Setup-x64.exe](https://github.com/berkkarabacak/nodedesk/releases/download/v1.4.0-preview.1/NodeDesk-Setup-x64.exe) · [Release notes and checksum](https://github.com/berkkarabacak/nodedesk/releases/tag/v1.4.0-preview.1) · [Source for this build](https://github.com/berkkarabacak/nodedesk/tree/v1.4.0-preview.1)
+[Download NodeDesk-Setup-x64.exe](https://github.com/berkkarabacak/nodedesk/releases/download/v1.4.0-preview.2/NodeDesk-Setup-x64.exe) · [Release notes and checksum](https://github.com/berkkarabacak/nodedesk/releases/tag/v1.4.0-preview.2) · [Source for this build](https://github.com/berkkarabacak/nodedesk/tree/v1.4.0-preview.2)
 
 The unsigned preview is built from its own tag. It includes the host MSI, portable client and offline WebView2 setup. The stable v1.3.0 build on the releases page predates the Windows installer and pairing fixes.
+
+#### Help a friend over the internet
+
+1. Run the same setup on both PCs and choose **Internet support** on the first screen.
+2. The person getting help selects **Create one-time code** and sends it privately. The helper enters the code and clicks **Connect**.
+3. Compare the six digits over a separate call. If they match and you trust the helper, choose **Share view only** or **Allow remote control**. Select the screen and confirm.
+4. Click **Stop sharing** to disconnect. **Ctrl+Shift+F11** revokes control. A new session requires a new invitation.
+
+See [internet support and self-hosting](docs/internet-support.md) for limitations, test results and relay setup.
+
+#### Save your own PCs on a private LAN or VPN
 
 1. Run the same EXE on both PCs. On the helper's computer choose **Control my computers**. On the other PC choose **Allow this computer to be controlled** and approve the included Sunshine host installation.
 2. On the helper's computer choose **Scan network**, then **Pair** next to the correct PC. Read the four-digit PIN to the owner.
@@ -70,7 +81,7 @@ Only approve trusted computers. Pairing persists after disconnect. You do not ne
 
 [Get the v1.3.0 packages](https://berkkarabacak.github.io/nodedesk/#downloads) for Linux x86-64 or Apple silicon. Controllers require Moonlight on these platforms. Linux hosts use Sunshine. The macOS build only controls other computers.
 
-## How it works
+## How private network connections work
 
 ```text
                    NodeDesk app

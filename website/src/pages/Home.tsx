@@ -7,7 +7,7 @@ import {
 import Devices from '../sections/Devices'
 
 const repo = 'https://github.com/berkkarabacak/nodedesk'
-const release = repo + '/releases/download/v1.4.0-preview.1/'
+const release = repo + '/releases/download/v1.4.0-preview.2/'
 const setup = release + 'NodeDesk-Setup-x64.exe'
 const platform = 'Windows x64'
 const invite = 'https://berkkarabacak.github.io/nodedesk/?help=1#setup'
@@ -34,11 +34,11 @@ function Tour() {
   }
   return <>
     <button className="tour-link" onClick={() => { setPage(0); dialog.current?.showModal() }}>
-      <Images size={17}/>See app screens
+      <Images size={17}/>See private network setup
     </button>
     <dialog ref={dialog} aria-labelledby="screen-title" className="tour">
       <div className="tour-head">
-        <span className="kicker">App tour · {page + 1} / {screens.length}</span>
+        <span className="kicker">Private network · {page + 1} / {screens.length}</span>
         <button aria-label="Close tour" onClick={() => dialog.current?.close()}><X size={21}/></button>
       </div>
       <img src={`./${file}.png`} width="1140" height="1029" loading="lazy" alt={`NodeDesk preview with sample devices. ${title}`} />
@@ -105,7 +105,7 @@ function Hero() {
     <div className="intro">
       <div className="kicker"><span className="dot"/> Free &amp; open source</div>
       <h1 id="headline">Remote desktop,<br/><em>made simple.</em></h1>
-      <p>Help a friend or reach your own PC with NodeDesk, a free TeamViewer alternative for computers on the same local or private network.</p>
+      <p>Help a friend across town or across the world. NodeDesk is a free TeamViewer alternative for Windows. Share a one-time code and choose who can see or control your screen.</p>
       <div className="actions"><Download/><Share/></div>
       <div className="meta">{platform} <span>·</span> Unsigned preview <span>·</span> <a href="#downloads">Other platforms <ArrowDown size={13}/></a></div>
     </div>
@@ -115,15 +115,16 @@ function Hero() {
 
 const features = [
   [PackageOpen, 'One Windows installer', 'Use the same file on both PCs.'],
-  [Fingerprint, 'No NodeDesk account', 'Pair directly with a four-digit PIN.'],
-  [Network, 'Direct connections', 'Use your LAN or a private VPN.'],
+  [Fingerprint, 'No NodeDesk account', 'Share a one-time code privately.'],
+  [Network, 'Across networks', 'No VPN or router changes.'],
   [Github, 'Free under GPLv3', 'Read, modify and share the code.'],
 ] as const
 
 function NetworkHelp() {
   return <details className="network">
-    <summary><CircleHelp size={17}/> On different networks? <ChevronDown size={17}/></summary>
-    <p>NodeDesk has no public relay. Both PCs need a private route to each other before pairing. If you already have a VPN that connects them, use it. Otherwise, you can <a href="https://tailscale.com/docs/features/sharing">share the host PC via Tailscale</a>, then choose <strong>Scan network</strong> in NodeDesk. Tailscale requires separate setup. Remove the share when you finish.</p>
+    <summary><CircleHelp size={17}/> Using your own computers? <ChevronDown size={17}/></summary>
+    <p>For saved devices on a trusted LAN or VPN, use the private network setup. The four-digit PIN pairs devices until you revoke them in Sunshine.</p>
+    <Tour/>
   </details>
 }
 
@@ -133,25 +134,25 @@ function Guide() {
     if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView({ behavior: 'instant' })
   }, [])
   const steps = host ? [
-    ['Install on this PC', <>Run <a href={setup}>NodeDesk-Setup-x64.exe</a>. Choose <strong>Allow this computer to be controlled</strong> and click <strong>Continue</strong>. Windows may ask permission to install the included Sunshine host.</>],
-    ['Check who’s connecting', <>Ask the person helping you to read their four-digit PIN over a call. Only accept a request you expected from someone you trust.</>],
-    ['Approve on your PC', <>Enter their PIN under <strong>Approve a pairing</strong> and click <strong>Approve</strong>. Keep the separate Settings access code private. Pairing lasts beyond this session.</>],
+    ['Open Internet support', <>Run <a href={setup}>NodeDesk-Setup-x64.exe</a> and choose <strong>Internet support</strong> on the first screen. You can skip the separate host setup.</>],
+    ['Give your helper a code', <>Select <strong>Create one-time code</strong> and send it privately to someone you trust. They have five minutes to enter it. Your screen stays private until you approve.</>],
+    ['Decide what to share', <>Compare the six digits over a call. If they match, choose <strong>Share view only</strong> or <strong>Allow remote control</strong>. Pick a screen and confirm. Use <strong>Stop sharing</strong> at any time.</>],
   ] as const : [
-    ['Install on both PCs', <>Run the <a href={setup}>same Windows installer</a> on both computers. Choose <strong>Control my computers</strong> on yours. Your friend chooses <strong>Allow this computer to be controlled</strong>.</>],
-    ['Find your friend’s PC', <>Open <strong>My Computers</strong> and choose <strong>Scan network</strong>. Select <strong>Pair</strong> next to the correct PC and read the four-digit PIN to your friend.</>],
-    ['Connect after approval', <>Your friend enters the PIN under <strong>Approve a pairing</strong> and clicks <strong>Approve</strong>. Close the Moonlight confirmation, choose <strong>Done</strong> and click <strong>Connect</strong>.</>],
+    ['Install on both PCs', <>Use the <a href={setup}>same Windows installer</a>. Both of you choose <strong>Internet support</strong> on the first screen. Your friend can be on a different Wi-Fi network.</>],
+    ['Enter their code', <>Your friend clicks <strong>Create one-time code</strong>. Paste it under <strong>I’m helping</strong> and choose <strong>Connect</strong>.</>],
+    ['Check the six digits', <>Read the number to your friend over a call. If it matches, they can share a window or let you control their PC. Click <strong>Disconnect</strong> when you finish.</>],
   ] as const
   return <section className="wrap section guide" id="setup" aria-labelledby="guide-title">
     <div>
       <div className="kicker">Setup guide</div>
       <h2 id="guide-title">Your first connection</h2>
-      <p>Start with both PCs on the same trusted Wi-Fi or private network.</p>
+      <p>Internet support is a Windows preview. The test relay is temporary and may go offline.</p>
       <div className="switch" role="group" aria-label="Which computer are you using?">
         <button aria-pressed={!host} onClick={() => setHost(false)}><Laptop size={18}/>I’m helping</button>
         <button aria-pressed={host} onClick={() => setHost(true)}><Monitor size={18}/>I need help</button>
       </div>
       <NetworkHelp/>
-      <div className="guide-actions">{host ? <Download/> : <Share/>}<Tour/></div>
+      <div className="guide-actions">{host ? <Download/> : <Share/>}</div>
     </div>
     <ol className="steps" aria-live="polite">
       {steps.map(([title, body], i) => <li key={title}>
@@ -167,7 +168,7 @@ function Downloads() {
       <div>
         <div className="kicker">Downloads</div>
         <h2>Get NodeDesk</h2>
-        <p>One Windows setup file includes the desktop app, Sunshine, Moonlight and WebView2. No separate component downloads.</p>
+        <p>One setup file includes the app and WebView2. Sunshine and Moonlight are bundled for private network connections.</p>
         <a className="source" href={repo + '/releases'}>All releases on GitHub <ArrowUpRight size={16}/></a>
       </div>
       <div className="formats">
@@ -183,19 +184,19 @@ function Downloads() {
           <a href={assets + 'amd64.deb'}>.deb <ArrowDownToLine size={16}/></a>
           <a href={assets + 'amd64.AppImage'}>AppImage <ArrowDownToLine size={16}/></a>
         </div>
-        <p className="other">macOS and Linux controllers need <a href="https://moonlight-stream.org/">Moonlight</a>. Linux hosting requires Sunshine.</p>
+        <p className="other">Internet support is currently Windows only. macOS and Linux controllers need <a href="https://moonlight-stream.org/">Moonlight</a>. Linux hosting requires Sunshine.</p>
       </div>
     </div>
   </section>
 }
 
 const questions = [
-  ['Is NodeDesk really free?', <>Yes. NodeDesk is free and open source under the <a href={repo + '/blob/main/LICENSE'}>GNU GPLv3</a>. There is no NodeDesk subscription, account or session timer. Third-party networking services have their own terms.</>],
-  ['Can I help someone in another city?', <>Yes, if the two computers can reach each other over a private network. Unlike TeamViewer, NodeDesk has no built-in public relay. Set up a shared VPN such as <a href="https://tailscale.com/docs/features/sharing">Tailscale</a> before you pair. The four-digit PIN approves pairing only.</>],
-  ['What if my friend’s PC doesn’t appear?', <>Keep NodeDesk open on both computers. Check that the other PC has finished host setup and is awake. Use a trusted network that allows devices to reach each other, then try <strong>Scan network</strong> again. If Sunshine already has its own login, approve the PIN in its web interface.</>],
-  ['What access am I granting?', <>Pairing allows remote keyboard, mouse and screen access. Only pair with someone you trust. Keep the separate Settings access code private. It enables additional privileges such as files, terminal commands and power controls. NodeDesk signs these requests but does not encrypt their contents. Use an encrypted VPN on untrusted networks. <a href={repo + '/blob/main/docs/security.md'}>Read the security model</a>.</>],
-  ['How do I stop access?', <>Use <strong>Disconnect</strong> to end the current stream. The pairing remains trusted. Remove the paired client in Sunshine and revoke any VPN share to prevent future connections. If you shared the Settings access code, regenerate it too. Windows lists Sunshine separately under Installed apps, so removing NodeDesk alone leaves the host service installed.</>],
-  ['Why is the Windows download a preview?', <>This installer is unsigned and still needs testing across real hardware and networks. Try it on two PCs you control before relying on it for support. Please <a href={repo + '/issues'}>report problems on GitHub</a> without including access codes or personal information.</>],
+  ['Is NodeDesk really free?', <>Yes. NodeDesk is free and open source under the <a href={repo + '/blob/main/LICENSE'}>GNU GPLv3</a>. No NodeDesk account or subscription is required. <a href={repo + '/tree/v1.4.0-preview.2'}>View the Windows preview source</a>.</>],
+  ['Can I help someone in another city?', <>Yes. Both Windows PCs use an outbound connection to a relay. The app finds the test relay automatically. A code works for one helper for five minutes. The session can last up to one hour. Create a fresh code to reconnect.</>],
+  ['What if the relay is offline?', <>The preview uses a temporary test server. If it disconnects, try again later. To use a <a href={repo + '/blob/main/docs/internet-support.md'}>self-hosted relay</a>, open <strong>Relay settings</strong> on both PCs and enter the same trusted HTTPS address.</>],
+  ['What can the other person do?', <>View only lets someone see the screen or window you select. Remote control lets them use your mouse and keyboard, open apps and change files. It requires one active monitor and the entire screen. Keep both PCs awake and signed in. Only grant access to someone you know and trust.</>],
+  ['How do I stop access?', <>Click <strong>Stop sharing</strong> to close an internet session. Press <strong>Ctrl + Shift + F11</strong> to revoke control. Separate private network pairings persist until you remove them in Sunshine. Keep your Settings access code private. <a href={repo + '/blob/main/docs/security.md'}>Read the security guide</a>.</>],
+  ['Why is the Windows download a preview?', <>The installer is unsigned. Physical two-PC testing and an independent review of the encrypted session protocol are still pending. <a href={repo + '/issues'}>Report problems on GitHub</a> without including codes or personal information.</>],
 ] as const
 
 export default function Home() {
