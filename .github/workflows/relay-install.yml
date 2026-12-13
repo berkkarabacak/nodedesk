@@ -1,0 +1,35 @@
+name: Linux relay installation
+on:
+  push:
+    branches: [preview/windows-setup]
+    paths: ['deploy/relay/**', '.github/workflows/relay-install.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify official Tailscale static packages
+        run: |
+          for arch in amd64 arm64; do
+            url="https://pkgs.tailscale.com/stable/tailscale_1.106.5_${arch}.tgz"
+            digest=$(curl -fsSL --retry 2 "$url.sha256" | awk 'NR == 1 { print $1 }')
+            [[ "$digest" =~ ^[a-f0-9]{64}$ ]]
+            curl -fsSL --retry 2 "$url" -o "$arch.tgz"
+            echo "$digest  $arch.tgz" | sha256sum -c -
+            sha256sum "$arch.tgz"
+            tar -tzf "$arch.tgz" | head -12
+          done
+      - name: Check the available CLI and init system
+        run: |
+          tar -xzf amd64.tgz
+          cd tailscale_1.106.5_amd64
+          ./tailscale version
+          ./tailscale funnel --help 2>&1 | head -40
+          ./tailscaled --help 2>&1 | grep -E 'state|socket|tun |netfilter|port |no-logs'
+          systemctl --version
+          systemctl is-system-running || true
