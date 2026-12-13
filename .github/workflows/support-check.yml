@@ -5,6 +5,7 @@ on:
     paths:
       - 'apps/desktop/src/support/**'
       - 'apps/desktop/tests/relay-smoke.mjs'
+      - 'deploy/relay/candidate.json'
       - 'services/relay/browser-check.mjs'
       - '.github/workflows/support-check.yml'
 permissions:
@@ -21,9 +22,23 @@ jobs:
         with:
           node-version: 24
       - run: npm install --ignore-scripts --no-save --no-audit --no-fund ws@8.18.3 playwright@1.56.1
+      - name: Select staging or the public address
+        run: |
+          set -eu
+          candidate=$(jq -er '.url // "directory"' deploy/relay/candidate.json)
+          if [[ "$candidate" != "directory" ]]; then
+            [[ "$candidate" =~ ^https://[a-z0-9-]+\.[a-z0-9-]+\.ts\.net$ ]]
+            echo "TEST_RELAY_OVERRIDE=$candidate" >> "$GITHUB_ENV"
+          fi
       - name: Verify public relay with synthetic data
         run: |
-          export NODEDESK_RELAY="$(curl --fail -sS https://berkkarabacak.github.io/nodedesk/relay.json | jq -er '.url')"
+          address="${TEST_RELAY_OVERRIDE:-}"
+          if [[ -z "$address" ]]; then
+            address=$(curl -fsS https://berkkarabacak.github.io/nodedesk/relay.json | jq -er '.url')
+          fi
+          export NODEDESK_RELAY="$address"
+          echo "Checking $address"
+          curl --retry 5 --retry-all-errors --max-time 10 -fsS "$address/v1/health" | grep 'NodeDesk relay v1'
           node apps/desktop/tests/relay-smoke.mjs
       - run: npm ci && npm run build
         working-directory: apps/desktop

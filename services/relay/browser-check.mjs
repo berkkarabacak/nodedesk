@@ -66,6 +66,10 @@ async function open(jpeg, simulatedHost) {
   await page.goto(origin)
   await page.getByRole('button',{name:/Internet support/}).click()
   await page.getByRole('button',{name:'Create one-time code'}).waitFor()
+  if (process.env.TEST_RELAY_OVERRIDE) {
+    await page.getByText('Relay settings', { exact: true }).click()
+    await page.getByLabel('Custom relay address').fill(process.env.TEST_RELAY_OVERRIDE)
+  }
   return page
 }
 try {
@@ -82,7 +86,7 @@ try {
     assert.equal(check,await host.locator('p.font-mono').innerText())
     assert.equal(await host.evaluate(()=>window.captures),0)
     assert.equal(await btn(host,'Share view only').isEnabled(),false)
-    console.log('Default relay and matching verification confirmed. No capture before consent.')
+    console.log('Relay and matching verification confirmed. No capture before consent.')
     await host.getByRole('checkbox').check()
     await btn(host,control ? 'Allow remote control' : 'Share view only').click()
     await btn(host,'Stop sharing').waitFor()
