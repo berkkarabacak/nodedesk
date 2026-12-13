@@ -5,6 +5,7 @@ on:
     paths:
       - 'apps/desktop/src/support/**'
       - 'apps/desktop/tests/relay-smoke.mjs'
+      - 'services/relay/browser-check.mjs'
       - '.github/workflows/support-check.yml'
 permissions:
   contents: read
@@ -19,8 +20,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: npm install --ignore-scripts --no-save --no-audit --no-fund ws@8.18.3
+      - run: npm install --ignore-scripts --no-save --no-audit --no-fund ws@8.18.3 playwright@1.56.1
       - name: Verify public relay with synthetic data
-        env:
-          NODEDESK_RELAY: 'https://get-blades-gnome-institutions.trycloudflare.com'
-        run: node apps/desktop/tests/relay-smoke.mjs
+        run: |
+          export NODEDESK_RELAY="$(curl --fail -sS https://berkkarabacak.github.io/nodedesk/relay.json | jq -er '.url')"
+          node apps/desktop/tests/relay-smoke.mjs
+      - run: npm ci && npm run build
+        working-directory: apps/desktop
+      - name: Validate consent, video and disconnect across two browser contexts
+        run: node services/relay/browser-check.mjs
