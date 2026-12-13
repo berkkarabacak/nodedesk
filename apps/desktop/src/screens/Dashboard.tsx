@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Activity, Plus, Radar, Settings as SettingsIcon, ShieldCheck, X } from 'lucide-react'
+import { Globe2, ArrowUpRight, Activity, Plus, Radar, Settings as SettingsIcon, ShieldCheck, X } from 'lucide-react'
 import { api, onEvent, type Computer, type Settings } from '../lib/api'
 import ComputerCard from '../components/ComputerCard'
 
@@ -114,11 +114,13 @@ function PairModal({
 }
 
 export default function Dashboard({
+  onSupport,
   settings,
   onOpenDevice,
   onOpenSettings,
   onOpenDiagnostics,
 }: {
+  onSupport: () => void
   settings: Settings
   onOpenDevice: (c: Computer) => void
   onOpenSettings: () => void
@@ -215,6 +217,10 @@ export default function Dashboard({
           </button>
         </div>
       </header>
+
+      <button onClick={onSupport} className="mt-5 flex w-full items-center gap-3 rounded-xl border border-emerald-800/60 bg-emerald-950/40 p-4 text-left text-emerald-300 hover:bg-emerald-950">
+        <Globe2 className="h-5 w-5"/><span className="flex-1 text-sm"><strong>Internet support</strong> · Give or receive help with a one-time code</span><ArrowUpRight className="h-4 w-4"/>
+      </button>
 
       {message && (
         <div

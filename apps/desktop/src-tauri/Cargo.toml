@@ -1,6 +1,6 @@
 [package]
 name = "nodedesk"
-version = "1.4.0-preview.1"
+version = "1.4.0-preview.2"
 description = "NodeDesk — one-click remote computing built on Sunshine + Moonlight"
 authors = ["NodeDesk contributors"]
 edition = "2021"
@@ -27,7 +27,7 @@ mac_address = "1"
 dirs = "5"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Graphics_Gdi", "Win32_System_Power"] }
+windows-sys = { version = "0.61", features = ["Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging", "Win32_Graphics_Gdi", "Win32_System_Power"] }
 winreg = "0.52"
 keyring = { version = "3", features = ["windows-native"] }
 

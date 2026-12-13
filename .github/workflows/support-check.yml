@@ -1,0 +1,26 @@
+name: Internet support check
+on:
+  push:
+    branches: [preview/windows-setup]
+    paths:
+      - 'apps/desktop/src/support/**'
+      - 'apps/desktop/tests/relay-smoke.mjs'
+      - '.github/workflows/support-check.yml'
+permissions:
+  contents: read
+jobs:
+  relay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install --ignore-scripts --no-save --no-audit --no-fund ws@8.18.3
+      - name: Verify public relay with synthetic data
+        env:
+          NODEDESK_RELAY: 'https://get-blades-gnome-institutions.trycloudflare.com'
+        run: node apps/desktop/tests/relay-smoke.mjs

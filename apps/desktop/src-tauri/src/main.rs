@@ -9,6 +9,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod agent;
+mod assistance;
 mod auth;
 mod client;
 mod discovery;
@@ -665,6 +666,9 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            assistance::request_control,
+            assistance::support_input,
+            assistance::end_control,
             get_app_info,
             complete_onboarding,
             bootstrap_host,

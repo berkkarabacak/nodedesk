@@ -2414,7 +2414,7 @@ dependencies = [
 
 [[package]]
 name = "nodedesk"
-version = "1.4.0-preview.1"
+version = "1.4.0-preview.2"
 dependencies = [
  "axum",
  "base64 0.22.1",
