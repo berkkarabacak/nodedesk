@@ -1,0 +1,55 @@
+name: Package the NodeDesk relay
+on:
+  push:
+    branches: [preview/windows-setup]
+    paths: ['services/relay/**', '.github/workflows/relay.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/relay
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Bundle pure Python dependencies and license notices
+        run: |
+          python -m pip install --target package --no-compile --no-deps 'websockets==15.0.1'
+          find package/websockets -name '*.so' -delete
+          PYTHONPATH=package python -B -m unittest -v test_relay
+          cp relay.py ../../LICENSE package/
+          python -m zipapp package -m relay:main -o nodedesk-relay.pyz
+          sha256sum nodedesk-relay.pyz > SHA256SUMS.txt
+      - name: Run the standalone artifact on loopback
+        run: |
+          python -I -S nodedesk-relay.pyz --port 28787 &
+          pid=$!
+          trap 'kill "$pid" || true' EXIT
+          curl --retry 4 --retry-connrefused -fsS http://127.0.0.1:28787/v1/health | grep 'NodeDesk relay v1'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: relay
+          path: |
+            services/relay/nodedesk-relay.pyz
+            services/relay/SHA256SUMS.txt
+  publish:
+    needs: test
+    if: github.repository == 'berkkarabacak/nodedesk' && contains(github.event.head_commit.message, '[relay build]')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: relay
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum -c SHA256SUMS.txt
+          gh release create "relay-preview-${GITHUB_RUN_NUMBER}" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "NodeDesk relay for Linux · test build ${GITHUB_RUN_NUMBER}" --notes 'Server component for testing only. Requires Python 3.9 or newer. Run python3 nodedesk-relay.pyz --test-tunnel as a regular user. The optional test tunnel downloads the pinned Cloudflare client. No administrator rights required.' nodedesk-relay.pyz SHA256SUMS.txt
