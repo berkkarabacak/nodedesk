@@ -5,9 +5,9 @@
 //! refresh, gamepad/mouse/keyboard input and clipboard sync — all upstream.
 
 use serde::Deserialize;
-use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter};
 
 use crate::state::{AppState, Settings};
@@ -119,6 +119,7 @@ pub async fn ensure_available(client: &reqwest::Client, config_dir: &Path) -> Re
         })
         .ok_or("no portable Windows build found in the latest Moonlight release")?;
 
+    crate::release::safe_asset_name(&asset.name)?;
     crate::release::verify_asset_url(
         &asset.browser_download_url,
         "moonlight-stream",
@@ -150,71 +151,48 @@ pub async fn ensure_available(client: &reqwest::Client, config_dir: &Path) -> Re
     moonlight_exe(config_dir).ok_or_else(|| "Moonlight.exe not found after extraction".into())
 }
 
-/// Extracts the 4-digit PIN from Moonlight's `pair` console output.
-pub fn extract_pin(line: &str) -> Option<String> {
-    let digits: Vec<&str> = line
-        .split(|c: char| !c.is_ascii_digit())
-        .filter(|s| !s.is_empty())
-        .collect();
-    digits
-        .iter()
-        .find(|d| d.len() == 4)
-        .map(|d| d.to_string())
-}
-
-/// Runs `moonlight pair <host>`, forwarding the displayed PIN to the UI via
-/// the `pair-pin` event. Resolves when pairing completes or times out.
-pub async fn pair(app: AppHandle, exe: PathBuf, host: String) -> Result<(), String> {
-    let mut child = Command::new(&exe)
-        .args(["pair", &host])
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| format!("failed to start Moonlight: {e}"))?;
-
-    let stdout = child.stdout.take().ok_or("cannot read Moonlight output")?;
-    let (tx, rx) = std::sync::mpsc::channel::<String>();
-    std::thread::spawn(move || {
-        for line in BufReader::new(stdout).lines() {
-            let Ok(line) = line else { break };
-            if let Some(pin) = extract_pin(&line) {
-                let _ = tx.send(pin);
-            }
-        }
-    });
-
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(120);
+/// Moonlight presents its own dialogs. Closing either the success or error
+/// dialog can return zero, so confirm trust with its authenticated app list.
+async fn run_bounded(mut command: Command, seconds: u64) -> Result<(), String> {
+    let mut child = command.stdout(Stdio::null()).stderr(Stdio::null())
+        .spawn().map_err(|e| format!("Could not start Moonlight: {e}"))?;
+    let deadline = Instant::now() + Duration::from_secs(seconds);
     loop {
-        while let Ok(pin) = rx.try_recv() {
-            let _ = app.emit("pair-pin", pin);
-        }
         match child.try_wait() {
-            Ok(Some(status)) => {
-                return if status.success() {
-                    Ok(())
-                } else {
-                    Err("Pairing failed — make sure the PIN was approved on the host".into())
-                }
+            Ok(Some(status)) if status.success() => return Ok(()),
+            Ok(Some(_)) => return Err("Moonlight could not verify the host. Check Sunshine and pairing.".into()),
+            Ok(None) if Instant::now() < deadline => tokio::time::sleep(Duration::from_millis(200)).await,
+            result => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(match result {
+                    Err(e) => e.to_string(),
+                    _ => "Moonlight timed out. Check the host and retry.".into(),
+                });
             }
-            Ok(None) => {
-                if std::time::Instant::now() > deadline {
-                    let _ = child.kill();
-                    return Err("Pairing timed out — approve the PIN on the host, then retry".into());
-                }
-                tokio::time::sleep(std::time::Duration::from_millis(250)).await;
-            }
-            Err(e) => return Err(e.to_string()),
         }
     }
 }
 
+pub async fn pair(app: AppHandle, exe: PathBuf, host: String) -> Result<(), String> {
+    use rand::Rng;
+    let pin = format!("{:04}", rand::rngs::OsRng.gen_range(0..10000));
+    let mut pair = Command::new(&exe);
+    pair.args(["pair", &host, "--pin", &pin]);
+    app.emit("pair-pin", &pin).map_err(|e| e.to_string())?;
+    run_bounded(pair, 120).await?;
+    let mut check = Command::new(exe);
+    check.args(["list", &host]);
+    run_bounded(check, 20).await
+}
+
 /// Builds `moonlight stream` arguments from user settings.
 pub fn stream_args(settings: &Settings, host: &str) -> Vec<String> {
-    let mut args: Vec<String> = vec![];
+    let mut args = vec!["stream".into(), host.to_string(), "Desktop".into()];
     match settings.resolution.as_str() {
         "1080p" => args.push("-1080".into()),
         "1440p" => args.push("-1440".into()),
-        "4k" => args.push("-4k".into()),
+        "4k" => args.push("-4K".into()),
         _ => {}
     }
     if settings.fps > 0 {
@@ -226,35 +204,66 @@ pub fn stream_args(settings: &Settings, host: &str) -> Vec<String> {
         args.push((settings.bitrate_mbps * 1000).to_string());
     }
     if settings.codec != "auto" {
-        args.push("-codec".into());
-        args.push(settings.codec.clone());
+        args.push("--video-codec".into());
+        args.push(match settings.codec.as_str() {
+            "h264" => "H.264".into(),
+            codec => codec.to_owned(),
+        });
     }
     if settings.hdr {
         args.push("-hdr".into());
     }
-    args.push("stream".into());
-    args.push(host.to_string());
-    args.push("Desktop".into());
     args
 }
 
+pub struct Stream {
+    host: String,
+    child: Child,
+}
+
+/// Reap a finished client before reporting its state or launching a replacement.
+fn running(slot: &mut Option<Stream>) -> Result<Option<String>, String> {
+    let Some(stream) = slot else { return Ok(None) };
+    if stream.child.try_wait().map_err(|e| e.to_string())?.is_some() {
+        *slot = None;
+        return Ok(None);
+    }
+    Ok(Some(stream.host.clone()))
+}
+
+pub fn active_host(state: &AppState) -> Result<Option<String>, String> {
+    let mut slot = state.stream_child.lock().map_err(|e| e.to_string())?;
+    running(&mut slot)
+}
+
 pub fn start_stream(state: &AppState, exe: PathBuf, settings: &Settings, host: &str) -> Result<(), String> {
-    let args = stream_args(settings, host);
+    let mut slot = state.stream_child.lock().map_err(|e| e.to_string())?;
+    if let Some(active) = running(&mut slot)? {
+        return Err(format!("Moonlight is already open for {active}. Disconnect it first."));
+    }
     let child = Command::new(exe)
-        .args(&args)
+        .args(stream_args(settings, host))
         .spawn()
         .map_err(|e| format!("failed to start Moonlight: {e}"))?;
-    let mut guard = state.stream_child.lock().map_err(|e| e.to_string())?;
-    *guard = Some(child);
+    *slot = Some(Stream { host: host.to_owned(), child });
     Ok(())
 }
 
-pub fn stop_stream(state: &AppState) {
-    if let Ok(mut guard) = state.stream_child.lock() {
-        if let Some(mut child) = guard.take() {
-            let _ = child.kill();
+pub fn stop_stream(state: &AppState, host: Option<&str>) -> Result<(), String> {
+    let mut slot = state.stream_child.lock().map_err(|e| e.to_string())?;
+    if let Some(stream) = slot.as_mut() {
+        if host.is_some_and(|target| target != stream.host) {
+            return Err("Another computer is using Moonlight.".into());
         }
+        if let Err(e) = stream.child.kill() {
+            if stream.child.try_wait().map_err(|e| e.to_string())?.is_none() {
+                return Err(e.to_string());
+            }
+        }
+        stream.child.wait().map_err(|e| e.to_string())?;
+        *slot = None;
     }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -262,12 +271,23 @@ mod tests {
     use super::*;
 
     #[test]
-    fn pin_parsing() {
-        assert_eq!(
-            extract_pin("Please enter the following PIN on the target PC: 1234"),
-            Some("1234".to_string())
-        );
-        assert_eq!(extract_pin("Connecting to 192.168.1.10"), None);
+    fn exited_client_releases_the_slot_for_reconnect() {
+        for _ in 0..10 {
+            let child = Command::new(std::env::current_exe().unwrap())
+                .args(["--list", "--exact", "no-such-test"])
+                .stdout(Stdio::null()).spawn().unwrap();
+            let mut slot = Some(Stream { host: "laptop".into(), child });
+            slot.as_mut().unwrap().child.wait().unwrap();
+            assert_eq!(running(&mut slot).unwrap(), None);
+            assert!(slot.is_none());
+        }
+    }
+
+    #[test]
+    fn h264_uses_the_moonlight_codec_name() {
+        let settings = Settings { codec: "h264".into(), ..Default::default() };
+        let args = stream_args(&settings, "laptop");
+        assert!(args.windows(2).any(|pair| pair == ["--video-codec", "H.264"]));
     }
 
     #[test]
@@ -281,12 +301,12 @@ mod tests {
             ..Default::default()
         };
         let args = stream_args(&s, "ai-pc");
-        assert!(args.contains(&"-4k".to_string()));
+        assert!(args.contains(&"-4K".to_string()));
         assert!(args.contains(&"-fps".to_string()));
         assert!(args.contains(&"120".to_string()));
         assert!(args.contains(&"80000".to_string()));
         assert!(args.contains(&"hevc".to_string()));
         assert!(args.contains(&"-hdr".to_string()));
-        assert_eq!(args.last().unwrap(), "Desktop");
+        assert_eq!(&args[..3], ["stream", "ai-pc", "Desktop"]);
     }
 }

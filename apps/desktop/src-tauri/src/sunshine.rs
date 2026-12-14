@@ -125,12 +125,14 @@ struct GithubRelease {
 struct GithubAsset {
     name: String,
     browser_download_url: String,
+    #[cfg(windows)]
+    digest: Option<String>,
 }
 
 #[cfg(any(windows, target_os = "linux"))]
 async fn latest_release(client: &reqwest::Client) -> Result<GithubRelease, String> {
     client
-        .get("https://api.github.com/repos/LizardByte/Sunshine/releases/latest")
+        .get("https://api.github.com/repos/SunshineStream/Sunshine/releases/latest")
         .send()
         .await
         .map_err(|e| format!("cannot reach GitHub: {e}"))?
@@ -147,7 +149,7 @@ async fn download_asset(
 ) -> Result<(), String> {
     // This file gets executed with installer privileges; make sure it is
     // really an upstream Sunshine asset before it lands on disk.
-    crate::release::verify_asset_url(url, "LizardByte", "Sunshine")?;
+    crate::release::verify_asset_url(url, "SunshineStream", "Sunshine")?;
     let bytes = client
         .get(url)
         .send()
@@ -157,6 +159,25 @@ async fn download_asset(
         .await
         .map_err(|e| format!("download failed: {e}"))?;
     std::fs::write(dest, &bytes).map_err(|e| e.to_string())
+}
+
+#[cfg(windows)]
+fn install_windows(installer: &std::path::Path, digest: &str) -> Result<(), String> {
+    use sha2::{Digest, Sha256};
+    let bytes = std::fs::read(installer).map_err(|e| e.to_string())?;
+    if crate::auth::hex(&Sha256::digest(bytes)) != digest {
+        return Err("Sunshine installer checksum mismatch".into());
+    }
+    let status = std::process::Command::new("powershell.exe")
+        .env("NODEDESK_INSTALLER", installer)
+        .args(["-NoProfile", "-NonInteractive", "-Command",
+            "$ErrorActionPreference='Stop'; $p=Start-Process -FilePath $env:NODEDESK_INSTALLER -ArgumentList '/S' -Verb RunAs -Wait -PassThru; exit $p.ExitCode"])
+        .status()
+        .map_err(|e| format!("Could not launch Sunshine installer: {e}"))?;
+    if !status.success() {
+        return Err("Sunshine setup was cancelled or failed".into());
+    }
+    Ok(())
 }
 
 /// Downloads and installs the latest upstream Sunshine release.
@@ -177,18 +198,15 @@ pub async fn ensure_installed(client: &reqwest::Client) -> Result<String, String
             })
             .ok_or("no Windows installer found in the latest Sunshine release")?;
 
-        let installer = std::env::temp_dir().join("nodedesk-sunshine-installer.exe");
+        let digest = asset.digest.as_deref().and_then(|d| d.strip_prefix("sha256:"))
+            .ok_or("Sunshine release is missing its installer checksum")?;
+        let installer = std::env::temp_dir().join(format!("nodedesk-{}.exe", crate::state::random_code(16)));
         download_asset(client, &asset.browser_download_url, &installer).await?;
 
-        // Upstream installer is NSIS-based: /S = silent (installs service,
-        // firewall rules and starts Sunshine).
-        let status = std::process::Command::new(&installer)
-            .arg("/S")
-            .status()
-            .map_err(|e| format!("failed to launch Sunshine installer: {e}"))?;
-        if !status.success() {
-            return Err("Sunshine installer returned an error".into());
-        }
+        // NodeDesk stays unprivileged. Only the verified installer requests UAC.
+        let result = install_windows(&installer, digest);
+        let _ = std::fs::remove_file(&installer);
+        result?;
 
         for _ in 0..60 {
             if is_installed() {
@@ -199,7 +217,6 @@ pub async fn ensure_installed(client: &reqwest::Client) -> Result<String, String
         if !is_installed() {
             return Err("Sunshine installer completed but sunshine.exe was not found".into());
         }
-        let _ = std::fs::remove_file(&installer);
         Ok(release.tag_name)
     }
 
@@ -265,6 +282,7 @@ pub async fn ensure_installed(client: &reqwest::Client) -> Result<String, String
 
 /// Generates random web-UI credentials and writes them via Sunshine's CLI.
 /// Stored in OS secure storage; never logged or exported.
+#[cfg(not(windows))]
 pub fn ensure_credentials() -> Result<(), String> {
     if crate::state::read_secret(CREDS_KEY).is_some() {
         return Ok(());
@@ -281,8 +299,47 @@ pub fn ensure_credentials() -> Result<(), String> {
     crate::state::store_secret(CREDS_KEY, &format!("{FIXED_USER}:{password}"))
 }
 
+/// Configure only a fresh local service. The CLI credential writer can
+/// replace an existing user's login and does not update the live service.
+#[cfg(windows)]
+pub async fn initialize_windows_api(client: &reqwest::Client) -> Result<(), String> {
+    for _ in 0..20 {
+        let result = client.get(format!("{SUNSHINE_API}/api/config"))
+            .timeout(std::time::Duration::from_secs(2)).send().await;
+        if let Ok(response) = result {
+            // An existing account is managed by its owner. PIN approval can
+            // still be completed in Sunshine when NodeDesk has no credentials.
+            if response.status() == reqwest::StatusCode::UNAUTHORIZED {
+                return Ok(());
+            }
+            if response.status().is_redirection()
+                && response.headers().get("location").is_some_and(|v| v == "/welcome")
+            {
+                let password = crate::state::random_code(24);
+                let reply = client.post(format!("{SUNSHINE_API}/api/password"))
+                    .header("Origin", SUNSHINE_API)
+                    .json(&serde_json::json!({
+                        "newUsername": FIXED_USER,
+                        "newPassword": password,
+                        "confirmNewPassword": password,
+                    }))
+                    .send().await.and_then(reqwest::Response::error_for_status)
+                    .map_err(|e| format!("Sunshine initialization failed: {e}"))?
+                    .json::<serde_json::Value>().await.map_err(|e| e.to_string())?;
+                if reply["status"] != true && reply["status"] != "true" {
+                    return Err("Sunshine rejected initial account setup".into());
+                }
+                return crate::state::store_secret(CREDS_KEY, &format!("{FIXED_USER}:{password}"));
+            }
+            return Err(format!("Unexpected Sunshine setup response ({})", response.status()));
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    }
+    Err("Sunshine did not become ready. Check its service and retry.".into())
+}
+
 fn auth_header() -> Result<String, String> {
-    let creds = crate::state::read_secret(CREDS_KEY).ok_or("Sunshine credentials not configured")?;
+    let creds = crate::state::read_secret(CREDS_KEY).ok_or("Approve the PIN in your existing Sunshine web interface at https://localhost:47990/pin")?;
     Ok(format!(
         "Basic {}",
         base64::engine::general_purpose::STANDARD.encode(creds)
@@ -299,23 +356,50 @@ pub fn clean_pin(pin: &str) -> Option<String> {
     }
 }
 
-/// Approves a pairing PIN the controller is showing. This is the same call
-/// Sunshine's own web UI makes — NodeDesk just removes the web-UI detour.
+/// Older Sunshine builds only accept POST on /api/pin. Never fall back
+/// after an authentication failure or an ambiguous pending request.
+async fn pairing_info(client: &reqwest::Client, path: &str) -> Result<Option<serde_json::Value>, String> {
+    let response = client.get(format!("{}/api/{path}", api_base()))
+        .header("Authorization", auth_header()?)
+        .send().await.map_err(|e| format!("Cannot reach Sunshine: {e}"))?;
+    if matches!(response.status().as_u16(), 404 | 405) {
+        return Ok(None);
+    }
+    let response = response.error_for_status().map_err(|e| format!("Sunshine access failed: {e}"))?;
+    response.json().await.map(Some).map_err(|_| "Check Sunshine web credentials on this host.".into())
+}
+
+fn pending_id(info: &serde_json::Value) -> Result<&str, String> {
+    let requests = info["pairings"].as_array().ok_or("Invalid Sunshine pairing response")?;
+    match requests.as_slice() {
+        [] => Err("No pending request yet. Wait for Moonlight to show the PIN, then retry.".into()),
+        [request] => request["id"].as_str()
+            .filter(|id| id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit()))
+            .ok_or_else(|| "Invalid Sunshine pairing identifier".into()),
+        _ => Err("Multiple clients are pairing. Close other pairing windows and retry.".into()),
+    }
+}
+
 pub async fn approve_pin(client: &reqwest::Client, pin: &str) -> Result<(), String> {
     let clean = clean_pin(pin).ok_or("PIN must be the 4 digits shown on the other computer")?;
-    let resp = client
-        .post(format!("{}/api/pin", api_base()))
-        .header("Authorization", auth_header()?)
-        .json(&serde_json::json!({ "pin": clean }))
-        .send()
-        .await
-        .map_err(|e| format!("cannot reach the Sunshine API: {e}"))?;
-
-    let body: serde_json::Value = resp.json().await.map_err(|e| e.to_string())?;
-    if body.get("status").and_then(|s| s.as_str()) == Some("true") {
+    let mut payload = serde_json::json!({ "pin": clean, "name": "NodeDesk" });
+    if let Some(info) = pairing_info(client, "pin").await? {
+        payload["pairing_id"] = pending_id(&info)?.into();
+    }
+    let mut request = client.post(format!("{}/api/pin", api_base()))
+        .header("Authorization", auth_header()?);
+    if let Some(csrf) = pairing_info(client, "csrf-token").await? {
+        let token = csrf["csrf_token"].as_str().ok_or("Invalid Sunshine CSRF response")?;
+        request = request.header("X-CSRF-Token", token);
+    }
+    let response = request.json(&payload).send().await
+        .and_then(reqwest::Response::error_for_status)
+        .map_err(|e| format!("Sunshine rejected the request: {e}"))?;
+    let body: serde_json::Value = response.json().await.map_err(|e| e.to_string())?;
+    if body["status"] == true || body["status"] == "true" {
         Ok(())
     } else {
-        Err("Sunshine rejected the PIN — check it matches the other computer".into())
+        Err("Sunshine rejected the PIN. Check it matches the other computer.".into())
     }
 }
 
@@ -332,6 +416,14 @@ pub async fn api_reachable(client: &reqwest::Client) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn requires_exactly_one_valid_pending_request() {
+        let request = serde_json::json!({"id":"0123456789abcdef0123456789abcdef"});
+        for requests in [serde_json::json!([]), serde_json::json!([{"id":"bad"}]), serde_json::json!([request,request])] {
+            assert!(pending_id(&serde_json::json!({"pairings":requests})).is_err());
+        }
+    }
 
     #[test]
     fn pin_cleaning() {

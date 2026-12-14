@@ -28,6 +28,18 @@ export default function ComputerCard({
 }) {
   const [busy, setBusy] = useState(false)
 
+  const connect = async () => {
+    setBusy(true)
+    try {
+      await api.connect(computer.address)
+      onOpen(computer)
+    } catch (error) {
+      onMessage(String(error), true)
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const wake = async () => {
     setBusy(true)
     try {
@@ -69,19 +81,19 @@ export default function ComputerCard({
         {computer.online ? (
           <>
             <button
-              onClick={() => onOpen(computer)}
+              onClick={() => void connect()}
+              disabled={busy}
               className="flex-1 rounded-lg bg-emerald-500 py-2.5 text-xs font-bold tracking-widest text-zinc-950 transition-colors hover:bg-emerald-400"
             >
-              CONNECT
+              {busy ? 'STARTING…' : 'CONNECT'}
             </button>
-            {!computer.hasAccessCode && (
-              <button
-                onClick={() => onPair(computer)}
-                className="flex items-center gap-1.5 rounded-lg border border-zinc-700 px-4 py-2.5 text-xs font-bold tracking-widest text-zinc-300 transition-colors hover:bg-zinc-800"
-              >
-                <Link2 className="h-3.5 w-3.5" /> PAIR
-              </button>
-            )}
+            <button
+              disabled={busy}
+              onClick={() => onPair(computer)}
+              className="flex items-center gap-1.5 rounded-lg border border-zinc-700 px-4 py-2.5 text-xs font-bold tracking-widest text-zinc-300 transition-colors hover:bg-zinc-800"
+            >
+              <Link2 className="h-3.5 w-3.5" /> PAIR
+            </button>
           </>
         ) : (
           <button

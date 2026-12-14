@@ -376,6 +376,7 @@ async fn terminal_exec(
 /// Router with all agent routes (extracted for integration tests).
 pub fn router(ctx: Arc<AgentCtx>) -> Router {
     Router::new()
+        .route("/health", get(|| async { StatusCode::NO_CONTENT }))
         .route("/metrics", get(metrics))
         .route("/power", post(power))
         .route("/files/list", get(files_list))
@@ -577,6 +578,19 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn dashboard_refreshes_do_not_lock_out_a_new_device() {
+        let ctx = test_ctx();
+        let app = router(ctx);
+        for _ in 0..100 {
+            let probe = Request::builder().uri("/health").body(Body::empty()).unwrap();
+            let response = app.clone().oneshot(probe).await.unwrap();
+            assert_eq!(response.status(), StatusCode::NO_CONTENT);
+        }
+        let response = app.oneshot(authed("/metrics")).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+    }
+
+    #[tokio::test]
     async fn serves_metrics_with_a_valid_signature() {
         let resp = router(test_ctx()).oneshot(authed("/metrics")).await.unwrap();
         assert_eq!(resp.status(), StatusCode::OK);
@@ -617,7 +631,7 @@ mod tests {
         let _env = crate::state::testenv::lock();
         let target = std::env::temp_dir().join("nodedesk-agent-escape.bin");
         let _ = std::fs::remove_file(&target);
-        let p = target.to_string_lossy().replace('\\', "/");
+        let p = crate::client::encode(&target.to_string_lossy());
 
         let uri = format!("/files/upload?path={p}&offset=0");
         let resp = router(test_ctx())
@@ -638,8 +652,8 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         std::env::set_var("NODEDESK_INCOMING_DIR", dir.to_string_lossy().to_string());
 
-        let path = dir.join("roundtrip.bin");
-        let p = path.to_string_lossy().replace('\\', "/");
+        let path = dir.join("roundtrip #1 & 2.bin");
+        let p = crate::client::encode(&path.to_string_lossy());
 
         let up = router(test_ctx())
             .oneshot(signed(CODE, "POST", &format!("/files/upload?path={p}&offset=0"), b"hello "))

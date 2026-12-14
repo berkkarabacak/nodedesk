@@ -14,7 +14,7 @@
 #![cfg(test)]
 
 use crate::{agent, auth, client, discovery, files, state, sunshine, terminal};
-use axum::{extract::State, response::IntoResponse, routing::post, Json, Router};
+use axum::{extract::State, response::IntoResponse, routing::get, Json, Router};
 use std::sync::mpsc;
 
 /// Starts a simulated machine: a NodeDesk agent on an ephemeral port.
@@ -34,13 +34,22 @@ async fn spawn_mock_sunshine() -> (u16, mpsc::Receiver<String>) {
     let (tx, rx) = mpsc::channel::<String>();
     async fn pin_handler(
         State(tx): State<mpsc::Sender<String>>,
+        headers: axum::http::HeaderMap,
         Json(body): Json<serde_json::Value>,
     ) -> impl IntoResponse {
+        assert_eq!(headers["x-csrf-token"], "test-token");
+        assert_eq!(body["pairing_id"], "0123456789abcdef0123456789abcdef");
+        assert_eq!(body["name"], "NodeDesk");
         let pin = body.get("pin").and_then(|p| p.as_str()).unwrap_or("").to_string();
         let _ = tx.send(pin);
-        Json(serde_json::json!({ "status": "true" }))
+        Json(serde_json::json!({ "status": true }))
     }
-    let app = Router::new().route("/api/pin", post(pin_handler)).with_state(tx);
+    let app = Router::new()
+        .route("/api/csrf-token", get(|| async { Json(serde_json::json!({"csrf_token":"test-token"})) }))
+        .route("/api/pin", get(|| async {
+            Json(serde_json::json!({"pairings":[{"id":"0123456789abcdef0123456789abcdef"}]}))
+        }).post(pin_handler))
+        .with_state(tx);
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
     let port = listener.local_addr().unwrap().port();
     tokio::spawn(async move {
