@@ -15,3 +15,18 @@ jobs:
           persist-credentials: false
       - shell: pwsh
         run: ./installer/windows/voice.ps1 -Destination "$env:RUNNER_TEMP/Voice" -SelfTest
+      - name: Simulate a headset with generated audio and a separate Windows test app
+        shell: pwsh
+        run: |
+          # Only the disposable test build replaces headset playback with a null sink.
+          # The restricted grammar, stdin, status pipe, desktop and indicator run unchanged.
+          $src = "apps/desktop/voice/Voice.cs"
+          $code = (Get-Content $src -Raw).Replace("speech.SetOutputToDefaultAudioDevice();","speech.SetOutputToNull();").Replace("speech.Speak(reply);","Console.Error.WriteLine(reply); speech.Speak(reply);")
+          Set-Content $src $code -Encoding utf8
+          ./installer/windows/voice.ps1 -Destination "$env:RUNNER_TEMP/Simulated"
+          $speech = (Get-ChildItem "$env:WINDIR/Microsoft.NET/assembly/GAC_*/System.Speech/v4.*/System.Speech.dll" | Select-Object -First 1).FullName
+          & "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe" /nologo /platform:x64 /target:exe "/out:$env:RUNNER_TEMP/Simulated/Headset.exe" "/reference:$speech" /r:System.Windows.Forms.dll /r:System.Drawing.dll installer/Headset.cs
+          if ($LASTEXITCODE -ne 0) { throw 'Fixture compilation failed' }
+          cd "$env:RUNNER_TEMP/Simulated"
+          ./Headset.exe
+          if ($LASTEXITCODE -ne 0) { throw 'Headset simulation failed' }
