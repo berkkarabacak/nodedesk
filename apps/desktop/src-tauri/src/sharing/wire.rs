@@ -239,6 +239,15 @@ mod tests {
             assert!(matches!(bi.recv().await, Some(Data::Text(t)) if t==big));
             assert!(matches!(ai.recv().await, Some(Data::Text(t)) if t==sample));
             assert!(matches!(bi.recv().await, Some(Data::Voice(p)) if p==pcm));
+            for i in 0..50_u8 {
+                let frame = vec![i; PCM_BYTES];
+                atx.send(Data::Voice(frame.clone())).await.unwrap();
+                if i % 10 == 0 {
+                    btx.send(Data::Text(sample.clone())).await.unwrap();
+                    assert!(matches!(ai.recv().await, Some(Data::Text(t)) if t==sample));
+                }
+                assert!(matches!(bi.recv().await, Some(Data::Voice(p)) if p==frame));
+            }
             drop(atx);
             assert!(one.await.unwrap().is_err());
             assert!(two.await.unwrap().is_err());

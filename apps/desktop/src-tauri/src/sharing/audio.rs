@@ -410,7 +410,7 @@ mod tests {
         let sample = (-1234_i16).to_le_bytes();
         let packet = sample.repeat(MAX_FRAME / 2);
         assert_eq!(packet.len(), MAX_FRAME);
-        assert!(packet.chunks_exact(2).all(|s| i16::from_le_bytes([s[0], s[1]]) == -1234));
+        assert!(packet.as_chunks::<2>().0.iter().all(|s| i16::from_le_bytes(*s) == -1234));
     }
 
     #[test]
@@ -422,6 +422,15 @@ mod tests {
             "CABLE Input (Built-in Audio)", "Speakers (VB-Audio Virtual Cable)"] {
             assert!(!cable_pin(other, RENDER));
         }
+    }
+
+    #[test]
+    #[ignore = "expects a disposable Windows runner without VB-CABLE"]
+    fn disposable_windows_never_falls_back_to_speakers() {
+        assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
+        assert_eq!(std::env::var("RUNNER_ENVIRONMENT").as_deref(), Ok("github-hosted"));
+        assert!(!available());
+        assert!(Playback::start().is_err());
     }
 
     #[test]

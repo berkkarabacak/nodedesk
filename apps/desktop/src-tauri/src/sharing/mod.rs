@@ -255,6 +255,7 @@ async fn run(state: &AppState, session: &str, id: &str, offer: Option<Features>,
 fn devices(controller: bool, features: Features, tx: mpsc::Sender<Data>,
            mut rx: mpsc::Receiver<Data>) -> Result<(), String> {
     use std::time::Instant;
+    if tx.is_closed() { return Ok(()); }
     let mut clip = features.clipboard.then(clipboard::Clipboard::new).transpose()?;
     let mut capture = (controller && features.microphone).then(audio::Capture::start).transpose()?;
     let mut playback = (!controller && features.microphone).then(audio::Playback::start).transpose()?;

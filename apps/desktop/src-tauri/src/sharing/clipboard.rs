@@ -226,24 +226,26 @@ mod tests {
         assert!(!valid(""));
     }
 
+    fn copy(sample: &str, private: bool) {
+        let owner = Owner::new().unwrap();
+        let open = Open::acquire(Some(&owner)).unwrap();
+        // SAFETY: the test holds exclusive clipboard access on the runner.
+        assert_ne!(unsafe { EmptyClipboard() }, 0);
+        if private {
+            let format = register("CanIncludeInClipboardHistory").unwrap();
+            open.write(format, Allocation::new(&[0, 0]).unwrap()).unwrap();
+        }
+        let units: Vec<_> = sample.encode_utf16().chain([0]).collect();
+        open.write(CF_UNICODETEXT, Allocation::new(&units).unwrap()).unwrap();
+    }
+
     #[test]
     #[ignore = "replaces the clipboard on a disposable GitHub-hosted Windows runner"]
     fn disposable_windows_clipboard_roundtrip() {
         assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
         assert_eq!(std::env::var("RUNNER_ENVIRONMENT").as_deref(), Ok("github-hosted"));
         let sample = "İstanbul 🖥\r\n東京";
-        let copy = |private: bool| {
-            let owner = Owner::new().unwrap();
-            let open = Open::acquire(Some(&owner)).unwrap();
-            // SAFETY: the test holds exclusive clipboard access on the runner.
-            assert_ne!(unsafe { EmptyClipboard() }, 0);
-            if private {
-                let format = register("CanIncludeInClipboardHistory").unwrap();
-                open.write(format, Allocation::new(&[0, 0]).unwrap()).unwrap();
-            }
-            let units: Vec<_> = sample.encode_utf16().chain([0]).collect();
-            open.write(CF_UNICODETEXT, Allocation::new(&units).unwrap()).unwrap();
-        };
+        let copy = |private| copy(sample, private);
         copy(false);
         let mut clipboard = Clipboard::new().unwrap();
         assert_eq!(clipboard.poll().unwrap(), None);
@@ -258,5 +260,50 @@ mod tests {
         let open = Open::acquire(None).unwrap();
         assert!(available(clipboard.exclude));
         assert_eq!(open.read_text().unwrap(), "remote ✓");
+    }
+
+    #[tokio::test]
+    #[ignore = "uses the Windows clipboard on a disposable GitHub-hosted runner"]
+    async fn disposable_windows_encrypted_clipboard_session() {
+        use super::super::{devices, wire::{Channel, Data, Features}};
+        use tokio::{net::{TcpListener, TcpStream}, sync::mpsc, time::{sleep, timeout}};
+        assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
+        assert_eq!(std::env::var("RUNNER_ENVIRONMENT").as_deref(), Ok("github-hosted"));
+        timeout(Duration::from_secs(10), async {
+            let features = Features { clipboard: true, microphone: false };
+            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let mut client = TcpStream::connect(listener.local_addr().unwrap()).await.unwrap();
+            let (mut host, _) = listener.accept().await.unwrap();
+            let (a, b) = tokio::join!(
+                Channel::negotiate(&mut client, Some(features)),
+                Channel::negotiate(&mut host, None)
+            );
+            let (a, b) = (a.unwrap(), b.unwrap());
+            assert_eq!(a.code, b.code);
+            let host_channel = b.approved(&mut host).await.unwrap();
+            let client_channel = a.approved(&mut client).await.unwrap();
+            let (remote, out) = mpsc::channel(8);
+            let (incoming, mut observed) = mpsc::channel(8);
+            let (tx, outgoing) = mpsc::channel(8);
+            let (received, rx) = mpsc::channel(8);
+            copy("pre-existing", false);
+            let worker = tokio::task::spawn_blocking(move || devices(false, features, tx, rx));
+            let one = tokio::spawn(client_channel.pump(client, out, incoming));
+            let two = tokio::spawn(host_channel.pump(host, outgoing, received));
+            remote.send(Data::Text("incoming ✓".into())).await.unwrap();
+            loop {
+                let text = Open::acquire(None).and_then(|open| open.read_text());
+                if text.as_deref() == Some("incoming ✓") { break; }
+                sleep(Duration::from_millis(20)).await;
+            }
+            sleep(Duration::from_millis(200)).await;
+            assert!(observed.try_recv().is_err(), "initial text or echo");
+            copy("return 東京", false);
+            assert!(matches!(observed.recv().await, Some(Data::Text(t)) if t == "return 東京"));
+            drop(remote);
+            assert!(one.await.unwrap().is_err());
+            assert!(two.await.unwrap().is_err());
+            worker.await.unwrap().unwrap();
+        }).await.expect("timed out waiting for the encrypted clipboard session");
     }
 }
