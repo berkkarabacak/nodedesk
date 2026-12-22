@@ -27,6 +27,12 @@ try {
     assert(mine.length >= 3 && mine.every(link=>link===download))
     assert.equal(await page.getByRole('button',{name:'My PCs'}).getAttribute('aria-pressed'), 'true')
     assert(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth + 1))
+    await page.getByText('Can I copy and paste between PCs?',{exact:true}).click()
+    await page.getByText('Sync text both ways',{exact:true}).waitFor()
+    await page.getByText('Can I use my microphone in a remote call?',{exact:true}).click()
+    await page.getByText('CABLE Output',{exact:true}).waitFor()
+    assert.equal(await page.getByRole('link',{name:'VB-CABLE',exact:true}).getAttribute('href'), 'https://vb-audio.com/Cable/')
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth + 1))
     assert.deepEqual(errors,[])
     console.log('Personal default, friend guide, helper steps, Windows links, private tour and page width verified at',width)
   }
