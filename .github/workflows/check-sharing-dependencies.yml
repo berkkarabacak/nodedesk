@@ -1,0 +1,21 @@
+name: Check sharing dependencies
+on:
+  push:
+    branches: [test/personal-windows]
+permissions:
+  contents: read
+jobs:
+  lock:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Resolve native dependency graph
+        working-directory: apps/desktop/src-tauri
+        run: |
+          cargo metadata --format-version 1 --filter-platform x86_64-pc-windows-msvc >/dev/null
+          git diff --stat
+          sha256sum Cargo.lock
+          gzip -nc Cargo.lock | base64 -w 2600 | sed 's/^/LOCK:/'
