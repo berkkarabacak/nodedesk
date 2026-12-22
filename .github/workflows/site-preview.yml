@@ -32,7 +32,9 @@ jobs:
           cd staging/website
           npm ci
           npm run build
-          npx vite preview --host 127.0.0.1 --port 4173 &
+          mkdir -p "$RUNNER_TEMP/preview/nodedesk"
+          cp -r dist/. "$RUNNER_TEMP/preview/nodedesk/"
+          python3 -m http.server 4173 --bind 127.0.0.1 --directory "$RUNNER_TEMP/preview" &
           cd ../..
           curl --retry 10 --retry-connrefused -fsS "$TEST_BASE" >/dev/null
           node installer/check-download.mjs
