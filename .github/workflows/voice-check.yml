@@ -1,0 +1,17 @@
+name: Test offline voice
+on:
+  push:
+    branches: [test/personal-windows]
+    paths: ['.github/workflows/voice-check.yml', 'installer/windows/voice.ps1', 'apps/desktop/voice/**']
+permissions:
+  contents: read
+jobs:
+  voice:
+    runs-on: windows-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - shell: pwsh
+        run: ./installer/windows/voice.ps1 -Destination "$env:RUNNER_TEMP/Voice" -SelfTest
