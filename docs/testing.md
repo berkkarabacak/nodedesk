@@ -25,6 +25,15 @@ Use two Windows x64 computers you control. Keep local access to the host during 
 6. If you need access after restart, review the Tailscale **Keep connected** option. Restart the host and record when video and input become available. Verify the behavior at Windows sign-out separately.
 7. Test revocation only on a host where removing **every** Sunshine pairing is acceptable. Revoke all pairings and confirm the previous controller cannot resume without approval. Pair again if needed.
 
+## Clipboard and microphone checks for the current branch
+
+These are manual checks, outside the preview results above. Use the same build with sharing controls on both PCs. Connect to a saved Windows host through **My computers** on the same Tailscale account. Use disposable text and turn off other clipboard sync tools for the test.
+
+1. **Consent.** Confirm both options start unchecked. Select **Sync text both ways** and choose **Start sharing**. Check that the controller listens on TCP 47804 only on its Tailscale IP while awaiting a connection. On the host, select the controller and choose **Review request**. Verify the requested features and six digits on both PCs. Cancel once and let another request expire after two minutes. Neither should transfer content.
+2. **Text only.** Copy different text on each PC before approval. Request again, confirm matching digits and choose **Allow** on the host. Verify both clipboards retain their previous contents. Copy fresh text such as `İstanbul ✓` and paste on the other PC, then reverse direction. Check that an image, a file and text over 60 KiB in UTF-8 each leave the receiving clipboard unchanged. No microphone or driver should be needed.
+3. **Microphone only.** With no cable on the host, verify a microphone request blocks **Allow**. Cancel. Install standard [VB-CABLE](https://vb-audio.com/Cable/) on the host, restart Windows and reconnect. Select **CABLE Output** in the host call app. Request **Send my microphone**. Check that the input meter responds to the controller’s default microphone only after approval. Confirm copied text stays local and the host microphone is never sent back.
+4. **Both features.** Approve both together and copy text while speaking. Check the sharing indicators on both PCs. Try **Stop sharing** from each side in separate sessions, then disconnect during sharing. Verify both transfers end, the listener closes and reconnecting requires new approval. In a long session, check that sharing ends after four hours.
+
 ## Reporting problems
 
 Record the build, both Windows versions, display and GPU models, the failing step and whether the same action works locally. Remove account names, addresses, tokens, PINs and screenshots of private content before [filing a bug](https://github.com/berkkarabacak/nodedesk/issues/new/choose). Report security issues [privately](../SECURITY.md).

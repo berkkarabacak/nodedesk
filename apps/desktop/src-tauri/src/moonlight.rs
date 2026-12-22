@@ -2,7 +2,7 @@
 //!
 //! NodeDesk drives the real, unmodified Moonlight client for pairing and
 //! streaming. That gives v1 hardware H.264/HEVC/AV1 decoding, 4K, HDR, high
-//! refresh, gamepad/mouse/keyboard input and clipboard sync — all upstream.
+//! refresh and gamepad/mouse/keyboard input.
 
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -157,6 +157,7 @@ pub fn stream_args(settings: &Settings, host: &str) -> Vec<String> {
 
 pub struct Stream {
     host: String,
+    personal: Option<String>,
     child: Child,
 }
 
@@ -175,7 +176,14 @@ pub fn active_host(state: &AppState) -> Result<Option<String>, String> {
     running(&mut slot)
 }
 
-pub fn start_stream(state: &AppState, exe: PathBuf, settings: &Settings, host: &str) -> Result<(), String> {
+pub fn personal_pid(state: &AppState, host: &str, id: &str) -> Result<u32, String> {
+    let mut slot = state.stream_child.lock().map_err(|e| e.to_string())?;
+    running(&mut slot)?;
+    slot.as_ref().filter(|s| s.host == host && s.personal.as_deref() == Some(id))
+        .map(|s| s.child.id()).ok_or_else(|| "Connect to this PC in My computers first.".into())
+}
+
+pub fn start_stream(state: &AppState, exe: PathBuf, settings: &Settings, host: &str, personal: Option<String>) -> Result<(), String> {
     let mut slot = state.stream_child.lock().map_err(|e| e.to_string())?;
     if let Some(active) = running(&mut slot)? {
         return Err(format!("Moonlight is already open for {active}. Disconnect it first."));
@@ -184,7 +192,7 @@ pub fn start_stream(state: &AppState, exe: PathBuf, settings: &Settings, host: &
         .args(stream_args(settings, host))
         .spawn()
         .map_err(|e| format!("failed to start Moonlight: {e}"))?;
-    *slot = Some(Stream { host: host.to_owned(), child });
+    *slot = Some(Stream { host: host.to_owned(), personal, child });
     Ok(())
 }
 
@@ -215,7 +223,7 @@ mod tests {
             let child = Command::new(std::env::current_exe().unwrap())
                 .args(["--list", "--exact", "no-such-test"])
                 .stdout(Stdio::null()).spawn().unwrap();
-            let mut slot = Some(Stream { host: "laptop".into(), child });
+            let mut slot = Some(Stream { host: "laptop".into(), personal: None, child });
             slot.as_mut().unwrap().child.wait().unwrap();
             assert_eq!(running(&mut slot).unwrap(), None);
             assert!(slot.is_none());

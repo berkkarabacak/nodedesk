@@ -2,9 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { ArrowUpRight, ChevronRight, CircleHelp, Laptop, LoaderCircle, Monitor, MonitorSmartphone, RefreshCw, ShieldCheck } from 'lucide-react'
 import { api, onEvent, type HeadlessStatus } from './lib/api'
+import Sharing from './Sharing'
 
 type Device = { id: string; name: string; address: string; online: boolean; paired: boolean }
-type Account = {
+export type Account = {
   state: string; email: string; localId: string; devices: Device[]; managedHost: boolean
   hosting: boolean; running: boolean; keepAwake: boolean; active?: string | null
 }
@@ -27,6 +28,7 @@ export default function Personal({ onSupport, onAdvanced }: Props) {
   const [confirm, setConfirm] = useState<'enable' | 'revoke' | null>(null)
   const [pin, setPin] = useState('')
   const [incoming, setIncoming] = useState('')
+  const [sharing, setSharing] = useState(false)
   const sequence = useRef(0)
   const refresh = useCallback(async () => {
     const ticket = ++sequence.current
@@ -64,7 +66,7 @@ export default function Personal({ onSupport, onAdvanced }: Props) {
   }
   const signedIn = account?.state === 'Running'
   const missing = account?.state === 'Missing'
-  const disabled = !!busy
+  const disabled = !!busy || sharing
   const pair = (d: Device) => run('Pairing with ' + d.name, async () => {
     const unlisten = await onEvent('pair-pin', (value: string) => setPin(value))
     try { await invoke('personal_pair', { id: d.id }) } finally { unlisten() }
@@ -79,6 +81,7 @@ export default function Personal({ onSupport, onAdvanced }: Props) {
       <button disabled={disabled} className={secondary} onClick={onSupport}><CircleHelp size={16} />Internet support</button>
       <button disabled={disabled} className="text-sm text-zinc-400 hover:text-white" onClick={onAdvanced}>Advanced LAN</button>
     </header>
+    <Sharing account={account} localName={hostName} disabled={!!busy} onActivity={setSharing}/>
     {(networkError || error) && <div role="alert" className="mb-4 rounded-xl border border-amber-800/60 bg-amber-950/40 p-4 text-sm text-amber-200">
       {networkError || error} <button className="ml-2 underline" onClick={() => { setError(''); void refresh() }}>Refresh</button>
     </div>}
@@ -115,7 +118,7 @@ export default function Personal({ onSupport, onAdvanced }: Props) {
       </div>
       {account.active && <div className="mb-4 flex items-center justify-between rounded-xl bg-emerald-950 p-4">
         <span className="text-sm text-emerald-200">Moonlight open · {account.devices.find(d => d.address === account.active)?.name ?? account.active}</span>
-        <button className={secondary} disabled={disabled} onClick={() => void run('Closing Moonlight…', () => api.disconnect(account.active ?? undefined))}>Disconnect</button>
+        <button className={secondary} disabled={!!busy} onClick={() => void run('Closing Moonlight…', () => api.disconnect(account.active ?? undefined))}>Disconnect</button>
       </div>}
       <section aria-label="Remote PCs" className={panel + ' mb-6 divide-y divide-zinc-800'}>
         {account.devices.length === 0 && <div className="flex items-center gap-5 px-6 py-7">
@@ -165,7 +168,7 @@ export default function Personal({ onSupport, onAdvanced }: Props) {
       </section>
     </>}
     {account?.managedHost && <div className="mt-4 text-sm">
-      {confirm !== 'revoke' ? <button className="text-rose-300 hover:underline" disabled={disabled} onClick={() => setConfirm('revoke')}>Revoke all pairings on this PC</button> :
+      {confirm !== 'revoke' ? <button className="text-rose-300 hover:underline" disabled={!!busy} onClick={() => setConfirm('revoke')}>Revoke all pairings on this PC</button> :
         <div className={panel + ' p-4'}><p className="mb-3 text-zinc-300">Remove all Sunshine clients, including LAN pairings, and end active Sunshine sessions? Sunshine and Tailscale will stay installed.</p>
           <div className="flex gap-3"><button className="rounded-xl bg-rose-300 px-4 py-2 font-semibold text-zinc-950" onClick={() => void run('Removing pairings…', () => invoke('personal_revoke'), 'All Sunshine clients removed. Pair again to restore access.')}>Revoke all</button><button className={secondary} onClick={() => setConfirm(null)}>Cancel</button></div>
         </div>}

@@ -40,6 +40,12 @@ project. “Sunshine” and “Moonlight” are referenced descriptively.
 
 - <https://lucide.dev> — License: ISC
 
+### snow
+
+- <https://github.com/mcginty/snow> — Apache-2.0 or MIT. NodeDesk uses this
+  Rust implementation of the Noise Protocol Framework to encrypt clipboard
+  and microphone sharing in **My computers**.
+
 ## Inherited via upstream builds
 
 Sunshine/Moonlight builds bundle components under their own licenses
@@ -55,6 +61,13 @@ upstream projects' own THIRD-PARTY notices for the authoritative list.
   NodeDesk. With explicit approval, NodeDesk can download the Windows MSI
   directly from pkgs.tailscale.com and verify its pinned SHA-256. It uses
   the installed Tailscale CLI for authentication and device discovery. Tailscale's own terms and licenses apply to its software.
+
+### VB-Audio VB-CABLE
+
+- <https://vb-audio.com/Cable/> — The standard VB-CABLE Windows driver is an
+  optional third-party component for receiving microphone audio on the host.
+  NodeDesk links to VB-Audio for separate installation. The driver is not
+  bundled. VB-Audio’s terms apply.
 
 ---
 

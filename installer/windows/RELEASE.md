@@ -11,6 +11,14 @@ Your list shows Windows devices on your Tailscale account, including PCs still n
 
 This preview still needs physical testing across two laptops, including closed-lid display and reconnect after reboot. NodeDesk is open source. The Tailscale account and network are an external service.
 
+### New in 1.6 · Session sharing
+
+Install this version on both PCs. While connected in **My computers**, choose **Sync text both ways** or **Send my microphone**, then **Start sharing**. Open NodeDesk on the remote desktop, choose the requesting PC and **Review request**. Compare the six digits on both computers and choose **Allow** only if they match.
+
+- Newly copied plain text (up to 60 KiB) replaces the other clipboard, including ordinary text that contains passwords. Avoid copying secrets while sharing. Images and files stay local.
+- To use your local default microphone in remote apps, install [VB-CABLE](https://vb-audio.com/Cable/) once on the remote PC and restart Windows. Leave the device names unchanged, select **CABLE Output** as the microphone in the remote call app and keep your usual speakers. The optional driver is separate. Text sharing needs no audio driver.
+- Use **Stop sharing** on either PC. Sharing also ends on disconnect or after four hours. Requests expire in two minutes. These options apply only to personal Windows sessions. Check the [two-PC test guide](https://github.com/berkkarabacak/nodedesk/blob/main/docs/testing.md) before relying on them.
+
 ### Help someone over the internet
 
 1. Open **Internet support** on both computers. No VPN, port forwarding, hosted desktop service or agent password is required. The default relay is experimental and can go offline. Both people can use the same self-hosted HTTPS relay under **Relay settings**.

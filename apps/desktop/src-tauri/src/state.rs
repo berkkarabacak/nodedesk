@@ -34,7 +34,6 @@ pub struct Settings {
     pub start_on_boot: bool,
     #[serde(default)]
     pub auto_headless: bool,
-    pub clipboard_sync: bool,
     pub tailscale_enabled: bool,
     pub codec: String,      // "auto" | "h264" | "hevc" | "av1"
     pub bitrate_mbps: u32,
@@ -60,7 +59,6 @@ impl Default for Settings {
             mode: "both".into(),
             start_on_boot: true,
             auto_headless: false,
-            clipboard_sync: true,
             tailscale_enabled: true,
             codec: "auto".into(),
             bitrate_mbps: 40,
@@ -92,6 +90,7 @@ pub struct AppState {
     pub http: reqwest::Client,
     /// Insecure (self-signed-accepting) client — ONLY for 127.0.0.1 Sunshine API.
     pub http_local: reqwest::Client,
+    pub sharing: crate::sharing::Sessions,
     /// Running Moonlight stream process, if we started one.
     pub stream_child: Mutex<Option<crate::moonlight::Stream>>,
     pub moonlight_setup: tokio::sync::Mutex<()>,
@@ -120,6 +119,7 @@ impl AppState {
             settings: RwLock::new(settings),
             http,
             http_local,
+            sharing: Default::default(),
             stream_child: Mutex::new(None),
             moonlight_setup: tokio::sync::Mutex::new(()),
             transfer_cancel: std::sync::atomic::AtomicBool::new(false),
@@ -340,13 +340,13 @@ mod tests {
             "resolution":"auto","hdr":false,"hostCodes":{"10.0.0.2":"OLD-CODE"}}"#;
         let s: Settings = serde_json::from_str(text).unwrap();
         assert_eq!(s.legacy_host_codes.get("10.0.0.2").unwrap(), "OLD-CODE");
+        assert!(!serde_json::to_string(&s).unwrap().contains("clipboardSync"));
     }
 
     #[test]
     fn defaults_match_spec() {
         let s = Settings::default();
         assert_eq!(s.mode, "both");
-        assert!(s.clipboard_sync);
         assert!(s.tailscale_enabled);
         assert_eq!(s.codec, "auto");
     }

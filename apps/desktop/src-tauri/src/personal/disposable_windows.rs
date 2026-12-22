@@ -82,7 +82,7 @@ async fn initialize_host_and_check_local_management() {
     let mut connected = 0;
     for attempt in 1..=2 {
         let prior = std::fs::read_to_string(&log).unwrap_or_default().matches("CLIENT CONNECTED").count();
-        moonlight::start_stream(&state, exe.clone(), &settings, "127.0.0.1").unwrap();
+        moonlight::start_stream(&state, exe.clone(), &settings, "127.0.0.1", None).unwrap();
         let mut busy = false;
         let mut joined = false;
         for _ in 0..30 {

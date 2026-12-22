@@ -26,6 +26,8 @@ pub struct Account {
     state: String,
     email: String,
     local_id: String,
+    #[serde(skip)]
+    local_ip: Option<Ipv4Addr>,
     devices: Vec<Device>,
     managed_host: bool,
     hosting: bool,
@@ -61,6 +63,7 @@ fn parse(status: &Value) -> Account {
         return out;
     }
     out.local_id = field(me,"ID").to_string();
+    out.local_ip = private_ip(me);
     out.email = field(&status["User"][owner.to_string()], "LoginName").to_string();
     if out.email.is_empty() {
         out.state = "NotPersonal".into();
@@ -146,8 +149,15 @@ fn login_url(url: &str) -> bool {
     })
 }
 
+const CABLE_URL: &str = "https://vb-audio.com/Cable/";
+
+#[tauri::command]
+pub fn open_cable() -> Result<(),String> {
+    open_browser(CABLE_URL)
+}
+
 fn open_browser(url: &str) -> Result<(),String> {
-    if !login_url(url) && url != "https://login.tailscale.com/admin/machines" && url != "https://tailscale.com/terms" {
+    if url != CABLE_URL && !login_url(url) && url != "https://login.tailscale.com/admin/machines" && url != "https://tailscale.com/terms" {
         return Err("Unexpected sign-in location. Use the Tailscale tray icon to sign in.".into());
     }
     let root = PathBuf::from(std::env::var_os("SystemRoot").ok_or("Windows required.")?);
@@ -339,6 +349,7 @@ pub async fn personal_revoke(state: tauri::State<'_, AppState>) -> Result<(), St
     if state.settings.read().map_err(|e| e.to_string())?.personal_host.is_empty() {
         return Err("No personal host is configured.".into());
     }
+    state.sharing.stop();
     sunshine::revoke_all(&state.http_local).await?;
     state.settings.write().map_err(|e| e.to_string())?.personal_host.clear();
     state.save_settings();
@@ -375,7 +386,44 @@ pub async fn personal_connect(app: AppHandle, id: String) -> Result<(), String> 
     if !state.settings.read().map_err(|e| e.to_string())?.personal_devices.contains(&bookmark) {
         return Err("Pair this computer before connecting.".into());
     }
-    crate::connect_computer(app.clone(), target.address.clone()).await
+    crate::launch(app.clone(), target.address.clone(), Some(id)).await
+}
+
+#[derive(PartialEq, Eq)]
+pub(crate) struct SharingRoute {
+    pub local: Ipv4Addr,
+    pub peer: Ipv4Addr,
+    pub name: String,
+    pub pid: Option<u32>,
+    local_id: String,
+    owner: String,
+}
+
+pub(crate) async fn sharing_route(state: &AppState, id: &str, controller: bool) -> Result<SharingRoute, String> {
+    let account = fresh().await?;
+    let target = account.target(id)?;
+    let local = account.local_ip.ok_or("No personal network address.")?;
+    let peer = target.address.parse().map_err(|_| "Invalid personal network address.")?;
+    if local == peer { return Err("Choose another computer.".into()); }
+    let pid = if controller {
+        let saved = key(&account.local_id, target);
+        if !state.settings.read().map_err(|e| e.to_string())?.personal_devices.contains(&saved) {
+            return Err("Pair this PC first.".into());
+        }
+        Some(moonlight::personal_pid(state, &target.address, id)?)
+    } else {
+        verify_host(&account, state)?;
+        let idle = "Connect from your other PC first. Keep the desktop stream open.";
+        let reply = state.http_local.get("http://127.0.0.1:47989/serverinfo")
+            .timeout(Duration::from_secs(3)).send().await
+            .and_then(reqwest::Response::error_for_status).map_err(|_| idle)?;
+        if !reply.text().await.map_err(|_| idle)?.contains("SUNSHINE_SERVER_BUSY") {
+            return Err(idle.into());
+        }
+        None
+    };
+    Ok(SharingRoute { local, peer, name: target.name.clone(), pid,
+        local_id: account.local_id, owner: account.email })
 }
 
 #[cfg(test)]
@@ -395,6 +443,7 @@ mod tests {
     fn personal_devices_are_bound_to_local_id_remote_id_and_ip() {
         let a = parse(&status());
         assert_eq!(a.email, "me@example.com");
+        assert_eq!(a.local_ip.unwrap().to_string(), "100.82.1.1");
         let pc = a.target("laptop").unwrap();
         assert_eq!(pc.address, "100.82.1.2");
         assert!(!pc.paired);

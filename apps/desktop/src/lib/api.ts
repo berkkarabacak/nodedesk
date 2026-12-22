@@ -37,7 +37,6 @@ export interface Settings {
   mode: UsageMode
   startOnBoot: boolean
   autoHeadless?: boolean
-  clipboardSync: boolean
   tailscaleEnabled: boolean
   codec: 'auto' | 'h264' | 'hevc' | 'av1'
   bitrateMbps: number
@@ -51,7 +50,6 @@ export interface Settings {
 export const defaultSettings: Settings = {
   mode: 'both',
   startOnBoot: true,
-  clipboardSync: true,
   tailscaleEnabled: true,
   codec: 'auto',
   bitrateMbps: 40,

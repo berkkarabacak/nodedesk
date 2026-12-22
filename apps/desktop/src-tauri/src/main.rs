@@ -2,9 +2,9 @@
 //!
 //! v1.0: the app orchestrates real upstream components (managed Sunshine host,
 //! Moonlight-Qt controller) plus its own discovery, metrics agent, power
-//! actions and Wake-on-LAN. Streaming, codecs and clipboard sync are handled
-//! by Sunshine/Moonlight themselves — NodeDesk automates everything around
-//! them. Security model: docs/security.md.
+//! actions and Wake-on-LAN. Sunshine/Moonlight handle streaming and codecs.
+//! NodeDesk handles per-session text and microphone sharing in personal mode.
+//! Security model: docs/security.md.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -18,6 +18,7 @@ mod headless;
 mod monitor;
 mod moonlight;
 mod personal;
+mod sharing;
 #[cfg(any(target_os = "linux", test))]
 mod release;
 mod safepath;
@@ -335,11 +336,15 @@ async fn pair_computer(app: AppHandle, address: String, name: Option<String>) ->
 
 #[tauri::command]
 async fn connect_computer(app: AppHandle, address: String) -> Result<(), String> {
+    launch(app, address, None).await
+}
+
+async fn launch(app: AppHandle, address: String, personal: Option<String>) -> Result<(), String> {
     let state = app.state::<AppState>();
     let _setup = state.moonlight_setup.try_lock().map_err(|_| "Moonlight is busy. Try again shortly.")?;
     let exe = moonlight::ensure_available(&state.http, &state.config_dir).await?;
     let settings = state.settings.read().map(|s| s.clone()).unwrap_or_default();
-    moonlight::start_stream(&state, exe, &settings, &address)?;
+    moonlight::start_stream(&state, exe, &settings, &address, personal)?;
     tokio::time::sleep(std::time::Duration::from_millis(750)).await;
     if moonlight::active_host(&state)?.as_deref() != Some(&address) {
         return Err("Moonlight exited during startup. Check pairing and host display settings.".into());
@@ -354,6 +359,7 @@ fn active_stream(state: State<'_, AppState>) -> Result<Option<String>, String> {
 
 #[tauri::command]
 fn disconnect_computer(state: State<'_, AppState>, address: Option<String>) -> Result<(), String> {
+    state.sharing.stop();
     moonlight::stop_stream(&state, address.as_deref())
 }
 
@@ -678,6 +684,12 @@ fn main() {
             personal::personal_revoke,
             personal::personal_pair,
             personal::personal_connect,
+            personal::open_cable,
+            sharing::sharing_status,
+            sharing::sharing_offer,
+            sharing::sharing_join,
+            sharing::sharing_approve,
+            sharing::sharing_stop,
             assistance::request_control,
             assistance::support_input,
             assistance::end_control,

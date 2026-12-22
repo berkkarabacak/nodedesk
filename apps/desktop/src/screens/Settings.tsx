@@ -145,9 +145,7 @@ export default function SettingsScreen({
         <Row label="Start NodeDesk when this computer starts" hint="Keeps the host service reachable">
           <Toggle checked={s.startOnBoot} onChange={(v) => setS({ ...s, startOnBoot: v })} />
         </Row>
-        <Row label="Clipboard synchronization" hint="Copy and paste between your computers">
-          <Toggle checked={s.clipboardSync} onChange={(v) => setS({ ...s, clipboardSync: v })} />
-        </Row>
+        <p className="text-sm text-zinc-400">To share text or a microphone, open My computers during a personal Windows session.</p>
         <Row label="Use Tailscale when available" hint="Reach your computers away from home, securely">
           <Toggle checked={s.tailscaleEnabled} onChange={(v) => setS({ ...s, tailscaleEnabled: v })} />
         </Row>

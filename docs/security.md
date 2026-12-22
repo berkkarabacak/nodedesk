@@ -10,6 +10,17 @@ The list includes eligible Windows peers belonging to the same Tailscale user. T
 
 To remove access, choose **Revoke all pairings on this PC** on the host. This removes every Sunshine client, including LAN clients, and interrupts active Sunshine sessions. For an externally managed host, use Sunshine’s own dashboard. Remove a lost computer in Tailscale as well. If you enabled **Keep connected**, turn it off to stop Tailscale staying connected after Windows sign-out. Remove Sunshine and Tailscale separately in Windows if you no longer need them.
 
+### Clipboard and microphone sharing
+
+Both options are off by default in each **My computers** session. The controller needs an active stream to a saved Windows PC on the same Tailscale account. In NodeDesk on the host, select the controller, choose **Review request** and check the requested features. Compare all six digits on both PCs. Choose **Cancel** if anything differs. Sharing starts only after **Allow**. Requests expire after two minutes.
+
+Only a sharing request opens a temporary listener on the controller’s Tailscale IP, TCP 47804. Do not forward this port on your router. NodeDesk uses `snow` with `Noise_NN_25519_ChaChaPoly_BLAKE2s` to encrypt the connection. The six digits let you verify the handshake, including the requested features. A paired controller can operate the host desktop, so approval there does not prove a separate person is present.
+
+- **Clipboard** copies new plain text both ways, up to 60 KiB per item in UTF-8. Existing contents, files and images stay local. Copied passwords and other secrets can transfer. Stopping leaves any received text on the Windows clipboard.
+- **Microphone** sends the controller’s default microphone to **CABLE Input** on the host. The host needs the optional [VB-CABLE driver](https://vb-audio.com/Cable/). Apps using **CABLE Output** can hear or record that audio. NodeDesk does not save audio.
+
+Choose **Stop sharing** on either PC. Sharing also ends on disconnect or after four hours. A new session requires fresh approval.
+
 ## Internet support in the Windows preview
 
 Both computers make outbound WebSocket connections to the relay. This mode accepts one helper per invitation and requires the person at the sharing PC to approve each session. A fresh installation can use it without enabling the private network agent. Existing local sharing settings remain in effect independently.
@@ -24,12 +35,12 @@ See [deployment, scope and test limits](internet-support.md) and the [preview so
 
 ## Saved devices on private networks
 
-NodeDesk has two separate paths between computers, and they are not equally
-protected:
+Protection depends on the channel.
 
 | Channel | What it carries | Protection |
 |---|---|---|
-| **Streaming** (Sunshine ↔ Moonlight) | video, audio, input, clipboard | Upstream: certificate-pinned pairing and encrypted transport, unchanged by NodeDesk |
+| **Streaming** (Sunshine ↔ Moonlight) | video, audio, input | Upstream: certificate-pinned pairing and encrypted transport, unchanged by NodeDesk |
+| **Session sharing** (My computers) | plain text, microphone | Noise over Tailscale with per-session approval |
 | **Agent** (NodeDesk's own) | metrics, power actions, file transfer, remote terminal | Signed requests over plain HTTP on the LAN/tailnet — see below |
 
 ## Trust model
@@ -115,12 +126,6 @@ or KWallet — which desktop installs normally have running. On a system without
 one (a bare server, some minimal window managers), NodeDesk will report that no
 secure credential store is available and refuse to save an access code, rather
 than falling back to writing it somewhere unprotected.
-
-## Clipboard
-
-Clipboard sync (text/URLs at MVP; images/files under investigation) is handled
-by upstream Moonlight over its encrypted channel and can be disabled globally
-in Settings. Clipboard contents are never logged or exported.
 
 ## Reporting
 

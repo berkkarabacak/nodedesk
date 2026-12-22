@@ -15,7 +15,10 @@ vi.mock('./lib/api', () => ({
 const pc = { name: 'Travel laptop', id: 'node-123', paired: true, online: true, address: '100.92.1.2' }
 function setup(changes: Record<string, unknown> = {}) {
   const status = { state: 'Running', email: 'me@example.org', devices: [pc], localId: 'here', ...changes }
-  call.mockImplementation(async (cmd: string) => cmd === 'personal_status' ? status : undefined)
+  call.mockImplementation(async (cmd: string) => {
+    if (cmd === 'personal_status') return status
+    if (cmd === 'sharing_status') return { phase: 'idle', cable: false }
+  })
   render(<Personal onSupport={vi.fn()} onAdvanced={vi.fn()}/>)
   return userEvent.setup()
 }
