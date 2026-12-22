@@ -17,7 +17,7 @@ public class Harness {
         var line = helper.StandardOutput.ReadLineAsync();
         if (!line.Wait(12000) || line.Result != expected) throw new Exception("Expected " + expected + ", got " + (line.IsCompleted ? line.Result : "timeout"));
         Console.WriteLine("Received " + line.Result);
-        Thread.Sleep(750);
+        Thread.Sleep(1300);
     }
     static void Say(string words, string expected) {
         using (var memory = new MemoryStream()) {
@@ -26,12 +26,12 @@ public class Harness {
             voice.SetOutputToNull();
             byte[] bytes = memory.ToArray();
             Console.WriteLine("Saying " + words);
-            for (int i=-6400; i<bytes.Length+38400; i+=640) {
+            for (int i=-19200; i<bytes.Length+70400; i+=640) {
                 var frame = new byte[640];
                 if (i>=0 && i<bytes.Length) Array.Copy(bytes,i,frame,0,Math.Min(640,bytes.Length-i));
                 try { helper.StandardInput.BaseStream.Write(frame,0,frame.Length); }
                 catch (IOException) { if (expected=="stopped") break; throw; }
-                Thread.Sleep(16);
+                Thread.Sleep(12);
             }
         }
         WaitFor(expected);

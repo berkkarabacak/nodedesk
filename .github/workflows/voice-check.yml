@@ -22,6 +22,9 @@ jobs:
           # The restricted grammar, stdin, status pipe, desktop and indicator run unchanged.
           $src = "apps/desktop/voice/Voice.cs"
           $code = (Get-Content $src -Raw).Replace("speech.SetOutputToDefaultAudioDevice();","speech.SetOutputToNull();").Replace("speech.Speak(reply);","Console.Error.WriteLine(reply); speech.Speak(reply);")
+          $code = $code.Replace('gated = false;', 'gated = false; Console.Error.WriteLine("READY");').Replace("if (phrase == null) continue;", 'if (samples % 100 == 0) Console.Error.WriteLine("Frame " + samples); if (phrase == null) continue; Console.Error.WriteLine("End " + phrase);')
+          $engine = 'apps/desktop/voice/Engine.cs'
+          Set-Content $engine ((Get-Content $engine -Raw).Replace('try { return Parse(Utf8.GetString(buffer),', 'Console.Error.WriteLine(Utf8.GetString(buffer)); try { return Parse(Utf8.GetString(buffer),')) -Encoding utf8
           Set-Content $src $code -Encoding utf8
           ./installer/windows/voice.ps1 -Destination "$env:RUNNER_TEMP/Simulated"
           $speech = (Get-ChildItem "$env:WINDIR/Microsoft.NET/assembly/GAC_*/System.Speech/v4.*/System.Speech.dll" | Select-Object -First 1).FullName
