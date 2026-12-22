@@ -241,3 +241,6 @@ body:has(.tour[open]) {overflow:hidden}
   .guide .switch button { font-size:13px;padding-inline:3px }
 }
 @media (max-width:340px) { .guide .switch button { font-size:12px } }
+
+.guide .switch .voice-guide {grid-column:1 / -1}
+.guide .switch + .guide-actions {margin-top:24px}

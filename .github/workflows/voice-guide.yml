@@ -1,0 +1,28 @@
+name: Check voice setup guide
+on:
+  push:
+    branches: [test/personal-windows]
+    paths: ['.github/workflows/voice-guide.yml', 'website/**', 'installer/check-download.mjs']
+permissions:
+  contents: read
+jobs:
+  guide:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci && npm run build
+        working-directory: website
+      - name: Exercise all guide tabs and the voice deep link on a local copy
+        env:
+          TEST_TAG: v1.8.0-preview.1
+        run: |
+          npm install --ignore-scripts --no-save --no-audit --no-fund playwright@1.56.1
+          python -m http.server --bind 127.0.0.1 --directory website/dist 4800 > /dev/null 2>&1 &
+          sed -i "s|https://berkkarabacak.github.io/nodedesk/|http://127.0.0.1:4800/|g" installer/check-download.mjs
+          node installer/check-download.mjs

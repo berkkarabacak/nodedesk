@@ -2,12 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 import {
   ArrowDown, ArrowDownToLine, ChevronLeft, ChevronRight, Images, ArrowUpRight, Check, ChevronDown, CircleHelp,
   Copy, Fingerprint, Github, HeartHandshake, Laptop, Link2, LockKeyhole,
-  Menu, Monitor, Network, PackageOpen, ShieldCheck, X,
+  Menu, Mic, Monitor, Network, PackageOpen, ShieldCheck, X,
 } from 'lucide-react'
 import Devices from '../sections/Devices'
 
 const repo = 'https://github.com/berkkarabacak/nodedesk'
-const release = repo + '/releases/download/v1.7.0-preview.1/'
+const release = repo + '/releases/download/v1.8.0-preview.1/'
 const setup = release + 'NodeDesk-Setup-x64.exe'
 const platform = 'Windows x64'
 const invite = 'https://berkkarabacak.github.io/nodedesk/?help=1#setup'
@@ -117,7 +117,7 @@ const features = [
   [PackageOpen, 'One Windows installer', 'Use built-in RDP without extra apps.'],
   [Fingerprint, 'Your own computers', 'Sign in and pair each PC once.'],
   [Network, 'Help a friend', 'Use a one-time code and approval.'],
-  [Github, 'Free under GPLv3', 'Read, modify and share the code.'],
+  [Mic, 'Offline voice control', 'Switch windows and take notes by voice.'],
 ] as const
 
 function NetworkHelp() {
@@ -129,15 +129,20 @@ function NetworkHelp() {
 }
 
 function Guide() {
-  const [mode, setMode] = useState<'rdp' | 'mine' | 'helper' | 'friend'>(() => {
+  const [mode, setMode] = useState<'rdp' | 'mine' | 'helper' | 'friend' | 'voice'>(() => {
     const query = new URLSearchParams(location.search)
+    if (query.get('mode') === 'voice') return 'voice'
     if (query.get('help') === '1') return 'friend'
     return query.get('mode') === 'mine' ? 'mine' : 'rdp'
   })
   useEffect(() => {
     if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView({ behavior: 'instant' })
   }, [])
-  const steps = mode === 'rdp' ? [
+  const steps = mode === 'voice' ? [
+    ['Set up your headset', <>Run <a href={setup}>NodeDesk-Setup-x64.exe</a> on the Windows PC you want to control. Set your headset as the default microphone and audio output. The English speech model is included.</>],
+    ['Start voice control', <>On the main NodeDesk screen, press <strong>Ctrl+Alt+F9</strong>. Wait for the greeting. Say “Computer list windows”, listen to the choices, then say “Computer switch one”.</>],
+    ['Keep your hands free', <>Say “Computer help” for examples. Try “Computer take a note” and follow the spoken prompts. Say <strong>“Stop listening”</strong> to release the mic. <a href={repo + '/blob/main/docs/voice.md'}>All voice commands</a></>],
+  ] as const : mode === 'rdp' ? [
     ['Enable Remote Desktop', <>On the PC you’ll control, open <strong>Settings → System → Remote Desktop</strong> and turn it on. It needs Windows Pro, Enterprise, Education or Server. Windows Home can be the PC you connect from.</>],
     ['Enter the PC name', <>Run <a href={setup}>NodeDesk-Setup-x64.exe</a> on your local PC. Open <strong>Windows Remote Desktop</strong> on the first screen. Enter the remote PC’s name or private IPv4 address. You can also choose an online PC from your existing list.</>],
     ['Choose what to share', <>Select <strong>Use my microphone</strong> or <strong>Share clipboard</strong>, or both. Click <strong>Open Remote Desktop</strong>. Verify the address in Windows, approve your choices and sign in. Close the Remote Desktop window to disconnect.</>],
@@ -157,15 +162,16 @@ function Guide() {
   return <section className="wrap section guide" id="setup" aria-labelledby="guide-title">
     <div>
       <div className="kicker">Setup guide</div>
-      <h2 id="guide-title">Your first connection</h2>
-      <p>{mode === 'rdp' ? 'On the same LAN or an existing private network, install NodeDesk on your local PC only. The remote PC uses Windows itself. No additional driver, VPN installation or NodeDesk account is needed.' : mode === 'mine' ? 'Set up your laptop before you leave home. Your personal connection uses Tailscale and works independently of the support relay.' : 'You can skip sign-in for one-time support. The temporary test relay may go offline.'}</p>
-      <div className="switch" role="group" aria-label="Which computer are you using?">
+      <h2 id="guide-title">{mode === 'voice' ? 'Control Windows by voice' : 'Your first connection'}</h2>
+      <p>{mode === 'voice' ? 'Use English commands and hear replies through your headphones. For a remote laptop, enable microphone sharing before connecting with RDP, then start voice control in NodeDesk inside that remote session.' : mode === 'rdp' ? 'On the same LAN or an existing private network, install NodeDesk on your local PC only. The remote PC uses Windows itself. No additional driver, VPN installation or NodeDesk account is needed.' : mode === 'mine' ? 'Set up your laptop before you leave home. Your personal connection uses Tailscale and works independently of the support relay.' : 'You can skip sign-in for one-time support. The temporary test relay may go offline.'}</p>
+      <div className="switch" role="group" aria-label="Choose a setup guide">
         <button aria-pressed={mode === 'rdp'} onClick={() => setMode('rdp')}><Monitor size={18}/>Windows RDP</button>
         <button aria-pressed={mode === 'mine'} onClick={() => setMode('mine')}><Network size={18}/>My PCs</button>
         <button aria-pressed={mode === 'helper'} onClick={() => setMode('helper')}><Laptop size={18}/>I’m helping</button>
         <button aria-pressed={mode === 'friend'} onClick={() => setMode('friend')}><Monitor size={18}/>I need help</button>
+        <button className="voice-guide" aria-pressed={mode === 'voice'} onClick={() => setMode('voice')}><Mic size={18}/>Voice control</button>
       </div>
-      <NetworkHelp/>
+      {mode !== 'voice' && <NetworkHelp/>}
       <div className="guide-actions">{mode === 'helper' ? <Share/> : <Download/>}</div>
     </div>
     <ol className="steps" aria-live="polite">
@@ -182,12 +188,12 @@ function Downloads() {
       <div>
         <div className="kicker">Downloads</div>
         <h2>Get NodeDesk</h2>
-        <p>Windows RDP uses the built-in Windows client. The same installer includes Moonlight, Sunshine setup and WebView2 for other modes. My computers can download Tailscale with your approval.</p>
+        <p>Windows RDP uses the built-in Windows client. The same installer includes offline English voice control, Moonlight, Sunshine setup and WebView2. My computers can download Tailscale with your approval.</p>
         <a className="source" href={repo + '/releases'}>All releases on GitHub <ArrowUpRight size={16}/></a>
       </div>
       <div className="formats">
         <div className="win">
-          <div><h3>Windows <span>Preview</span></h3><p>{platform} · 1.7.0-preview.1 · Unsigned EXE</p></div>
+          <div><h3>Windows <span>Preview</span></h3><p>{platform} · 1.8.0-preview.1 · Unsigned EXE</p></div>
           <a className="primary" href={setup}><ArrowDownToLine size={18}/>Download .exe</a>
         </div>
         <p className="check"><ShieldCheck size={17}/> Windows may warn about the publisher. <a href={release + 'SHA256SUMS.txt'}>SHA-256 checksum</a></p>
@@ -205,7 +211,8 @@ function Downloads() {
 }
 
 const questions = [
-  ['Is NodeDesk really free?', <>Yes. NodeDesk is free and open source under the <a href={repo + '/blob/main/LICENSE'}>GNU GPLv3</a>. There is no NodeDesk subscription. My computers uses an external Tailscale account subject to <a href="https://tailscale.com/terms">its terms</a>. Direct Windows RDP, one-time support and Advanced LAN work without that account. <a href={repo + '/tree/v1.7.0-preview.1'}>View the Windows preview source</a>.</>],
+  ['Is NodeDesk really free?', <>Yes. NodeDesk is free and open source under the <a href={repo + '/blob/main/LICENSE'}>GNU GPLv3</a>. There is no NodeDesk subscription. My computers uses an external Tailscale account subject to <a href="https://tailscale.com/terms">its terms</a>. Direct Windows RDP, one-time support and Advanced LAN work without that account. <a href={repo + '/tree/v1.8.0-preview.1'}>View the Windows preview source</a>.</>],
+  ['Can I control my laptop with just a headset?', <>After starting voice control, say “Computer help”. NodeDesk understands fixed English commands. It can open apps, switch windows, read selected text, use supported navigation controls and save short notes. The microphone is off by default. “Computer pause” keeps it on for resume. “Stop listening” turns it off. Anyone nearby can speak commands. <a href="?mode=voice#setup">See the voice setup guide</a>.</>],
   ['Can I reach my laptop when nobody is there?', <>Yes, once you have paired the computers. Keep the host powered, awake, online and running Sunshine. Online means Tailscale can see the PC. If Connect fails, check the host service and display, then try Pair again. You can enable Tailscale after Windows sign-out in the laptop settings. Test after reboot before relying on it.</>],
   ['Can I copy and paste between PCs?', <>Choose <strong>Share clipboard</strong> in Windows Remote Desktop and allow it in the Windows prompt. Existing clipboard contents and files can be shared in either direction. Clear sensitive items first. In a My computers stream, <strong>Sync text both ways</strong> shares only newly copied plain text up to 60 KiB after approval.</>],
   ['Can I use my microphone in a remote call?', <>Choose <strong>Windows Remote Desktop</strong>, check <strong>Use my microphone</strong> before connecting and allow microphone access in Windows. The remote app can then use the redirected microphone if Windows policy permits. No separate audio driver is required for RDP. This is a separate connection from Moonlight streaming and one-time support.</>],
@@ -234,7 +241,7 @@ export default function Home() {
         <div>{questions.map(([title,body]) => <details key={title}><summary>{title}<ChevronDown size={19}/></summary><p>{body}</p></details>)}</div>
       </section>
     </main>
-    <footer className="wrap"><Brand/><p>Built with <a href="https://github.com/SunshineStream/Sunshine">Sunshine</a> and <a href="https://moonlight-stream.org/">Moonlight</a>.</p>
+    <footer className="wrap"><Brand/><p>Built with <a href="https://github.com/SunshineStream/Sunshine">Sunshine</a>, <a href="https://moonlight-stream.org/">Moonlight</a> and <a href="https://alphacephei.com/vosk/">Vosk</a>.</p>
       <a href={repo + '/blob/main/docs/security.md'}><LockKeyhole size={14}/>Security</a><a href={repo + '/blob/main/LICENSE'}>GPLv3</a><a href={repo}><Github size={16}/>GitHub</a>
     </footer>
   </div>
