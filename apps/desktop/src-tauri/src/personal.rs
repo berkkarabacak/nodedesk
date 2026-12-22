@@ -513,9 +513,43 @@ mod disposable_windows {
         };
         assert!(list(&exe), "Moonlight could not verify saved pairing");
         eprintln!("Moonlight verified the pairing via its app list");
+        // Verify launch and reconnection on the disposable interactive desktop.
+        // No video, input, login URLs or raw service logs leave this machine.
+        let log = PathBuf::from(std::env::var_os("ProgramFiles").unwrap())
+            .join("Sunshine").join("config").join("sunshine.log");
+        let settings = crate::state::Settings::default();
+        let mut connected = 0;
+        for attempt in 1..=2 {
+            let prior = std::fs::read_to_string(&log).unwrap_or_default().matches("CLIENT CONNECTED").count();
+            moonlight::start_stream(&state, exe.clone(), &settings, "127.0.0.1").unwrap();
+            let mut busy = false;
+            let mut joined = false;
+            for _ in 0..30 {
+                tokio::time::sleep(Duration::from_secs(1)).await;
+                if moonlight::active_host(&state).unwrap().is_none() { break; }
+                if let Ok(reply) = state.http_local.get("http://127.0.0.1:47989/serverinfo")
+                    .timeout(Duration::from_secs(2)).send().await {
+                    busy |= reply.text().await.unwrap_or_default().contains("SUNSHINE_SERVER_BUSY");
+                }
+                let data = std::fs::read_to_string(&log).unwrap_or_default();
+                joined |= data.matches("CLIENT CONNECTED").count() > prior;
+                if joined && busy { break; }
+            }
+            let lines = std::fs::read_to_string(&log).unwrap_or_default();
+            eprintln!("Session {attempt}: busy {busy}, joined {joined}, log visible {}, encoder available {}",
+                !lines.is_empty(), lines.contains("Found H.264 encoder"));
+            if joined {
+                tokio::time::sleep(Duration::from_secs(5)).await;
+                if moonlight::active_host(&state).unwrap().is_some() {connected+=1;}
+            }
+            moonlight::stop_stream(&state, Some("127.0.0.1")).unwrap();
+            assert_eq!(moonlight::active_host(&state).unwrap(),None);
+            tokio::time::sleep(Duration::from_secs(5)).await;
+        }
         sunshine::revoke_all(&state.http_local).await.unwrap();
         assert!(!list(&exe), "revoked Moonlight client still accepted");
         eprintln!("Host revocation invalidated Moonlight's saved certificate");
         assert!(!state.settings.read().unwrap().onboarded);
+        assert_eq!(connected,2,"Real session and reconnect need working desktop capture");
     }
 }
