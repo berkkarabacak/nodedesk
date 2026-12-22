@@ -1,0 +1,62 @@
+name: Check native RDP and sharing screens
+on:
+  push:
+    branches: [test/personal-windows]
+    paths: ['.github/workflows/test-rdp.yml','installer/windows/check-rdp-editor.ps1','installer/qa-rdp.mjs','website/**','installer/check-download.mjs']
+permissions:
+  contents: read
+jobs:
+  editor:
+    runs-on: windows-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Compile the production profile writer in isolation for the test IP
+        shell: python
+        run: |
+          from pathlib import Path
+          import subprocess
+          r=Path('apps/desktop/src-tauri/src/rdp.rs').read_text(encoding="utf-8")
+          src='use std::{fs::OpenOptions, io::Write, path::PathBuf, net::Ipv4Addr};\n'
+          src+=r[r.index('const INVALID:'):r.index('fn valid_name(')]
+          src+=r[r.index('fn settings('):r.index('fn system_root()')]
+          src+='fn random_code(_: usize) -> String { std::process::id().to_string() }\n'
+          src+='fn main(){let p=Profile::create(Ipv4Addr::new(192,168,1,55), true, true).unwrap(); println!("{}",p.0.display());std::mem::forget(p);}'
+          Path('writer.rs').write_text(src,encoding="utf-8")
+          subprocess.run(['rustc','--edition=2021','writer.rs','-o','writer.exe'],check=True)
+      - name: Check that the Windows editor loads the requested resources without connecting
+        timeout-minutes: 2
+        shell: powershell
+        run: |
+          $path = & .\writer.exe
+          if ($LASTEXITCODE -ne 0) { throw 'Profile creation failed.' }
+          ./installer/windows/check-rdp-editor.ps1 -Profile $path
+  screens:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: |
+          npm ci --prefix website
+          npm run build --prefix website
+          npm ci --prefix apps/desktop
+          npm run build --prefix apps/desktop
+          npm install --ignore-scripts --no-save --no-audit --no-fund playwright@1.56.1
+      - name: Check the guides and direct connection screens using simulated desktop responses
+        env:
+          TEST_TAG: v1.7.0-preview.1
+        run: |
+          sed "s@^const base = .*@const base = 'http://127.0.0.1:3161/'@" installer/check-download.mjs > installer/staged-check.mjs
+          python3 -m http.server 3161 --bind 127.0.0.1 --directory website/dist >/dev/null 2>&1 &
+          python3 -m http.server 3162 --bind 127.0.0.1 --directory apps/desktop/dist >/dev/null 2>&1 &
+          sleep 1
+          node installer/staged-check.mjs
+          node installer/qa-rdp.mjs
