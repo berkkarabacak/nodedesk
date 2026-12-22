@@ -250,6 +250,7 @@ pub async fn ensure_installed(client: &reqwest::Client) -> Result<String, String
             })
             .ok_or("no matching Ubuntu package in the latest Sunshine release")?;
 
+        crate::release::safe_asset_name(&asset.name)?;
         let deb = std::env::temp_dir().join("nodedesk-sunshine.deb");
         download_asset(client, &asset.browser_download_url, &deb).await?;
 

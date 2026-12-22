@@ -18,6 +18,7 @@ mod headless;
 mod monitor;
 mod moonlight;
 mod personal;
+#[cfg(any(target_os = "linux", test))]
 mod release;
 mod safepath;
 mod state;

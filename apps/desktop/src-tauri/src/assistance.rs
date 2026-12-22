@@ -1,7 +1,13 @@
 //! Local, attended Windows control. No network listener, persistent grants or shell.
 //! Only the host webview sees the lease token. Closing it stops renewals.
+#[cfg(any(windows, test))]
 use serde::Deserialize;
 
+// Other platforms refuse the command without decoding a Windows input payload.
+#[cfg(not(any(windows, test)))]
+pub type Event = serde::de::IgnoredAny;
+
+#[cfg(any(windows, test))]
 #[derive(Debug, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Event {
@@ -12,6 +18,7 @@ pub enum Event {
     Renew,
 }
 
+#[cfg(any(windows, test))]
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Action { Move, Down, Up }
@@ -225,6 +232,26 @@ pub fn end_control(token: String) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn decode_typed_input_from_the_webview() {
+        let pointer = r#"{"kind":"pointer","x":20,"y":50,"button":1,"action":"down"}"#;
+        let Event::Pointer { x, y, button, action } = serde_json::from_str(pointer).unwrap()
+        else { panic!("expected pointer"); };
+        assert_eq!((x, y, button), (20, 50, 1));
+        assert!(matches!(action, Action::Down));
+
+        let wheel = r#"{"kind":"wheel","delta":-120}"#;
+        let Event::Wheel { delta } = serde_json::from_str(wheel).unwrap()
+        else { panic!("expected wheel"); };
+        assert_eq!(delta, -120);
+
+        let key = r#"{"kind":"key","vk":65,"down":true}"#;
+        let Event::Key { vk, down } = serde_json::from_str(key).unwrap()
+        else { panic!("expected key"); };
+        assert_eq!(vk, 65);
+        assert!(down);
+    }
+
     #[test]
     fn strict_messages() {
         assert!(serde_json::from_str::<Event>(r#"{"kind":"pointer","x":65536,"y":0,"button":0,"action":"move"}"#).is_err());
