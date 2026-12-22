@@ -16,8 +16,7 @@ hardware, and thoughtful issue reports.
 
 - [`good first issue`](https://github.com/berkkarabacak/nodedesk/labels/good%20first%20issue)
   — curated, small, well-described tasks
-- Bug reports: use the bug-report template; include a diagnostic export
-  (Help → Diagnostics → Export Diagnostic Report)
+- [Report bugs](https://github.com/berkkarabacak/nodedesk/issues/new/choose) with the app version and steps to reproduce. Remove personal data and codes first.
 - Feature ideas: open a Discussion first for anything beyond a small change
 - Hardware compatibility reports (NVIDIA / AMD / Intel, headless, HiDPI) are
   extremely valuable even without code
@@ -27,13 +26,15 @@ hardware, and thoughtful issue reports.
 ```bash
 git clone https://github.com/berkkarabacak/nodedesk.git
 cd nodedesk/apps/desktop
-npm install
+npm ci
 npm run dev
 ```
 
 See [docs/development.md](docs/development.md) for the full setup.
 
 ## Pull requests
+
+Use [the testing checklist](docs/testing.md) to distinguish automated checks from physical device results. The [release guide](docs/releases.md) covers preview builds and publishing.
 
 - Small and focused; one logical change per PR
 - Fill out the PR template

@@ -1,9 +1,6 @@
-# agent/
+# Agent design notes
 
-> **Design notes, not code.** The working implementation lives in
-> `apps/desktop/src-tauri/src/` - see the repository layout in the README.
-> This subsystem is implemented in `agent.rs`. Terminal access is a plain
-> agent shell, not an SSH bridge.
+> Historical proposal. See the [current architecture](../architecture.md) and [security model](../security.md) for implemented behavior.
 
 The **NodeDesk host agent**: a small, privileged, per-machine service that does
 what the unprivileged UI cannot.
@@ -20,7 +17,7 @@ what the unprivileged UI cannot.
 ## Rules
 
 - Minimal surface area; every action requires an authenticated, paired,
-  non-revoked peer (see [docs/security.md](../docs/security.md)).
+  non-revoked peer (see [docs/security.md](../security.md)).
 - All privileged actions are logged.
 - Never accepts connections from the public internet.
 

@@ -1,98 +1,29 @@
-# NodeDesk Architecture
+# Architecture
 
-## Philosophy
+The [desktop app](../apps/desktop/) combines a React and TypeScript interface with a Rust core in Tauri 2. [App.tsx](../apps/desktop/src/App.tsx) selects the initial screen. A Windows installation opens My computers. The browser development build uses a mock backend for the LAN interface.
 
-**“The simplicity of Parsec, powered by open-source Sunshine/Moonlight,
-designed for computers rather than gaming.”**
+## Three connection paths
 
-NodeDesk is one desktop application. Users never separately download, install,
-configure, pair or understand Sunshine and Moonlight.
+| Mode | Sign-in and discovery | Approval | Session |
+| --- | --- | --- | --- |
+| My computers | Tailscale lists eligible Windows peers on the same personal account | The host approves a four-digit PIN once per pairing | Moonlight connects to Sunshine over the private network |
+| Internet support | An invitation joins two clients through a relay | Both compare a verification number, then the host grants one session | Screen sharing runs in the web view with optional Windows input |
+| Advanced LAN | UDP discovery, saved hosts and manual addresses | Desktop pairing and optional agent authorization are separate | Sunshine and Moonlight handle video. The optional agent handles management actions. |
 
-```text
-Install → choose how this computer is used → see computers → Connect
-```
+### My computers
 
-Target: fresh PC → working remote desktop in **under 2 minutes**.
+[Personal.tsx](../apps/desktop/src/Personal.tsx) calls [personal.rs](../apps/desktop/src-tauri/src/personal.rs) with a device ID. The Rust side refreshes the account and finds the eligible online peer before a connection. NodeDesk remembers a successful pairing using both device IDs and the remote private address. The host checks a single pending request against eligible peers when NodeDesk manages PIN approval.
 
-## High-level design
+[Sunshine](../apps/desktop/src-tauri/src/sunshine.rs) runs as a separate Windows service. [Moonlight](../apps/desktop/src-tauri/src/moonlight.rs) runs as a separate controller process. The host trusts its paired client certificates. The saved device entry alone cannot authorize control. [Display recovery](../apps/desktop/src-tauri/src/headless.rs) can activate an installed virtual display if the host has no active screen.
 
-```text
-                         ┌─────────────────────────────┐
-                         │        NodeDesk app         │
-                         │   (Tauri 2 shell + React)   │
-                         └──────────────┬──────────────┘
-                                        │
-        ┌───────────────┬───────────────┼────────────────┬───────────────┐
-        │               │               │                │               │
-   Controller mode   Host mode      Discovery        Monitoring     File transfer
-   (Moonlight        (managed        (LAN mDNS +      (CPU/RAM/     (authenticated,
-    protocol client)  Sunshine host)  Tailscale)       GPU/VRAM)     resumable)
-        │               │               │                │               │
-        └───────────────┴───────┬───────┴────────────────┴───────────────┘
-                                │
-                    NodeDesk privileged agent
-             (power actions, terminal, virtual displays,
-              firewall/service management — minimal surface)
-```
+### Internet support
 
-## Upstream strategy (decision)
+The [support interface](../apps/desktop/src/support/) handles the invitation, verification, capture and session lifetime. The [relay](../services/relay/relay.py) forwards messages between the participants. The [Windows bridge](../apps/desktop/src-tauri/src/assistance.rs) handles approved input. This path does not require the personal pairing or agent code. See [Internet support](internet-support.md) for session limits and deployment.
 
-NodeDesk **wraps** upstream components instead of forking them:
+### Advanced LAN
 
-| Component | Strategy |
-|---|---|
-| Sunshine (host) | Managed service: the installer deploys an unmodified upstream Sunshine build, driven through its configuration API. No permanent fork. |
-| Moonlight (client) | Protocol client embedded as a library where packaging allows; otherwise a managed, unmodified upstream component. |
-| Virtual displays | Platform-specific, security-sensitive: managed drivers installed only with explicit consent, documented per platform. |
+[Discovery](../apps/desktop/src-tauri/src/discovery.rs) locates nearby computers. The [agent](../apps/desktop/src-tauri/src/agent.rs) and [client](../apps/desktop/src-tauri/src/client.rs) handle optional management functions, including metrics, file transfer, power and terminal requests. Enabling personal access alone does not start the LAN agent. Existing LAN settings remain independent.
 
-Rationale: the streaming stack is the hardest part to build and the easiest to
-get subtly wrong. Sunshine and Moonlight are mature, audited-by-use, and
-actively maintained. NodeDesk's value is the **product experience** —
-installation, discovery, management, networking integration, monitoring and
-workflow — not new streaming code.
+## Boundaries
 
-- Upstream compatibility is a design goal; NodeDesk tracks upstream releases.
-- Any downstream patch must be small, isolated, and proposed upstream first
-  (see [upstream.md](upstream.md)).
-- Large permanent forks require an ADR explaining why no alternative exists.
-
-## Modes
-
-On first run the app asks: **Control my computers / Allow this computer to be
-controlled / Both** (default: Both). Internally the mode toggles which
-components are installed and started. Mode can be changed at any time.
-
-## Technology stack
-
-**Rust + Tauri 2 shell, React + TypeScript UI** — see
-[ADR 0001](adr/0001-technology-stack.md). Installer size, memory footprint,
-GPU/native API access, and security all argue against Electron.
-
-## Module map
-
-| Path | Responsibility |
-|---|---|
-| `apps/desktop/` | Desktop application shell (Tauri) and all user-facing UI |
-| `agent.rs` | Per-machine agent: power actions, remote terminal, file transfer, metrics. Every request signed - see docs/security.md |
-| `sunshine.rs` | Sunshine lifecycle: install detection, configuration, health, upgrades |
-| `moonlight.rs` | Moonlight client integration: session launch, input, reconnect |
-| `networking/` (design notes) | Connection policy: LAN-first, Tailscale detection, NAT/firewall handling, reconnect strategy |
-| `discovery.rs` | Computer discovery on LAN (UDP broadcast beacon on port 47800) and tailnet (`tailscale status --json`). mDNS is planned; broadcast does not cross subnets |
-| `monitor.rs` | Hardware inventory + live CPU/RAM/GPU/VRAM (NVIDIA via nvidia-smi), AI service detection |
-| `files.rs` | Authenticated, resumable, path-confined file transfer (independent of video stream). Not encrypted - see docs/security.md |
-| `installer/` | Per-platform packaging and first-run machine configuration |
-
-## UX principle
-
-Whenever a technical concept is about to be exposed: **does the user actually
-need to know this?** Errors are human (`Can't reach AI-PC. [Try Again]`), with
-technical detail behind an expandable “Advanced details”. Expert configuration
-lives in Settings → Advanced and is needed by ~5% of users.
-
-## Reliability
-
-The connection layer must survive: network interruption, Wi-Fi changes, IP
-changes, sleeping hosts, app crashes, GPU driver resets, host/client reboots,
-temporary Tailscale loss, monitor hotplug and resolution changes. Automatic
-reconnection with exponential backoff is the default; a session should resume
-without user action when the network recovers.
+Read the [security model](security.md) before changing any access decision. The [networking guide](networking.md) describes reachability and pairing. [ADR 0001](adr/0001-technology-stack.md) covers the original platform choice. See the [upstream policy](upstream.md) before modifying a bundled component.

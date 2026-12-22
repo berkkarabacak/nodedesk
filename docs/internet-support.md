@@ -32,6 +32,8 @@ For a temporary test the command downloads a pinned Cloudflare client and verifi
 
 ## Keep a relay running
 
+For automated setup on Debian or Ubuntu, see the [Tailscale Funnel deployment guide](../deploy/relay/README.md). For an existing reverse proxy, follow the manual procedure below.
+
 Use a stable hostname with a TLS reverse proxy supporting WebSocket upgrades or a [named Cloudflare Tunnel](https://developers.cloudflare.com/tunnel/get-started/). The service below can run alongside the temporary test. First verify that 127.0.0.1 port 8787 is free and no existing NodeDesk service needs to be preserved. Review the [service unit](nodedesk-relay.service) and download it from the repository. From its directory, run the following as an administrator with sudo and the verified relay package in your own home directory.
 
 ```bash

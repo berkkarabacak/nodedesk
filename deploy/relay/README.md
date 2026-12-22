@@ -31,7 +31,7 @@ To start the services again, run `bash /root/nodedesk-setup.sh`. For permanent d
 
 ## Switching the public directory
 
-1. Set the public HTTPS base URL in `deploy/relay/candidate.json` on the preview branch. Only a validated Tailscale hostname is accepted. This does not change the desktop default.
+1. Set the public HTTPS base URL in `deploy/relay/candidate.json` on `preview/windows-setup`. Only a validated Tailscale hostname is accepted. This does not change the desktop default.
 2. Require the internet support check to pass. It verifies TLS health, two encrypted clients, rejection of a second helper, consent, synthetic screen changes, simulated input and disconnect.
-3. Switch `website/public/relay.json` on main. Verify the published address after Pages finishes. Clear the candidate to null and run the internet check through the public directory. Leave both routes available during the transition so existing sessions can finish.
+3. Switch `website/public/relay.json` on `main`. Verify the published address after Pages finishes. Clear the candidate to null and run the internet check through the public directory. Leave both routes available during the transition so existing sessions can finish.
 4. If the new route fails, restore the previous working address while it remains available. A stopped Quick Tunnel cannot reclaim its old name.

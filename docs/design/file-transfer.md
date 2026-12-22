@@ -1,9 +1,6 @@
-# file-transfer/
+# File transfer design notes
 
-> **Design notes, not code.** The working implementation lives in
-> `apps/desktop/src-tauri/src/` - see the repository layout in the README.
-> This subsystem is implemented in `files.rs`. Transfers are authenticated
-> and path-confined, but the channel is not encrypted - see docs/security.md.
+> Historical proposal. See the [current architecture](../architecture.md) and [security model](../security.md) for implemented behavior.
 
 Move files between your computers without installing anything else.
 

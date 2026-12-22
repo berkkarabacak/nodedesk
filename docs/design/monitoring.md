@@ -1,7 +1,6 @@
-# monitoring/
+# Monitoring design notes
 
-> **Design notes, not code.** The working implementation lives in
-> `apps/desktop/src-tauri/src/` - see the repository layout in the README.
+> Historical proposal. See the [current architecture](../architecture.md) and [security model](../security.md) for implemented behavior.
 
 Hardware inventory and live metrics for the dashboard.
 

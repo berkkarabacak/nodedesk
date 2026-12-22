@@ -104,9 +104,9 @@ remove this caveat.*
 | Compromised code used to read the whole disk | Reads confined to the user's folders, writes to the incoming folder | Implemented |
 | Stolen credentials | Codes in OS secure storage; forgetting a host deletes its code, regenerating invalidates it immediately | Implemented |
 | Tampered upstream installer URL | Asset origin verified against the expected GitHub repository | Implemented |
-| Malicious upstream release (correct URL, bad contents) | **Not mitigated** — upstream publishes no signatures NodeDesk can verify | *Planned* |
+| Unexpected Windows component contents | Packaging checks pinned SHA-256 values for the Sunshine MSI and Moonlight archive. The app checks the Sunshine and Tailscale installers again before use. Review hash updates separately. | Windows preview |
 | Malicious NodeDesk update | **Not mitigated** — releases are unsigned in v1.x | *Planned* |
-| Virtual display driver risk | Origin-verified download, explicit UAC consent, never silent | Partially — the driver itself is third-party and unsigned by us |
+| Virtual display driver risk | NodeDesk opens the third-party release page. The user chooses whether to obtain and install the driver. | External component |
 
 ### A note on Linux
 

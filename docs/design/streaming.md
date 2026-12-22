@@ -1,7 +1,6 @@
-# streaming/
+# Streaming design notes
 
-> **Design notes, not code.** The working implementation lives in
-> `apps/desktop/src-tauri/src/` - see the repository layout in the README.
+> Historical proposal. See the [current architecture](../architecture.md) and [security model](../security.md) for implemented behavior.
 
 NodeDesk's streaming integration layers. We wrap upstream — we don't rewrite it.
 
@@ -15,7 +14,7 @@ Sunshine host lifecycle management:
 - health monitoring and safe upgrades
 - downstream patches, when unavoidable, live in `patches/` — one commit per
   logical change, each mirrored as an upstream PR
-  (see [docs/upstream.md](../docs/upstream.md))
+  (see [docs/upstream.md](../upstream.md))
 
 ## `moonlight/`
 
@@ -24,7 +23,7 @@ Moonlight client integration:
 - session launch against paired hosts (desktop mode; no game-launcher UX)
 - input, audio, clipboard channel wiring
 - automatic reconnect with the policy from
-  [docs/networking.md](../docs/networking.md)
+  [docs/networking.md](../networking.md)
 - automatic codec/resolution/FPS selection (H.264 / HEVC / AV1, 4K, HDR,
   high refresh) with an Advanced override surface
 

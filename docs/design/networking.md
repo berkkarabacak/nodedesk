@@ -1,7 +1,6 @@
-# networking/
+# Networking design notes
 
-> **Design notes, not code.** The working implementation lives in
-> `apps/desktop/src-tauri/src/` - see the repository layout in the README.
+> Historical proposal. See the [current architecture](../architecture.md) and [security model](../security.md) for implemented behavior.
 
 Connection policy and transport selection for NodeDesk.
 
@@ -15,6 +14,6 @@ Connection policy and transport selection for NodeDesk.
 - Extensible backend interface so additional secure networking solutions can
   be added later
 
-Design details: [docs/networking.md](../docs/networking.md).
+Design details: [docs/networking.md](../networking.md).
 
 **Status:** design stage.

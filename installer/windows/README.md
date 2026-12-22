@@ -1,7 +1,26 @@
 # One-file Windows setup
 
-Use a clean x64 Windows checkout, PowerShell 7, the Windows Tauri prerequisites and Node 24. Run `npm ci` in `apps/desktop`, then `./installer/windows/build.ps1` at the repository root. The distributable is `installer/windows/dist/NodeDesk-Setup-x64.exe`. Only the build machine needs internet. The staging folder is intentionally ignored by git. Use a clean checkout to rebuild.
+[Download the Windows x64 preview](https://github.com/berkkarabacak/nodedesk/releases/tag/v1.5.0-preview.1) or follow these instructions to build it.
 
-The packaging overlay embeds the WebView2 offline setup and the verified host and controller files. New installs default to controller only. The host MSI runs after the owner chooses hosting and accepts Windows elevation. Existing Sunshine installations are preserved and may require PIN approval in their own UI. Users can remove Sunshine separately via Windows Installed apps.
+## Build from a clean checkout
 
-The preview workflow runs the desktop tests and an installation check in an ephemeral Windows machine. It publishes only on an explicitly marked preview commit. Check pairing on two physical PCs, verify live video and input, then disconnect, relaunch and reconnect before promoting a stable release.
+Use Windows x64, PowerShell 7, Node.js 24 and the [desktop build prerequisites](../../docs/development.md). Run from the repository root.
+
+```powershell
+Push-Location apps/desktop
+npm ci
+Pop-Location
+./installer/windows/build.ps1
+```
+
+[build.ps1](build.ps1) downloads and checks the pinned Sunshine installer and portable Moonlight archive, stages the licenses and source references, and builds an NSIS installer with the WebView2 offline runtime. The output is `installer/windows/dist/NodeDesk-Setup-x64.exe`. The output directory also contains `SHA256SUMS.txt`, `VERSION.txt` and `RELEASE.md`. Build again from a clean checkout to avoid stale payloads.
+
+A bare Tauri build omits the packaged host and controller. Use the script for distribution. The `-SmokeTest` switch installs software and is restricted to disposable GitHub-hosted Windows runners.
+
+## First use
+
+Personal sign-in requires internet access. With approval, NodeDesk downloads the Tailscale MSI from the vendor, verifies its checksum and opens the account page. The Sunshine service is installed only after the user enables hosting. Windows may ask for administrator approval. Existing Sunshine installations can require PIN approval in their own dashboard.
+
+Remove trusted clients on the host before retiring a PC. Removing NodeDesk leaves Sunshine and Tailscale installed. Uninstall them separately in Windows if no longer needed.
+
+See the [source manifest](SOURCES.txt), [preview release notes](RELEASE.md) and [release checklist](../../docs/releases.md).
