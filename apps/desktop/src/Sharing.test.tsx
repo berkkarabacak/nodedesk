@@ -102,13 +102,12 @@ describe('Session sharing', () => {
   })
 
   it('blocks microphone approval when the receiving PC has no virtual cable', async () => {
-    const user = userEvent.setup()
     status = { ...review, microphone: true }
     render(<Sharing {...props} account={host}/>)
     expect(await screen.findByRole('button', { name: 'Allow' })).toBeDisabled()
     expect(screen.getByLabelText(/six digits match/)).toBeDisabled()
-    await user.click(screen.getByRole('button', { name: 'Get VB-CABLE' }))
-    expect(invoke).toHaveBeenCalledWith('open_cable')
+    expect(screen.getByText('Windows Remote Desktop')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Get VB-CABLE' })).toBeNull()
     expect(invoke).not.toHaveBeenCalledWith('sharing_approve', expect.anything())
   })
 

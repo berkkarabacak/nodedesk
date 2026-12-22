@@ -3,6 +3,7 @@ import { invoke } from '@tauri-apps/api/core'
 import { ArrowUpRight, ChevronRight, CircleHelp, Laptop, LoaderCircle, Monitor, MonitorSmartphone, RefreshCw, ShieldCheck } from 'lucide-react'
 import { api, onEvent, type HeadlessStatus } from './lib/api'
 import Sharing from './Sharing'
+import RemoteDesktop from './RemoteDesktop'
 
 type Device = { id: string; name: string; address: string; online: boolean; paired: boolean }
 export type Account = {
@@ -29,6 +30,7 @@ export default function Personal({ onSupport, onAdvanced }: Props) {
   const [pin, setPin] = useState('')
   const [incoming, setIncoming] = useState('')
   const [sharing, setSharing] = useState(false)
+  const [openingRdp, setOpeningRdp] = useState(false)
   const sequence = useRef(0)
   const refresh = useCallback(async () => {
     const ticket = ++sequence.current
@@ -66,7 +68,7 @@ export default function Personal({ onSupport, onAdvanced }: Props) {
   }
   const signedIn = account?.state === 'Running'
   const missing = account?.state === 'Missing'
-  const disabled = !!busy || sharing
+  const disabled = !!busy || sharing || openingRdp
   const pair = (d: Device) => run('Pairing with ' + d.name, async () => {
     const unlisten = await onEvent('pair-pin', (value: string) => setPin(value))
     try { await invoke('personal_pair', { id: d.id }) } finally { unlisten() }
@@ -81,7 +83,8 @@ export default function Personal({ onSupport, onAdvanced }: Props) {
       <button disabled={disabled} className={secondary} onClick={onSupport}><CircleHelp size={16} />Internet support</button>
       <button disabled={disabled} className="text-sm text-zinc-400 hover:text-white" onClick={onAdvanced}>Advanced LAN</button>
     </header>
-    <Sharing account={account} localName={hostName} disabled={!!busy} onActivity={setSharing}/>
+    <Sharing account={account} localName={hostName} disabled={!!busy || openingRdp} onActivity={setSharing}/>
+    <RemoteDesktop account={account} disabled={!!busy || sharing || !!account?.active} onBusyChange={setOpeningRdp}/>
     {(networkError || error) && <div role="alert" className="mb-4 rounded-xl border border-amber-800/60 bg-amber-950/40 p-4 text-sm text-amber-200">
       {networkError || error} <button className="ml-2 underline" onClick={() => { setError(''); void refresh() }}>Refresh</button>
     </div>}
@@ -96,7 +99,7 @@ export default function Personal({ onSupport, onAdvanced }: Props) {
       <div aria-hidden="true" className="absolute -right-14 -top-12 h-72 w-72 rounded-full border border-emerald-300/10 bg-emerald-300/[0.03] p-9">
         <div className="grid h-full place-items-center rounded-full border border-emerald-300/20 bg-emerald-300/5"><Laptop size={80} strokeWidth={1.2} className="text-emerald-300"/></div>
       </div>
-      <p className="mb-4 text-xs font-bold uppercase tracking-widest text-emerald-300">My computers</p>
+      <p className="mb-4 text-xs font-bold uppercase tracking-widest text-emerald-300">My computers · Optional account setup</p>
       <h1 className="max-w-md text-4xl font-semibold tracking-tight">Your desktop, wherever you are.</h1>
       <p className="mb-7 mt-4 max-w-md text-base leading-relaxed text-zinc-300">Sign in on both Windows PCs with the same Tailscale account. Approve each PC once, then connect from your list.</p>
       {unavailable ? <p className="text-sm text-amber-200">Select an approved personal device in Tailscale. Shared and tagged computers are excluded.</p> :

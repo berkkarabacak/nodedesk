@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
-import { ArrowUpRight, Clipboard, Mic, ShieldCheck } from 'lucide-react'
+import { Clipboard, Mic, ShieldCheck } from 'lucide-react'
 import type { Account } from './Personal'
 
 type Status = {
@@ -27,14 +27,10 @@ const stop = 'shrink-0 rounded-xl border border-rose-300/40 px-4 py-2 text-sm fo
 const hint = 'text-sm leading-relaxed text-zinc-400'
 const privacy = 'Newly copied plain text goes both ways, including any secrets you copy. Files and images stay local.'
 
-function CableHelp() {
-  const [failed, setFailed] = useState(false)
+function MicrophoneHelp() {
   return <p className={hint}>
-    To receive a microphone, install the optional VB-CABLE driver on this PC and restart Windows. Choose <strong>CABLE Output</strong> in your call app.{' '}
-    <button className="inline-flex items-center gap-1 text-emerald-300 hover:underline" onClick={() => void invoke('open_cable').catch(() => setFailed(true))}>
-      Get VB-CABLE <ArrowUpRight size={14} />
-    </button>
-    {failed && <span className="select-text"> Open https://vb-audio.com/Cable/ in your browser.</span>}
+    To use your microphone without an audio driver, disconnect this stream and choose <strong>Windows Remote Desktop</strong> on your local PC.
+    You can also cancel and request text only.
   </p>
 }
 
@@ -65,7 +61,7 @@ function Options({ account, disabled, cable, run }: {
         <button className={primary + ' ml-auto'} disabled={disabled || !(clipboard || microphone)}
           onClick={() => run('sharing_offer', { id: target.id, clipboard, microphone })}>Start sharing</button>
       </div>
-      <p className={hint + ' mt-3'}>Approve on the other PC before sharing starts. {clipboard && privacy} {microphone && 'Your default microphone goes to the remote PC only. That PC needs VB-CABLE.'}</p>
+      <p className={hint + ' mt-3'}>Approve on the other PC before sharing starts. {clipboard && privacy} {microphone && 'This stream sends your default microphone to an existing VB-CABLE device. For driver-free audio, disconnect and choose Windows Remote Desktop.'}</p>
     </> : <>
       <div className="flex items-center gap-3">
         <select aria-label="Requesting computer" className="min-w-0 flex-1 rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm" disabled={disabled} value={controller?.id ?? ''} onChange={e => setSelected(e.target.value)}>
@@ -76,7 +72,7 @@ function Options({ account, disabled, cable, run }: {
       </div>
       <details className="mt-2 text-sm text-zinc-400">
         <summary className="cursor-pointer">How to receive a microphone</summary>
-        {cable ? <p className={hint}>Select CABLE Output as the microphone in your call app.</p> : <CableHelp/>}
+        {cable ? <p className={hint}>Select CABLE Output as the microphone in your call app.</p> : <MicrophoneHelp/>}
       </details>
     </>}
   </div>
@@ -187,10 +183,7 @@ export default function Sharing({ account, localName, disabled, onActivity }: Pr
       {active ? <p className={hint}>Sharing stops on disconnect or after four hours. {status.microphone && !status.controller && 'Select CABLE Output in your call app.'}</p>
         : review ? <>
           {status.clipboard && <p className={hint}>{privacy}</p>}
-          {blockedMic ? <>
-            <p className="text-sm text-amber-200">Cancel and retry after setup, or request text only on the other PC.</p>
-            <CableHelp/>
-          </> : status.microphone && <p className={hint}>Select CABLE Output in your call app to use the other PC’s microphone.</p>}
+          {blockedMic ? <MicrophoneHelp/> : status.microphone && <p className={hint}>Select CABLE Output in your call app to use the other PC’s microphone.</p>}
           <div className="flex items-center justify-between gap-3">
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" className="accent-emerald-300" checked={!!reviewKey && confirmed === reviewKey}

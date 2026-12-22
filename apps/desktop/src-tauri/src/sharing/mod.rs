@@ -91,11 +91,15 @@ impl Sessions {
             return Err(GONE.into());
         }
         if s.microphone && !cable {
-            return Err("Enable VB-CABLE on the receiving computer first.".into());
+            return Err("For a microphone without a virtual cable, reconnect using Windows Remote Desktop.".into());
         }
         slot.control.as_ref().ok_or(GONE)?.send(Permit::Approved).map_err(|_| GONE)?;
         slot.status.phase = "connecting";
         Ok(())
+    }
+
+    pub fn busy(&self) -> bool {
+        self.0.lock().map(|slot| slot.control.is_some()).unwrap_or(true)
     }
 
     pub fn stop(&self) {

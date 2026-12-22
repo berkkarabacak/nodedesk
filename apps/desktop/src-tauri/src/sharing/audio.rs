@@ -15,7 +15,7 @@ const _: () = assert!(MAX_FRAME == super::wire::PCM_BYTES);
 const SLOTS: usize = 4;
 const STALLED: Duration = Duration::from_secs(3);
 const NO_MIC: &str = "Check your default recording device and allow microphone access for desktop apps in Windows.";
-const NO_CABLE: &str = "Enable VB-Audio Virtual Cable on the remote PC and select CABLE Output in your calling app.";
+const NO_CABLE: &str = "The virtual cable is unavailable. Reconnect using Windows Remote Desktop to forward your microphone.";
 
 type Handle = *mut c_void;
 const CALLBACK_FUNCTION: u32 = 0x0003_0000;

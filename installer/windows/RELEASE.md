@@ -1,6 +1,19 @@
-Download **NodeDesk-Setup-x64.exe** on both Windows x64 computers. This is an unsigned preview.
+Download **NodeDesk-Setup-x64.exe** on your local Windows x64 computer. This is an unsigned preview.
 
-### My computers
+### New in 1.7 · Windows Remote Desktop
+
+Use your microphone and clipboard with the built-in Windows client. This mode needs no NodeDesk installation on the remote PC, no audio driver and no extra network software on a reachable private network.
+
+1. On the remote PC, enable **Settings → System → Remote Desktop** if needed. Windows Pro, Enterprise, Education and Server can host. Windows Home can connect as a client. Use an account authorized for Remote Desktop.
+2. On the first screen of NodeDesk, open **Windows Remote Desktop**. Enter the computer name or private IPv4 address, or choose an online PC from your existing Tailscale account. Use a trusted network. Never forward port 3389 on your router.
+3. Choose **Use my microphone** and/or **Share clipboard**. Select **Open Remote Desktop**. Verify the destination in Windows, approve only the requested resources and sign in. Windows policies can restrict sharing. The clipboard can include existing contents and files.
+4. Windows controls this session and may lock the physical screen. Close the Remote Desktop window to disconnect. RDP and screen sharing are separate connections.
+
+This version has not yet been tested on two physical PCs with a live call.
+
+### My computers with screen streaming
+
+Install the same EXE on both PCs for this mode.
 
 1. Open NodeDesk and choose **Install Tailscale & sign in**. Approve Windows setup and sign in through your browser. Use the same personal Tailscale account on both PCs. NodeDesk uses the official vendor download for this optional component and verifies its checksum. Internet access is required. [Tailscale terms](https://tailscale.com/terms) apply.
 2. On the computer you want to control, choose **Allow access → Enable hosting** and approve Sunshine setup. This service remains installed and paired clients can reconnect even if you close NodeDesk.
@@ -11,13 +24,9 @@ Your list shows Windows devices on your Tailscale account, including PCs still n
 
 This preview still needs physical testing across two laptops, including closed-lid display and reconnect after reboot. NodeDesk is open source. The Tailscale account and network are an external service.
 
-### New in 1.6 · Session sharing
+### Optional sharing in a Moonlight stream
 
-Install this version on both PCs. While connected in **My computers**, choose **Sync text both ways** or **Send my microphone**, then **Start sharing**. Open NodeDesk on the remote desktop, choose the requesting PC and **Review request**. Compare the six digits on both computers and choose **Allow** only if they match.
-
-- Newly copied plain text (up to 60 KiB) replaces the other clipboard, including ordinary text that contains passwords. Avoid copying secrets while sharing. Images and files stay local.
-- To use your local default microphone in remote apps, install [VB-CABLE](https://vb-audio.com/Cable/) once on the remote PC and restart Windows. Leave the device names unchanged, select **CABLE Output** as the microphone in the remote call app and keep your usual speakers. The optional driver is separate. Text sharing needs no audio driver.
-- Use **Stop sharing** on either PC. Sharing also ends on disconnect or after four hours. Requests expire in two minutes. These options apply only to personal Windows sessions. Check the [two-PC test guide](https://github.com/berkkarabacak/nodedesk/blob/main/docs/testing.md) before relying on them.
+For the existing **My computers** stream, **Sync text both ways** works without a driver. Use **Start sharing**, open NodeDesk on the remote desktop, choose the requesting PC and **Review request**. Compare the six digits on both computers before allowing. Only newly copied plain text (up to 60 KiB) is shared. The stream can send audio to an existing VB-CABLE endpoint. For microphone access without that device, choose **Windows Remote Desktop** before connecting.
 
 ### Help someone over the internet
 

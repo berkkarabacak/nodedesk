@@ -18,6 +18,7 @@ mod headless;
 mod monitor;
 mod moonlight;
 mod personal;
+mod rdp;
 mod sharing;
 #[cfg(any(target_os = "linux", test))]
 mod release;
@@ -684,7 +685,8 @@ fn main() {
             personal::personal_revoke,
             personal::personal_pair,
             personal::personal_connect,
-            personal::open_cable,
+            rdp::rdp_connect,
+            rdp::rdp_settings,
             sharing::sharing_status,
             sharing::sharing_offer,
             sharing::sharing_join,

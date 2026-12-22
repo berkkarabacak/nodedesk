@@ -149,15 +149,14 @@ fn login_url(url: &str) -> bool {
     })
 }
 
-const CABLE_URL: &str = "https://vb-audio.com/Cable/";
-
-#[tauri::command]
-pub fn open_cable() -> Result<(),String> {
-    open_browser(CABLE_URL)
+// Do not require Sunshine pairing for RDP. Windows authenticates the
+// connection independently, after we refresh the account and selected peer.
+pub(crate) async fn rdp_address(id: &str) -> Result<Ipv4Addr, String> {
+    fresh().await?.target(id)?.address.parse().map_err(|_| "Invalid private address.".into())
 }
 
 fn open_browser(url: &str) -> Result<(),String> {
-    if url != CABLE_URL && !login_url(url) && url != "https://login.tailscale.com/admin/machines" && url != "https://tailscale.com/terms" {
+    if !login_url(url) && url != "https://login.tailscale.com/admin/machines" && url != "https://tailscale.com/terms" {
         return Err("Unexpected sign-in location. Use the Tailscale tray icon to sign in.".into());
     }
     let root = PathBuf::from(std::env::var_os("SystemRoot").ok_or("Windows required.")?);
