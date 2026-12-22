@@ -7,7 +7,7 @@ import {
 import Devices from '../sections/Devices'
 
 const repo = 'https://github.com/berkkarabacak/nodedesk'
-const release = repo + '/releases/download/v1.5.0-preview.1/'
+const release = repo + '/releases/download/v1.6.0-preview.1/'
 const setup = release + 'NodeDesk-Setup-x64.exe'
 const platform = 'Windows x64'
 const invite = 'https://berkkarabacak.github.io/nodedesk/?help=1#setup'
@@ -174,12 +174,12 @@ function Downloads() {
       <div>
         <div className="kicker">Downloads</div>
         <h2>Get NodeDesk</h2>
-        <p>One Windows download includes NodeDesk, Moonlight, Sunshine setup and WebView2. For My computers, NodeDesk downloads Tailscale with your approval at first sign-in.</p>
+        <p>One Windows download includes NodeDesk, Moonlight, Sunshine setup and WebView2. For My computers, NodeDesk downloads Tailscale with your approval at first sign-in. Only microphone forwarding needs a separate VB-CABLE driver on the receiving PC.</p>
         <a className="source" href={repo + '/releases'}>All releases on GitHub <ArrowUpRight size={16}/></a>
       </div>
       <div className="formats">
         <div className="win">
-          <div><h3>Windows <span>Preview</span></h3><p>{platform} · 1.5.0-preview.1 · Unsigned EXE</p></div>
+          <div><h3>Windows <span>Preview</span></h3><p>{platform} · 1.6.0-preview.1 · Unsigned EXE</p></div>
           <a className="primary" href={setup}><ArrowDownToLine size={18}/>Download .exe</a>
         </div>
         <p className="check"><ShieldCheck size={17}/> Windows may warn about the publisher. <a href={release + 'SHA256SUMS.txt'}>SHA-256 checksum</a></p>
@@ -197,8 +197,10 @@ function Downloads() {
 }
 
 const questions = [
-  ['Is NodeDesk really free?', <>Yes. NodeDesk is free and open source under the <a href={repo + '/blob/main/LICENSE'}>GNU GPLv3</a>. There is no NodeDesk subscription. My computers uses an external Tailscale account subject to <a href="https://tailscale.com/terms">its terms</a>. One-time support and Advanced LAN work without that account. <a href={repo + '/tree/v1.5.0-preview.1'}>View the Windows preview source</a>.</>],
+  ['Is NodeDesk really free?', <>Yes. NodeDesk is free and open source under the <a href={repo + '/blob/main/LICENSE'}>GNU GPLv3</a>. There is no NodeDesk subscription. My computers uses an external Tailscale account subject to <a href="https://tailscale.com/terms">its terms</a>. One-time support and Advanced LAN work without that account. <a href={repo + '/tree/v1.6.0-preview.1'}>View the Windows preview source</a>.</>],
   ['Can I reach my laptop when nobody is there?', <>Yes, once you have paired the computers. Keep the host powered, awake, online and running Sunshine. Online means Tailscale can see the PC. If Connect fails, check the host service and display, then try Pair again. You can enable Tailscale after Windows sign-out in the laptop settings. Test after reboot before relying on it.</>],
+  ['Can I copy and paste between PCs?', <>Yes. Connect in <strong>My computers</strong> with the Windows 1.6 preview on both PCs. Switch back to NodeDesk, select <strong>Sync text both ways</strong> and click <strong>Start sharing</strong>. On the remote desktop, open NodeDesk, pick your local PC and choose <strong>Review request</strong>. If all six digits match, confirm and click <strong>Allow</strong>. Newly copied plain text up to 60 KiB transfers both ways. Files and images stay local. Stop sharing before copying passwords.</>],
+  ['Can I use my microphone in a remote call?', <>Yes, in a personal Windows session. Install <a href="https://vb-audio.com/Cable/">VB-CABLE</a> once on the remote PC and restart it. In <strong>My computers</strong> on your local PC, choose <strong>Send my microphone</strong> and <strong>Start sharing</strong>. Review and approve the matching request on your remote desktop, then select <strong>CABLE Output</strong> as the microphone in the call app. Either PC can stop sharing. One-time support has no microphone or clipboard sync.</>],
   ['Can I close the lid?', <>Set Windows to do nothing when you close the lid while plugged in. Keep NodeDesk open and enable idle sleep prevention under <strong>Laptop and sign-out settings</strong>. Some laptops lose their display and need an optional virtual display driver. Test your hardware before travelling.</>],
   ['Can I help someone in another city?', <>Yes. Both Windows PCs use an outbound connection to a relay. The app finds the test relay automatically. A code works for one helper for five minutes. The session can last up to one hour. Create a fresh code to reconnect.</>],
   ['What if the relay is offline?', <>The preview uses a temporary test server. If it disconnects, try again later. To use a <a href={repo + '/blob/main/docs/internet-support.md'}>self-hosted relay</a>, open <strong>Relay settings</strong> on both PCs and enter the same trusted HTTPS address.</>],

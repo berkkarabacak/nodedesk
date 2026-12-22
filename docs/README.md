@@ -4,6 +4,7 @@
 
 - [Download and set up Windows](https://berkkarabacak.github.io/nodedesk/#setup)
 - [Verify a laptop before leaving it unattended](testing.md#two-pc-check)
+- [Share clipboard text or use a microphone on a remote PC](../README.md#share-text-or-your-microphone)
 - [Give or receive one-time help](internet-support.md)
 - [Troubleshoot a connection](networking.md)
 - [Manage trusted clients and remove access](security.md)

@@ -18,9 +18,9 @@
 
 ## Download
 
-**[Download NodeDesk for Windows x64](https://github.com/berkkarabacak/nodedesk/releases/download/v1.5.0-preview.1/NodeDesk-Setup-x64.exe)** · 369 MB · 1.5.0-preview.1 · unsigned
+**[Download NodeDesk for Windows x64](https://github.com/berkkarabacak/nodedesk/releases/download/v1.6.0-preview.1/NodeDesk-Setup-x64.exe)** · 369 MB · 1.6.0-preview.1 · unsigned
 
-Use the same EXE on both PCs. Windows may show an unknown publisher warning. Check the [release notes](https://github.com/berkkarabacak/nodedesk/releases/tag/v1.5.0-preview.1), [SHA-256 checksum](https://github.com/berkkarabacak/nodedesk/releases/download/v1.5.0-preview.1/SHA256SUMS.txt) and [exact source](https://github.com/berkkarabacak/nodedesk/tree/v1.5.0-preview.1).
+Use the same EXE on both PCs. Windows may show an unknown publisher warning. Check the [release notes](https://github.com/berkkarabacak/nodedesk/releases/tag/v1.6.0-preview.1), [SHA-256 checksum](https://github.com/berkkarabacak/nodedesk/releases/download/v1.6.0-preview.1/SHA256SUMS.txt) and [exact source](https://github.com/berkkarabacak/nodedesk/tree/v1.6.0-preview.1).
 
 [Linux x64 and Apple silicon downloads](https://berkkarabacak.github.io/nodedesk/#downloads) are the older 1.3.0 release. They use the private network workflow. The new personal and one-time support screens are available in the Windows preview.
 
@@ -34,6 +34,20 @@ Use the same EXE on both PCs. Windows may show an unknown publisher warning. Che
 Keep the laptop awake and online with an active display. Before travelling, [check the lid and restart behavior on your own hardware](docs/testing.md). This mode uses [Tailscale](https://tailscale.com/terms) for sign-in and private networking. You can use **Advanced LAN** without an account on a trusted network.
 
 **Removing access** — Select **Revoke all pairings on this PC** on the host. This also removes LAN pairings. If you already managed Sunshine yourself, revoke the clients in its dashboard. Closing NodeDesk or signing out of Tailscale leaves Sunshine pairings intact. Sunshine and Tailscale are uninstalled separately.
+
+## Share text or your microphone
+
+Use the Windows 1.6 preview on both PCs. Both features start off and work only with **My computers**.
+
+1. Connect to your saved PC. Switch back to NodeDesk on your local PC. Select **Sync text both ways**, **Send my microphone** or both, then **Start sharing**.
+2. In NodeDesk on the remote desktop, choose your local PC and **Review request**. Compare the six digits on both screens. If they match, check the box and choose **Allow**.
+3. Use **Stop sharing** on either PC when you finish. Disconnecting also stops sharing. Requests expire in two minutes and sessions last up to four hours.
+
+**Clipboard** syncs newly copied plain text up to 60 KiB in either direction. Files and images stay local. Text you copy can include passwords. Stop sharing before copying anything private.
+
+**Microphone** sends your local default mic to apps on the remote PC. On that remote PC only, install the standard [VB-CABLE driver](https://vb-audio.com/Cable/) once and restart Windows. Leave device names unchanged. Select **CABLE Output** as the microphone in the remote call app. Keep your normal speakers selected. VB-CABLE is a separate download with its own [license](https://vb-audio.com/Services/licensing.htm). Clipboard sync works without it.
+
+See the [two-PC test guide](docs/testing.md#clipboard-and-microphone-checks) before relying on a remote call.
 
 ## Help a friend
 

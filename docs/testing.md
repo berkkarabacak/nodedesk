@@ -2,7 +2,19 @@
 
 ## What the Windows preview has passed
 
-The results below refer to 1.5.0-preview.1 and its integration checks. The current branch can include additional tests.
+### 1.6.0-preview.1
+
+| Check | Evidence | Coverage |
+| --- | --- | --- |
+| Desktop | [Automated checks](https://github.com/berkkarabacak/nodedesk/actions/runs/51010110876) | 33 interface tests, 87 Windows Rust tests, including approval, expiration of old grants, packet direction, transfer limits and mixed text and voice |
+| Windows integration | [Five checks on a Windows VM](https://github.com/berkkarabacak/nodedesk/actions/runs/51010110897) | Windows clipboard round trip over encrypted loopback TCP, private format exclusion, no initial copy or echo, no speaker fallback without a cable, host setup, pairing, reconnect, revocation and Tailscale sign-in prompt |
+| Simulated audio | [Synthetic endpoints](https://github.com/berkkarabacak/nodedesk/actions/runs/51010862008) · [Test code](https://github.com/berkkarabacak/nodedesk/tree/bb812760b179dcde4be462a080507b8e759031c9/qa/audio) | Production audio adapter and encrypted transport using simulated WinMM callbacks on Linux. Checks 150 synthetic frames, partial buffers, concurrent reverse text, device changes and cleanup. |
+| Screens | [Browser checks](https://github.com/berkkarabacak/nodedesk/actions/runs/51010442948) | Both roles at 720 and 860 pixels with simulated desktop responses. Proposed download links and FAQs at 390 and 1366 pixels. |
+| Windows setup | [Installer test](https://github.com/berkkarabacak/nodedesk/actions/runs/51010110777) | Clean installation, application launch, bundled controller files, host opt-in and embedded MSI |
+
+The automated tests use one Windows VM at a time. They do not prove that sound will reach a call app through a physical microphone and VB-CABLE. The [two-PC test](#two-pc-check) and [sharing checks](#clipboard-and-microphone-checks) remain manual.
+
+### 1.5.0-preview.1
 
 | Check | Evidence | Coverage |
 | --- | --- | --- |
@@ -17,7 +29,7 @@ The desktop integration test runs the real controller and host on **one Windows 
 
 Use two Windows x64 computers you control. Keep local access to the host during the test.
 
-1. Install the same [Windows preview](https://github.com/berkkarabacak/nodedesk/releases/tag/v1.5.0-preview.1) on both. Sign in with the same Tailscale account. Verify that sign-in alone does not grant desktop control.
+1. Install the same [Windows preview](https://github.com/berkkarabacak/nodedesk/releases/tag/v1.6.0-preview.1) on both. Sign in with the same Tailscale account. Verify that sign-in alone does not grant desktop control.
 2. On the host, allow access and enable hosting. On the controller, pair with the host and enter the PIN on the host.
 3. Put the controller on a different network, such as a phone hotspot. Connect, open a blank document on the host, type a short test line and check the pointer and live video.
 4. Disconnect, reopen NodeDesk and reconnect from the saved list. Verify that you can work without another PIN.
@@ -25,7 +37,7 @@ Use two Windows x64 computers you control. Keep local access to the host during 
 6. If you need access after restart, review the Tailscale **Keep connected** option. Restart the host and record when video and input become available. Verify the behavior at Windows sign-out separately.
 7. Test revocation only on a host where removing **every** Sunshine pairing is acceptable. Revoke all pairings and confirm the previous controller cannot resume without approval. Pair again if needed.
 
-## Clipboard and microphone checks for the current branch
+## Clipboard and microphone checks
 
 These are manual checks, outside the preview results above. Use the same build with sharing controls on both PCs. Connect to a saved Windows host through **My computers** on the same Tailscale account. Use disposable text and turn off other clipboard sync tools for the test.
 
