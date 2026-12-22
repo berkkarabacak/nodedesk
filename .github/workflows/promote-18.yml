@@ -1,0 +1,49 @@
+name: Publish verified Windows 1.8 preview
+on:
+  push:
+    branches: [test/personal-windows]
+    paths: ['.github/workflows/promote-18.yml']
+permissions: {}
+jobs:
+  publish:
+    if: github.repository == 'berkkarabacak/nodedesk' && github.actor == github.repository_owner && github.event.head_commit.message == 'Publish verified NodeDesk 1.8.0-preview.1 for Windows'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: write
+      actions: read
+    env:
+      TARGET: fb77ccd271ece308baf6052c09d9da09d8207a7c
+      VERSION: 1.8.0-preview.1
+    steps:
+      - name: Require this exact Windows build and successful integration and UI checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          test "$(gh api "$repo/git/ref/heads/preview/windows-setup" --jq .object.sha)" = "$TARGET"
+          for id in 51130980352 51130980296; do
+            gh api "$repo/actions/runs/$id" | jq -e --arg sha "$TARGET" '.head_sha == $sha and .conclusion == "success" and .head_branch == "preview/windows-setup"'
+          done
+          gh api "$repo/actions/runs/51130980408" | jq -e --arg sha "$TARGET" '.head_sha == $sha and (.conclusion == null or .conclusion == "success")'
+          gh api "$repo/actions/runs/51130980408/jobs" | jq -e '[.jobs[] | select(.name == "Desktop core (windows-latest)" or .name == "Dependency security audit" or (.name | startswith("Desktop front-end")))] | length == 3 and all(.conclusion == "success")'
+          gh api "$repo/actions/runs/51132828040" | jq -e '.head_sha == "1b93b8051a90cd038bde960954c7a812a67756fa" and .conclusion == "success"'
+          gh api "$repo/actions/runs/51131877342" | jq -e '.head_sha == "5088ae691ed5072add58506fd496a2e4c3c10218" and .conclusion == "success"'
+          gh api "$repo/actions/artifacts/17577323874" | jq -e --arg sha "$TARGET" '.workflow_run.head_sha == $sha and .digest == "sha256:cb35f021ddde39d59efe24386c48a567a39e01bedc21d91268e51349bbf0c83a"'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51130980352
+          name: NodeDesk-Windows-x64
+          path: dist
+      - name: Verify the original installer checksum and publish the prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd dist
+          test "$(tr -d '[:space:]' < VERSION.txt)" = "$VERSION"
+          test "$(tr -d '\r' < SHA256SUMS.txt)" = "$(sha256sum NodeDesk-Setup-x64.exe)"
+          sha256sum NodeDesk-Setup-x64.exe
+          gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$TARGET" --prerelease --title "NodeDesk $VERSION for Windows" --notes-file RELEASE.md NodeDesk-Setup-x64.exe SHA256SUMS.txt
