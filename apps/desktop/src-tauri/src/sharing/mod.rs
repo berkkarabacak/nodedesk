@@ -1,7 +1,7 @@
 //! Optional sharing during one saved Windows desktop session. User choices
 //! live only in memory. A new stream requires a new request and approval.
 #[cfg(windows)]
-mod audio;
+pub(crate) mod audio;
 #[cfg(windows)]
 mod clipboard;
 mod wire;
