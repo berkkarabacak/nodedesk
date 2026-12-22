@@ -1,0 +1,27 @@
+name: Windows integration check
+on:
+  push:
+    branches: [test/personal-windows]
+permissions:
+  contents: read
+jobs:
+  components:
+    runs-on: windows-latest
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri
+      - name: Prepare the same pinned MSI as the installer
+        shell: pwsh
+        run: |
+          $dir = New-Item -ItemType Directory -Force apps/desktop/src-tauri/target/debug/deps/payload
+          Invoke-WebRequest 'https://github.com/SunshineStream/Sunshine/releases/download/v2026.914.233613/Sunshine-Windows-AMD64-installer.msi' -OutFile "$dir/Sunshine.msi"
+          if ((Get-FileHash "$dir/Sunshine.msi").Hash -ne '1d7fed8beecd5889dc7ff14cf9f42d6d38f37c3066c13c6c2a5f4e91847e0ccf') { throw 'MSI integrity failure' }
+      - name: Exercise NodeDesk production setup with disposable Windows services
+        working-directory: apps/desktop/src-tauri
+        run: cargo test --locked disposable_windows -- --ignored --nocapture --test-threads 1

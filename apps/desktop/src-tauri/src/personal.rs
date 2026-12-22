@@ -437,3 +437,46 @@ mod tests {
         }
     }
 }
+
+#[cfg(all(windows,test))]
+mod disposable_windows {
+    use super::*;
+    fn check_environment() {
+        assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(),Ok("true"));
+        assert_eq!(std::env::var("RUNNER_ENVIRONMENT").as_deref(),Ok("github-hosted"));
+    }
+
+    #[tokio::test]
+    #[ignore = "only run on a fresh, disposable GitHub-hosted Windows runner"]
+    async fn install_private_network_and_validate_sign_in_prompt() {
+        check_environment();
+        assert!(exe().is_none());
+        install().await.unwrap();
+        assert_eq!(read_account().unwrap().state,"NeedsLogin");
+        // Do not follow, log or share the transient sign-in link.
+        let out = cli().unwrap().args(["up","--json","--timeout=10s"]).output().unwrap();
+        let mut status = serde_json::Deserializer::from_slice(&out.stdout).into_iter::<Value>();
+        let event = status.next().expect("missing login event").expect("invalid login event");
+        assert!(login_url(field(&event, "AuthURL")), "unexpected sign-in response");
+        assert!(read_account().unwrap().devices.is_empty());
+    }
+
+    #[tokio::test]
+    #[ignore = "only run on a fresh, disposable GitHub-hosted Windows runner"]
+    async fn initialize_host_and_check_local_management() {
+        check_environment();
+        assert!(!sunshine::is_installed());
+        let state = AppState::new(std::env::temp_dir().join("nodedesk-test"));
+        sunshine::ensure_installed(&state.http).await.unwrap();
+        sunshine::start_service().unwrap();
+        assert!(sunshine::service_running());
+        sunshine::initialize_windows_api(&state.http_local).await.unwrap();
+        assert!(sunshine::has_credentials());
+        sunshine::initialize_windows_api(&state.http_local).await.unwrap();
+        let result = sunshine::approve_checked(&state.http_local,"1234",Some(&[])).await;
+        let message = result.unwrap_err();
+        assert!(message.starts_with("No pending request"), "{}", message);
+        sunshine::revoke_all(&state.http_local).await.unwrap();
+        assert!(!state.settings.read().unwrap().onboarded);
+    }
+}
