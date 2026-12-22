@@ -26,12 +26,12 @@ public class Harness {
             voice.SetOutputToNull();
             byte[] bytes = memory.ToArray();
             Console.WriteLine("Saying " + words + " len " + bytes.Length + "  probe " + BitConverter.ToString(bytes,12800,16));
-            for (int i=-19200; i<bytes.Length+96000; i+=640) {
+            for (int i=-19200; i<bytes.Length+112000; i+=640) {
                 var frame = new byte[640];
                 if (i>=0 && i<bytes.Length) Array.Copy(bytes,i,frame,0,Math.Min(640,bytes.Length-i));
                 try { helper.StandardInput.BaseStream.Write(frame,0,frame.Length); }
                 catch (IOException) { if (expected=="stopped") break; throw; }
-                Thread.Sleep(8);
+                Thread.Sleep(12);
             }
         }
         WaitFor(expected);
