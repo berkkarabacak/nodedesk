@@ -3,6 +3,7 @@
 ## Using NodeDesk
 
 - [Download and set up Windows](https://berkkarabacak.github.io/nodedesk/#setup)
+- [Control Windows by voice](voice.md)
 - [Test a native Windows connection](testing.md#native-windows-remote-desktop-check)
 - [Verify a laptop before leaving it unattended](testing.md#two-pc-check)
 - [Share clipboard text or use a microphone on a remote PC](../README.md#use-windows-remote-desktop)

@@ -32,6 +32,7 @@ Expand-Archive -LiteralPath "$work/Moonlight.zip" -DestinationPath "$work/client
 $client = @(Get-ChildItem -LiteralPath "$work/client" -Recurse -File -Filter Moonlight.exe)
 if ($client.Count -ne 1) { throw 'Expected exactly one x64 controller executable.' }
 Copy-Item -LiteralPath $client[0].Directory.FullName -Destination "$stage/Moonlight" -Recurse
+& "$PSScriptRoot/voice.ps1" -Destination "$stage/Voice"
 Copy-Item -LiteralPath "$root/LICENSE","$root/THIRD_PARTY_NOTICES.md","$PSScriptRoot/SOURCES.txt" -Destination $stage
 $commit = git -C $root rev-parse HEAD
 if ($LASTEXITCODE -ne 0) { throw 'Expected a Git checkout' }
@@ -51,14 +52,21 @@ if ($SmokeTest) {
     if (Test-Path -LiteralPath $target) { throw 'Test machine already has NodeDesk.' }
     $install = Start-Process -FilePath $setup -ArgumentList '/S' -PassThru -Wait -WindowStyle Hidden
     if ($install.ExitCode -ne 0) { throw "Setup failed with $($install.ExitCode)" }
-    foreach ($path in @('nodedesk.exe','payload/Sunshine.msi','payload/Moonlight/Moonlight.exe','payload/SOURCES.txt','payload/LICENSE')) {
+    foreach ($path in @('nodedesk.exe','payload/Sunshine.msi','payload/Moonlight/Moonlight.exe','payload/SOURCES.txt','payload/LICENSE',
+        'payload/Voice/NodeDesk.Voice.exe','payload/Voice/libvosk.dll','payload/Voice/model/am/final.mdl','payload/Voice/Voice-Apache-2.0.txt')) {
         if (!(Test-Path -LiteralPath "$target/$path" -PathType Leaf)) { throw "Missing $path after installation" }
     }
     if ((Get-FileHash -LiteralPath "$target/payload/Sunshine.msi").Hash -ne $hostDigest) { throw 'Embedded MSI mismatch' }
     if (Test-Path -LiteralPath "$env:ProgramFiles/Sunshine/sunshine.exe") { throw 'Host installed before consent.' }
+    Push-Location "$target/payload/Voice"
+    try {
+        & "$target/payload/Voice/NodeDesk.Voice.exe" --self-test
+        if ($LASTEXITCODE -ne 0) { throw 'Installed offline voice self-test failed' }
+    } finally { Pop-Location }
     $ui = Start-Process -FilePath "$target/nodedesk.exe" -PassThru -WindowStyle Hidden
     Start-Sleep -Seconds 7
     if ($ui.HasExited) { throw "App quit at startup with $($ui.ExitCode)" }
+    if (Get-Process -Name 'NodeDesk.Voice' -ErrorAction SilentlyContinue) { throw 'Voice started before consent.' }
     Stop-Process -Id $ui.Id
     $msi = Start-Process -FilePath "$env:SystemRoot\System32\msiexec.exe" -ArgumentList ('/i "' + $target + '\payload\Sunshine.msi" /qn /norestart') -PassThru -Wait -WindowStyle Hidden
     if ($msi.ExitCode -notin 0,3010) { throw "Host MSI failed with $($msi.ExitCode)" }

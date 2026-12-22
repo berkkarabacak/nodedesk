@@ -27,6 +27,7 @@ mod state;
 mod sunshine;
 mod terminal;
 mod update;
+mod voice;
 mod wol;
 
 #[cfg(test)]
@@ -692,6 +693,9 @@ fn main() {
             sharing::sharing_join,
             sharing::sharing_approve,
             sharing::sharing_stop,
+            voice::voice_start,
+            voice::voice_stop,
+            voice::voice_status,
             assistance::request_control,
             assistance::support_input,
             assistance::end_control,
@@ -724,6 +728,11 @@ fn main() {
             open_driver_setup,
             active_stream,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running NodeDesk");
+        .build(tauri::generate_context!())
+        .expect("error while running NodeDesk")
+        .run(|_, event| {
+            if matches!(event, tauri::RunEvent::Exit) {
+                let _ = voice::voice_stop();
+            }
+        });
 }

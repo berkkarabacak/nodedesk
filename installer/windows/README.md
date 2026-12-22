@@ -1,6 +1,6 @@
 # One-file Windows setup
 
-[Download the Windows x64 preview](https://github.com/berkkarabacak/nodedesk/releases/tag/v1.7.0-preview.1) or follow these instructions to build it.
+[Download the Windows x64 preview](https://github.com/berkkarabacak/nodedesk/releases/tag/v1.8.0-preview.1) or follow these instructions to build it.
 
 ## Build from a clean checkout
 
@@ -17,7 +17,15 @@ Pop-Location
 
 A bare Tauri build omits the packaged host and controller. Use the script for distribution. The `-SmokeTest` switch installs software and is restricted to disposable GitHub-hosted Windows runners.
 
+[voice.ps1](voice.ps1) stages the hash-verified Vosk runtime and English model, then compiles the helper with the Windows .NET Framework compiler. No Python or model download is required at runtime. To test just the helper on a Windows build machine with a desktop speech voice, use a new output directory.
+
+```powershell
+./installer/windows/voice.ps1 -Destination "$env:TEMP/NodeDeskVoiceTest" -SelfTest
+```
+
 ## First use
+
+For [offline voice control](../../docs/voice.md), open **My computers** and press **Ctrl+Alt+F9**. No streaming setup or sign-in is required.
 
 Choose [Windows Remote Desktop](../../README.md#use-windows-remote-desktop) for built-in microphone and clipboard sharing. This uses the local Windows RDP client. The remote PC needs Remote Desktop enabled and private network reachability. Neither PC needs a separate driver or network component for direct connections.
 

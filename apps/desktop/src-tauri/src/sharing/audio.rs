@@ -338,10 +338,10 @@ impl Drop for Stream {
     }
 }
 
-pub(super) struct Capture(Stream);
+pub(crate) struct Capture(Stream);
 
 impl Capture {
-    pub(super) fn start() -> Result<Self, String> {
+    pub(crate) fn start() -> Result<Self, String> {
         let mut stream = Stream::open(Side::Capture)?;
         for _ in 0..SLOTS {
             stream.enqueue()?;
@@ -353,7 +353,7 @@ impl Capture {
         Ok(Self(stream))
     }
 
-    pub(super) fn poll(&mut self) -> Result<Option<Vec<u8>>, String> {
+    pub(crate) fn poll(&mut self) -> Result<Option<Vec<u8>>, String> {
         if !self.0.ready()? {
             return Ok(None);
         }

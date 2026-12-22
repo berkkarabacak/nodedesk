@@ -13,3 +13,10 @@ Clone the linked repositories with git clone --recursive at the listed tags.
 See THIRD_PARTY_NOTICES.md for credits. Microsoft Edge WebView2 Runtime
 is distributed separately within Setup under Microsoft's license terms.
 https://developer.microsoft.com/microsoft-edge/webview2/
+
+Offline voice helper, Vosk 0.3.45 Windows AMD64 DLLs (Apache-2.0)
+https://pypi.org/project/vosk/0.3.45/#files
+https://github.com/alphacep/vosk-api/tree/v0.3.45
+US English small model 0.15, Copyright 2020 Alpha Cephei Inc (Apache-2.0)
+https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip
+See Voice/Voice-Apache-2.0.txt, the model README and THIRD_PARTY_NOTICES.md.

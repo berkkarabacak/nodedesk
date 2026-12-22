@@ -1,6 +1,15 @@
 Download **NodeDesk-Setup-x64.exe** on your local Windows x64 computer. This is an unsigned preview.
 
-### New in 1.7 · Windows Remote Desktop
+### New in 1.8 · Hands-free voice control
+
+Install this one EXE on the Windows laptop you want to control. Set your headset as the default microphone and playback device. On **My computers**, press **Ctrl+Alt+F9** or choose **Start voice control**. Wait for the spoken greeting, then try **“Computer help”**, **“Computer list windows”** and **“Computer switch one”**. Say **“Stop listening”** to release the mic. Pause keeps it on for resume.
+
+- English commands and short notes use the included Vosk model. No API key, cloud speech service or extra voice software is needed. Windows provides speech playback.
+- Hear selected text or find supported navigation controls. Confirm a choice with “Computer confirm”. App accessibility support varies. This preview understands fixed commands, with no screen vision or general-purpose task planning.
+- For a remote PC, first connect with RDP microphone redirection and audio playback on your computer. Run NodeDesk **inside the remote Windows session** and start voice there.
+- Use headphones. Others nearby can speak commands. Documents may be synced by Windows if you save a note. Live microphone and two-PC tests are still needed.
+
+### Windows Remote Desktop
 
 Use your microphone and clipboard with the built-in Windows client. This mode needs no NodeDesk installation on the remote PC, no audio driver and no extra network software on a reachable private network.
 

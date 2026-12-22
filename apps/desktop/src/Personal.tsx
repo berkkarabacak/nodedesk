@@ -4,6 +4,7 @@ import { ArrowUpRight, ChevronRight, CircleHelp, Laptop, LoaderCircle, Monitor, 
 import { api, onEvent, type HeadlessStatus } from './lib/api'
 import Sharing from './Sharing'
 import RemoteDesktop from './RemoteDesktop'
+import Voice from './Voice'
 
 type Device = { id: string; name: string; address: string; online: boolean; paired: boolean }
 export type Account = {
@@ -84,6 +85,7 @@ export default function Personal({ onSupport, onAdvanced }: Props) {
       <button disabled={disabled} className="text-sm text-zinc-400 hover:text-white" onClick={onAdvanced}>Advanced LAN</button>
     </header>
     <Sharing account={account} localName={hostName} disabled={!!busy || openingRdp} onActivity={setSharing}/>
+    <Voice/>
     <RemoteDesktop account={account} disabled={!!busy || sharing || !!account?.active} onBusyChange={setOpeningRdp}/>
     {(networkError || error) && <div role="alert" className="mb-4 rounded-xl border border-amber-800/60 bg-amber-950/40 p-4 text-sm text-amber-200">
       {networkError || error} <button className="ml-2 underline" onClick={() => { setError(''); void refresh() }}>Refresh</button>

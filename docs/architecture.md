@@ -2,6 +2,12 @@
 
 The [desktop app](../apps/desktop/) combines a React and TypeScript interface with a Rust core in Tauri 2. [App.tsx](../apps/desktop/src/App.tsx) selects the initial screen. A Windows installation opens the personal screen with Windows Remote Desktop and My computers. The browser development build uses a mock backend for the LAN interface.
 
+## Voice control in a Windows session
+
+[Voice.tsx](../apps/desktop/src/Voice.tsx) requests start, stop and status. The [Rust worker](../apps/desktop/src-tauri/src/voice.rs) holds the global stop shortcut and captures 16 kHz mono PCM16 with WinMM. It pipes 20 ms frames to a per-session [Windows helper](../apps/desktop/voice/) in the installed payload. Only fixed phase names come back. The helper uses the bundled Vosk grammar, an independent dictation recognizer, Windows speech synthesis and UI Automation. Recognition is gated during spoken feedback. Confirmed notes go to Documents. The helper exits when its input pipe closes.
+
+This feature runs in the current interactive Windows session. With native RDP redirection, the remote instance receives headset audio as a Windows recording device. There is no new remote command endpoint.
+
 ## Four connection paths
 
 | Mode | Sign-in and discovery | Approval | Session |

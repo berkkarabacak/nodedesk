@@ -1,6 +1,6 @@
 [package]
 name = "nodedesk"
-version = "1.7.0-preview.1"
+version = "1.8.0-preview.1"
 description = "NodeDesk — one-click remote computing built on Sunshine + Moonlight"
 authors = ["NodeDesk contributors"]
 edition = "2021"
