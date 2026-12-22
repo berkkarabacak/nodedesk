@@ -476,7 +476,37 @@ mod disposable_windows {
         let result = sunshine::approve_checked(&state.http_local,"1234",Some(&[])).await;
         let message = result.unwrap_err();
         assert!(message.starts_with("No pending request"), "{}", message);
+        // Run both unmodified apps on the disposable host. Never route the
+        // test outside loopback or accept a PIN request from the network.
+        let exe = crate::moonlight::moonlight_exe(&state.config_dir).expect("Missing Moonlight");
+        use rand::Rng;
+        let pin = format!("{:04}", rand::rngs::OsRng.gen_range(0..10000));
+        let mut pairing = Command::new(&exe).args(["pair","127.0.0.1","--pin",&pin])
+            .stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
+        let deadline = Instant::now() + Duration::from_secs(35);
+        loop {
+            let result = sunshine::approve_checked(&state.http_local, &pin, Some(&["127.0.0.1"])).await;
+            match result {
+                Ok(_) => break,
+                Err(e) if e.starts_with("No pending request") && Instant::now() < deadline => {
+                    tokio::time::sleep(Duration::from_millis(500)).await;
+                }
+                Err(e) => panic!("Loopback pairing failed: {e}. Client status {:?}",pairing.try_wait()),
+            }
+        }
+        tokio::time::sleep(Duration::from_secs(4)).await;
+        let _ = pairing.kill();
+        let _ = pairing.wait();
+        let list = |exe: &PathBuf| {
+            let mut command = Command::new(exe);
+            command.args(["list","127.0.0.1"]).stdout(Stdio::null()).stderr(Stdio::null());
+            command.status().unwrap().success()
+        };
+        assert!(list(&exe), "Moonlight could not verify saved pairing");
+        eprintln!("Moonlight verified the pairing via its app list");
         sunshine::revoke_all(&state.http_local).await.unwrap();
+        assert!(!list(&exe), "revoked Moonlight client still accepted");
+        eprintln!("Host revocation invalidated Moonlight's saved certificate");
         assert!(!state.settings.read().unwrap().onboarded);
     }
 }
