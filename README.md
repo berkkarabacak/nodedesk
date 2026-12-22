@@ -10,7 +10,8 @@
   <a href="https://berkkarabacak.github.io/nodedesk/">Website</a> ·
   <a href="https://berkkarabacak.github.io/nodedesk/#setup">Setup guide</a> ·
   <a href="https://berkkarabacak.github.io/nodedesk/?help=1#setup">Send a friend the guide</a> ·
-  <a href="docs/README.md">Documentation</a>
+  <a href="docs/README.md">Documentation</a> ·
+  <a href="docs/HANDOVER.md">Engineering handover</a>
 </p>
 
 [![CI](https://github.com/berkkarabacak/nodedesk/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/berkkarabacak/nodedesk/actions/workflows/ci.yml)

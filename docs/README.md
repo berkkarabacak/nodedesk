@@ -1,5 +1,7 @@
 # NodeDesk documentation
 
+New to the project? Start with the [engineering handover](HANDOVER.md) for the current Windows release, open work and first test assignment.
+
 ## Using NodeDesk
 
 - [Download and set up Windows](https://berkkarabacak.github.io/nodedesk/#setup)
