@@ -16,6 +16,8 @@ The [desktop app](../apps/desktop/) combines a React and TypeScript interface wi
 
 [Sunshine](../apps/desktop/src-tauri/src/sunshine.rs) runs as a separate Windows service. [Moonlight](../apps/desktop/src-tauri/src/moonlight.rs) runs as a separate controller process. The host trusts its paired client certificates. The saved device entry alone cannot authorize control. [Display recovery](../apps/desktop/src-tauri/src/headless.rs) can activate an installed virtual display if the host has no active screen.
 
+[Sharing.tsx](../apps/desktop/src/Sharing.tsx) handles the separate approval for text and microphone sharing. The [session manager](../apps/desktop/src-tauri/src/sharing/mod.rs) checks the selected Tailscale peer, saved pairing and Moonlight process on the controller and the local Sunshine streaming status on the host. The [encrypted transport](../apps/desktop/src-tauri/src/sharing/wire.rs) carries plain text in both directions and 16 kHz mono PCM from controller to host. Windows clipboard and audio handles stay on one worker thread per PC. The bounded queues close on cancellation or loss of the peer. See [session limits and permissions](security.md#clipboard-and-microphone-sharing).
+
 ### Internet support
 
 The [support interface](../apps/desktop/src/support/) handles the invitation, verification, capture and session lifetime. The [relay](../services/relay/relay.py) forwards messages between the participants. The [Windows bridge](../apps/desktop/src-tauri/src/assistance.rs) handles approved input. This path does not require the personal pairing or agent code. See [Internet support](internet-support.md) for session limits and deployment.

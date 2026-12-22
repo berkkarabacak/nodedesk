@@ -31,7 +31,7 @@ The relay forwards encrypted content. The service and network providers can obse
 
 An approved controller can interact with apps, make changes and access whatever the signed-in user can access through the desktop. Native input requires an explicit confirmation and a short local permission renewed during the session. The sharing PC can revoke control with **Ctrl+Shift+F11** or end the session with **Stop sharing**. The session ends on disconnect or timeout. Closing a session cannot undo actions taken while access was granted.
 
-See [deployment, scope and test limits](internet-support.md) and the [preview source](https://github.com/berkkarabacak/nodedesk/tree/v1.5.0-preview.1/apps/desktop/src/support).
+See [deployment, scope and test limits](internet-support.md) and the [preview source](https://github.com/berkkarabacak/nodedesk/tree/v1.6.0-preview.1/apps/desktop/src/support).
 
 ## Saved devices on private networks
 
