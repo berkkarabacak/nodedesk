@@ -2,6 +2,29 @@
 
 ## What the Windows preview has passed
 
+### 1.8.0-preview.1
+
+| Check | Evidence | Coverage |
+| --- | --- | --- |
+| Packaged application | [Installer check](https://github.com/berkkarabacak/nodedesk/actions/runs/51130980352) | Installed the EXE on a clean Windows VM, ran recognition on the installed files, launched NodeDesk and checked that the voice process stayed off at startup. |
+| Windows app | [Desktop tests](https://github.com/berkkarabacak/nodedesk/actions/runs/51130980408) | 44 interface tests and 91 Windows Rust tests. Covers explicit start and stop, navigation away from the panel, microphone state, worker lifetime and rejecting invalid status messages. |
+| Windows integration | [Disposable Windows runner](https://github.com/berkkarabacak/nodedesk/actions/runs/51130980296) | Six separate checks for the existing remote desktop, sharing and host setup features |
+| Local recognition | [Vosk and Windows speech synthesis](https://github.com/berkkarabacak/nodedesk/actions/runs/51130542067) | All five synthetic commands and one note recognized. The helper also checks model vocabulary, confidence filtering, unsafe labels, pause, cancellation and saving with an in-memory test target. |
+| Command vocabulary | [Full vocabulary run](https://github.com/berkkarabacak/nodedesk/actions/runs/51132169767) | One synthetic Windows voice produced an exact match for all 35 accepted phrases in isolation. This does not measure recognition rates for real speakers. |
+| Continuous session | [Simulated headset](https://github.com/berkkarabacak/nodedesk/actions/runs/51132828040) · [Windows fixture](https://github.com/berkkarabacak/nodedesk/blob/1b93b8051a90cd038bde960954c7a812a67756fa/installer/Headset.cs) | The test piped synthetic speech into the helper and directed playback to a null device. It paused, resumed, dictated and cancelled a note. Windows UI Automation found Home, excluded Delete, and activated Home only after confirmation. Spoken stop ended the process. Test instrumentation logged only synthetic input and fixture prompts and is absent from the installer. |
+| Site preview | [Browser checks](https://github.com/berkkarabacak/nodedesk/actions/runs/51131877342) | Direct voice setup URL, guide switching, Windows download paths and page width at 390 and 1366 pixels |
+
+### Voice checks on actual hardware
+
+These steps require a live microphone and headphones. They remain unverified in the automated runs. Use non-sensitive test content.
+
+1. On a clean Windows x64 PC, install the preview. Check the mic is off at startup. Disconnect from the internet and press **Ctrl+Alt+F9** in NodeDesk. Listen for the greeting and check the **Stop mic** indicator.
+2. Say “Computer open files”, then “Computer list windows”. Choose the number for a known test window. Check “Computer where am I” and “Computer read selection” on a short selection of ordinary text in a compatible editor.
+3. Say “Computer list controls”. Choose a navigation item and cancel, then verify that a second choice expires after ten seconds. Try again with a fresh choice and say “Computer confirm” after the prompt.
+4. Dictate “open calculator” as a note. Check that no app is launched. Cancel, then try another sentence and save it. Verify the text under Documents → NodeDesk Notes.
+5. Pause and check that unrelated commands are ignored. Resume, then stop by voice. Restart and check **Ctrl+Alt+F9** during a spoken answer. Verify that the indicator disappears and the Windows microphone is released each time.
+6. Repeat with **Use my microphone** in a native RDP session and run NodeDesk on the remote PC. Confirm that only the remote desktop is controlled and feedback reaches the local headset. Disconnect, reconnect and confirm voice control is off.
+
 ### 1.7.0-preview.1
 
 | Check | Evidence | Coverage |
@@ -38,7 +61,7 @@ The desktop integration test runs the real controller and host on **one Windows 
 
 ## Native Windows Remote Desktop check
 
-Use a local Windows PC with the [1.7 preview](https://github.com/berkkarabacak/nodedesk/releases/tag/v1.7.0-preview.1) and a reachable Windows Pro, Enterprise, Education or Server PC that you control. Enable **Remote Desktop** on that host. Keep the PCs on a trusted LAN. This test needs no NodeDesk installation on the host.
+Use a local Windows PC with the [1.8 preview](https://github.com/berkkarabacak/nodedesk/releases/tag/v1.8.0-preview.1) and a reachable Windows Pro, Enterprise, Education or Server PC that you control. Enable **Remote Desktop** on that host. Keep the PCs on a trusted LAN. This test needs no NodeDesk installation on the host.
 
 1. Open **Windows Remote Desktop** on the first screen without signing in to Tailscale. Enter the private address and confirm **Use my microphone** and **Share clipboard** are both off. Choose **Remember this PC** only if you want to test saved addresses.
 2. Connect with just **Use my microphone** selected. Verify the destination in the Windows prompt. Confirm microphone access and sign in to Windows. Check the recording meter in a remote call app while speaking and confirm clipboard access is off.
@@ -50,7 +73,7 @@ Use a local Windows PC with the [1.7 preview](https://github.com/berkkarabacak/n
 
 Use two Windows x64 computers you control. Keep local access to the host during the test.
 
-1. Install the same [Windows preview](https://github.com/berkkarabacak/nodedesk/releases/tag/v1.7.0-preview.1) on both. Sign in with the same Tailscale account. Verify that sign-in alone does not grant desktop control.
+1. Install the same [Windows preview](https://github.com/berkkarabacak/nodedesk/releases/tag/v1.8.0-preview.1) on both. Sign in with the same Tailscale account. Verify that sign-in alone does not grant desktop control.
 2. On the host, allow access and enable hosting. On the controller, pair with the host and enter the PIN on the host.
 3. Put the controller on a different network, such as a phone hotspot. Connect, open a blank document on the host, type a short test line and check the pointer and live video.
 4. Disconnect, reopen NodeDesk and reconnect from the saved list. Verify that you can work without another PIN.

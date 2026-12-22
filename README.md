@@ -18,11 +18,17 @@
 
 ## Download
 
-**[Download NodeDesk for Windows x64](https://github.com/berkkarabacak/nodedesk/releases/download/v1.7.0-preview.1/NodeDesk-Setup-x64.exe)** · 369 MB · 1.7.0-preview.1 · unsigned
+**[Download NodeDesk for Windows x64](https://github.com/berkkarabacak/nodedesk/releases/download/v1.8.0-preview.1/NodeDesk-Setup-x64.exe)** · 424 MB · 1.8.0-preview.1 · unsigned
 
-For Windows Remote Desktop, install NodeDesk on your local PC only. For streaming or helping a friend, use the same EXE on both PCs. Windows may show an unknown publisher warning. Check the [release notes](https://github.com/berkkarabacak/nodedesk/releases/tag/v1.7.0-preview.1), [SHA-256 checksum](https://github.com/berkkarabacak/nodedesk/releases/download/v1.7.0-preview.1/SHA256SUMS.txt) and [exact source](https://github.com/berkkarabacak/nodedesk/tree/v1.7.0-preview.1).
+For Windows Remote Desktop, install NodeDesk on your local PC only. For streaming or helping a friend, use the same EXE on both PCs. Windows may show an unknown publisher warning. Check the [release notes](https://github.com/berkkarabacak/nodedesk/releases/tag/v1.8.0-preview.1), [SHA-256 checksum](https://github.com/berkkarabacak/nodedesk/releases/download/v1.8.0-preview.1/SHA256SUMS.txt) and [exact source](https://github.com/berkkarabacak/nodedesk/tree/v1.8.0-preview.1).
 
 [Linux x64 and Apple silicon downloads](https://berkkarabacak.github.io/nodedesk/#downloads) are the older 1.3.0 release. They use the private network workflow. The new personal and one-time support screens are available in the Windows preview.
+
+## Use voice control on Windows
+
+Open NodeDesk on the laptop you want to control and press **Ctrl+Alt+F9**. Wait for the greeting, say **“Computer list windows”**, then **“Computer switch one”**. Say **“Computer help”** for other commands or **“Stop listening”** to turn the mic off.
+
+The installer includes [Vosk](https://alphacephei.com/vosk/) for offline English commands and short notes. It uses your default microphone and Windows speech playback. No separate speech app, sign-in or API key is required. For voice control over RDP, enable microphone redirection and open NodeDesk inside the remote Windows session. [Commands, privacy and remote setup](docs/voice.md) · [Test results and limits](docs/testing.md).
 
 ## Use Windows Remote Desktop
 

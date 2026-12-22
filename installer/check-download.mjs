@@ -42,7 +42,14 @@ try {
     await page.getByRole('button',{name:'Windows RDP'}).click()
     await page.getByText('Enter the PC name',{exact:true}).waitFor()
     assert(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth + 1))
+    await page.getByRole('button',{name:'Voice control'}).click()
+    await page.getByText('Start voice control',{exact:true}).waitFor()
+    assert.equal(await page.getByText('All voice commands').getAttribute('href'),'https://github.com/berkkarabacak/nodedesk/blob/main/docs/voice.md')
+    await page.goto(base + '?mode=voice#setup')
+    await page.getByText('Control Windows by voice',{exact:true}).waitFor()
+    assert.equal(await page.getByRole('button',{name:'Voice control'}).getAttribute('aria-pressed'), 'true')
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth + 1))
     assert.deepEqual(errors,[])
-    console.log('RDP default, personal mode, friend guide, helper steps, Windows links, private tour and page width verified at',width)
+    console.log('Voice controls, RDP default, personal mode, friend guide, helper steps, Windows links, private tour and page width verified at',width)
   }
 } finally { await browser.close() }

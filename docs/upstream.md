@@ -11,6 +11,7 @@ list of attributions lives in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md
 | [Sunshine](https://github.com/LizardByte/Sunshine) | Managed host: gamestream-compatible capture/encode/stream server | GPL-3.0 |
 | [Moonlight](https://github.com/moonlight-stream) | Client protocol implementation for desktop sessions | GPL-3.0 |
 | Sunshine/Moonlight dependencies (ffmpeg, NVENC/AMF/QSV wrappers, opus, etc.) | Inherited via upstream builds | Mixed (LGPL/GPL/BSD/MIT — see their notices) |
+| [Vosk API](https://github.com/alphacep/vosk-api) and [US English model](https://alphacephei.com/vosk/models) | Offline commands and short notes on Windows | Apache-2.0. See the [runtime notices](../THIRD_PARTY_NOTICES.md#offline-voice-control) |
 | [snow](https://github.com/mcginty/snow) | Noise sessions for microphone and clipboard sharing | MIT or Apache-2.0 |
 | [VB-CABLE](https://vb-audio.com/Cable/) | Optional virtual microphone on the receiving PC, installed separately | [VB-Audio terms](https://vb-audio.com/Services/licensing.htm) |
 | Virtual display drivers (platform-specific) | Headless display creation | Per-driver; documented before shipping |
