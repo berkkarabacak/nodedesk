@@ -19,7 +19,7 @@ jobs:
       - name: Prepare the same pinned MSI as the installer
         shell: pwsh
         run: |
-          $dir = New-Item -ItemType Directory -Force apps/desktop/src-tauri/target/debug/deps/payload
+          $dir = New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/nd-test-payload"
           Invoke-WebRequest 'https://github.com/SunshineStream/Sunshine/releases/download/v2026.914.233613/Sunshine-Windows-AMD64-installer.msi' -OutFile "$dir/Sunshine.msi"
           if ((Get-FileHash "$dir/Sunshine.msi").Hash -ne '1d7fed8beecd5889dc7ff14cf9f42d6d38f37c3066c13c6c2a5f4e91847e0ccf') { throw 'MSI integrity failure' }
           $download = "$env:RUNNER_TEMP/Moonlight.zip"
@@ -32,33 +32,3 @@ jobs:
       - name: Exercise NodeDesk production setup with disposable Windows services
         working-directory: apps/desktop/src-tauri
         run: cargo test --locked disposable_windows -- --ignored --nocapture --test-threads 1
-  audit:
-    runs-on: ubuntu-latest
-    timeout-minutes: 6
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: e6ce82683255f712d4d5e43e34557b33542a8aa3
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - name: Check frontend dependency updates on stable
-        run: |
-          set -eu
-          for dir in apps/desktop website; do
-            cd "$dir"
-            if [[ "$dir" == "apps/desktop" ]]; then
-              npm view @tauri-apps/api version
-              npm view @tauri-apps/cli version
-              npm install --package-lock-only --ignore-scripts --no-fund --no-audit '@tauri-apps/api@~2.13.0'
-              npm install --package-lock-only --ignore-scripts --no-fund --no-audit --save-dev '@tauri-apps/cli@latest'
-              cat package.json
-            fi
-            npm audit fix --package-lock-only --ignore-scripts --no-fund --audit-level=high || true
-            git diff --stat package-lock.json
-            sha256sum package-lock.json
-            git diff package-lock.json package.json | gzip -nc | base64 -w 3000 | sed 's/^/PATCH:/'
-            npm audit --audit-level=high
-            cd - >/dev/null
-          done

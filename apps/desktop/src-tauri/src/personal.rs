@@ -466,6 +466,12 @@ mod disposable_windows {
     async fn initialize_host_and_check_local_management() {
         check_environment();
         assert!(!sunshine::is_installed());
+        let source = PathBuf::from(std::env::var_os("RUNNER_TEMP").unwrap()).join("nd-test-payload");
+        let payload = std::env::current_exe().unwrap().with_file_name("payload");
+        eprintln!("Test assets in {:?} adjacent to the test binary",payload);
+        std::fs::create_dir_all(&payload).unwrap();
+        std::fs::copy(source.join("Sunshine.msi"), payload.join("Sunshine.msi")).unwrap();
+        std::fs::rename(source.join("Moonlight"), payload.join("Moonlight")).unwrap();
         let state = AppState::new(std::env::temp_dir().join("nodedesk-test"));
         sunshine::ensure_installed(&state.http).await.unwrap();
         sunshine::start_service().unwrap();
@@ -500,7 +506,10 @@ mod disposable_windows {
         let list = |exe: &PathBuf| {
             let mut command = Command::new(exe);
             command.args(["list","127.0.0.1"]).stdout(Stdio::null()).stderr(Stdio::null());
-            command.status().unwrap().success()
+            let mut child = command.spawn().unwrap();
+            for _ in 0..40 { if let Some(outcome) = child.try_wait().unwrap() {return outcome.success();} std::thread::sleep(Duration::from_millis(500)); }
+            let _ = child.kill();
+            panic!("Moonlight list did not exit");
         };
         assert!(list(&exe), "Moonlight could not verify saved pairing");
         eprintln!("Moonlight verified the pairing via its app list");
