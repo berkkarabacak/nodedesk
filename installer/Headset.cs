@@ -17,7 +17,7 @@ public class Harness {
         var line = helper.StandardOutput.ReadLineAsync();
         if (!line.Wait(12000) || line.Result != expected) throw new Exception("Expected " + expected + ", got " + (line.IsCompleted ? line.Result : "timeout"));
         Console.WriteLine("Received " + line.Result);
-        Thread.Sleep(1300);
+        Thread.Sleep(650);
     }
     static void Say(string words, string expected) {
         using (var memory = new MemoryStream()) {
@@ -25,13 +25,13 @@ public class Harness {
             voice.Speak(words);
             voice.SetOutputToNull();
             byte[] bytes = memory.ToArray();
-            Console.WriteLine("Saying " + words);
-            for (int i=-19200; i<bytes.Length+70400; i+=640) {
+            Console.WriteLine("Saying " + words + " len " + bytes.Length + "  probe " + BitConverter.ToString(bytes,12800,16));
+            for (int i=-19200; i<bytes.Length+96000; i+=640) {
                 var frame = new byte[640];
                 if (i>=0 && i<bytes.Length) Array.Copy(bytes,i,frame,0,Math.Min(640,bytes.Length-i));
                 try { helper.StandardInput.BaseStream.Write(frame,0,frame.Length); }
                 catch (IOException) { if (expected=="stopped") break; throw; }
-                Thread.Sleep(12);
+                Thread.Sleep(8);
             }
         }
         WaitFor(expected);
@@ -49,6 +49,7 @@ public class Harness {
         ui.SetApartmentState(ApartmentState.STA);
         ui.Start();
         if(!ready.WaitOne(5000)) throw new TimeoutException();
+        Console.InputEncoding = new System.Text.UTF8Encoding(false);
         voice = new SpeechSynthesizer();
         helper = Process.Start(new ProcessStartInfo(Path.GetFullPath("NodeDesk.Voice.exe"), "--listen") {
             UseShellExecute=false, RedirectStandardInput=true, RedirectStandardOutput=true, CreateNoWindow=true });
