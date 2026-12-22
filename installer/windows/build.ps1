@@ -66,6 +66,9 @@ if ($SmokeTest) {
     Get-Service -Name SunshineService
     Write-Host 'Verified clean install, launch, controller files, host opt-in boundary and host MSI.'
 }
+$version = (Get-Content "$app/package.json" -Raw | ConvertFrom-Json).version
+if ($version -ne (Get-Content "$tauri/tauri.conf.json" -Raw | ConvertFrom-Json).version) { throw 'Inconsistent package version' }
+$version | Set-Content -LiteralPath "$out/VERSION.txt" -Encoding ascii
 $hash = (Get-FileHash -LiteralPath $setup).Hash.ToLowerInvariant()
 "$hash  NodeDesk-Setup-x64.exe" | Set-Content -LiteralPath "$out/SHA256SUMS.txt" -Encoding ascii
 Copy-Item -LiteralPath "$PSScriptRoot/RELEASE.md" -Destination $out -Force

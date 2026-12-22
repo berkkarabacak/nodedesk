@@ -29,6 +29,8 @@ jobs:
           workspaces: apps/desktop/src-tauri
       - run: npm ci
         working-directory: apps/desktop
+      - run: npm run build
+        working-directory: apps/desktop
       - run: npm test
         working-directory: apps/desktop
       - run: cargo test --locked
@@ -58,4 +60,6 @@ jobs:
         run: |
           cd dist
           sha256sum -c SHA256SUMS.txt
-          gh release create "v1.4.0-preview.${GITHUB_RUN_NUMBER}" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "NodeDesk 1.4 Windows preview ${GITHUB_RUN_NUMBER}" --notes-file RELEASE.md NodeDesk-Setup-x64.exe SHA256SUMS.txt
+          version=$(tr -d '[:space:]' < VERSION.txt)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-preview\.[0-9]+$ ]]
+          gh release create "v$version" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "NodeDesk $version for Windows" --notes-file RELEASE.md NodeDesk-Setup-x64.exe SHA256SUMS.txt

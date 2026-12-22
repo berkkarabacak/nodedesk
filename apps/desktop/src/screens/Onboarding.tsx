@@ -23,7 +23,7 @@ const options: { mode: UsageMode; icon: typeof MonitorSmartphone; title: string;
   },
 ]
 
-export default function Onboarding({ onDone, onSupport }: { onSupport: () => void; onDone: (mode: UsageMode) => void }) {
+export default function Onboarding({ onDone, onSupport, onPersonal }: { onPersonal?: () => void; onSupport: () => void; onDone: (mode: UsageMode) => void }) {
   const [mode, setMode] = useState<UsageMode>('controller')
   const [phase, setPhase] = useState<'choose' | 'working' | 'error'>('choose')
   const [progress, setProgress] = useState('')
@@ -98,6 +98,7 @@ export default function Onboarding({ onDone, onSupport }: { onSupport: () => voi
           <span className="text-xl font-semibold">NodeDesk</span>
         </div>
 
+        {onPersonal && <button className="mt-4 text-sm font-semibold text-emerald-300 hover:underline" onClick={onPersonal}>← My computers</button>}
         <button onClick={onSupport} className="mt-6 flex w-full items-center gap-4 rounded-2xl bg-emerald-400 p-4 text-left text-zinc-950 hover:bg-emerald-300">
           <Globe2 className="h-6 w-6" /><span className="flex-1"><span className="block font-semibold">Internet support</span>
           <span className="block text-sm">Get help or help someone with a one-time code.</span></span><ArrowUpRight className="h-5 w-5" />

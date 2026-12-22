@@ -46,12 +46,5 @@ jobs:
         with:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
-      - name: Review compatible dependency corrections
-        run: |
-          sed -i '/^zip =/d' Cargo.toml
-          cargo update
-          git diff --stat
-          sha256sum Cargo.lock
-          gzip -nc Cargo.lock | base64 -w 3000 | sed 's/^/LOCK:/'
       - run: cargo install cargo-audit --locked
       - run: cargo audit

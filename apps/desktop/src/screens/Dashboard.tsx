@@ -115,12 +115,14 @@ function PairModal({
 
 export default function Dashboard({
   onSupport,
+  onPersonal,
   settings,
   onOpenDevice,
   onOpenSettings,
   onOpenDiagnostics,
 }: {
   onSupport: () => void
+  onPersonal?: () => void
   settings: Settings
   onOpenDevice: (c: Computer) => void
   onOpenSettings: () => void
@@ -218,7 +220,8 @@ export default function Dashboard({
         </div>
       </header>
 
-      <button onClick={onSupport} className="mt-5 flex w-full items-center gap-3 rounded-xl border border-emerald-800/60 bg-emerald-950/40 p-4 text-left text-emerald-300 hover:bg-emerald-950">
+      {onPersonal && <button className="mt-4 text-sm font-semibold text-emerald-300 hover:underline" onClick={onPersonal}>← My computers</button>}
+        <button onClick={onSupport} className="mt-5 flex w-full items-center gap-3 rounded-xl border border-emerald-800/60 bg-emerald-950/40 p-4 text-left text-emerald-300 hover:bg-emerald-950">
         <Globe2 className="h-5 w-5"/><span className="flex-1 text-sm"><strong>Internet support</strong> · Give or receive help with a one-time code</span><ArrowUpRight className="h-4 w-4"/>
       </button>
 

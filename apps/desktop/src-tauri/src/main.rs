@@ -17,6 +17,7 @@ mod files;
 mod headless;
 mod monitor;
 mod moonlight;
+mod personal;
 mod release;
 mod safepath;
 mod state;
@@ -666,6 +667,16 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            personal::personal_status,
+            personal::personal_login,
+            personal::account_page,
+            personal::personal_enable,
+            personal::personal_power,
+            personal::personal_unattended,
+            personal::personal_approve,
+            personal::personal_revoke,
+            personal::personal_pair,
+            personal::personal_connect,
             assistance::request_control,
             assistance::support_input,
             assistance::end_control,

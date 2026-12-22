@@ -138,7 +138,8 @@ mod windows {
             loop {
                 let state = app.state::<AppState>();
                 let enabled = state.settings.read().is_ok_and(|s| {
-                    s.onboarded && s.auto_headless && matches!(s.mode.as_str(), "host" | "both")
+                    s.auto_headless && (!s.personal_host.is_empty()
+                        || (s.onboarded && matches!(s.mode.as_str(), "host" | "both")))
                 });
                 let keep_awake = enabled && plugged_in();
                 if awake != keep_awake {

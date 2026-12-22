@@ -1,7 +1,7 @@
 {
   "name": "nodedesk-desktop",
   "private": true,
-  "version": "1.4.0-preview.2",
+  "version": "1.5.0-preview.1",
   "type": "module",
   "scripts": {
     "dev": "vite",

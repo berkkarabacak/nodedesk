@@ -26,6 +26,10 @@ pub struct ManualHost {
 #[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
+    #[serde(default)]
+    pub personal_host: String,
+    #[serde(default)]
+    pub personal_devices: Vec<String>,
     pub mode: String, // "controller" | "host" | "both"
     pub start_on_boot: bool,
     #[serde(default)]
@@ -51,6 +55,8 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            personal_host: String::new(),
+            personal_devices: Vec::new(),
             mode: "both".into(),
             start_on_boot: true,
             auto_headless: false,
@@ -73,6 +79,8 @@ impl Settings {
     pub fn apply_preferences(&mut self, mut incoming: Self) {
         incoming.manual_hosts = std::mem::take(&mut self.manual_hosts);
         incoming.legacy_host_codes = std::mem::take(&mut self.legacy_host_codes);
+        incoming.personal_host = std::mem::take(&mut self.personal_host);
+        incoming.personal_devices = std::mem::take(&mut self.personal_devices);
         incoming.onboarded = self.onboarded;
         *self = incoming;
     }
@@ -101,6 +109,7 @@ impl AppState {
             .expect("http client");
         let http_local = reqwest::Client::builder()
             .user_agent("NodeDesk/1.0")
+            .no_proxy()
             .danger_accept_invalid_certs(true)
             .redirect(reqwest::redirect::Policy::none())
             .timeout(std::time::Duration::from_secs(8))
