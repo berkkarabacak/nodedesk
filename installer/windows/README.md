@@ -1,6 +1,6 @@
 # One-file Windows setup
 
-[Download the Windows x64 preview](https://github.com/berkkarabacak/nodedesk/releases/tag/v1.6.0-preview.1) or follow these instructions to build it.
+[Download the Windows x64 preview](https://github.com/berkkarabacak/nodedesk/releases/tag/v1.7.0-preview.1) or follow these instructions to build it.
 
 ## Build from a clean checkout
 
@@ -19,9 +19,9 @@ A bare Tauri build omits the packaged host and controller. Use the script for di
 
 ## First use
 
-Personal sign-in requires internet access. With approval, NodeDesk downloads the Tailscale MSI from the vendor, verifies its checksum and opens the account page. The Sunshine service is installed only after the user enables hosting. Windows may ask for administrator approval. Existing Sunshine installations can require PIN approval in their own dashboard.
+Choose [Windows Remote Desktop](../../README.md#use-windows-remote-desktop) for built-in microphone and clipboard sharing. This uses the local Windows RDP client. The remote PC needs Remote Desktop enabled and private network reachability. Neither PC needs a separate driver or network component for direct connections.
 
-For [session sharing](../../README.md#share-text-or-your-microphone), run this preview on both PCs. Clipboard text needs no driver. To receive a microphone, install [VB-CABLE](https://vb-audio.com/Cable/) separately on the remote PC and restart Windows. The installer does not change Windows audio defaults.
+For My computers streaming, personal sign-in requires internet access. With approval, NodeDesk downloads the Tailscale MSI from the vendor, verifies its checksum and opens the account page. The Sunshine service is installed only after the user enables hosting. Windows may ask for administrator approval. Existing Sunshine installations can require PIN approval in their own dashboard.
 
 Remove trusted clients on the host before retiring a PC. Removing NodeDesk leaves Sunshine and Tailscale installed. Uninstall them separately in Windows if no longer needed.
 

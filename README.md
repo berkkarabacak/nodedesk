@@ -18,13 +18,24 @@
 
 ## Download
 
-**[Download NodeDesk for Windows x64](https://github.com/berkkarabacak/nodedesk/releases/download/v1.6.0-preview.1/NodeDesk-Setup-x64.exe)** · 369 MB · 1.6.0-preview.1 · unsigned
+**[Download NodeDesk for Windows x64](https://github.com/berkkarabacak/nodedesk/releases/download/v1.7.0-preview.1/NodeDesk-Setup-x64.exe)** · 369 MB · 1.7.0-preview.1 · unsigned
 
-Use the same EXE on both PCs. Windows may show an unknown publisher warning. Check the [release notes](https://github.com/berkkarabacak/nodedesk/releases/tag/v1.6.0-preview.1), [SHA-256 checksum](https://github.com/berkkarabacak/nodedesk/releases/download/v1.6.0-preview.1/SHA256SUMS.txt) and [exact source](https://github.com/berkkarabacak/nodedesk/tree/v1.6.0-preview.1).
+For Windows Remote Desktop, install NodeDesk on your local PC only. For streaming or helping a friend, use the same EXE on both PCs. Windows may show an unknown publisher warning. Check the [release notes](https://github.com/berkkarabacak/nodedesk/releases/tag/v1.7.0-preview.1), [SHA-256 checksum](https://github.com/berkkarabacak/nodedesk/releases/download/v1.7.0-preview.1/SHA256SUMS.txt) and [exact source](https://github.com/berkkarabacak/nodedesk/tree/v1.7.0-preview.1).
 
 [Linux x64 and Apple silicon downloads](https://berkkarabacak.github.io/nodedesk/#downloads) are the older 1.3.0 release. They use the private network workflow. The new personal and one-time support screens are available in the Windows preview.
 
-## Reach your own laptop
+## Use Windows Remote Desktop
+
+Choose this option to use your local microphone and clipboard without installing another app or driver. Windows handles sign-in and the remote session. You need a trusted LAN or an existing private connection to the other PC.
+
+1. On the remote PC, turn on **Settings → System → Remote Desktop**. Windows Pro, Enterprise, Education and Server can host. Windows Home can connect as a client. Use an account allowed to sign in remotely.
+2. On the local PC, open **Windows Remote Desktop** on NodeDesk’s first screen. Enter a PC name or private IPv4 address. You can also select an online PC from your existing Tailscale account. **Remember this PC** saves the direct address locally.
+3. Choose **Use my microphone**, **Share clipboard** or both, then **Open Remote Desktop**. Confirm the destination and the selected resources in Windows. Check any certificate warning before signing in. Windows policies can block resource sharing.
+4. Choose the redirected microphone in the remote call app. Windows clipboard sharing can include files and existing contents. Clear anything sensitive first. Close the Remote Desktop window to disconnect.
+
+The remote screen may lock. For someone who needs to watch and approve your help, use [Internet support](#help-a-friend). Keep port 3389 closed on your router. See [RDP troubleshooting](docs/networking.md#windows-remote-desktop) or [Microsoft’s host setup guide](https://learn.microsoft.com/en-us/windows-server/remote/remote-desktop-services/remotepc/remote-desktop-allow-access).
+
+## Reach your own laptop with My computers
 
 1. Install NodeDesk on both Windows PCs. Choose **Install Tailscale & sign in** and use the same personal account on both. NodeDesk downloads the network component with your approval if needed.
 2. On the laptop you want to control, choose **Allow access → Enable hosting** and approve Windows setup.
@@ -35,9 +46,9 @@ Keep the laptop awake and online with an active display. Before travelling, [che
 
 **Removing access** — Select **Revoke all pairings on this PC** on the host. This also removes LAN pairings. If you already managed Sunshine yourself, revoke the clients in its dashboard. Closing NodeDesk or signing out of Tailscale leaves Sunshine pairings intact. Sunshine and Tailscale are uninstalled separately.
 
-## Share text or your microphone
+### Optional sharing during a Moonlight stream
 
-Use the Windows 1.6 preview on both PCs. Both features start off and work only with **My computers**.
+For an existing **My computers** stream, you can share text without an audio driver. To use the built-in Windows microphone redirection instead, disconnect and choose [Windows Remote Desktop](#use-windows-remote-desktop).
 
 1. Connect to your saved PC. Switch back to NodeDesk on your local PC. Select **Sync text both ways**, **Send my microphone** or both, then **Start sharing**.
 2. In NodeDesk on the remote desktop, choose your local PC and **Review request**. Compare the six digits on both screens. If they match, check the box and choose **Allow**.
@@ -45,7 +56,7 @@ Use the Windows 1.6 preview on both PCs. Both features start off and work only w
 
 **Clipboard** syncs newly copied plain text up to 60 KiB in either direction. Files and images stay local. Text you copy can include passwords. Stop sharing before copying anything private.
 
-**Microphone** sends your local default mic to apps on the remote PC. On that remote PC only, install the standard [VB-CABLE driver](https://vb-audio.com/Cable/) once and restart Windows. Leave device names unchanged. Select **CABLE Output** as the microphone in the remote call app. Keep your normal speakers selected. VB-CABLE is a separate download with its own [license](https://vb-audio.com/Services/licensing.htm). Clipboard sync works without it.
+**Send my microphone** inside a Moonlight stream is for PCs that already have a compatible VB-CABLE endpoint. It sends your local default mic to **CABLE Output** on the remote PC. This is separate from Windows RDP.
 
 See the [two-PC test guide](docs/testing.md#clipboard-and-microphone-checks) before relying on a remote call.
 

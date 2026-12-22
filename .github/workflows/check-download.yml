@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 6
     env:
-      TEST_TAG: v1.6.0-preview.1
+      TEST_TAG: v1.7.0-preview.1
     steps:
       - uses: actions/checkout@v4
         with:
@@ -20,7 +20,7 @@ jobs:
         with:
           node-version: 24
       - run: npm install --ignore-scripts --no-save --no-audit --no-fund playwright@1.56.1
-      - name: Test all three roles on the public site
+      - name: Test all four connection guides on the public site
         run: |
           for attempt in {1..10}; do
             if node installer/check-download.mjs; then exit 0; fi
@@ -33,7 +33,7 @@ jobs:
           curl --retry 3 -fsSLO "$prefix/SHA256SUMS.txt"
           curl --retry 3 -fsSLO "$prefix/NodeDesk-Setup-x64.exe"
           sha256sum --check SHA256SUMS.txt
-          echo "8994defa2e69a9762d48d91ba9f14a6c05f28ef0978077fe350b99abc05e4b76  NodeDesk-Setup-x64.exe" | sha256sum -c -
+          echo "e4290355540bfaf681c1d9ec98652cdb5ca176ea8e320a34f5f2ac7ff62ee401  NodeDesk-Setup-x64.exe" | sha256sum -c -
           sha256sum NodeDesk-Setup-x64.exe
           file NodeDesk-Setup-x64.exe
           curl -fsS https://berkkarabacak.github.io/nodedesk/relay.json | jq -er '.url | select(startswith("https://"))' > relay-address

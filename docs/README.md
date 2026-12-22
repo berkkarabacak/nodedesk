@@ -3,8 +3,9 @@
 ## Using NodeDesk
 
 - [Download and set up Windows](https://berkkarabacak.github.io/nodedesk/#setup)
+- [Test a native Windows connection](testing.md#native-windows-remote-desktop-check)
 - [Verify a laptop before leaving it unattended](testing.md#two-pc-check)
-- [Share clipboard text or use a microphone on a remote PC](../README.md#share-text-or-your-microphone)
+- [Share clipboard text or use a microphone on a remote PC](../README.md#use-windows-remote-desktop)
 - [Give or receive one-time help](internet-support.md)
 - [Troubleshoot a connection](networking.md)
 - [Manage trusted clients and remove access](security.md)

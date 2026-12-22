@@ -1,6 +1,6 @@
 # NodeDesk Internet support
 
-Use the [Windows x64 preview](https://github.com/berkkarabacak/nodedesk/releases/tag/v1.6.0-preview.1) on both PCs. Open **Internet support**. The default address comes from [the public directory](https://berkkarabacak.github.io/nodedesk/relay.json). Leave **Relay settings** blank unless you manage a separate relay.
+Use the [Windows x64 preview](https://github.com/berkkarabacak/nodedesk/releases/tag/v1.7.0-preview.1) on both PCs. Open **Internet support**. The default address comes from [the public directory](https://berkkarabacak.github.io/nodedesk/relay.json). Leave **Relay settings** blank unless you manage a separate relay.
 
 ## Help someone
 

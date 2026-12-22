@@ -1,5 +1,13 @@
 # NodeDesk Security Model
 
+## Windows Remote Desktop
+
+The built-in Windows Remote Desktop client handles sign-in, resource permission prompts and disconnection. NodeDesk only opens Windows Settings on request. Enabling Remote Desktop allows authorized Windows accounts to sign in to that PC. Keep Network Level Authentication enabled and use a trusted network. Never forward port 3389 on your router.
+
+A direct name resolves to a private IPv4 address. Signed-in device selection rechecks the Tailscale device ID and address. The generated profile contains the selected address and resource settings. NodeDesk requests no drives, cameras, printers, smart cards, COM ports or WebAuthn redirection. It makes no changes to Windows trust settings or saved credentials. A temporary profile is removed on normal client exit while NodeDesk stays open. It can remain in the user’s temporary folder if either process is interrupted. **Remember this PC** saves only the entered direct address or name in local app storage. Windows can retain its own connection history.
+
+Confirm the destination and any certificate warnings before sharing. Only enable the microphone or clipboard for a trusted PC. Windows may share files and existing clipboard content. These permissions apply to the Windows connection and are separate from the text-only stream bridge. Close the Windows Remote Desktop window to disconnect. Closing NodeDesk alone does not end the Windows session.
+
 ## My computers in the Windows preview
 
 NodeDesk uses the installed Tailscale client to sign in through your browser and to find computers. If it is missing, the first sign-in button requests approval to download the Windows MSI directly from Tailscale. NodeDesk checks the pinned SHA-256 before running Windows Installer. Your network membership, login and device metadata are handled by Tailscale. Its [terms](https://tailscale.com/terms) apply. NodeDesk stores local device identifiers and addresses for saved pairings. It does not ask for your account password.
@@ -31,7 +39,7 @@ The relay forwards encrypted content. The service and network providers can obse
 
 An approved controller can interact with apps, make changes and access whatever the signed-in user can access through the desktop. Native input requires an explicit confirmation and a short local permission renewed during the session. The sharing PC can revoke control with **Ctrl+Shift+F11** or end the session with **Stop sharing**. The session ends on disconnect or timeout. Closing a session cannot undo actions taken while access was granted.
 
-See [deployment, scope and test limits](internet-support.md) and the [preview source](https://github.com/berkkarabacak/nodedesk/tree/v1.6.0-preview.1/apps/desktop/src/support).
+See [deployment, scope and test limits](internet-support.md) and the [preview source](https://github.com/berkkarabacak/nodedesk/tree/v1.7.0-preview.1/apps/desktop/src/support).
 
 ## Saved devices on private networks
 
