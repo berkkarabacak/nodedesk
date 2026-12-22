@@ -20,6 +20,7 @@ Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
 public static class EditorButton {
+    [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr hwnd, uint msg, IntPtr w, IntPtr l);
     [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hwnd, uint msg, IntPtr w, IntPtr l);
 }
 '@
@@ -29,70 +30,46 @@ try {
     $root = [Windows.Automation.AutomationElement]::RootElement
     $owned = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ProcessIdProperty, [int]$editor.Id)
     $all = [Windows.Automation.Condition]::TrueCondition
-    function Find-EditorControl([string]$Type, [string]$Label) {
+    function Get-EditorControls {
         if ($editor.HasExited) { throw 'Remote Desktop editor exited unexpectedly.' }
         foreach ($window in $root.FindAll([Windows.Automation.TreeScope]::Children, $owned)) {
             foreach ($control in $window.FindAll([Windows.Automation.TreeScope]::Descendants, $all)) {
                 $c = $control.Current
-                if (!$c.IsOffscreen -and $c.IsEnabled -and $c.ControlType.ProgrammaticName -match "^ControlType\.($Type)$" -and ($c.Name -replace '&','').Trim() -match $Label) {
-                    if ($Type -eq 'ComboBox|Edit') {
-                        $pattern = $null
-                        if (!$control.TryGetCurrentPattern([Windows.Automation.ValuePattern]::Pattern, [ref]$pattern) -or $pattern.Current.Value -ne '192.168.1.55') { continue }
-                    }
-                    return $control
+                if (!$c.IsOffscreen -and $c.NativeWindowHandle) {
+                    [PSCustomObject]@{ Handle = [IntPtr]$c.NativeWindowHandle; Id = $c.AutomationId; Label = ($c.Name -replace '&','').Trim(); Class = $c.ClassName }
                 }
             }
         }
     }
-    function Wait-EditorControl([string]$Type, [string]$Label) {
+    function Wait-EditorControl([string]$Label, [string]$Class = '.*', [string]$Id = '.*') {
         do {
-            $found = Find-EditorControl $Type $Label
-            if ($found) { return $found }
-            Start-Sleep -Milliseconds 250
-        } while ($clock.Elapsed.TotalSeconds -lt 15)
-        Trace-Editor
-        throw "Timed out waiting for $Type $Label in the RDP editor."
-    }
-    function Open-EditorOptions($Button) {
-        # Asynchronous BM_CLICK avoids blocking on the modal audio dialog.
-        if (($Button.Current.Name -replace '&','').Trim() -notmatch '^(Show Options|Settings(\.{3}|\u2026)?)$') { throw 'Unexpected editor control.' }
-        $handle = [IntPtr]$Button.Current.NativeWindowHandle
-        if (!$handle -or ![EditorButton]::PostMessage($handle, 0xF5, [IntPtr]::Zero, [IntPtr]::Zero)) { throw 'Could not open options.' }
-    }
-    Start-Sleep -Seconds 3
-    function Trace-Editor {
-        Write-Host "Editor running $(!$editor.HasExited)."
-        foreach ($window in $root.FindAll([Windows.Automation.TreeScope]::Children, $owned)) {
-            Write-Host "Testing editor window $($window.Current.Name)"
-            foreach ($control in $window.FindAll([Windows.Automation.TreeScope]::Descendants, $all)) {
-                $c = $control.Current
-                $text = '-'
-                if ($c.ControlType.ProgrammaticName -match 'ComboBox|Edit') {
-                    $pattern = $null
-                    if ($control.TryGetCurrentPattern([Windows.Automation.ValuePattern]::Pattern, [ref]$pattern)) {
-                        $text = "Expected IP $($pattern.Current.Value -eq '192.168.1.55')"
-                    }
-                }
-                Write-Host "$($c.ControlType.ProgrammaticName) $($c.Name) id $($c.AutomationId) off $($c.IsOffscreen) enabled $($c.IsEnabled) $text"
+            $controls = @(Get-EditorControls)
+            foreach ($c in $controls) {
+                if ($c.Label -match $Label -and $c.Class -match $Class -and $c.Id -match $Id) { return $c }
             }
-        }
+            Start-Sleep -Milliseconds 250
+        } while ($clock.Elapsed.TotalSeconds -lt 20)
+        $controls | Select-Object Class,Id,Label | Format-Table -AutoSize | Out-Host
+        throw "Timed out waiting for $Label $Class $Id in the RDP editor."
     }
-    Trace-Editor
-    $null = Wait-EditorControl 'ComboBox|Edit' '.*'
+    # Classic Win32 controls may all report the generic UIA Pane role on Server.
+    $null = Wait-EditorControl '^192\.168\.1\.55$' '.*' '^13050$'
     Write-Host 'The Computer field matches the private test IP.'
-    $expand = Find-EditorControl 'Button' '^Show Options$'
-    if ($expand) { Open-EditorOptions $expand }
-    $tab = Wait-EditorControl 'TabItem' '^Local Resources$'
-    $tab.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
-    $clip = Wait-EditorControl 'CheckBox' '^Clipboard$'
-    if ($clip.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -ne [Windows.Automation.ToggleState]::On) {
+    $tab = Wait-EditorControl '.*' '^SysTabControl32$' '^5017$'
+    # TCM_SETCURFOCUS selects the Local Resources tab in the expanded editor.
+    $null = [EditorButton]::SendMessage($tab.Handle,0x1330,[IntPtr]2,[IntPtr]::Zero)
+    $clip = Wait-EditorControl '^Clipboard$' '^Button$'
+    # BM_GETCHECK reads the value. The test never changes the redirections.
+    if ([EditorButton]::SendMessage($clip.Handle,0xF0,[IntPtr]::Zero,[IntPtr]::Zero).ToInt32() -ne 1) {
         throw 'Clipboard redirection is not checked.'
     }
     Write-Host 'Local Resources has Clipboard checked.'
-    $settings = Wait-EditorControl 'Button' '^Settings(\.{3}|\u2026)?$'
-    Open-EditorOptions $settings
-    $mic = Wait-EditorControl 'RadioButton' '^Record from this computer$'
-    if (!$mic.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Current.IsSelected) {
+    $settings = Wait-EditorControl '^Settings(\.{3}|\u2026)$' '^Button$'
+    if (![EditorButton]::PostMessage($settings.Handle,0xF5,[IntPtr]::Zero,[IntPtr]::Zero)) {
+        throw 'Could not open Remote audio settings.'
+    }
+    $mic = Wait-EditorControl '^Record from this computer$' '^Button$'
+    if ([EditorButton]::SendMessage($mic.Handle,0xF0,[IntPtr]::Zero,[IntPtr]::Zero).ToInt32() -ne 1) {
         throw 'Record from this computer is not selected.'
     }
     Write-Host 'Remote audio has Record from this computer selected. No connection attempted.'
