@@ -1,7 +1,7 @@
 name: Internet support check
 on:
   push:
-    branches: [preview/windows-setup]
+    branches: [test/personal-windows]
     paths:
       - 'apps/desktop/src/support/**'
       - 'apps/desktop/tests/relay-smoke.mjs'
@@ -17,6 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: f94a400f4c89110e99cbac19868b1f3ce5cabb64
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:

@@ -1,0 +1,38 @@
+name: Check three Windows setup paths before deployment
+on:
+  push:
+    branches: [test/personal-windows]
+    paths: ['website/**', 'installer/check-download.mjs', '.github/workflows/site-preview.yml']
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    env:
+      TEST_TAG: v1.5.0-preview.1
+      TEST_BASE: http://127.0.0.1:4173/nodedesk/
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 8368a4772172e62ca1d9b70c6b487e4cd8bef38e
+          path: staging
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: |
+          cp website/src/pages/Home.tsx staging/website/src/pages/
+          cp website/src/index.css staging/website/src/
+          cp website/index.html staging/website/
+          npm install --ignore-scripts --no-save --no-audit --no-fund playwright@1.56.1
+          cd staging/website
+          npm ci
+          npm run build
+          npx vite preview --host 127.0.0.1 --port 4173 &
+          cd ../..
+          curl --retry 10 --retry-connrefused -fsS "$TEST_BASE" >/dev/null
+          node installer/check-download.mjs
