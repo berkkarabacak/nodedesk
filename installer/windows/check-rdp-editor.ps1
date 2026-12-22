@@ -49,7 +49,8 @@ try {
             $found = Find-EditorControl $Type $Label
             if ($found) { return $found }
             Start-Sleep -Milliseconds 250
-        } while ($clock.Elapsed.TotalSeconds -lt 40)
+        } while ($clock.Elapsed.TotalSeconds -lt 15)
+        Trace-Editor
         throw "Timed out waiting for $Type $Label in the RDP editor."
     }
     function Open-EditorOptions($Button) {
@@ -58,6 +59,25 @@ try {
         $handle = [IntPtr]$Button.Current.NativeWindowHandle
         if (!$handle -or ![EditorButton]::PostMessage($handle, 0xF5, [IntPtr]::Zero, [IntPtr]::Zero)) { throw 'Could not open options.' }
     }
+    Start-Sleep -Seconds 3
+    function Trace-Editor {
+        Write-Host "Editor running $(!$editor.HasExited)."
+        foreach ($window in $root.FindAll([Windows.Automation.TreeScope]::Children, $owned)) {
+            Write-Host "Testing editor window $($window.Current.Name)"
+            foreach ($control in $window.FindAll([Windows.Automation.TreeScope]::Descendants, $all)) {
+                $c = $control.Current
+                $text = '-'
+                if ($c.ControlType.ProgrammaticName -match 'ComboBox|Edit') {
+                    $pattern = $null
+                    if ($control.TryGetCurrentPattern([Windows.Automation.ValuePattern]::Pattern, [ref]$pattern)) {
+                        $text = "Expected IP $($pattern.Current.Value -eq '192.168.1.55')"
+                    }
+                }
+                Write-Host "$($c.ControlType.ProgrammaticName) $($c.Name) id $($c.AutomationId) off $($c.IsOffscreen) enabled $($c.IsEnabled) $text"
+            }
+        }
+    }
+    Trace-Editor
     $null = Wait-EditorControl 'ComboBox|Edit' '.*'
     Write-Host 'The Computer field matches the private test IP.'
     $expand = Find-EditorControl 'Button' '^Show Options$'

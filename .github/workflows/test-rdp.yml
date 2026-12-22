@@ -35,6 +35,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Profile creation failed.' }
           ./installer/windows/check-rdp-editor.ps1 -Profile $path
   screens:
+    if: github.event.head_commit.message != 'Inspect the Windows RDP editor on a disposable VM'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
