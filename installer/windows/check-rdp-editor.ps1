@@ -55,7 +55,7 @@ try {
     # Classic Win32 controls may all report the generic UIA Pane role on Server.
     $null = Wait-EditorControl '^192\.168\.1\.55$' '.*' '^13050$'
     Write-Host 'The Computer field matches the private test IP.'
-    $tab = Wait-EditorControl '.*' '^SysTabControl32$' '^5017$'
+    $tab = Wait-EditorControl '.*' '^SysTabControl32$' '^5015$'
     # TCM_SETCURFOCUS selects the Local Resources tab in the expanded editor.
     $null = [EditorButton]::SendMessage($tab.Handle,0x1330,[IntPtr]2,[IntPtr]::Zero)
     $clip = Wait-EditorControl '^Clipboard$' '^Button$'
@@ -64,11 +64,11 @@ try {
         throw 'Clipboard redirection is not checked.'
     }
     Write-Host 'Local Resources has Clipboard checked.'
-    $settings = Wait-EditorControl '^Settings(\.{3}|\u2026)$' '^Button$'
+    $settings = Wait-EditorControl '^Settings(\.{3}|\u2026)?$' '^Button$'
     if (![EditorButton]::PostMessage($settings.Handle,0xF5,[IntPtr]::Zero,[IntPtr]::Zero)) {
         throw 'Could not open Remote audio settings.'
     }
-    $mic = Wait-EditorControl '^Record from this computer$' '^Button$'
+    $mic = Wait-EditorControl '^Record from this computer\.?$' '^Button$'
     if ([EditorButton]::SendMessage($mic.Handle,0xF0,[IntPtr]::Zero,[IntPtr]::Zero).ToInt32() -ne 1) {
         throw 'Record from this computer is not selected.'
     }
