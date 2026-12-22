@@ -1,0 +1,36 @@
+name: Windows integration check
+on:
+  workflow_dispatch:
+  push:
+    branches: [preview/windows-setup]
+    paths: ['apps/desktop/src-tauri/**', '.github/workflows/personal-check.yml']
+permissions:
+  contents: read
+jobs:
+  components:
+    runs-on: windows-latest
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri
+      - name: Prepare the same pinned MSI as the installer
+        shell: pwsh
+        run: |
+          $dir = New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/nd-test-payload"
+          Invoke-WebRequest 'https://github.com/SunshineStream/Sunshine/releases/download/v2026.914.233613/Sunshine-Windows-AMD64-installer.msi' -OutFile "$dir/Sunshine.msi"
+          if ((Get-FileHash "$dir/Sunshine.msi").Hash -ne '1d7fed8beecd5889dc7ff14cf9f42d6d38f37c3066c13c6c2a5f4e91847e0ccf') { throw 'MSI integrity failure' }
+          $download = "$env:RUNNER_TEMP/Moonlight.zip"
+          Invoke-WebRequest 'https://github.com/moonlight-stream/moonlight-qt/releases/download/v6.2.0/MoonlightPortable-x64-6.2.0.zip' -OutFile $download
+          if ((Get-FileHash $download).Hash -ne '6f91d268b41ed5ca8066d9d7578dc403b8db190991ff48f00b1700465f8f7ebf') { throw 'Moonlight integrity failure' }
+          Expand-Archive -LiteralPath $download -DestinationPath "$env:RUNNER_TEMP/client"
+          $client = @(Get-ChildItem "$env:RUNNER_TEMP/client" -Recurse -File -Filter Moonlight.exe)
+          if ($client.Count -ne 1) { throw 'Missing controller' }
+          Copy-Item -LiteralPath $client[0].Directory.FullName -Destination "$dir/Moonlight" -Recurse
+      - name: Exercise NodeDesk production setup with disposable Windows services
+        working-directory: apps/desktop/src-tauri
+        run: cargo test --locked disposable_windows -- --ignored --nocapture --test-threads 1

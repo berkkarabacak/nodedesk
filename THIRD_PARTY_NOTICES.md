@@ -52,8 +52,9 @@ upstream projects' own THIRD-PARTY notices for the authoritative list.
 ### Tailscale
 
 - <https://tailscale.com> — Tailscale client is **not** distributed with
-  NodeDesk. When a user has Tailscale installed, NodeDesk detects it and uses
-  its local API. Tailscale's own terms and licenses apply to its software.
+  NodeDesk. With explicit approval, NodeDesk can download the Windows MSI
+  directly from pkgs.tailscale.com and verify its pinned SHA-256. It uses
+  the installed Tailscale CLI for authentication and device discovery. Tailscale's own terms and licenses apply to its software.
 
 ---
 

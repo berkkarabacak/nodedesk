@@ -1,0 +1,9 @@
+{
+  "bundle": {
+    "resources": ["payload/"],
+    "windows": {
+      "webviewInstallMode": { "type": "offlineInstaller", "silent": true },
+      "nsis": { "compression": "zlib", "installMode": "currentUser" }
+    }
+  }
+}

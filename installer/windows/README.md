@@ -1,28 +1,7 @@
-# installer/windows/
+# One-file Windows setup
 
-Produces `NodeDesk-Setup-x64.exe`.
+Use a clean x64 Windows checkout, PowerShell 7, the Windows Tauri prerequisites and Node 24. Run `npm ci` in `apps/desktop`, then `./installer/windows/build.ps1` at the repository root. The distributable is `installer/windows/dist/NodeDesk-Setup-x64.exe`. Only the build machine needs internet. The staging folder is intentionally ignored by git. Use a clean checkout to rebuild.
 
-## Approach
+The packaging overlay embeds the WebView2 offline setup and the verified host and controller files. New installs default to controller only. The host MSI runs after the owner chooses hosting and accepts Windows elevation. Existing Sunshine installations are preserved and may require PIN approval in their own UI. Users can remove Sunshine separately via Windows Installed apps.
 
-The MVP installer is the **Tauri NSIS bundle** (see
-`apps/desktop/src-tauri/tauri.conf.json`), extended with NSIS hooks that:
-
-- install the application and required host components
-- deploy and configure the managed Sunshine host service
-- add required firewall rules
-- register startup behavior (per Settings)
-- trigger hardware/encoder detection on first run
-- generate the secure device identity
-
-The user never installs Sunshine separately.
-
-## Uninstall contract
-
-Clean uninstall removes: the app, NodeDesk-managed services, firewall rules
-added by the installer, device certificates and configuration — unless the
-user explicitly chooses to keep paired-device data.
-
-## Later
-
-Evaluate migrating to a custom WiX/NSIS bootstrapper if the Tauri NSIS hooks
-prove insufficient for driver (virtual display) installation.
+The preview workflow runs the desktop tests and an installation check in an ephemeral Windows machine. It publishes only on an explicitly marked preview commit. Check pairing on two physical PCs, verify live video and input, then disconnect, relaunch and reconnect before promoting a stable release.

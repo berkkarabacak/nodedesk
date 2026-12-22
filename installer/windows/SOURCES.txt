@@ -1,0 +1,15 @@
+NodeDesk is free software under GPL version 3. See the included LICENSE.
+You can obtain the corresponding source and build instructions free of charge.
+
+Sunshine host, unmodified Windows x64 MSI, v2026.914.233613 (GPL-3.0)
+https://github.com/SunshineStream/Sunshine/tree/v2026.914.233613
+https://github.com/SunshineStream/Sunshine/releases/tag/v2026.914.233613
+
+Moonlight Qt, unmodified portable Windows x64 client, v6.2.0 (GPL-3.0)
+https://github.com/moonlight-stream/moonlight-qt/tree/v6.2.0
+https://github.com/moonlight-stream/moonlight-qt/releases/tag/v6.2.0
+
+Clone the linked repositories with git clone --recursive at the listed tags.
+See THIRD_PARTY_NOTICES.md for credits. Microsoft Edge WebView2 Runtime
+is distributed separately within Setup under Microsoft's license terms.
+https://developer.microsoft.com/microsoft-edge/webview2/

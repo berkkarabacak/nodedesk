@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Activity, Plus, Radar, Settings as SettingsIcon, ShieldCheck, X } from 'lucide-react'
+import { Globe2, ArrowUpRight, Activity, Plus, Radar, Settings as SettingsIcon, ShieldCheck, X } from 'lucide-react'
 import { api, onEvent, type Computer, type Settings } from '../lib/api'
 import ComputerCard from '../components/ComputerCard'
 
@@ -15,25 +15,35 @@ function PairModal({
   const [pin, setPin] = useState<string | null>(null)
   const [status, setStatus] = useState<'starting' | 'waiting' | 'done' | 'error'>('starting')
   const [code, setCode] = useState('')
-  const started = useRef(false)
 
   useEffect(() => {
+    let cancelled = false
     let unlisten: (() => void) | undefined
-    void onEvent('pair-pin', (p) => {
-      setPin(p)
-      setStatus('waiting')
-    }).then((fn) => (unlisten = fn))
-    if (!started.current) {
-      started.current = true
-      api
-        .pairComputer(computer.address)
-        .then(() => setStatus('done'))
-        .catch((e) => {
+    const start = async () => {
+      try {
+        const stop = await onEvent('pair-pin', (p) => {
+          setPin(p)
+          setStatus('waiting')
+        })
+        if (cancelled) {
+          stop()
+          return
+        }
+        unlisten = stop
+        await api.pairComputer(computer.address, computer.name)
+        if (!cancelled) setStatus('done')
+      } catch (e) {
+        if (!cancelled) {
           setStatus('error')
           onMessage(String(e), true)
-        })
+        }
+      }
     }
-    return () => unlisten?.()
+    void start()
+    return () => {
+      cancelled = true
+      unlisten?.()
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -63,7 +73,7 @@ function PairModal({
           <div className="mt-4 rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4 text-center">
             <p className="text-sm text-zinc-300">On the other computer, open NodeDesk and enter this PIN:</p>
             <p className="mt-3 font-mono text-4xl font-bold tracking-[0.4em] text-emerald-400">{pin}</p>
-            <p className="mt-3 text-xs text-zinc-500">Waiting for approval… (2 minutes)</p>
+            <p className="mt-3 text-xs text-zinc-500">Approve on the host, then close the Moonlight confirmation dialog within 2 minutes.</p>
           </div>
         )}
 
@@ -104,11 +114,15 @@ function PairModal({
 }
 
 export default function Dashboard({
+  onSupport,
+  onPersonal,
   settings,
   onOpenDevice,
   onOpenSettings,
   onOpenDiagnostics,
 }: {
+  onSupport: () => void
+  onPersonal?: () => void
   settings: Settings
   onOpenDevice: (c: Computer) => void
   onOpenSettings: () => void
@@ -129,11 +143,16 @@ export default function Dashboard({
     setTimeout(() => setMessage(null), 6000)
   }
 
-  const refresh = () =>
-    api
-      .listComputers()
-      .then(setComputers)
-      .catch(() => {})
+  const scan = useRef<Promise<void> | null>(null)
+  const refresh = () => {
+    if (!scan.current) {
+      scan.current = api.listComputers()
+        .then(setComputers)
+        .catch(() => {})
+        .finally(() => { scan.current = null })
+    }
+    return scan.current
+  }
 
   useEffect(() => {
     void refresh()
@@ -200,6 +219,11 @@ export default function Dashboard({
           </button>
         </div>
       </header>
+
+      {onPersonal && <button className="mt-4 text-sm font-semibold text-emerald-300 hover:underline" onClick={onPersonal}>← My computers</button>}
+        <button onClick={onSupport} className="mt-5 flex w-full items-center gap-3 rounded-xl border border-emerald-800/60 bg-emerald-950/40 p-4 text-left text-emerald-300 hover:bg-emerald-950">
+        <Globe2 className="h-5 w-5"/><span className="flex-1 text-sm"><strong>Internet support</strong> · Give or receive help with a one-time code</span><ArrowUpRight className="h-4 w-4"/>
+      </button>
 
       {message && (
         <div

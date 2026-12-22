@@ -3,10 +3,10 @@ name: Release
 on:
   push:
     tags:
-      - 'v*'
+      - 'v[0-9]+.[0-9]+.[0-9]+'
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
@@ -18,7 +18,9 @@ jobs:
           - platform: windows
             os: windows-latest
             bundles: nsis
-            artifact_glob: apps/desktop/src-tauri/target/release/bundle/nsis/*.exe
+            artifact_glob: |
+              installer/windows/dist/NodeDesk-Setup-x64.exe
+              installer/windows/dist/SHA256SUMS.txt
           - platform: linux
             os: ubuntu-24.04
             bundles: appimage,deb
@@ -56,17 +58,32 @@ jobs:
       - run: npm ci
         working-directory: apps/desktop
 
+      - name: Require the tag to match the package version
+        shell: bash
+        run: |
+          version=$(node -p "require('./apps/desktop/package.json').version")
+          [[ "$GITHUB_REF_NAME" == "v$version" ]]
+
+      - name: Build Windows with the bundled controller, host MSI and WebView2
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./installer/windows/build.ps1 -SmokeTest
+
       - name: Build Tauri bundles
+        if: runner.os != 'Windows'
         working-directory: apps/desktop
         run: npm run tauri build -- --bundles ${{ matrix.bundles }}
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
+          if-no-files-found: error
           name: nodedesk-${{ matrix.platform }}
           path: ${{ matrix.artifact_glob }}
 
   github-release:
+    permissions:
+      contents: write
     name: Publish GitHub release
     needs: [build]
     runs-on: ubuntu-latest
@@ -81,6 +98,7 @@ jobs:
         with:
           files: artifacts/**/*
           generate_release_notes: true
+          draft: true
 
 # Note: Windows/macOS binaries are unsigned in v1.x. Code signing and
 # reproducible-build verification are required before marking releases

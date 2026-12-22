@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { MonitorSmartphone, MonitorCog, Layers, Check, Loader2, AlertTriangle } from 'lucide-react'
+import { Globe2, ArrowUpRight, MonitorSmartphone, MonitorCog, Layers, Check, Loader2, AlertTriangle } from 'lucide-react'
 import { api, onEvent, type UsageMode } from '../lib/api'
 
 const options: { mode: UsageMode; icon: typeof MonitorSmartphone; title: string; text: string; recommended?: boolean }[] = [
@@ -20,12 +20,11 @@ const options: { mode: UsageMode; icon: typeof MonitorSmartphone; title: string;
     icon: Layers,
     title: 'Both',
     text: 'Control other computers and allow this one to be controlled.',
-    recommended: true,
   },
 ]
 
-export default function Onboarding({ onDone }: { onDone: (mode: UsageMode) => void }) {
-  const [mode, setMode] = useState<UsageMode>('both')
+export default function Onboarding({ onDone, onSupport, onPersonal }: { onPersonal?: () => void; onSupport: () => void; onDone: (mode: UsageMode) => void }) {
+  const [mode, setMode] = useState<UsageMode>('controller')
   const [phase, setPhase] = useState<'choose' | 'working' | 'error'>('choose')
   const [progress, setProgress] = useState('')
   const [error, setError] = useState('')
@@ -56,18 +55,6 @@ export default function Onboarding({ onDone }: { onDone: (mode: UsageMode) => vo
     }
   }
 
-  const retry = async () => {
-    setPhase('working')
-    setError('')
-    setProgress('Retrying host setup…')
-    try {
-      await api.bootstrapHost()
-    } catch (e) {
-      setError(String(e))
-      setPhase('error')
-    }
-  }
-
   if (phase !== 'choose') {
     return (
       <div className="flex min-h-screen items-center justify-center bg-zinc-950 px-4">
@@ -85,11 +72,11 @@ export default function Onboarding({ onDone }: { onDone: (mode: UsageMode) => vo
               <h1 className="mt-6 text-xl font-bold">Setup hit a snag</h1>
               <p className="mt-3 rounded-lg border border-zinc-800 bg-zinc-900/60 p-3 text-sm text-zinc-400">{error}</p>
               <div className="mt-6 flex gap-3">
-                <button onClick={retry} className="flex-1 rounded-xl bg-emerald-500 py-3 text-sm font-semibold text-zinc-950 hover:bg-emerald-400">
+                <button onClick={start} className="flex-1 rounded-xl bg-emerald-500 py-3 text-sm font-semibold text-zinc-950 hover:bg-emerald-400">
                   Try again
                 </button>
-                <button onClick={() => onDone(mode)} className="rounded-xl border border-zinc-700 px-6 py-3 text-sm text-zinc-300 hover:bg-zinc-900">
-                  Continue anyway
+                <button onClick={() => setPhase('choose')} className="rounded-xl border border-zinc-700 px-6 py-3 text-sm text-zinc-300 hover:bg-zinc-900">
+                  Change mode
                 </button>
               </div>
             </>
@@ -111,9 +98,14 @@ export default function Onboarding({ onDone }: { onDone: (mode: UsageMode) => vo
           <span className="text-xl font-semibold">NodeDesk</span>
         </div>
 
-        <h1 className="mt-8 text-2xl font-bold tracking-tight">How do you want to use this computer?</h1>
+        {onPersonal && <button className="mt-4 text-sm font-semibold text-emerald-300 hover:underline" onClick={onPersonal}>← My computers</button>}
+        <button onClick={onSupport} className="mt-6 flex w-full items-center gap-4 rounded-2xl bg-emerald-400 p-4 text-left text-zinc-950 hover:bg-emerald-300">
+          <Globe2 className="h-6 w-6" /><span className="flex-1"><span className="block font-semibold">Internet support</span>
+          <span className="block text-sm">Get help or help someone with a one-time code.</span></span><ArrowUpRight className="h-5 w-5" />
+        </button>
+        <h1 className="mt-6 text-xl font-bold tracking-tight">Or set up your own computers</h1>
         <p className="mt-2 text-sm text-zinc-400">
-          You can change this later. NodeDesk configures everything needed for your choice automatically.
+          Choose who can connect. Hosting sets up Sunshine and lets a trusted device control this desktop after you approve pairing.
         </p>
 
         <div className="mt-6 space-y-3">
@@ -157,7 +149,7 @@ export default function Onboarding({ onDone }: { onDone: (mode: UsageMode) => vo
           Continue
         </button>
         <p className="mt-4 text-center text-xs text-zinc-600">
-          NodeDesk never exposes this computer to the public internet.
+          {mode === 'controller' ? 'This device will only control other computers.' : 'Windows may ask for permission to install the included Sunshine host service.'}
         </p>
       </div>
     </div>

@@ -1,0 +1,40 @@
+name: Linux relay installation
+on:
+  workflow_dispatch:
+  push:
+    branches: [preview/windows-setup]
+    paths: ['deploy/relay/**', '.github/workflows/relay-install.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify fresh install and repeat setup, without a Tailscale login
+        working-directory: deploy/relay
+        run: |
+          bash -n setup.sh
+          sha256sum setup.sh
+          sudo bash setup.sh --local-only
+          sudo bash setup.sh --local-only
+          sudo systemctl is-enabled nodedesk-relay nodedesk-funnel
+          sudo systemctl is-active nodedesk-relay nodedesk-funnel
+          curl -fsS http://127.0.0.1:8787/v1/health | grep 'NodeDesk relay v1'
+          sudo /opt/nodedesk-funnel/tailscale --socket=/run/nodedesk-funnel/control.sock status --json | jq -r .BackendState | grep NeedsLogin
+          sudo /opt/nodedesk-funnel/tailscale up --help 2>&1 | grep -E 'accept-routes|accept-dns|hostname|ssh'
+          sudo systemctl restart nodedesk-relay nodedesk-funnel
+          curl --retry 4 --retry-connrefused -fsS http://127.0.0.1:8787/v1/health | grep 'NodeDesk relay v1'
+          sleep 3
+          sudo systemctl is-active nodedesk-relay nodedesk-funnel
+          sudo /opt/nodedesk-funnel/tailscale --socket=/run/nodedesk-funnel/control.sock status --json | jq -r .BackendState | grep NeedsLogin
+          sudo bash setup.sh --stop
+          ! systemctl is-active --quiet nodedesk-relay
+          ! systemctl is-active --quiet nodedesk-funnel
+      - name: Report setup diagnostics
+        if: failure()
+        run: |
+          sudo journalctl -u nodedesk-relay -u nodedesk-funnel --no-pager -n 30

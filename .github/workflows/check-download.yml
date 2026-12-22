@@ -1,0 +1,40 @@
+name: Verify published Windows download
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, preview/windows-setup]
+    paths: ['.github/workflows/check-download.yml','installer/check-download.mjs']
+permissions:
+  contents: read
+jobs:
+  published:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    env:
+      TEST_TAG: v1.5.0-preview.1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install --ignore-scripts --no-save --no-audit --no-fund playwright@1.56.1
+      - name: Test all three roles on the public site
+        run: |
+          for attempt in 1 2 3; do
+            if node installer/check-download.mjs; then exit 0; fi
+            sleep 12
+          done
+          exit 1
+      - name: Validate the public files without running them
+        run: |
+          prefix="https://github.com/berkkarabacak/nodedesk/releases/download/$TEST_TAG"
+          curl --retry 3 -fsSLO "$prefix/SHA256SUMS.txt"
+          curl --retry 3 -fsSLO "$prefix/NodeDesk-Setup-x64.exe"
+          sha256sum --check SHA256SUMS.txt
+          echo "f2f2b96f062c3bbc017ada395afa4872a3876e2f4315eda973996137c051d8c1  NodeDesk-Setup-x64.exe" | sha256sum -c -
+          sha256sum NodeDesk-Setup-x64.exe
+          file NodeDesk-Setup-x64.exe
+          curl -fsS https://berkkarabacak.github.io/nodedesk/relay.json | jq -er '.url | select(startswith("https://"))' > relay-address
+          curl --retry 4 --retry-all-errors --max-time 12 -fsS "$(cat relay-address)/v1/health" | grep 'NodeDesk relay v1'

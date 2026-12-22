@@ -69,15 +69,26 @@ describe('ComputerCard', () => {
     expect(screen.queryByRole('button', { name: 'CONNECT' })).not.toBeInTheDocument()
   })
 
-  it('offers PAIR only when no access code is stored yet', () => {
+  it('keeps Moonlight pairing available independently of the agent code', () => {
     const { unmount } = render(
       <ComputerCard computer={online} onOpen={vi.fn()} onPair={vi.fn()} onMessage={vi.fn()} />,
     )
-    expect(screen.queryByRole('button', { name: /PAIR/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /PAIR/ })).toBeInTheDocument()
     unmount()
 
     renderCard({ ...online, hasAccessCode: false })
     expect(screen.getByRole('button', { name: /PAIR/ })).toBeInTheDocument()
+  })
+
+  it('launches the saved host directly and stays on the dashboard on failure', async () => {
+    const launch = vi.spyOn(api, 'connect').mockRejectedValueOnce('Exited').mockResolvedValue(undefined)
+    const { onOpen, onMessage } = renderCard(online)
+    await userEvent.click(screen.getByRole('button', { name: 'CONNECT' }))
+    expect(launch).toHaveBeenCalledWith(online.address)
+    expect(onMessage).toHaveBeenCalledWith('Exited', true)
+    expect(onOpen).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: 'CONNECT' }))
+    expect(onOpen).toHaveBeenCalledWith(online)
   })
 
   it('opens the device when the name is clicked', async () => {

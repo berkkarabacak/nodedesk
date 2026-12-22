@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
 import { api, defaultSettings, type Computer, type Settings } from './lib/api'
+import Personal from './Personal'
 import Onboarding from './screens/Onboarding'
 import Dashboard from './screens/Dashboard'
 import DeviceDetail from './screens/DeviceDetail'
 import SettingsScreen from './screens/Settings'
+import Support from './support/Support'
 import Diagnostics from './screens/Diagnostics'
 
 export type Screen =
@@ -13,6 +15,9 @@ export type Screen =
   | { name: 'diagnostics' }
 
 export default function App() {
+  const windows = '__TAURI_INTERNALS__' in window && /Windows/i.test(navigator.userAgent)
+  const [personal, setPersonal] = useState(windows)
+  const [internet, setInternet] = useState(false)
   const [ready, setReady] = useState(false)
   const [onboarded, setOnboarded] = useState(false)
   const [settings, setSettings] = useState<Settings>(defaultSettings)
@@ -29,9 +34,18 @@ export default function App() {
 
   if (!ready) return <div className="min-h-screen bg-zinc-950" />
 
+  if (internet) return <Support onExit={() => setInternet(false)} />
+
+  if (personal) return <Personal onSupport={() => setInternet(true)} onAdvanced={() => {
+    void api.getSettings().then(s => setSettings({ ...defaultSettings, ...s }))
+    setPersonal(false)
+  }} />
+  const backHome = windows ? () => setPersonal(true) : undefined
+
   if (!onboarded) {
     return (
       <Onboarding
+        onPersonal={backHome} onSupport={() => setInternet(true)}
         onDone={(mode) => {
           const next = { ...settings, mode }
           setSettings(next)
@@ -61,6 +75,7 @@ export default function App() {
     default:
       return (
         <Dashboard
+          onPersonal={backHome} onSupport={() => setInternet(true)}
           settings={settings}
           onOpenDevice={(computer) => setScreen({ name: 'device', computer })}
           onOpenSettings={() => setScreen({ name: 'settings' })}

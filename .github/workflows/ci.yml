@@ -3,7 +3,10 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, preview/windows-setup]
+
+permissions:
+  contents: read
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -52,15 +55,15 @@ jobs:
           workspaces: apps/desktop/src-tauri
       - name: cargo check
         working-directory: apps/desktop/src-tauri
-        run: cargo check --all-targets
+        run: cargo check --locked --all-targets
       - name: cargo clippy
         working-directory: apps/desktop/src-tauri
         # Warnings are errors: a lint that never fails the build is a lint
         # nobody fixes.
-        run: cargo clippy --all-targets -- -D warnings
+        run: cargo clippy --locked --all-targets -- -D warnings
       - name: cargo test
         working-directory: apps/desktop/src-tauri
-        run: cargo test
+        run: cargo test --locked
 
   website:
     name: Website (typecheck · build)
