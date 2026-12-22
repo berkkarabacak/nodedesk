@@ -232,3 +232,12 @@ footer>a {gap:6px;font-weight:570}
 .tour-foot button:disabled {opacity:.44;cursor:default}
 .tour-foot button:last-child {background:var(--green);color:white}
 body:has(.tour[open]) {overflow:hidden}
+
+/* Keep all three setup paths reachable on narrow displays. */
+.guide .switch { width:100%;max-width:420px }
+.guide .switch button { flex:1;justify-content:center;gap:6px;font-size:14px;white-space:nowrap;padding:12px 6px }
+@media (min-width:741px) and (max-width:1080px), (max-width:455px) {
+  .guide .switch button svg { display:none }
+  .guide .switch button { font-size:13px;padding-inline:3px }
+}
+@media (max-width:340px) { .guide .switch button { font-size:12px } }

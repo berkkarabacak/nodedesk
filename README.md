@@ -29,36 +29,30 @@
 
 ## What is NodeDesk?
 
-Help a friend over the internet with a one-time code, or save your own computers on a private network. No NodeDesk account or subscription is required.
+NodeDesk is a free, open-source TeamViewer alternative for Windows. Sign in through Tailscale to reach your own computers across networks. Choose Internet support to help someone with a one-time code instead.
 
-**Internet support** is part of the [Windows preview](https://github.com/berkkarabacak/nodedesk/tree/v1.4.0-preview.2). The default test relay is temporary. The stable release and main desktop source use a private LAN or VPN for saved computers.
-
-## The dashboard
-
-```text
-MY COMPUTERS
-
-🟢 AI Workstation
-RTX 3090 • 64 GB RAM • Windows
-CPU 14%   GPU 72%
-[ CONNECT ]
-
-🟢 Old Laptop
-Intel i7 • 16 GB • Linux
-CPU 8%
-[ CONNECT ]
-
-⚫ Bedroom PC
-[ WAKE ]
-```
+The [Windows preview source](https://github.com/berkkarabacak/nodedesk/tree/v1.5.0-preview.1) includes My computers and Internet support. The main desktop source and stable 1.3.0 packages use the older LAN or VPN workflow. The temporary support relay is separate from personal connections.
 
 ## Install
 
 ### Windows x64 preview
 
-[Download NodeDesk-Setup-x64.exe](https://github.com/berkkarabacak/nodedesk/releases/download/v1.4.0-preview.2/NodeDesk-Setup-x64.exe) · [Release notes and checksum](https://github.com/berkkarabacak/nodedesk/releases/tag/v1.4.0-preview.2) · [Source for this build](https://github.com/berkkarabacak/nodedesk/tree/v1.4.0-preview.2)
+[Download NodeDesk-Setup-x64.exe](https://github.com/berkkarabacak/nodedesk/releases/download/v1.5.0-preview.1/NodeDesk-Setup-x64.exe) · [Release notes and checksum](https://github.com/berkkarabacak/nodedesk/releases/tag/v1.5.0-preview.1) · [Source for this build](https://github.com/berkkarabacak/nodedesk/tree/v1.5.0-preview.1)
 
 The unsigned preview is built from its own tag. It includes the host MSI, portable client and offline WebView2 setup. The stable v1.3.0 build on the releases page predates the Windows installer and pairing fixes.
+
+#### My computers
+
+1. Open NodeDesk and choose **Install Tailscale & sign in**. Approve Windows setup and sign in through your browser. Use the same personal Tailscale account on both PCs. NodeDesk uses the official vendor download for this optional component and verifies its checksum. Internet access is required. [Tailscale terms](https://tailscale.com/terms) apply.
+2. On the computer you want to control, choose **Allow access → Enable hosting** and approve Sunshine setup. This service remains installed and paired clients can reconnect even if you close NodeDesk.
+3. On your other computer select **Pair**. Enter the four digits on the host and press **Approve pairing**. Close the Moonlight result dialog, then choose **Connect**. Next time just choose **Connect**.
+4. Keep the host powered, online and awake with an active display. For a closed lid, configure Windows lid power options and check the laptop settings in NodeDesk. Some machines require a virtual display driver. Test before leaving home.
+
+Your list shows Windows devices on your Tailscale account, including PCs still needing host setup. A saved entry remembers a successful pairing. It cannot override host revocation. Use **Revoke all pairings on this PC** to remove all Sunshine clients including LAN clients. With an existing Sunshine account, use its local dashboard. Signing out of Tailscale or removing NodeDesk does not revoke Sunshine certificates. Uninstall Sunshine and Tailscale separately in Windows if no longer needed.
+
+**What has been tested.** The [Windows integration test](https://github.com/berkkarabacak/nodedesk/actions/runs/50944436506) loaded the real Tailscale sign-in prompt without authenticating a user. On a disposable Windows runner, it paired Sunshine with Moonlight, started a desktop session, disconnected, reconnected and verified revocation. Both sessions received video packets on loopback. The test machine had no audio device. [Test source](https://github.com/berkkarabacak/nodedesk/commit/3d6ba7a1ea99fefac98dcb7165f3d4300bebc86d).
+
+**What still needs a physical test.** Sign in on two PCs on different networks, pair them, then check live video and input. Repeat after a reboot and with the laptop lid closed. Verify that revoking all host pairings blocks the old controller before trusting the installation for travel.
 
 #### Help a friend over the internet
 
@@ -71,7 +65,7 @@ See [internet support and self-hosting](docs/internet-support.md) for limitation
 
 #### Save your own PCs on a private LAN or VPN
 
-1. Run the same EXE on both PCs. On the helper's computer choose **Control my computers**. On the other PC choose **Allow this computer to be controlled** and approve the included Sunshine host installation.
+1. Run the same EXE on both PCs and choose **Advanced LAN**. On the helper's computer choose **Control my computers**. On the other PC choose **Allow this computer to be controlled** and approve the included Sunshine host installation.
 2. On the helper's computer choose **Scan network**, then **Pair** next to the correct PC. Read the four-digit PIN to the owner.
 3. The owner enters it under **Approve a pairing** and clicks **Approve**. If Sunshine already has its own login, approve in Sunshine. The helper closes the Moonlight confirmation, chooses **Done** and selects **Connect**.
 
@@ -81,7 +75,7 @@ Only approve trusted computers. Pairing persists after disconnect. You do not ne
 
 [Get the v1.3.0 packages](https://berkkarabacak.github.io/nodedesk/#downloads) for Linux x86-64 or Apple silicon. Controllers require Moonlight on these platforms. Linux hosts use Sunshine. The macOS build only controls other computers.
 
-## How private network connections work
+## How Advanced LAN connections work
 
 ```text
                    NodeDesk app
@@ -140,7 +134,7 @@ display support on Windows (consent-gated driver install).
 **Next:** beta/nightly update channels · hardware compatibility matrix ·
 in-place auto-updates.
 
-The defining test of NodeDesk:
+The defining test for NodeDesk remains simple.
 
 > Can a non-technical person install this on two computers and remotely control
 > one from the other without knowing what Sunshine, Moonlight, codecs, ports,

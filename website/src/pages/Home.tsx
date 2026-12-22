@@ -7,7 +7,7 @@ import {
 import Devices from '../sections/Devices'
 
 const repo = 'https://github.com/berkkarabacak/nodedesk'
-const release = repo + '/releases/download/v1.4.0-preview.2/'
+const release = repo + '/releases/download/v1.5.0-preview.1/'
 const setup = release + 'NodeDesk-Setup-x64.exe'
 const platform = 'Windows x64'
 const invite = 'https://berkkarabacak.github.io/nodedesk/?help=1#setup'
@@ -103,9 +103,9 @@ function Share() {
 function Hero() {
   return <section className="wrap hero" aria-labelledby="headline">
     <div className="intro">
-      <div className="kicker"><span className="dot"/> Free &amp; open source</div>
-      <h1 id="headline">Remote desktop,<br/><em>made simple.</em></h1>
-      <p>Help a friend across town or across the world. NodeDesk is a free TeamViewer alternative for Windows. Share a one-time code and choose who can see or control your screen.</p>
+      <div className="kicker"><span className="dot"/> Free &amp; open source · Windows preview</div>
+      <h1 id="headline">Your desktop,<br/><em>wherever you are.</em></h1>
+      <p>Reach your Windows laptop from another Wi-Fi network. Sign in with Tailscale, pair once, then click Connect. Helping a friend? Send them a one-time invitation instead.</p>
       <div className="actions"><Download/><Share/></div>
       <div className="meta">{platform} <span>·</span> Unsigned preview <span>·</span> <a href="#downloads">Other platforms <ArrowDown size={13}/></a></div>
     </div>
@@ -115,25 +115,30 @@ function Hero() {
 
 const features = [
   [PackageOpen, 'One Windows installer', 'Use the same file on both PCs.'],
-  [Fingerprint, 'No NodeDesk account', 'Share a one-time code privately.'],
-  [Network, 'Across networks', 'No VPN or router changes.'],
+  [Fingerprint, 'Your own computers', 'Sign in and pair each PC once.'],
+  [Network, 'Help a friend', 'Use a one-time code and approval.'],
   [Github, 'Free under GPLv3', 'Read, modify and share the code.'],
 ] as const
 
 function NetworkHelp() {
   return <details className="network">
-    <summary><CircleHelp size={17}/> Using your own computers? <ChevronDown size={17}/></summary>
-    <p>For saved devices on a trusted LAN or VPN, use the private network setup. The four-digit PIN pairs devices until you revoke them in Sunshine.</p>
+    <summary><CircleHelp size={17}/> Already on a private network? <ChevronDown size={17}/></summary>
+    <p>Choose Advanced LAN if both PCs already share a trusted LAN or VPN. You can pair them without signing in to Tailscale. The optional LAN agent has separate file and terminal permissions.</p>
     <Tour/>
   </details>
 }
 
 function Guide() {
-  const [host, setHost] = useState(() => new URLSearchParams(location.search).get('help') === '1')
+  const [mode, setMode] = useState<'mine' | 'helper' | 'friend'>(() =>
+    new URLSearchParams(location.search).get('help') === '1' ? 'friend' : 'mine')
   useEffect(() => {
     if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView({ behavior: 'instant' })
   }, [])
-  const steps = host ? [
+  const steps = mode === 'mine' ? [
+    ['Sign in on both PCs', <>Run <a href={setup}>NodeDesk-Setup-x64.exe</a> on each Windows PC. Choose <strong>Install Tailscale &amp; sign in</strong> and approve the Windows prompt. Use the same personal account in both browsers.</>],
+    ['Allow access on your laptop', <>On the PC you want to control, click <strong>Allow access</strong>, then <strong>Enable hosting</strong>. Approve Sunshine setup. Leave the laptop awake with a working display.</>],
+    ['Pair once, then connect', <>On your other PC, click <strong>Pair</strong>. Enter the four digits on the laptop and choose <strong>Approve pairing</strong>. Close the Moonlight confirmation. Next time, just select <strong>Connect</strong> in My computers.</>],
+  ] as const : mode === 'friend' ? [
     ['Open Internet support', <>Run <a href={setup}>NodeDesk-Setup-x64.exe</a> and choose <strong>Internet support</strong> on the first screen. You can skip the separate host setup.</>],
     ['Give your helper a code', <>Select <strong>Create one-time code</strong> and send it privately to someone you trust. They have five minutes to enter it. Your screen stays private until you approve.</>],
     ['Decide what to share', <>Compare the six digits over a call. If they match, choose <strong>Share view only</strong> or <strong>Allow remote control</strong>. Pick a screen and confirm. Use <strong>Stop sharing</strong> at any time.</>],
@@ -146,13 +151,14 @@ function Guide() {
     <div>
       <div className="kicker">Setup guide</div>
       <h2 id="guide-title">Your first connection</h2>
-      <p>Internet support is a Windows preview. The test relay is temporary and may go offline.</p>
+      <p>{mode === 'mine' ? 'Set up your laptop before you leave home. Your personal connection uses Tailscale and works independently of the support relay.' : 'You can skip sign-in for one-time support. The temporary test relay may go offline.'}</p>
       <div className="switch" role="group" aria-label="Which computer are you using?">
-        <button aria-pressed={!host} onClick={() => setHost(false)}><Laptop size={18}/>I’m helping</button>
-        <button aria-pressed={host} onClick={() => setHost(true)}><Monitor size={18}/>I need help</button>
+        <button aria-pressed={mode === 'mine'} onClick={() => setMode('mine')}><Network size={18}/>My PCs</button>
+        <button aria-pressed={mode === 'helper'} onClick={() => setMode('helper')}><Laptop size={18}/>I’m helping</button>
+        <button aria-pressed={mode === 'friend'} onClick={() => setMode('friend')}><Monitor size={18}/>I need help</button>
       </div>
       <NetworkHelp/>
-      <div className="guide-actions">{host ? <Download/> : <Share/>}</div>
+      <div className="guide-actions">{mode === 'helper' ? <Share/> : <Download/>}</div>
     </div>
     <ol className="steps" aria-live="polite">
       {steps.map(([title, body], i) => <li key={title}>
@@ -168,12 +174,12 @@ function Downloads() {
       <div>
         <div className="kicker">Downloads</div>
         <h2>Get NodeDesk</h2>
-        <p>One setup file includes the app and WebView2. Sunshine and Moonlight are bundled for private network connections.</p>
+        <p>One Windows download includes NodeDesk, Moonlight, Sunshine setup and WebView2. For My computers, NodeDesk downloads Tailscale with your approval at first sign-in.</p>
         <a className="source" href={repo + '/releases'}>All releases on GitHub <ArrowUpRight size={16}/></a>
       </div>
       <div className="formats">
         <div className="win">
-          <div><h3>Windows <span>Preview</span></h3><p>{platform} · 369 MB · Unsigned EXE</p></div>
+          <div><h3>Windows <span>Preview</span></h3><p>{platform} · 1.5.0-preview.1 · Unsigned EXE</p></div>
           <a className="primary" href={setup}><ArrowDownToLine size={18}/>Download .exe</a>
         </div>
         <p className="check"><ShieldCheck size={17}/> Windows may warn about the publisher. <a href={release + 'SHA256SUMS.txt'}>SHA-256 checksum</a></p>
@@ -184,18 +190,20 @@ function Downloads() {
           <a href={assets + 'amd64.deb'}>.deb <ArrowDownToLine size={16}/></a>
           <a href={assets + 'amd64.AppImage'}>AppImage <ArrowDownToLine size={16}/></a>
         </div>
-        <p className="other">Internet support is currently Windows only. macOS and Linux controllers need <a href="https://moonlight-stream.org/">Moonlight</a>. Linux hosting requires Sunshine.</p>
+        <p className="other">My computers and Internet support are Windows preview features. macOS and Linux controllers need <a href="https://moonlight-stream.org/">Moonlight</a>. Linux hosting requires Sunshine.</p>
       </div>
     </div>
   </section>
 }
 
 const questions = [
-  ['Is NodeDesk really free?', <>Yes. NodeDesk is free and open source under the <a href={repo + '/blob/main/LICENSE'}>GNU GPLv3</a>. No NodeDesk account or subscription is required. <a href={repo + '/tree/v1.4.0-preview.2'}>View the Windows preview source</a>.</>],
+  ['Is NodeDesk really free?', <>Yes. NodeDesk is free and open source under the <a href={repo + '/blob/main/LICENSE'}>GNU GPLv3</a>. There is no NodeDesk subscription. My computers uses an external Tailscale account subject to <a href="https://tailscale.com/terms">its terms</a>. One-time support and Advanced LAN work without that account. <a href={repo + '/tree/v1.5.0-preview.1'}>View the Windows preview source</a>.</>],
+  ['Can I reach my laptop when nobody is there?', <>Yes, once you have paired the computers. Keep the host powered, awake, online and running Sunshine. Online means Tailscale can see the PC. If Connect fails, check the host service and display, then try Pair again. You can enable Tailscale after Windows sign-out in the laptop settings. Test after reboot before relying on it.</>],
+  ['Can I close the lid?', <>Set Windows to do nothing when you close the lid while plugged in. Keep NodeDesk open and enable idle sleep prevention under <strong>Laptop and sign-out settings</strong>. Some laptops lose their display and need an optional virtual display driver. Test your hardware before travelling.</>],
   ['Can I help someone in another city?', <>Yes. Both Windows PCs use an outbound connection to a relay. The app finds the test relay automatically. A code works for one helper for five minutes. The session can last up to one hour. Create a fresh code to reconnect.</>],
   ['What if the relay is offline?', <>The preview uses a temporary test server. If it disconnects, try again later. To use a <a href={repo + '/blob/main/docs/internet-support.md'}>self-hosted relay</a>, open <strong>Relay settings</strong> on both PCs and enter the same trusted HTTPS address.</>],
   ['What can the other person do?', <>View only lets someone see the screen or window you select. Remote control lets them use your mouse and keyboard, open apps and change files. It requires one active monitor and the entire screen. Keep both PCs awake and signed in. Only grant access to someone you know and trust.</>],
-  ['How do I stop access?', <>Click <strong>Stop sharing</strong> to close an internet session. Press <strong>Ctrl + Shift + F11</strong> to revoke control. Separate private network pairings persist until you remove them in Sunshine. Keep your Settings access code private. <a href={repo + '/blob/main/docs/security.md'}>Read the security guide</a>.</>],
+  ['How do I stop access?', <>For your own PCs, select <strong>Revoke all pairings on this PC</strong> on the host. This also removes LAN clients. Existing Sunshine users can revoke devices in Sunshine. Uninstalling NodeDesk leaves Sunshine and Tailscale installed. For one-time support, click <strong>Stop sharing</strong> or press <strong>Ctrl + Shift + F11</strong> to revoke control. <a href={repo + '/blob/main/docs/security.md'}>Read the security guide</a>.</>],
   ['Why is the Windows download a preview?', <>The installer is unsigned. Physical two-PC testing and an independent review of the encrypted session protocol are still pending. <a href={repo + '/issues'}>Report problems on GitHub</a> without including codes or personal information.</>],
 ] as const
 

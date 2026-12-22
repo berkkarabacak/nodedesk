@@ -1,5 +1,15 @@
 # NodeDesk Security Model
 
+## My computers in the Windows preview
+
+NodeDesk uses the installed Tailscale client to sign in through your browser and to find computers. If it is missing, the first sign-in button requests approval to download the Windows MSI directly from Tailscale. NodeDesk checks the pinned SHA-256 before running Windows Installer. Your network membership, login and device metadata are handled by Tailscale. Its [terms](https://tailscale.com/terms) apply. NodeDesk stores local device identifiers and addresses for saved pairings. It does not ask for your account password.
+
+The list includes eligible Windows peers belonging to the same Tailscale user. The personal pairing and connection actions look up an online peer by its stable ID before opening Moonlight. Pairing also requires approval at the host. In managed mode, NodeDesk accepts one pending Sunshine request at a time, checks that its source matches an online Windows peer on your account, and submits the PIN for that request. Existing Sunshine installations may require approval in their own dashboard.
+
+**Treat a paired controller like a key to your desktop.** Sunshine trusts client certificates independently of the NodeDesk list or Tailscale account. A paired controller can reconnect over another reachable network, including the local LAN. The host service stays installed when NodeDesk closes. Do not forward Sunshine or agent ports on the router. Personal setup does not start the optional LAN file and command agent. Existing LAN sharing settings are independent.
+
+To remove access, choose **Revoke all pairings on this PC** on the host. This removes every Sunshine client, including LAN clients, and interrupts active Sunshine sessions. For an externally managed host, use Sunshine’s own dashboard. Remove a lost computer in Tailscale as well. If you enabled **Keep connected**, turn it off to stop Tailscale staying connected after Windows sign-out. Remove Sunshine and Tailscale separately in Windows if you no longer need them.
+
 ## Internet support in the Windows preview
 
 Both computers make outbound WebSocket connections to the relay. This mode accepts one helper per invitation and requires the person at the sharing PC to approve each session. A fresh installation can use it without enabling the private network agent. Existing local sharing settings remain in effect independently.
@@ -10,7 +20,7 @@ The relay forwards encrypted content. The service and network providers can obse
 
 An approved controller can interact with apps, make changes and access whatever the signed-in user can access through the desktop. Native input requires an explicit confirmation and a short local permission renewed during the session. The sharing PC can revoke control with **Ctrl+Shift+F11** or end the session with **Stop sharing**. The session ends on disconnect or timeout. Closing a session cannot undo actions taken while access was granted.
 
-See [deployment, scope and test limits](internet-support.md) and the [preview source](https://github.com/berkkarabacak/nodedesk/tree/v1.4.0-preview.2/apps/desktop/src/support).
+See [deployment, scope and test limits](internet-support.md) and the [preview source](https://github.com/berkkarabacak/nodedesk/tree/v1.5.0-preview.1/apps/desktop/src/support).
 
 ## Saved devices on private networks
 
