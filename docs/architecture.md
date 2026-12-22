@@ -1,14 +1,19 @@
 # Architecture
 
-The [desktop app](../apps/desktop/) combines a React and TypeScript interface with a Rust core in Tauri 2. [App.tsx](../apps/desktop/src/App.tsx) selects the initial screen. A Windows installation opens My computers. The browser development build uses a mock backend for the LAN interface.
+The [desktop app](../apps/desktop/) combines a React and TypeScript interface with a Rust core in Tauri 2. [App.tsx](../apps/desktop/src/App.tsx) selects the initial screen. A Windows installation opens the personal screen with Windows Remote Desktop and My computers. The browser development build uses a mock backend for the LAN interface.
 
-## Three connection paths
+## Four connection paths
 
 | Mode | Sign-in and discovery | Approval | Session |
 | --- | --- | --- | --- |
+| Windows Remote Desktop | Direct name, private IPv4 or selected account device | Windows checks the login and resource requests | The Windows Remote Desktop client owns the session |
 | My computers | Tailscale lists eligible Windows peers on the same personal account | The host approves a four-digit PIN once per pairing | Moonlight connects to Sunshine over the private network |
 | Internet support | An invitation joins two clients through a relay | Both compare a verification number, then the host grants one session | Screen sharing runs in the web view with optional Windows input |
 | Advanced LAN | UDP discovery, saved hosts and manual addresses | Desktop pairing and optional agent authorization are separate | Sunshine and Moonlight handle video. The optional agent handles management actions. |
+
+### Windows Remote Desktop
+
+[RemoteDesktop.tsx](../apps/desktop/src/RemoteDesktop.tsx) submits a direct address or a Tailscale device ID and two explicit resource choices to [rdp.rs](../apps/desktop/src-tauri/src/rdp.rs). Direct names resolve to a private IPv4 address before writing the temporary profile. The other route refreshes the same-account device list. Both launch the Windows system client with a generated profile containing the resolved IP, never a password. Windows handles sign-in, redirection and disconnection. This path does not install components, start a host service or depend on a Moonlight pairing.
 
 ### My computers
 

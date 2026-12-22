@@ -2,6 +2,20 @@
 
 Choose a mode based on who is at the other computer. Leave router ports for Sunshine, the NodeDesk agent and RDP closed.
 
+## Windows Remote Desktop
+
+Use the first-screen **Windows Remote Desktop** option with a reachable PC on your LAN or private network. The direct path works without a NodeDesk account, Tailscale, Sunshine or a third-party audio driver. For a computer on another network, an existing private network route is required. Do not expose RDP to the public internet.
+
+| Symptom | First check |
+| --- | --- |
+| The host has no Remote Desktop switch | Windows Home can connect out. Hosting requires Windows Pro, Enterprise, Education or Server. Use My computers for screen streaming on Home. |
+| The PC name fails | Enter the current private IPv4 address. Public addresses, custom ports and IPv6 destinations are unsupported in this mode. |
+| A resource is missing | Request it before connecting, then approve it in the Windows prompt after checking the destination. Reconnect if you missed the prompt. Windows policy may restrict microphone or clipboard access. |
+| No microphone signal | Check microphone privacy permissions on the local PC and choose the redirected input in the remote app. Test the input meter before a call. |
+| The remote screen locks | Windows manages RDP sessions. Use Internet support for a shared view with a friend. |
+
+See [Microsoft’s setup guide](https://learn.microsoft.com/en-us/windows-server/remote/remote-desktop-services/remotepc/remote-desktop-allow-access) and [RDP file warnings](https://learn.microsoft.com/en-us/windows-server/remote/remote-desktop-services/remotepc/understanding-security-warnings).
+
 ## My computers
 
 Use the same personal Tailscale account on both Windows PCs. NodeDesk uses the installed Tailscale CLI to find eligible Windows devices. **Online** reflects the device's network status. It does not confirm that Sunshine is running or a display is available.
@@ -17,13 +31,13 @@ Use the same personal Tailscale account on both Windows PCs. NodeDesk uses the i
 
 ### Session sharing
 
-Open **My computers** on both Windows PCs running the 1.6 preview. The controller must have a personal desktop connection to that saved PC. Select **Start sharing** on the controller, then **Review request** on the host. Compare the six digits and select **Allow** on the host.
+Open **My computers** on both Windows PCs running the same Windows preview. The controller must have a personal desktop connection to that saved PC. Select **Start sharing** on the controller, then **Review request** on the host. Compare the six digits and select **Allow** on the host.
 
 | Symptom | First check |
 | --- | --- |
 | Review cannot find the request | Check the selected PC and the two-minute request timer. If needed, check the Tailscale policy and Windows firewall for TCP 47804 from the host’s Tailscale address to the controller’s Tailscale address. Keep the port closed on the router. |
 | Nothing pastes | Copy fresh plain text under 60 KiB after approval. Try a short line in Notepad. Private clipboard formats, images and file lists are skipped. |
-| Microphone approval is disabled | Install [standard VB-CABLE](https://vb-audio.com/Cable/) on the remote PC. Extract the package, run setup as administrator and restart Windows. Keep both CABLE endpoints enabled and their names unchanged. |
+| Microphone approval is disabled | For a microphone without a virtual audio device, disconnect the stream and choose Windows Remote Desktop. A Moonlight stream needs a pre-existing, enabled VB-CABLE endpoint for microphone forwarding. |
 | No microphone signal in a call | Confirm Windows allows desktop apps to use the controller’s default microphone. Select **CABLE Output** as the input in the remote app. Leave normal speakers selected. After changing devices, stop sharing and start a fresh request. |
 
 See the [session limits](security.md#clipboard-and-microphone-sharing) and [manual test](testing.md#clipboard-and-microphone-checks).

@@ -66,8 +66,7 @@ upstream projects' own THIRD-PARTY notices for the authoritative list.
 
 - <https://vb-audio.com/Cable/> — The standard VB-CABLE Windows driver is an
   optional third-party component for receiving microphone audio on the host.
-  NodeDesk links to VB-Audio for separate installation. The driver is not
-  bundled. Check [VB-Audio’s licensing terms](https://vb-audio.com/Services/licensing.htm), particularly for professional use.
+  The driver is not bundled. Built-in Windows Remote Desktop works without it. Check [VB-Audio’s licensing terms](https://vb-audio.com/Services/licensing.htm), particularly for professional use.
 
 ---
 
