@@ -1,0 +1,10 @@
+[package]
+name = "nodedesk-audio-simulation"
+version = "0.1.0"
+edition = "2021"
+publish = false
+[lib]
+path = "tests.rs"
+[dependencies]
+tokio = { version = "1", features = ["rt", "macros", "time", "io-util", "sync"] }
+snow = "0.10"
