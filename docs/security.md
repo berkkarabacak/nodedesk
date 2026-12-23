@@ -114,7 +114,7 @@ remove this caveat.*
 | Diagnostic exports | Contain no credentials, keys, tokens or clipboard contents | Implemented |
 | Internet exposure | LAN-first. Tailscale (optional) for remote access. NodeDesk does **not** silently expose the host to the public internet | Implemented |
 | Release signing | Windows/macOS binaries are **unsigned** in v1.x | *Planned* |
-| Update verification | Update check links to the release page; there is no in-place auto-update to verify yet | *Planned* |
+| Update verification | The Windows app updates itself. It runs a setup file only if it is signed with the key in [`update.pub`](../apps/desktop/src-tauri/update.pub) for exactly the announced, newer version. Windows itself still shows the EXE as unsigned | Implemented |
 | Session audit log | Per-session logging of agent actions | *Planned* |
 
 ## Threat model
@@ -130,7 +130,7 @@ remove this caveat.*
 | Stolen credentials | Codes in OS secure storage; forgetting a host deletes its code, regenerating invalidates it immediately | Implemented |
 | Tampered upstream installer URL | Asset origin verified against the expected GitHub repository | Implemented |
 | Unexpected Windows component contents | Packaging checks pinned SHA-256 values for the Sunshine MSI and Moonlight archive. The app checks the Sunshine and Tailscale installers again before use. Review hash updates separately. | Windows preview |
-| Malicious NodeDesk update | **Not mitigated** — releases are unsigned in v1.x | *Planned* |
+| Malicious NodeDesk update | A changed or older setup file fails the signature check and is deleted. Someone with the private update key, or able to run the publish workflow, could still ship one. The first manual download has only its checksum | Implemented for automatic updates |
 | Virtual display driver risk | NodeDesk opens the third-party release page. The user chooses whether to obtain and install the driver. | External component |
 
 ### A note on Linux

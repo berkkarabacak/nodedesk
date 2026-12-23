@@ -266,6 +266,7 @@ async fn files_list(
 ) -> impl IntoResponse {
     let peer = peer_id(addr);
     auth!(ctx, peer, method, uri, headers, b"");
+    let _hold = crate::update::hold();
     match files::list_dir(q.path.as_deref().unwrap_or("")) {
         Ok(entries) => Json(entries).into_response(),
         Err(e) => (StatusCode::BAD_REQUEST, e).into_response(),
@@ -310,6 +311,7 @@ async fn files_download(
 ) -> impl IntoResponse {
     let peer = peer_id(addr);
     auth!(ctx, peer, method, uri, headers, b"");
+    let _hold = crate::update::hold();
     match files::read_from(&q.path, q.offset.unwrap_or(0)) {
         Ok(bytes) => bytes.into_response(),
         Err(e) => (StatusCode::BAD_REQUEST, e).into_response(),
@@ -333,6 +335,7 @@ async fn files_upload(
 ) -> impl IntoResponse {
     let peer = peer_id(addr);
     auth!(ctx, peer, method, uri, headers, &body);
+    let _hold = crate::update::hold();
     match files::write_at(&q.path, q.offset.unwrap_or(0), &body) {
         Ok(size) => Json(serde_json::json!({ "size": size })).into_response(),
         Err(e) => (StatusCode::BAD_REQUEST, e).into_response(),
@@ -366,6 +369,7 @@ async fn terminal_exec(
         return (StatusCode::BAD_REQUEST, "command too long").into_response();
     }
     let cwd = request.cwd.unwrap_or_default();
+    let _hold = crate::update::hold();
     // The shell blocks for up to its timeout; keep it off the runtime workers.
     match tokio::task::spawn_blocking(move || terminal::execute(&request.command, &cwd)).await {
         Ok(result) => Json(result).into_response(),

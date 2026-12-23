@@ -1,6 +1,10 @@
 Download **NodeDesk-Setup-x64.exe** on your local Windows x64 computer. This is an unsigned preview.
 
-### New in 1.8 · Hands-free voice control
+### New in 1.9 · Automatic updates
+
+NodeDesk now keeps itself up to date. It downloads new versions in the background, checks their signature and installs them when you close NodeDesk or step away. An open session always comes first. PCs with 1.8 or older need this version installed by hand once. Each update currently downloads about 425 MB.
+
+### Hands-free voice control
 
 Install this one EXE on the Windows laptop you want to control. Set your headset as the default microphone and playback device. On **My computers**, press **Ctrl+Alt+F9** or choose **Start voice control**. Wait for the spoken greeting, then try **“Computer help”**, **“Computer list windows”** and **“Computer switch one”**. Say **“Stop listening”** to release the mic. Pause keeps it on for resume.
 

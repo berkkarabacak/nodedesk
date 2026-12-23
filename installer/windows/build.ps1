@@ -67,12 +67,23 @@ if ($SmokeTest) {
     Start-Sleep -Seconds 7
     if ($ui.HasExited) { throw "App quit at startup with $($ui.ExitCode)" }
     if (Get-Process -Name 'NodeDesk.Voice' -ErrorAction SilentlyContinue) { throw 'Voice started before consent.' }
-    Stop-Process -Id $ui.Id
+    # What the app does for an automatic update, over a running copy.
+    $update = Start-Process -FilePath $setup -ArgumentList '/UPDATE','/S','/R' -PassThru -Wait -WindowStyle Hidden
+    if ($update.ExitCode -ne 0) { throw "Update failed with $($update.ExitCode)" }
+    if (!$ui.HasExited) { throw 'The update left the old copy running.' }
+    $reopened = $null
+    for ($i = 0; $i -lt 30 -and !$reopened; $i++) {
+        Start-Sleep -Seconds 1
+        $reopened = Get-Process -Name nodedesk -ErrorAction SilentlyContinue
+    }
+    if (!$reopened) { throw 'NodeDesk did not reopen after the update.' }
+    if (!(Test-Path -LiteralPath "$target/uninstall.exe" -PathType Leaf)) { throw 'The app cannot tell that it was installed.' }
+    $reopened | Stop-Process
     $msi = Start-Process -FilePath "$env:SystemRoot\System32\msiexec.exe" -ArgumentList ('/i "' + $target + '\payload\Sunshine.msi" /qn /norestart') -PassThru -Wait -WindowStyle Hidden
     if ($msi.ExitCode -notin 0,3010) { throw "Host MSI failed with $($msi.ExitCode)" }
     if (!(Test-Path -LiteralPath "$env:ProgramFiles/Sunshine/sunshine.exe")) { throw 'Host executable missing.' }
     Get-Service -Name SunshineService
-    Write-Host 'Verified clean install, launch, controller files, host opt-in boundary and host MSI.'
+    Write-Host 'Verified clean install, launch, silent update, controller files, host opt-in boundary and host MSI.'
 }
 $version = (Get-Content "$app/package.json" -Raw | ConvertFrom-Json).version
 if ($version -ne (Get-Content "$tauri/tauri.conf.json" -Raw | ConvertFrom-Json).version) { throw 'Inconsistent package version' }

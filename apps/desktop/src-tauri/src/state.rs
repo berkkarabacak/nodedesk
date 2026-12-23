@@ -91,6 +91,7 @@ pub struct AppState {
     /// Insecure (self-signed-accepting) client — ONLY for 127.0.0.1 Sunshine API.
     pub http_local: reqwest::Client,
     pub sharing: crate::sharing::Sessions,
+    pub updater: crate::update::Updater,
     /// Running Moonlight stream process, if we started one.
     pub stream_child: Mutex<Option<crate::moonlight::Stream>>,
     pub moonlight_setup: tokio::sync::Mutex<()>,
@@ -120,6 +121,7 @@ impl AppState {
             http,
             http_local,
             sharing: Default::default(),
+            updater: Default::default(),
             stream_child: Mutex::new(None),
             moonlight_setup: tokio::sync::Mutex::new(()),
             transfer_cancel: std::sync::atomic::AtomicBool::new(false),

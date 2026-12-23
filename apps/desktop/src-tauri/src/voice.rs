@@ -41,6 +41,11 @@ pub fn voice_status() -> Status {
     { Status::new("idle") }
 }
 
+/// The microphone or the voice helper is in use.
+pub fn active() -> bool {
+    !matches!(voice_status().phase, "idle" | "error")
+}
+
 #[cfg(any(windows, test))]
 mod session {
     use super::Status;

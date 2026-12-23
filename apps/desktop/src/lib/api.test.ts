@@ -75,9 +75,7 @@ describe('host operations', () => {
     expect(await api.regenerateAccessCode()).toBeTruthy()
   })
 
-  it('update info shape is complete', async () => {
-    const info = await api.checkUpdate()
-    expect(info.current).toBeTruthy()
-    expect(typeof info.updateAvailable).toBe('boolean')
+  it('the browser preview never offers an update', async () => {
+    expect((await api.updateStatus()).phase).toBe('')
   })
 })
