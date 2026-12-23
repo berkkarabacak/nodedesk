@@ -6,6 +6,10 @@ on:
         type: boolean
         default: false
         description: Publish a new GitHub prerelease from main
+      check_key:
+        type: boolean
+        default: false
+        description: Only test the update signing secrets
   push:
     branches: [preview/windows-setup]
     paths:
@@ -17,7 +21,33 @@ concurrency:
   group: windows-setup-preview-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'push' }}
 jobs:
+  signing-key:
+    # Signs a dummy file, so a wrong secret shows up before the long build.
+    if: inputs.check_key || inputs.publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+        working-directory: apps/desktop
+      - run: sudo apt-get update && sudo apt-get install -y minisign
+      - name: Test the update signing secrets
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.NODEDESK_UPDATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.NODEDESK_UPDATE_KEY_PASSWORD }}
+        run: |
+          mkdir "$RUNNER_TEMP/dummy"
+          echo test > "$RUNNER_TEMP/dummy/NodeDesk-Setup-x64.exe"
+          echo 0.0.0 > "$RUNNER_TEMP/dummy/VERSION.txt"
+          installer/windows/sign-update.sh "$RUNNER_TEMP/dummy"
   installer:
+    needs: signing-key
+    if: ${{ !cancelled() && !inputs.check_key && needs.signing-key.result != 'failure' }}
     runs-on: windows-latest
     timeout-minutes: 45
     steps:

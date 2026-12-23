@@ -31,6 +31,8 @@ Publishing fails until this is done. Installed copies trust only this key, so **
 2. Copy the text of `nodedesk-update.key.pub` into [`update.pub`](../apps/desktop/src-tauri/update.pub) and commit it. This half is public.
 3. In the repository on GitHub, open **Settings → Secrets and variables → Actions**. Add the text of `nodedesk-update.key` as `NODEDESK_UPDATE_KEY` and the password as `NODEDESK_UPDATE_KEY_PASSWORD`.
 
+4. Open **Actions → Windows setup preview → Run workflow** and enable **Only test the update signing secrets**. It signs a dummy file and publishes nothing.
+
 A build with an empty `update.pub` never updates itself.
 
 ## Other workflows
