@@ -31,6 +31,10 @@ Open NodeDesk on the laptop you want to control and press **Ctrl+Alt+F9**. Wait 
 
 The installer includes [Vosk](https://alphacephei.com/vosk/) for offline English commands and short notes. It uses your default microphone and Windows speech playback. No separate speech app, sign-in or API key is required. For voice control over RDP, enable microphone redirection and open NodeDesk inside the remote Windows session. [Commands, privacy and remote setup](docs/voice.md) · [Test results and limits](docs/testing.md).
 
+## Automatic updates
+
+From version 1.9, NodeDesk for Windows updates itself. It downloads a new version in the background and installs it when you close NodeDesk or step away, never during a session. Install 1.9 by hand once on PCs with an older version. [How updates work](docs/releases.md#automatic-updates).
+
 ## Use Windows Remote Desktop
 
 Choose this option to use your local microphone and clipboard without installing another app or driver. Windows handles sign-in and the remote session. You need a trusted LAN or an existing private connection to the other PC.

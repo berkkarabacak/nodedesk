@@ -7,6 +7,7 @@ import DeviceDetail from './screens/DeviceDetail'
 import SettingsScreen from './screens/Settings'
 import Support from './support/Support'
 import Diagnostics from './screens/Diagnostics'
+import Update from './Update'
 
 export type Screen =
   | { name: 'dashboard' }
@@ -15,9 +16,16 @@ export type Screen =
   | { name: 'diagnostics' }
 
 export default function App() {
+  const [internet, setInternet] = useState(false)
+  return <>
+    <Screens internet={internet} setInternet={setInternet} />
+    {!internet && <Update />}
+  </>
+}
+
+function Screens({ internet, setInternet }: { internet: boolean; setInternet: (open: boolean) => void }) {
   const windows = '__TAURI_INTERNALS__' in window && /Windows/i.test(navigator.userAgent)
   const [personal, setPersonal] = useState(windows)
-  const [internet, setInternet] = useState(false)
   const [ready, setReady] = useState(false)
   const [onboarded, setOnboarded] = useState(false)
   const [settings, setSettings] = useState<Settings>(defaultSettings)

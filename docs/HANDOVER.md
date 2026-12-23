@@ -126,7 +126,7 @@ These pull requests were open at handover. Review their diffs against the curren
 ### Product decisions still open
 
 - **Voice scope.** Preserve opt-in listening, visible stop controls, local processing, a fixed action list and confirmation. Anyone in earshot can speak commands. Notes remain drafts until explicitly saved to Documents, which may sync. Review privacy, permissions, failure handling and cost before adding screen capture or cloud inference. Keep arbitrary command execution outside the voice interface.
-- **Release readiness.** The Windows installer is unsigned. Physical acceptance, a durable relay, signing and security review are outstanding. Maintain separate evidence for each. The current [update checker](../apps/desktop/src-tauri/src/update.rs) queries GitHub’s latest stable release, which points to 1.3.0. Use the pinned preview for testing.
+- **Release readiness.** The Windows installer is unsigned. Physical acceptance, a durable relay, signing and security review are outstanding. Maintain separate evidence for each. From 1.9, the Windows app [updates itself](releases.md#automatic-updates). Earlier versions need one manual installation. Use the pinned preview for testing.
 
 ## Publish a future preview
 

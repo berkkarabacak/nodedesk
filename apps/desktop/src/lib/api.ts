@@ -86,11 +86,10 @@ export interface Metrics {
   lanIp?: string
 }
 
-export interface UpdateInfo {
-  current: string
-  latest: string
-  updateAvailable: boolean
-  url: string
+export interface UpdateStatus {
+  phase: '' | 'downloading' | 'ready' | 'failed'
+  version: string
+  percent: number
 }
 
 export interface AiService {
@@ -272,8 +271,11 @@ async function mockInvoke<T>(cmd: string, args?: Record<string, unknown>): Promi
       return 'K7MX-29QF' as T
     case 'regenerate_access_code':
       return 'T4BN-77XA' as T
-    case 'check_update':
-      return { current: '1.0.0', latest: '1.0.0', updateAvailable: false, url: '' } as T
+    case 'update_status':
+      return { phase: '', version: '', percent: 0 } as T
+    case 'update_install':
+    case 'support_active':
+      return undefined as T
     case 'local_metrics':
       return { hostName: 'Demo-PC', os: 'windows', cpuPct: 9, ramUsedGb: 12.4, ramTotalGb: 32, uptimeSecs: 92000 } as T
     case 'list_files':
@@ -347,7 +349,9 @@ export const api = {
   saveSettings: (settings: Settings) => invoke<void>('save_settings', { settings }),
   getAccessCode: () => invoke<string>('get_access_code'),
   regenerateAccessCode: () => invoke<string>('regenerate_access_code'),
-  checkUpdate: () => invoke<UpdateInfo>('check_update'),
+  updateStatus: () => invoke<UpdateStatus>('update_status'),
+  installUpdate: () => invoke<void>('update_install'),
+  supportActive: (active: boolean) => invoke<void>('support_active', { active }),
   listFiles: (address: string, path: string) => invoke<FileEntry[]>('list_files', { address, path }),
   sendFiles: (address: string, paths: string[]) => invoke<void>('send_files', { address, paths }),
   downloadFile: (address: string, path: string) => invoke<string>('download_file', { address, path }),

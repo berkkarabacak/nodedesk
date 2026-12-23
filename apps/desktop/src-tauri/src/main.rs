@@ -523,11 +523,6 @@ fn regenerate_access_code() -> Result<String, String> {
     Ok(code)
 }
 
-#[tauri::command]
-async fn check_update(state: State<'_, AppState>) -> Result<update::UpdateInfo, String> {
-    update::check(&state.http, env!("CARGO_PKG_VERSION")).await
-}
-
 // ---------------------------------------------------------------------------
 // File transfer & terminal commands
 // ---------------------------------------------------------------------------
@@ -549,6 +544,7 @@ async fn list_files(state: State<'_, AppState>, address: String, path: String) -
 #[tauri::command]
 async fn send_files(app: AppHandle, address: String, paths: Vec<String>) -> Result<(), String> {
     let state = app.state::<AppState>();
+    let _hold = update::hold();
     let app2 = app.clone();
     files::send_files(&state, &address, paths, &move |p| {
         let _ = app2.emit("transfer-progress", p);
@@ -559,6 +555,7 @@ async fn send_files(app: AppHandle, address: String, paths: Vec<String>) -> Resu
 #[tauri::command]
 async fn download_file(app: AppHandle, address: String, path: String) -> Result<String, String> {
     let state = app.state::<AppState>();
+    let _hold = update::hold();
     let app2 = app.clone();
     files::download_file(&state, &address, &path, &move |p| {
         let _ = app2.emit("transfer-progress", p);
@@ -667,6 +664,7 @@ fn main() {
             app.manage(app_state);
             #[cfg(windows)]
             headless::start_monitor(app.handle().clone());
+            update::start(app.handle().clone());
 
             if onboarded && (mode == "host" || mode == "both") {
                 discovery::start_responder();
@@ -718,7 +716,9 @@ fn main() {
             save_settings,
             get_access_code,
             regenerate_access_code,
-            check_update,
+            update::update_status,
+            update::update_install,
+            update::support_active,
             list_files,
             send_files,
             download_file,
@@ -730,9 +730,10 @@ fn main() {
         ])
         .build(tauri::generate_context!())
         .expect("error while running NodeDesk")
-        .run(|_, event| {
+        .run(|app, event| {
             if matches!(event, tauri::RunEvent::Exit) {
                 let _ = voice::voice_stop();
+                update::on_exit(app);
             }
         });
 }

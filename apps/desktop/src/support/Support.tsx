@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowRight, Check, Copy, Globe2, Laptop, LockKeyhole, Monito
 import { type Role, newCode, normalizeCode } from './channel'
 import { session } from './session'
 import { position } from './video'
+import { api } from '../lib/api'
 
 const primary = 'rounded-xl bg-emerald-400 px-5 py-3 text-sm font-semibold text-zinc-950 hover:bg-emerald-300 disabled:opacity-40'
 const secondary = 'rounded-xl border border-zinc-700 px-5 py-3 text-sm font-semibold text-zinc-100 hover:bg-zinc-800 disabled:opacity-40'
@@ -28,6 +29,13 @@ export default function Support({ onExit }: {onExit: () => void}) {
   const [matched, setMatched] = useState(false)
   const screen = role === 'join' && stage === 'live'
   const lastMove = useRef(0)
+  const busy = stage !== 'start'
+  useEffect(() => {
+    // An update must not end a session. Closing this screen lifts the block.
+    if (!busy) return
+    void api.supportActive(true).catch(() => {})
+    return () => { void api.supportActive(false).catch(() => {}) }
+  }, [busy])
   useEffect(() => {
     const stop = () => current.current?.close()
     window.addEventListener('pagehide', stop)

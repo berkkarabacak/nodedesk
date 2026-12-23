@@ -2435,6 +2435,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d5848f5a9e8117cf94f2f90faac24a87ff81600ff8628c1e3deaab572e76bfa1"
 
 [[package]]
+name = "minisign-verify"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "beec7eed7f5c4e28fcd0d431e33deda1cc005573e05cf652d00039e7a8877075"
+
+[[package]]
 name = "miniz_oxide"
 version = "0.8.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2552,7 +2558,7 @@ dependencies = [
 
 [[package]]
 name = "nodedesk"
-version = "1.8.0-preview.1"
+version = "1.9.0-preview.1"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -2560,8 +2566,10 @@ dependencies = [
  "hmac 0.12.1",
  "keyring",
  "mac_address",
+ "minisign-verify",
  "rand 0.8.8",
  "reqwest 0.12.28",
+ "semver",
  "serde",
  "serde_json",
  "sha2 0.10.9",
