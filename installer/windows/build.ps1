@@ -68,7 +68,14 @@ if ($SmokeTest) {
     if ($ui.HasExited) { throw "App quit at startup with $($ui.ExitCode)" }
     if (Get-Process -Name 'NodeDesk.Voice' -ErrorAction SilentlyContinue) { throw 'Voice started before consent.' }
     # What the app does for an automatic update, over a running copy.
-    $update = Start-Process -FilePath $setup -ArgumentList '/UPDATE','/S','/R' -PassThru -Wait -WindowStyle Hidden
+    # -Wait would also wait for the copy of NodeDesk that the setup file opens.
+    $update = Start-Process -FilePath $setup -ArgumentList '/UPDATE','/S','/R' -PassThru -WindowStyle Hidden
+    $null = $update.Handle # Keeps the exit code available.
+    if (!$update.WaitForExit(180000)) {
+        Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'nodedesk|setup' } |
+            Format-List Name, ProcessId, ParentProcessId, CommandLine | Out-String | Write-Host
+        throw 'The update did not finish within three minutes.'
+    }
     if ($update.ExitCode -ne 0) { throw "Update failed with $($update.ExitCode)" }
     if (!$ui.HasExited) { throw 'The update left the old copy running.' }
     $reopened = $null
