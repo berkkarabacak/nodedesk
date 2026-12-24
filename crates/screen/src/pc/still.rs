@@ -30,7 +30,7 @@ pub fn still(display: u32, part: Option<Part>) -> std::result::Result<Still, Scr
         let size = size(area, usual(&monitor, capture.size()), part.is_some());
         let picture = frame.texture().and_then(|screen| photo(&card, &screen, area, size, monitor.white));
         let picture = picture.map_err(|e| trouble(&card, "paint", e))?;
-        let empty = picture.chunks_exact(4).all(|pixel| pixel[..3] == [0; 3]);
+        let empty = picture.as_chunks::<4>().0.iter().all(|pixel| pixel[..3] == [0; 3]);
         last = Some((picture, size));
         if !empty {
             break;
@@ -74,7 +74,8 @@ fn pixels(part: Part, screen: (u32, u32)) -> [u32; 4] {
 
 /// Windows brings along what makes a JPEG file.
 fn jpeg(picture: &[u8], (width, height): (u32, u32)) -> Result<Vec<u8>> {
-    let colours: Vec<u8> = picture.chunks_exact(4).flat_map(|pixel| [pixel[0], pixel[1], pixel[2]]).collect();
+    let pixels = picture.as_chunks::<4>().0.iter();
+    let colours: Vec<u8> = pixels.flat_map(|pixel| [pixel[0], pixel[1], pixel[2]]).collect();
     // SAFETY: every pointer belongs to something that lives until the call is over.
     unsafe {
         let factory: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?;
