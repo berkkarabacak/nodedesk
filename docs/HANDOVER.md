@@ -1,6 +1,6 @@
 # Handover
 
-**24 December 2026 · version 2.0.0-preview.2 · test release, registered with Google in test mode**
+**24 December 2026 · version 2.0.0-preview.3 · test release, registered with Google in test mode**
 
 NodeDesk 2 is one app on the PC and one app on the phone, and people sign in to both with their Google account. Everything that version 1 needed around it is gone: other programs, a private network, services with administrator rights. Read [one app on each device](one-app.md) for the rules and the structure, and [testing](testing.md#results) for what was really tried.
 
@@ -13,9 +13,9 @@ The other goal is hands-free use with a headset. [Voice control](voice.md) cover
 ## State
 
 - **Only invited accounts can sign in.** NodeDesk is registered with Google since 24 December 2026, in the account of its owner and in test mode. Google lets in only the accounts from a list and ends every sign-in after seven days.
-- The PC app with its setup file and the phone app are finished and work together. All of it was tried with a program that pretends to be Google. Then the owner used it with a real Google account on two laptops and an Android phone, and the basic things worked very well, sound included. [The results](testing.md#results) say what was tried and what was not.
-- Version 2.0.0-preview.2 is a test release on GitHub, made by hand and not from `main`. The website still offers version 1.8. Copies of version 2 update themselves only when the workflow publishes a newer version.
-- The phone app is signed with a test key and the setup file is not signed. Whoever has a test build has to remove it once before installing the first public version.
+- The PC app with its setup file and the phone app are finished and work together. All of it was tried with a program that pretends to be Google. Then the owner used it with a real Google account on two laptops and an Android phone, and the basic things worked very well, sound included. Files, new in 2.0.0-preview.3, were tried with a simulated phone and a pretended PC only. [The results](testing.md#results) say what was tried and what was not.
+- Version 2 is on `main` since 2.0.0-preview.3. This is also the first version that the workflow builds and publishes, so copies of version 2 update themselves from here on.
+- The phone app has its permanent key since 2.0.0-preview.3. Whoever has 2.0.0-preview.2 on the phone has to remove it once. The setup file for Windows is not signed.
 
 ## Next steps, in this order
 
