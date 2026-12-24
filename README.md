@@ -17,7 +17,7 @@
 
 Install NodeDesk on the PC and on the phone. Open both. Sign in with the same Google account. That is all: no code to type, no other program, no router settings.
 
-> Version 2 is a test release. Until NodeDesk is published at Google, only invited Google accounts can sign in, and each device has to sign in again after seven days.
+> Version 2 is a test release. Everybody with a Google account can sign in. Until Google has checked the name NodeDesk, its page for signing in may show `berkkarabacak.github.io` instead.
 
 ## Start
 

@@ -1,6 +1,6 @@
 # Handover
 
-**24 December 2026 · version 2.0.0-preview.3 · test release, registered with Google in test mode**
+**24 December 2026 · version 2.0.0-preview.3 · test release, open to every Google account**
 
 NodeDesk 2 is one app on the PC and one app on the phone, and people sign in to both with their Google account. Everything that version 1 needed around it is gone: other programs, a private network, services with administrator rights. Read [one app on each device](one-app.md) for the rules and the structure, and [testing](testing.md#results) for what was really tried.
 
@@ -12,16 +12,16 @@ The other goal is hands-free use with a headset. [Voice control](voice.md) cover
 
 ## State
 
-- **Only invited accounts can sign in.** NodeDesk is registered with Google since 24 December 2026, in the account of its owner and in test mode. Google lets in only the accounts from a list and ends every sign-in after seven days.
+- **Everybody with a Google account can sign in** since 24 December 2026. NodeDesk is registered and published with Google in the account of its owner. Google has not confirmed the name yet, so its page may show the address of the website instead. The first check found one thing: it did not know yet that the website belongs to the owner. That was proved in Search Console minutes before, and Google asks to wait 24 hours before the next try.
 - The PC app with its setup file and the phone app are finished and work together. All of it was tried with a program that pretends to be Google. Then the owner used it with a real Google account on two laptops and an Android phone, and the basic things worked very well, sound included. Files, new in 2.0.0-preview.3, were tried with a simulated phone and a pretended PC only. [The results](testing.md#results) say what was tried and what was not.
 - Version 2 is on `main` since 2.0.0-preview.3. This is also the first version that the workflow builds and publishes, so copies of version 2 update themselves from here on.
 - The phone app has its permanent key since 2.0.0-preview.3. Whoever has 2.0.0-preview.2 on the phone has to remove it once. The setup file for Windows is not signed.
 
 ## Next steps, in this order
 
-1. **Publish NodeDesk at Google**, so that everybody can sign in and stays signed in. It needs the website and its privacy page, see [these steps](releases.md#the-project-at-google). Also look at what happens when two devices sign in at the same moment.
+1. **Get the name confirmed by Google.** From 25 December 2026, 17:30 on: **Google Auth Platform → Branding → View issues → I have fixed the issues**. If Google refuses the address at `github.io`, see [these steps](releases.md#the-project-at-google). Also look at what happens when two devices sign in at the same moment.
 2. **Try the rest with real devices and over mobile data.** [The list](testing.md#try-it-with-real-devices) takes about half an hour. Fix the first thing that needs an explanation.
-3. **Publish version 2 for everybody.** [Some decisions](releases.md#still-to-decide-before-everybody-can-use-version-2) are open. The website text for version 2 is in this repository. Publish the release first, then the website.
+3. **Publish version 2 for everybody.** [Some decisions](releases.md#still-to-decide-before-everybody-can-use-version-2) are open. The website already offers version 2 as a preview.
 4. **The lock screen.** NodeDesk runs without administrator rights. So a phone cannot unlock Windows, answer permission questions, use programs that run as administrator, or connect after a restart before somebody signed in. Programs of this kind solve it with a background service that one administrator approval installs. It should be optional, start with the lock screen only, and leave permission questions out until somebody has thought about programs on the PC that would misuse it.
 5. **Own servers for finding and forwarding.** The public ones are free, limited and without a promise. Everything about them is in [`crates/link`](../crates/link/src/lib.rs).
 6. **A page that controls a PC from a browser.** The owner asked whether this is possible. It is: the library behind `crates/link` also runs in a browser, but there everything goes through a forwarding server. So it needs an own server first, an address of its own, and a switch on every PC that is off until somebody wants it. Nothing of it is built.

@@ -1,6 +1,6 @@
 NodeDesk 2 is one app on your PC and one app on your phone. Open both, sign in with the same Google account, connected. There is no code to type, no other program and nothing to set up on your router.
 
-> **This is a test release.** NodeDesk is not published at Google yet, so only invited Google accounts can sign in, and each device has to sign in again after seven days. If Google says that it has not verified the app, choose **Continue**.
+> **This is a test release.** Everybody with a Google account can sign in. Until Google has checked the name NodeDesk, its page for signing in may show `berkkarabacak.github.io` instead. If you signed in on a PC with 2.0.0-preview.2, sign out and in again there once. Otherwise Google ends that sign-in after seven days.
 
 ### Get started
 
