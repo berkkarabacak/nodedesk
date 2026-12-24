@@ -34,8 +34,10 @@ You need Windows 10 (64-bit, version 2004) or later and Android 9 or later. The 
 - Let two devices connect at the same time. The new one takes over.
 - Send the microphone of the phone to the PC.
 
-### Not tested yet
+### Tested so far
 
-Signing in with a real Google account works on a PC. Connecting was tried between two copies on one PC and with a simulated phone, not yet with a real phone, two separate PCs or mobile data. A later version of the phone app gets a permanent key. You then have to remove this one and install the new one.
+Signing in with Google, controlling a laptop from an Android phone and from another laptop, and sound work with real devices. Mobile data, Windows 10, older Android versions and several screens have not been tried yet.
+
+A later version of the phone app gets a permanent key. You then have to remove this one and install the new one.
 
 Please try it once before you rely on it far from home. [Connections](https://github.com/berkkarabacak/nodedesk/blob/v2.0.0-preview.2/docs/networking.md) helps if something does not work.

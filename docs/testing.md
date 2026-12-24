@@ -41,7 +41,9 @@ Write each result into the table below with the date, version, devices, network 
 
 ### 24 December 2026, version 2.0.0-preview.2
 
-NodeDesk is not registered with Google yet, so nobody could sign in with a real account. All of this was done with a program that pretends to be Google ([`google.rs`](../crates/account/examples/google.rs)). The PC was a laptop with Windows 11, a closed lid, a 4K screen and many other programs running. The second PC was a second copy of NodeDesk on the same laptop. The phone was a simulated one with Android 16 in the same network, because no real phone has the app yet.
+**With real devices.** The owner signed in with a real Google account on two laptops and an Android phone. The devices found each other, and controlling a laptop from the phone and from the other laptop worked very well. The sound was good too. This was a first try of the basic things and not the list above. The networks were not written down.
+
+**Before that.** NodeDesk was not registered with Google then. All of the following was done with a program that pretends to be Google ([`google.rs`](../crates/account/examples/google.rs)). The PC was a laptop with Windows 11, a closed lid, a 4K screen and many other programs running. The second PC was a second copy of NodeDesk on the same laptop. The phone was a simulated one with Android 16 in the same network, because no real phone had the app yet.
 
 | Step | Two PCs | Phone |
 | --- | --- | --- |
@@ -58,9 +60,7 @@ NodeDesk is not registered with Google yet, so nobody could sign in with a real 
 | 11. Two PCs | This column | |
 | 12. Update | An installed older copy found the new version, checked it, installed it and was online again 15 s after it had closed. A second try was ended in the middle of the installation, with 7 of 23 files. What Windows starts after the next sign-in repaired it within 20 s. The PC itself was not restarted | The new file replaces the old app. The app itself does not look for new versions. |
 
-Signing in at the real Google worked on one PC on 24 December 2026.
-
-Not tried yet: the real Google on a phone or with two devices, two real computers, a real phone, mobile data, Android 9 to 15, Windows 10, several screens, a real restart, waking up from sleep, voice control with a real microphone, and a real connection with Windows Remote Desktop.
+Not tried yet: the whole list above with real devices, mobile data, Android 9 to 15, Windows 10, several screens, a real restart, waking up from sleep, voice control with a real microphone, and a real connection with Windows Remote Desktop.
 
 ## Older versions
 

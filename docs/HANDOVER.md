@@ -13,15 +13,14 @@ The other goal is hands-free use with a headset. [Voice control](voice.md) cover
 ## State
 
 - **Only invited accounts can sign in.** NodeDesk is registered with Google since 24 December 2026, in the account of its owner and in test mode. Google lets in only the accounts from a list and ends every sign-in after seven days.
-- The PC app with its setup file and the phone app are finished and work together. All of it was tried with a program that pretends to be Google. Signing in at the real Google was tried on one PC. [The results](testing.md#results) say what was tried and what was not.
-- Nobody has used the phone app on a real phone yet.
+- The PC app with its setup file and the phone app are finished and work together. All of it was tried with a program that pretends to be Google. Then the owner used it with a real Google account on two laptops and an Android phone, and the basic things worked very well, sound included. [The results](testing.md#results) say what was tried and what was not.
 - Version 2.0.0-preview.2 is a test release on GitHub, made by hand and not from `main`. The website still offers version 1.8. Copies of version 2 update themselves only when the workflow publishes a newer version.
 - The phone app is signed with a test key and the setup file is not signed. Whoever has a test build has to remove it once before installing the first public version.
 
 ## Next steps, in this order
 
-1. **Publish NodeDesk at Google**, so that everybody can sign in and stays signed in. It needs the website and its privacy page, see [these steps](releases.md#the-project-at-google). Also look at what a pretended Google cannot show: whether a PC and a phone really see the same list, how long a new device takes to appear in it, and what happens when two devices sign in at the same moment.
-2. **Try it on a real phone and over mobile data.** [The list](testing.md#try-it-with-real-devices) takes about half an hour. Fix the first thing that needs an explanation.
+1. **Publish NodeDesk at Google**, so that everybody can sign in and stays signed in. It needs the website and its privacy page, see [these steps](releases.md#the-project-at-google). Also look at what happens when two devices sign in at the same moment.
+2. **Try the rest with real devices and over mobile data.** [The list](testing.md#try-it-with-real-devices) takes about half an hour. Fix the first thing that needs an explanation.
 3. **Publish version 2 for everybody.** [Some decisions](releases.md#still-to-decide-before-everybody-can-use-version-2) are open, first of all the key for the phone app. The website text for version 2 is in this repository. Publish the release first, then the website.
 4. **The lock screen.** NodeDesk runs without administrator rights. So a phone cannot unlock Windows, answer permission questions, use programs that run as administrator, or connect after a restart before somebody signed in. Programs of this kind solve it with a background service that one administrator approval installs. It should be optional, start with the lock screen only, and leave permission questions out until somebody has thought about programs on the PC that would misuse it.
 5. **Own servers for finding and forwarding.** The public ones are free, limited and without a promise. Everything about them is in [`crates/link`](../crates/link/src/lib.rs).
