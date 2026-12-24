@@ -3,6 +3,7 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod admin;
 mod autostart;
 mod files;
 mod helper;
@@ -65,6 +66,8 @@ fn main() {
             helper::helper_start,
             helper::helper_settings,
             helper::helper_forget,
+            admin::admin_status,
+            admin::admin_change,
             rdp::rdp_connect,
             rdp::rdp_settings,
             rdp::rdp_remembered,

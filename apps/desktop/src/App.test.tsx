@@ -447,6 +447,40 @@ describe('The helper of this PC', () => {
   })
 })
 
+describe('Programs that run as administrator', () => {
+  const reaching = () => screen.getByRole('switch', { name: 'Control programs that run as administrator' })
+
+  it('stay out of reach until somebody has read what that means', async () => {
+    const { user, asked } = await show()
+    await user.click(button('Settings'))
+    await user.click(reaching())
+    const question = within(screen.getByRole('dialog'))
+    expect(question.getByText(/could misuse it to get the same rights/)).toBeVisible()
+    await user.click(button('Cancel'))
+    expect(asked('admin_change')).toEqual([])
+    expect(reaching()).not.toBeChecked()
+    await user.click(reaching())
+    await user.click(button('Turn on'))
+    await waitFor(() => expect(reaching()).toBeChecked())
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await user.click(reaching())
+    await waitFor(() => expect(reaching()).not.toBeChecked())
+    expect(asked('admin_change')).toEqual([{ on: true }, { on: false }])
+  })
+
+  it('stay out of reach without the approval of Windows', async () => {
+    pretend(usual, undefined, null, true)
+    render(<App />)
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Settings' }))
+    await user.click(reaching())
+    await user.click(button('Turn on'))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Windows did not get your approval, so nothing has changed.')
+    await user.click(button('Cancel'))
+    expect(reaching()).not.toBeChecked()
+  })
+})
+
 describe('Signed out from elsewhere', () => {
   it('leaves the screen of another PC and says why', async () => {
     const { user, asked, change } = await show()

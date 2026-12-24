@@ -1,0 +1,28 @@
+//! Clicks and keys for programs that run as administrator.
+//!
+//! Windows keeps them away from NodeDesk, which has the usual rights. If a person wants it, a small program of
+//! NodeDesk gets more rights. It can do one thing: pass on what NodeDesk sends to the mouse and the keyboard.
+//!
+//! - Turning it on takes one approval of Windows. The program is then copied to the folder for programs, where only an
+//!   administrator can change it, and Windows gets a task that starts it with these rights for this person only.
+//! - NodeDesk starts it when a device connects. It ends when NodeDesk lets go of it.
+//! - Only programs of the same person reach it. NodeDesk itself lies where every program of this person can change it,
+//!   so this program cannot tell them apart. Whoever turns it on has to know that.
+
+#[cfg(windows)]
+mod approve;
+#[cfg(windows)]
+mod door;
+#[cfg(windows)]
+mod place;
+#[cfg(windows)]
+mod rights;
+
+#[cfg(windows)]
+pub use approve::change;
+#[cfg(windows)]
+pub use door::{serve, serve_at, Door};
+#[cfg(windows)]
+pub use place::{is_on, turn_off, turn_on, Trouble};
+#[cfg(windows)]
+pub use rights::level;

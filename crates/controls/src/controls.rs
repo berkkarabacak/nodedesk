@@ -1,8 +1,7 @@
 //! Pointer and keyboard.
 
-use crate::awake::wake;
-use crate::desk::{input_desktop, SCREEN_SAVER};
-use crate::front::{above_at, Front, Way};
+use crate::front::{above_at, is_shut, Front, Way};
+use crate::out::Out;
 use crate::win::{RealPixels, Screen};
 use nodedesk_wire::{Button, Input, ToViewer};
 use std::collections::{BTreeMap, BTreeSet};
@@ -22,6 +21,9 @@ pub struct Controls {
     /// How often the pointer moved since the last click.
     moves: u32,
     front: Front,
+    out: Out,
+    /// What comes now is from the person and not from the helper.
+    person: bool,
     report: Report,
 }
 
@@ -68,8 +70,25 @@ impl Controls {
     /// Pointer positions refer to this screen. The ids are those of `nodedesk-screen`.
     pub fn new(display: u32) -> Self {
         let (keys, buttons) = (BTreeSet::new(), BTreeSet::new());
-        let (front, report) = (Front::default(), Report::default());
-        Self { screen: Screen::new(display), keys, buttons, owes: false, click: None, moves: 0, front, report }
+        let (front, out, report) = (Front::default(), Out::default(), Report::default());
+        let screen = Screen::new(display);
+        Self { screen, keys, buttons, owes: false, click: None, moves: 0, front, out, person: true, report }
+    }
+
+    /// From now on the person also reaches programs that run as administrator, if somebody has turned that on at
+    /// this PC. It takes a moment until it begins.
+    pub fn reach_all(&mut self) {
+        self.out.open();
+    }
+
+    /// The same with a program that already waits.
+    pub fn reach_through(&mut self, door: nodedesk_admin::Door) {
+        self.out.give(door);
+    }
+
+    /// Whether what comes now is from the person. The helper does not reach programs that run as administrator.
+    pub fn person_acts(&mut self, person: bool) {
+        self.person = person;
     }
 
     /// What the person should know, if anything happened since the last call.
@@ -110,9 +129,9 @@ impl Controls {
                 self.report.write("Nothing can be clicked, because the shown screen is gone");
             }
             Input::Button { button, down } => self.button(*button, *down),
-            Input::Wheel { dx, dy } => wheel(*dx, *dy),
+            Input::Wheel { dx, dy } => wheel(&mut self.out, *dx, *dy),
             Input::Key { vk, down } => self.key(*vk, *down),
-            Input::Text { text } => write(text, &|| true),
+            Input::Text { text } => write(&mut self.out, text, &|| true),
             Input::Release => self.release(),
             Input::Unknown => {}
         }
@@ -125,11 +144,23 @@ impl Controls {
             self.release();
         }
         self.look_ahead(&Input::Text { text: String::new() });
-        write(text, go_on);
+        write(&mut self.out, text, go_on);
     }
 
     /// Makes sure that the input arrives. If a program with more rights is in the way, the person hears about it.
     fn look_ahead(&mut self, input: &Input) {
+        if let Some(there) = self.out.news() {
+            self.report.write(if there {
+                "Programs that run as administrator can be used"
+            } else {
+                "The part for programs that run as administrator did not start"
+            });
+        }
+        // Letting go counts where the button is, also if another window is still in front.
+        let there = matches!(input, Input::Button { .. } | Input::Wheel { .. }) && pointer().is_some_and(above_at);
+        if self.out.go_through(self.person && (there || is_shut())) {
+            return;
+        }
         match self.front.clear() {
             Way::Free => {}
             Way::Freed => self.report.write("A program with more rights was in front, so no input arrived. It does again"),
@@ -139,7 +170,7 @@ impl Controls {
             }
         }
         let lost = match input {
-            Input::Button { down: true, .. } | Input::Wheel { .. } => pointer().is_some_and(above_at),
+            Input::Button { down: true, .. } | Input::Wheel { .. } => there,
             Input::Key { vk, down: true } => writes(*vk, &self.keys) && self.front.is_empty(),
             Input::Text { .. } => self.front.is_empty(),
             _ => false,
@@ -153,10 +184,12 @@ impl Controls {
     pub fn release(&mut self) {
         if !(self.keys.is_empty() && self.buttons.is_empty()) {
             let _pixels = RealPixels::here();
-            self.front.clear();
+            if !self.out.go_through(is_shut()) {
+                self.front.clear();
+            }
         }
         // While the lock screen is showing, Windows takes nothing. Then the next call tries again.
-        self.owes = !send(&ups(&self.keys, &self.buttons));
+        self.owes = !self.out.send(&ups(&self.keys, &self.buttons));
         if !self.owes {
             self.keys.clear();
             self.buttons.clear();
@@ -165,7 +198,7 @@ impl Controls {
 
     fn go(&mut self, pixel: (i32, i32)) {
         self.moves = self.moves.saturating_add(1);
-        jump(pixel);
+        jump(&mut self.out, pixel);
     }
 
     fn button(&mut self, button: Button, down: bool) {
@@ -175,7 +208,7 @@ impl Controls {
         } else if !self.buttons.contains(&button) && !is_down(side.key) {
             return;
         }
-        let taken = send(&[side.event(down)]);
+        let taken = self.out.send(&[side.event(down)]);
         self.owes |= !note(&mut self.buttons, button, down, taken);
     }
 
@@ -190,7 +223,7 @@ impl Controls {
         if let Some(last) = self.click.filter(|c| c.button == button && c.time.elapsed() < quick) {
             if same_place(last.at, here, area.width.min(area.height), self.moves) {
                 click.at = last.at;
-                jump(last.at);
+                jump(&mut self.out, last.at);
             }
         }
         (self.click, self.moves) = (Some(click), 0);
@@ -204,7 +237,7 @@ impl Controls {
         if !down && !self.keys.contains(&vk) && !is_down(VIRTUAL_KEY(vk)) {
             return;
         }
-        let taken = send(&[press(vk, down)]);
+        let taken = self.out.send(&[press(vk, down)]);
         self.owes |= !note(&mut self.keys, vk, down, taken);
     }
 }
@@ -282,13 +315,14 @@ pub(crate) fn touch() {
     if let Some((x, y)) = pointer() {
         // SAFETY: reads a setting.
         let first = unsafe { GetSystemMetrics(SM_XVIRTUALSCREEN) };
-        jump((if x > first { x - 1 } else { x + 1 }, y));
-        jump((x, y));
+        let mut out = Out::default();
+        jump(&mut out, (if x > first { x - 1 } else { x + 1 }, y));
+        jump(&mut out, (x, y));
     }
 }
 
 pub(crate) fn tap_shift() {
-    send(&[press(VK_SHIFT.0, true), press(VK_SHIFT.0, false)]);
+    Out::default().send(&[press(VK_SHIFT.0, true), press(VK_SHIFT.0, false)]);
 }
 
 fn pointer() -> Option<(i32, i32)> {
@@ -304,12 +338,12 @@ fn is_down(key: VIRTUAL_KEY) -> bool {
 }
 
 /// Puts the pointer on this pixel. Needs [`RealPixels`].
-fn jump((x, y): (i32, i32)) {
+fn jump(out: &mut Out, (x, y): (i32, i32)) {
     // SAFETY: reads where all displays together begin and end.
     let [left, top, width, height] = [SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN]
         .map(|what| unsafe { GetSystemMetrics(what) });
     let how = MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK;
-    send(&[mouse(how, step(x, left, width), step(y, top, height), 0)]);
+    out.send(&[mouse(how, step(x, left, width), step(y, top, height), 0)]);
 }
 
 /// Windows divides all displays together into 65536 steps. The middle of the pixel is safe from its rounding.
@@ -318,11 +352,11 @@ fn step(at: i32, first: i32, size: i32) -> i32 {
     step.clamp(0, 65_535) as i32
 }
 
-fn wheel(dx: i32, dy: i32) {
+fn wheel(out: &mut Out, dx: i32, dy: i32) {
     let turns = [(MOUSEEVENTF_HWHEEL, dx), (MOUSEEVENTF_WHEEL, dy)];
     // Programs receive 16 bits of it.
     let turn = |(how, by): (_, i32)| mouse(how, 0, 0, by.clamp(i16::MIN.into(), i16::MAX.into()));
-    send(&turns.into_iter().filter(|(_, by)| *by != 0).map(turn).collect::<Vec<_>>());
+    out.send(&turns.into_iter().filter(|(_, by)| *by != 0).map(turn).collect::<Vec<_>>());
 }
 
 fn mouse(how: MOUSE_EVENT_FLAGS, dx: i32, dy: i32, data: i32) -> INPUT {
@@ -364,7 +398,7 @@ fn scan_code(vk: u16) -> (u16, bool) {
 }
 
 /// Types the text whatever keyboard layout is active.
-fn write(text: &str, go_on: &dyn Fn() -> bool) {
+fn write(out: &mut Out, text: &str, go_on: &dyn Fn() -> bool) {
     let mut events = vec![];
     let mut typed = 0;
     let mut chars = text.chars().peekable();
@@ -394,7 +428,7 @@ fn write(text: &str, go_on: &dyn Fn() -> bool) {
             if !go_on() {
                 return;
             }
-            send(&events);
+            out.send(&events);
             typed += events.len() / 2;
             if typed > 2000 {
                 catch_up(events.len() / 2, go_on);
@@ -403,7 +437,7 @@ fn write(text: &str, go_on: &dyn Fn() -> bool) {
         }
     }
     if go_on() {
-        send(&events);
+        out.send(&events);
     }
 }
 
@@ -426,16 +460,6 @@ fn catch_up(characters: usize, go_on: &dyn Fn() -> bool) {
             return;
         }
     }
-}
-
-/// False if Windows did not take all of it.
-fn send(events: &[INPUT]) -> bool {
-    // SAFETY: the size is that of one event.
-    let taken = events.is_empty() || unsafe { SendInput(events, size_of::<INPUT>() as i32) } as usize == events.len();
-    if !taken && input_desktop().as_deref() == Some(SCREEN_SAVER) {
-        wake();
-    }
-    taken
 }
 
 #[cfg(test)]

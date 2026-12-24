@@ -57,6 +57,17 @@ cargo run --example service -- 8900     # listens on http://127.0.0.1:8900 until
 
 Its first lines list everything it understands. Start `pc` with `--helper http://127.0.0.1:8900` to use it. The Windows app uses it with `NODEDESK_HELPER=http://127.0.0.1:8900` when it was built with `--features pretend`, and then accepts every key but `wrong`.
 
+## Programs that run as administrator
+
+`crates/admin` can be tried without the rights of an administrator. Its tests let it pass on nothing, and two tests in `crates/controls` start a program with few rights that stands for NodeDesk. They move the real pointer, so leave the mouse alone meanwhile:
+
+```bash
+cd crates/controls
+cargo test --test desktop -- --ignored more_rights
+```
+
+With the rights of an administrator, `cargo run --example door` in `crates/admin` starts the installed part as NodeDesk does. [`build.ps1`](../installer/windows/build.ps1) does that on GitHub's machines with every setup file.
+
 ## Windows app
 
 ```bash

@@ -195,6 +195,13 @@ export const helper = {
   forget: () => forHelper<void>('helper_forget'),
 }
 
+/** Whether devices reach programs that run as administrator on this PC. */
+export const admin = {
+  status: () => invoke<boolean>('admin_status'),
+  /** Windows asks the person at this PC first. */
+  change: (on: boolean) => invoke<void>('admin_change', { on }),
+}
+
 export const otherPc = {
   connect: (id: string, want: Want, onEvent: (event: RemoteEvent) => void, onMedia: (record: ArrayBuffer) => void) =>
     forOtherPc<void>('computer_connect', { id, ...want, events: new Channel(onEvent), media: new Channel(onMedia) }),

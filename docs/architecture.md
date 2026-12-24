@@ -33,6 +33,10 @@ speaker ◄───────────── AAC packets ─────�
 
 What the person writes arrives at the PC as a `helper` message. [`crates/helper`](../crates/helper/src/run.rs) takes a picture of the screen, sends both to the AI service and gets the next steps back. It does them through the same thread as the input of the device, takes the next picture, and goes on like this until the AI says that it is done. A gate in between closes as soon as the person clicks, types or presses Stop, so nothing that was still on its way gets to Windows. [`claude.rs`](../crates/helper/src/claude.rs) is the only file that knows the AI service.
 
+## Programs that run as administrator
+
+Windows keeps input away from them, unless it comes from a program with as many rights. So there is an optional small program, [`crates/admin`](../crates/admin/src/lib.rs), that a task of Windows starts with these rights while a device is connected. [`Controls`](../crates/controls/src/controls.rs) looks before every input which window it is for and chooses the way in [`out.rs`](../crates/controls/src/out.rs): straight to Windows, or through that program. Input of the helper always goes straight.
+
 ## Threads and blocking
 
 The link runs in an async runtime. Everything that talks to Windows about the screen, input and sound runs on ordinary threads, one each per connection, and talks to the runtime through channels. They end when their channel closes. `Host` waits for them before the next device gets in, so that no key stays pressed.

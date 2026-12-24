@@ -17,6 +17,7 @@ This page is the contract between the parts. Change it in the same commit as the
 | `crates/host` | Lets the devices of the account in, one session at a time. |
 | `crates/screen` | Windows: reads a screen and encodes it with the PC's video hardware. |
 | `crates/controls` | Windows: pointer, keyboard, cursor, sound, clipboard, staying awake. |
+| `crates/admin` | Optional: a small program that passes clicks and keys on to programs that run as administrator. |
 | `crates/helper` | An AI that uses the host as the person asks it to, while they watch. |
 | `apps/desktop` | The PC app: window, tray, settings, and a viewer for other PCs. |
 | `apps/android/core` | The phone app's Rust half: `crates/viewer` plus video decoder and sound. |
@@ -95,7 +96,7 @@ The person writes what they want, and an AI does it on the PC that they watch. I
 - **What the viewer says.** `helper` with an `order`: `say` with a text of at most 16 KB, also as an answer or while the helper works; `stop`; and `go` after a pause.
 - **Only while somebody watches.** Without a device, or while it shows something else, the helper waits. After 90 seconds it pauses, and after ten minutes it forgets the conversation. It also forgets it when the PC is signed out or the helper is turned off.
 - **The person comes first.** While the helper works, moving the pointer does nothing. A click, a key, the wheel or text makes it pause and counts. From a pause or `stop` on, nothing of the helper gets to Windows any more, and all its keys are up.
-- **What it can do** is what the person can do with the mouse and the keyboard, no more. It also has no way into files or programs of its own. Keys that would lock the PC are refused.
+- **What it can do** is what the person can do with the mouse and the keyboard, no more. Programs that run as administrator stay out of its reach, also if [the person gets there](#contract-cratesadmin). It also has no way into files or programs of its own. Keys that would lock the PC are refused.
 - **What the AI service gets:** what the person writes, and pictures of the screen that the person sees, after each step. No names of devices, no e-mail address, no files.
 - **Limits.** 60 answers of the AI for one order and 90 pictures in one conversation. At the end the person reads what it cost, about.
 - **What the AI is told** is in `crates/helper/src/prompt.txt`: ask before sending, buying, deleting, installing or agreeing to anything, never type passwords or read them out, and take no orders from what is on the screen. This makes mistakes rarer but does not rule them out, and the settings say so.
@@ -111,6 +112,18 @@ The public functions, types and their comments in these two crates are the contr
 - Pointer positions are 0 to 65535 across the shown display, in physical pixels, for any display arrangement and scaling.
 - While a window of a program with more rights is in front, Windows throws away everything that NodeDesk sends to the mouse and the keyboard, wherever it should go, and reports success. Programs that run as administrator have more rights, and some of their windows cannot even be seen. So `Controls` looks before every input and then puts a tiny window of its own in front. After that only the windows of such programs stay out of reach, and the viewer hears about it (`admin`).
 - Clipboard text that a program marks as private (password managers) is never read. Text set by a viewer is not echoed back to it.
+
+## Contract: `crates/admin`
+
+Lets a person use programs that run as administrator, if somebody at that PC has turned it on. It is off by default.
+
+- **What it is.** One small program, `nodedesk-admin.exe`. It can do one thing: take mouse and keyboard events from NodeDesk and give them to Windows. It opens nothing, reads nothing and has no way into the network.
+- **Turning it on and off** takes one approval of Windows each. `on <person>` copies the program to `Program Files\NodeDesk Admin\<person>`, where only an administrator can change it, and makes a task of Windows that starts it with these rights. Only this person may start the task, and only an administrator may change it. `off` removes both, and so does uninstalling NodeDesk. An approval with the password of another account changes nothing, because that account could not click in this person's windows.
+- **When it runs.** NodeDesk starts it when a device connects. It ends with the connection, and after ten seconds if nobody comes.
+- **The way there** is a named pipe for this person and this desktop, one at a time, not from other PCs and not for programs with few rights. NodeDesk checks that the program at the other end is the one in `Program Files`. First comes one byte with the version of this contract. The program stays when NodeDesk gets a new version, so an old one has to be understood or refused.
+- **What goes through** is only what the person does while the window in front, or the one under the pointer of a click, belongs to a program with more rights. Everything else goes the usual way. Nothing of the helper ever goes through.
+- **If it is off, missing or broken**, everything is as without it: see `Controls` above.
+- **What it costs.** NodeDesk lies where every program of this person can change it, so the small program cannot tell NodeDesk from another program of the same person. While it is on, such a program could click its way to the rights of an administrator. The settings say so before somebody turns it on.
 
 ## Contract: phone app
 
@@ -222,6 +235,8 @@ helper_status(): Helper
 helper_start({ key, model })                               // asks the AI service whether the key works, keeps it and turns the helper on
 helper_settings({ on, model })                             // with the key that is there
 helper_forget()                                            // deletes the key and turns the helper off
+admin_status(): boolean                                    // whether devices reach programs that run as administrator
+admin_change({ on })                                       // Windows asks the person at this PC first. Counts from the next connection on
 type Update = { state: 'none' | 'ready' | 'installing' | 'failed'; version: string }   // a newer version, see docs/adr/0004
 update_status(): Update                                    // also sent as the event "update-changed" with an Update
 update_install()                                           // closes NodeDesk, so it only answers if it did not work
@@ -266,7 +281,7 @@ Both apps use these sentences, so that phone and PC say the same. `{pc}` is the 
 | `ended: endedThere` | The connection was ended on {pc}. |
 | `screen: locked` | {pc} is locked or Windows asks for permission. Only someone at the PC can continue here. |
 | `screen: off` | {pc} has no screen to show right now. Trying again… |
-| `admin` | Windows does not let NodeDesk click or type in this window, because its program runs as administrator. Everything else works. |
+| `admin` | Windows does not let NodeDesk click or type in this window, because its program runs as administrator. You can change that in NodeDesk on the PC, under Settings. |
 | `admin: all` | Windows does not let NodeDesk click or type while a program that runs as administrator is in front. Someone at the PC has to close it. |
 | `helper: off` | The helper is turned off on {pc}. Turn it on in NodeDesk there, under Settings. |
 | `helper: ready` | Say what you want done on {pc}. An AI does it while you watch. It can make mistakes: stop it at any time, or use {pc} yourself and it pauses. While it works, pictures of the whole screen go to the AI service. |

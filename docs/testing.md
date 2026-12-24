@@ -10,6 +10,7 @@
 | [`crates/viewer`](../crates/viewer/) | What the list says about the PCs |
 | [`crates/host`](../crates/host/tests/whole.rs) | Whole connections between real viewers and a real host with a pretended PC, all signed in to a pretended Google: who gets in and who does not, removing, signing out, turning access off, taking over, coming back after a break, locked screen, slow links, clipboard, released keys, and files in both directions with cancelling, a lost connection, a full disk, false names and sizes, and older versions |
 | [`crates/helper`](../crates/helper/tests/work.rs) | Whole tasks with a pretended AI service: steps, questions, pausing, stopping, a PC that nobody watches, a service that refuses, is busy or does not know the key, and that nothing gets to Windows after **Stop** |
+| [`crates/admin`](../crates/admin/) | Events stay the same on the way to the part with more rights, it ends with NodeDesk and refuses nonsense, and nobody else can be given these rights. The test of the setup file on GitHub turns it on, lets it move the pointer and removes it |
 | [`crates/screen`](../crates/screen/), [`crates/controls`](../crates/controls/) | Picture sizes, encoding, pointer positions, keys, clipboard rules. Tests that need a real screen or sound device are ignored by default |
 | [`apps/desktop`](../apps/desktop/) | The window's pages with a pretended engine, the commands, the settings |
 | [`apps/android`](../apps/android/) | Touch, zoom and keyboard translation, the texts for every event |
@@ -34,6 +35,7 @@ Use your own PC and phone. Use an empty document and harmless text.
 11. **Two PCs.** Repeat steps 1, 2 and 4 with a second PC instead of the phone. Try keyboard shortcuts such as Alt+Tab.
 12. **Update.** Install a newer version over the old one on both devices. The PC is still in the phone's list and connects.
 13. **AI helper.** Turn it on at the PC with a key of your own. Close everything private first. Ask it for something harmless, for example to open the calculator and work out 12 × 7. In the middle of a second task click somewhere yourself, let it go on, and then press **Stop**. Ask it to send a mail to yourself: it has to ask before it sends. Write down what it cost and whether it was right.
+14. **Programs that run as administrator.** Connect and open the Task Manager on the PC. A click in it does nothing, and your device says why. At the PC, turn on **Settings → Control programs that run as administrator**, connect again and click in the Task Manager: now it works, also with the keyboard. Let the AI helper try the same: it does not get in. Turn it off again.
 
 For voice control, follow [its guide](voice.md) with a real headset: start, list and switch windows, cancel and save a note, pause, stop by voice.
 

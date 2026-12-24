@@ -44,6 +44,10 @@ pub mod controls {
             Self {}
         }
 
+        pub fn reach_all(&mut self) {}
+
+        pub fn person_acts(&mut self, _person: bool) {}
+
         pub fn show(&mut self, _display: u32) {}
 
         pub fn news(&mut self) -> Option<ToViewer> {

@@ -1,6 +1,6 @@
 # The Windows setup file
 
-`NodeDesk-Setup-x64.exe` installs NodeDesk for one person, without administrator rights. It contains everything NodeDesk needs, including voice control. Only a PC without the browser runtime of Windows, which Windows 11 always has, downloads that one part from Microsoft.
+`NodeDesk-Setup-x64.exe` installs NodeDesk for one person, without administrator rights. Only the switch **Control programs that run as administrator** in NodeDesk needs them, once. Uninstalling removes what it made, and Windows asks once more for that. It contains everything NodeDesk needs, including voice control. Only a PC without the browser runtime of Windows, which Windows 11 always has, downloads that one part from Microsoft.
 
 ## Build it
 

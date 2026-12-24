@@ -36,7 +36,7 @@ impl Pc for Place {
     fn touch(&self, inputs: Vec<Input>) -> oneshot::Receiver<()> {
         let (done, answer) = oneshot::channel();
         for input in inputs {
-            self.touches.send(Touch::Input(input)).ok();
+            self.touches.send(Touch::Help(input)).ok();
         }
         self.touches.send(Touch::Done(done)).ok();
         answer

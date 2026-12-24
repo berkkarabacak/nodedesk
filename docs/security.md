@@ -19,7 +19,7 @@ While a device is connected, the PC shows a notification and a different icon ne
 
 ## What a connected device can do
 
-Everything that you can do at the PC with your own account: open programs, read and change files, type. It cannot see or use the Windows lock screen, the sign-in screen or permission questions. It sees programs that run as administrator but cannot use them, because NodeDesk itself runs without administrator rights. Everything next to them stays usable. If the [AI helper](#the-ai-helper) is turned on there, a device can also let an AI do all this.
+Everything that you can do at the PC with your own account: open programs, read and change files, type. It cannot see or use the Windows lock screen, the sign-in screen or permission questions. It sees programs that run as administrator but cannot use them, because NodeDesk itself runs without administrator rights. Everything next to them stays usable. [You can change that](#programs-that-run-as-administrator). If the [AI helper](#the-ai-helper) is turned on there, a device can also let an AI do all this.
 
 Plain text on the clipboard goes both ways while a device is connected. Text that a password manager marks as private is left out. Pictures on the clipboard stay where they are.
 
@@ -28,6 +28,16 @@ Files go through the same encrypted connection, and only between a PC and the de
 - **To the PC.** A connected device can put files into the Downloads folder of the PC without a question there, because it can control the PC anyway. The PC shows a message with the name. NodeDesk never opens a file, never replaces one that is there, and cleans the name, so that a file cannot get into another folder. Windows treats it like a file from the internet and may warn before it opens.
 - **From the PC.** When somebody copies files on the PC during a connection, the other device sees their names and sizes. Their content is sent only after somebody presses **Save** there. A device can only ask for files that were copied, never for a place on the disk. Files that a program marks as private, and those that were copied before the connection, are not offered.
 - Names of files are not written to the log.
+
+## Programs that run as administrator
+
+Some programs, such as the Task Manager, run with the rights of an administrator. Windows keeps clicks and keys of ordinary programs away from them, and NodeDesk is one. If you want to use them from your devices, turn on **Settings → Control programs that run as administrator** on that PC. Windows asks for your approval there.
+
+- A small part of NodeDesk then runs as administrator while a device is connected. All it can do is click and type. It lies in the folder `NodeDesk Admin` under `Program Files`, where only an administrator can change it.
+- **What you give up.** Windows keeps ordinary programs away from those windows so that a harmful one cannot take over the PC. While a device is connected, this part takes clicks from every program in your Windows account, because it cannot tell NodeDesk from another one. A harmful program that already runs there could use it to get the rights of an administrator. So leave it off if you do not need it.
+- A connected device can then do what an administrator can do, for example install programs for everybody on this PC.
+- The AI helper does not get these rights, and the lock screen and permission questions stay out of reach.
+- It only works in a Windows account that is an administrator itself. Turning it off, or uninstalling NodeDesk, removes this part.
 
 ## How signing in works
 

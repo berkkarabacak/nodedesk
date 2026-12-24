@@ -13,7 +13,10 @@ use tokio::sync::oneshot;
 
 #[derive(Debug)]
 pub enum Touch {
+    /// From the person who watches.
     Input(Input),
+    /// From the helper.
+    Help(Input),
     Display(u32),
     Paste(String),
     /// Everything before this is done.
@@ -51,10 +54,11 @@ pub fn hands(
             Some(touch) => Ok(touch),
             None => touches.recv_timeout(Duration::from_millis(10)),
         };
+        hands.person_acts(!matches!(next, Ok(Touch::Help(_))));
         match next {
             Ok(touch) if waiting.len() > MANY && touch.is_move() && waiting[0].is_move() => {}
-            Ok(Touch::Input(Input::Text { text })) => hands.write(&text, &|| !over()),
-            Ok(Touch::Input(input)) => hands.apply(&input),
+            Ok(Touch::Input(Input::Text { text }) | Touch::Help(Input::Text { text })) => hands.write(&text, &|| !over()),
+            Ok(Touch::Input(input) | Touch::Help(input)) => hands.apply(&input),
             Ok(Touch::Display(id)) => hands.show(id),
             Ok(Touch::Paste(text)) => hands.paste(&text),
             Ok(Touch::Done(done)) => drop(done.send(())),

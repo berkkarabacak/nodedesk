@@ -76,11 +76,12 @@ export type Other = { take(message: ToHost): void; shown(id: number): void; stop
 let browser: ReturnType<typeof setTimeout> | undefined
 
 /** `connect` plays the other PC. `signingIn` is how the person in the browser decides. */
-export function pretend(remote = usual, connect?: (args: Args) => Other, signingIn: Problem | null = null) {
+export function pretend(remote = usual, connect?: (args: Args) => Other, signingIn: Problem | null = null, refuse = false) {
   clearTimeout(browser)
   let other: Other | undefined
   let voice = { phase: 'idle', message: '' }
   let lastPc: string | null = null
+  let admin = false
   let helper: Helper = { on: false, key: false, model: models[0].id, models }
   const calls: [string, Record<string, unknown>][] = []
   const change = (patch: Partial<Remote>) => {
@@ -128,6 +129,11 @@ export function pretend(remote = usual, connect?: (args: Args) => Other, signing
     },
     helper_settings: ({ on, model }) => void (helper = { ...helper, on, model }),
     helper_forget: () => void (helper = { ...helper, on: false, key: false }),
+    admin_status: () => admin,
+    admin_change({ on }) {
+      if (refuse) throw 'Windows did not get your approval, so nothing has changed.'
+      admin = on
+    },
     rdp_remembered: () => lastPc,
     rdp_remember: ({ pc }) => void (lastPc = pc),
     voice_status: () => voice,

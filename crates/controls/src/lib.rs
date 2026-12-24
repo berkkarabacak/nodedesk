@@ -27,6 +27,8 @@ mod front;
 #[cfg(windows)]
 mod hurry;
 #[cfg(windows)]
+mod out;
+#[cfg(windows)]
 pub mod sound;
 #[cfg(windows)]
 mod win;

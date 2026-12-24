@@ -3,7 +3,7 @@ import { ChevronRight, Mic, Monitor, Sparkles, type LucideIcon } from 'lucide-re
 import { useEffect, useState, type ReactNode } from 'react'
 import { useAttempt } from '../components/attempt'
 import { Button, card, Page, Question, Switch } from '../components/parts'
-import { account, helper, PRIVACY, thisPc, type Remote } from '../lib/remote'
+import { account, admin, helper, PRIVACY, thisPc, type Remote } from '../lib/remote'
 
 const SOURCE = 'https://github.com/berkkarabacak/nodedesk'
 
@@ -13,9 +13,14 @@ export default function Settings({ remote, onBack, onOpen }: Props) {
   const { problem, attempt } = useAttempt()
   const [version, setVersion] = useState('')
   const [helping, setHelping] = useState(false)
+  const [reaching, setReaching] = useState(false)
+  const [asked, setAsked] = useState(false)
+  /** What is shown is what really holds, also after something went wrong. */
+  const reach = (on: boolean) => admin.change(on).finally(async () => setReaching(await admin.status()))
   useEffect(() => {
     void getVersion().then(setVersion, () => {})
     void helper.status().then(({ on }) => setHelping(on), () => {})
+    void admin.status().then(setReaching, () => {})
   }, [])
 
   return (
@@ -35,11 +40,22 @@ export default function Settings({ remote, onBack, onOpen }: Props) {
             label="Stay awake while plugged in" hint="Your devices cannot use a PC that is asleep or locked. Many laptops lock themselves when the screen goes off. With the lid closed, NodeDesk keeps the screen on, so the PC stays unlocked."
             on={remote.keepAwake} onChange={on => attempt(() => thisPc.settings(on, remote.startWithWindows))}
           />
+          <Switch
+            label="Control programs that run as administrator" hint="Your devices can then click and type in windows such as the Task Manager. Windows asks for your approval here."
+            on={reaching} onChange={on => (on ? setAsked(true) : attempt(() => reach(false)))}
+          />
           <Entry
             icon={Sparkles} label="AI helper" onClick={() => onOpen('helper')}
             hint={`${helping ? 'On.' : 'Off.'} Say what you want done on this PC, and an AI does it while you watch.`}
           />
         </Group>
+      )}
+      {asked && (
+        <Question
+          title="Control programs that run as administrator?"
+          text="A small part of NodeDesk then runs as administrator while a device is connected. Other programs in your Windows account could misuse it to get the same rights, so turn this on only if you need it. It counts from the next connection on. The lock screen, permission questions and the AI helper stay without it."
+          no="Cancel" yes="Turn on" doing="Waiting for Windows…" action={() => reach(true)} onClose={() => setAsked(false)}
+        />
       )}
       {problem && <p role="alert" className="px-1 text-fail">{problem}</p>}
       <Group title="More tools">

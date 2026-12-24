@@ -8,6 +8,7 @@ license = "GPL-3.0-only"
 publish = false
 
 [dependencies]
+nodedesk-admin = { path = "../admin" }
 nodedesk-wire = { path = "../wire" }
 
 [target.'cfg(windows)'.dependencies]

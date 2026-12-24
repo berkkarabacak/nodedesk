@@ -594,6 +594,71 @@ fn a_program_with_more_rights_in_front_does_not_stop_the_clicks() {
     assert!(seen(KEYS).is_empty());
 }
 
+const DOOR: &str = "NODEDESK_TEST_DOOR";
+
+/// Here this program is both: the one that runs as administrator, and the part of NodeDesk that has as many rights.
+#[test]
+#[ignore = "clicks in its own windows"]
+fn the_part_with_more_rights_reaches_a_program_with_more_rights() {
+    let _awake = begin();
+    let mut hand = Hand::new();
+    let (x, y) = (hand.width / 2 - 320, hand.height / 2 - 100);
+    let window = Window::unguarded(x, y, 300, 200);
+    hand.go(x + 150, y + 100);
+    hand.click();
+    wait("the window in front", || window.is_in_front());
+    settle();
+    clear();
+    let door = format!(r"\\.\pipe\NodeDesk.Admin.desktop.{}", std::process::id());
+    let there = door.clone();
+    // Also for a program with few rights, because that is what stands for NodeDesk here.
+    std::thread::spawn(move || nodedesk_admin::serve_at(&there, "D:(A;;GA;;;WD)S:(ML;;NW;;;LW)"));
+    let other = start_with_few_rights("more_rights_are_only_for_the_person", &format!("{DOOR}={door}|{}", window.handle));
+    let code = unsafe {
+        WaitForSingleObject(other, 60_000);
+        let mut code = 0;
+        GetExitCodeProcess(other, &mut code).unwrap();
+        CloseHandle(other).unwrap();
+        code
+    };
+    assert_eq!(code, 0, "the program with few rights is not content");
+    settle();
+    assert_eq!(seen(BUTTONS).len(), 2, "one click, the one of the person");
+    let typed: Vec<_> = seen(&[WM_CHAR]).iter().map(|m| m.1).collect();
+    assert_eq!(typed, "Hé".encode_utf16().map(usize::from).collect::<Vec<_>>());
+}
+
+#[test]
+#[ignore = "belongs to the one before"]
+fn more_rights_are_only_for_the_person() {
+    let Ok(setting) = std::env::var(DOOR) else { return };
+    let (door, above) = setting.split_once('|').unwrap();
+    let above = HWND(above.parse::<isize>().unwrap() as _);
+    let mut hand = Hand::new();
+    let (x, y) = (hand.width / 2 - 170, hand.height / 2);
+    let mut way = None;
+    wait("the door", || {
+        way = nodedesk_admin::Door::at(door).ok();
+        way.is_some()
+    });
+    hand.controls.reach_through(way.unwrap());
+    assert_eq!(under(x, y), above);
+    unsafe { SetCursorPos(x, y) }.unwrap_err();
+    hand.go(x, y);
+    hand.click();
+    assert_eq!(pointer(), (x, y));
+    hand.write("Hé");
+    assert_eq!(hand.controls.news(), None, "everything arrives");
+    assert_eq!(unsafe { GetForegroundWindow() }, above);
+    std::thread::sleep(Duration::from_millis(300));
+
+    // The helper has no more rights than before.
+    hand.controls.person_acts(false);
+    hand.click();
+    hand.write("x");
+    assert_eq!(hand.controls.news(), Some(ToViewer::Admin { all: false }));
+}
+
 #[test]
 #[ignore = "belongs to the one before"]
 fn few_rights_are_enough_to_click() {

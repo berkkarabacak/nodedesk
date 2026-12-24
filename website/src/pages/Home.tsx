@@ -6,7 +6,7 @@ import {
 import Devices from '../sections/Devices'
 
 const repo = 'https://github.com/berkkarabacak/nodedesk'
-const version = '2.0.0-preview.5'
+const version = '2.0.0-preview.6'
 const release = `${repo}/releases/download/v${version}/`
 const windows = release + 'NodeDesk-Setup-x64.exe'
 const android = release + 'NodeDesk-Android.apk'
@@ -165,7 +165,7 @@ const questions = [
   ['Who can connect to my PC?', <>Only devices that are signed in to NodeDesk with your Google account. Your PC shows a message when one is added, and you can remove each of them. Whoever gets into your Google account can add a device, so protect it with <a href="https://myaccount.google.com/signinoptions/twosv">two-step verification</a>.</>],
   ['How do I stop access?', <>Open NodeDesk on the PC. <strong>End connection</strong> stops the running connection. <strong>Remove</strong> in the menu of a device signs it out. <strong>Allow connections to this PC</strong> under <strong>Settings</strong> turns everything off.</>],
   ['Can I help a friend with their PC?', <>Not with this version. It connects the devices of one Google account. Do not sign in with your account on somebody else’s PC.</>],
-  ['What can I not do from my phone?', <>Unlock Windows, answer its permission questions, or use programs that run as administrator. NodeDesk runs without administrator rights, so Windows does not let it in there. Everything else keeps working next to them.</>],
+  ['What can I not do from my phone?', <>Unlock Windows or answer its permission questions. Programs that run as administrator, such as the Task Manager, work only if you turn that on at the PC under <strong>Settings</strong>. Read <a href={docs + 'security.md#programs-that-run-as-administrator'}>what you give up</a> first. Everything else works without it.</>],
   ['Can I copy and paste between the devices?', <>Yes, plain text in both directions while you are connected. Text that a password manager marks as private stays on the PC.</>],
   ['Can I send files?', <>Yes. Tap <strong>Send files</strong> on the phone, or drop files on the picture on a PC. To get files, copy them on the PC you control and press <strong>Save</strong> on your device. They land in the Downloads folder. Folders do not work yet, and saving on the phone needs Android 10 or later.</>],
   ['Can an AI do something for me on the PC?', <>Yes, if you want. Turn on the <strong>AI helper</strong> on the PC under <strong>Settings</strong> and paste your own key from Anthropic. Then write or say on your phone what you want, and watch the AI Claude do it. You pay Anthropic for it, and pictures of the screen go there while it works. It can make mistakes, so read <a href={docs + 'security.md#the-ai-helper'}>what to think of</a> first.</>],

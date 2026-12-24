@@ -253,6 +253,8 @@ fn base64(data: &[u8]) -> String {
 }
 
 impl Hands for PretendHands {
+    fn person_acts(&mut self, _: bool) {}
+
     fn show(&mut self, display: u32) {
         self.pc.lock().unwrap().inputs.push(format!("now on screen {display}"));
         self.told = None;

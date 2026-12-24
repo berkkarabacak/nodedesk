@@ -90,7 +90,7 @@ export function news(link: Link, screen: ScreenState, seen: boolean, pc: string)
 /** Why a click or a key did not arrive. `all`: nothing arrives, wherever it goes. */
 export const refused = (all = false) => all
   ? 'Windows does not let NodeDesk click or type while a program that runs as administrator is in front. Someone at the PC has to close it.'
-  : 'Windows does not let NodeDesk click or type in this window, because its program runs as administrator. Everything else works.'
+  : 'Windows does not let NodeDesk click or type in this window, because its program runs as administrator. You can change that in NodeDesk on the PC, under Settings.'
 
 /** What the helper of the other PC is for, or what it is doing. */
 export function helping(state: HelperState, pc: string): string {

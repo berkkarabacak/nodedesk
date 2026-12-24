@@ -45,6 +45,9 @@ struct Pretend {
     /// Windows needs this many milliseconds for one click or key.
     slow: AtomicU32,
     applied: Mutex<Vec<Input>>,
+    /// What of it came from the helper.
+    helped: Mutex<Vec<Input>>,
+    person: AtomicBool,
     pasted: Mutex<Vec<String>>,
     copied: Mutex<Option<String>>,
     /// Somebody copies these files on the PC. An empty list is something else.
@@ -223,9 +226,16 @@ struct PretendHands(Arc<Pretend>);
 impl Hands for PretendHands {
     fn show(&mut self, _: u32) {}
 
+    fn person_acts(&mut self, person: bool) {
+        self.0.person.store(person, SeqCst);
+    }
+
     fn apply(&mut self, input: &Input) {
         std::thread::sleep(Duration::from_millis(self.0.slow.load(SeqCst).into()));
         self.0.applied.lock().unwrap().push(input.clone());
+        if !self.0.person.load(SeqCst) {
+            self.0.helped.lock().unwrap().push(input.clone());
+        }
     }
 
     fn write(&mut self, text: &str, go_on: &dyn Fn() -> bool) {
@@ -1212,6 +1222,8 @@ async fn the_helper_uses_the_pc_while_somebody_watches() {
     let expected =
         [Input::Release, Input::Move { x: 32_800, y: 32_833 }, left(true), left(false), hello, Input::Release];
     until("all that it did", || (*pc.pretend.applied.lock().unwrap() == expected).then_some(())).await;
+    // The PC knows whose it is, because the helper does not reach programs that run as administrator.
+    assert_eq!(*pc.pretend.helped.lock().unwrap(), expected);
     let looks: Vec<_> = pc.pretend.stills.lock().unwrap().iter().map(|(id, part)| (*id, part.is_some())).collect();
     assert_eq!(looks, [(1, false), (1, false), (1, true)]);
 
@@ -1224,12 +1236,15 @@ async fn the_helper_uses_the_pc_while_somebody_watches() {
 
     // The person takes over with a click, and this click counts.
     pc.pretend.applied.lock().unwrap().clear();
+    pc.pretend.helped.lock().unwrap().clear();
     phone.viewer.send(input(Input::Move { x: 1, y: 2 }));
     phone.viewer.send(input(left(true)));
     phone.viewer.send(input(left(false)));
     phone.helper("paused").await;
     let expected = [Input::Release, Input::Move { x: 1, y: 2 }, left(true), left(false)];
     until("the click of the person", || (*pc.pretend.applied.lock().unwrap() == expected).then_some(())).await;
+    // It is the person's click. Where they pointed to before comes from the gate of the helper.
+    assert_eq!(*pc.pretend.helped.lock().unwrap(), expected[..2]);
     phone.viewer.send(ToHost::Helper { order: Task::Stop });
     phone.helper("ready").await;
 

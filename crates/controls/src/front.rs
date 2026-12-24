@@ -3,13 +3,12 @@
 //! as administrator are such programs, and some of them have windows that nobody can see. NodeDesk then puts a tiny
 //! window of its own in front. After that everything works again, except for the windows of those programs.
 
-use std::ffi::c_void;
+use nodedesk_admin::level;
 use std::sync::mpsc::{channel, Sender};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
-use windows::core::{w, Owned};
+use windows::core::w;
 use windows::Win32::Foundation::*;
-use windows::Win32::Security::*;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -71,6 +70,12 @@ fn takes_input() -> bool {
     unsafe { GetCursorPos(&mut at).is_err() || SetCursorPos(at.x, at.y).is_ok() }
 }
 
+/// The window in front belongs to a program with more rights, so nothing that this program sends arrives.
+pub fn is_shut() -> bool {
+    // SAFETY: only asks for a number.
+    !takes_input() && above(unsafe { GetForegroundWindow() })
+}
+
 /// The window at this pixel belongs to a program with more rights than this one. Needs [`crate::win::RealPixels`].
 pub fn above_at((x, y): (i32, i32)) -> bool {
     // SAFETY: only asks for a number.
@@ -97,28 +102,6 @@ fn class_is(window: HWND, name: &str) -> bool {
     // SAFETY: writes at most as much as there is room for.
     let length = unsafe { GetClassNameW(window, &mut class) };
     class[..length.max(0) as usize].iter().copied().eq(name.encode_utf16())
-}
-
-/// How many rights a program has: 0x1000 few, 0x2000 the usual ones, 0x3000 those of an administrator. `None` if this
-/// program may not know.
-fn level(program: u32) -> Option<u32> {
-    // Large enough for the longest answer, and arranged as Windows expects it.
-    let mut answer = [0u64; 16];
-    let mut length = 0;
-    // SAFETY: both handles are closed when they go away. The size says how much may be written, and what the answer
-    // points to lies inside of it.
-    unsafe {
-        let process = Owned::new(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, program).ok()?);
-        let mut token = HANDLE::default();
-        OpenProcessToken(*process, TOKEN_QUERY, &mut token).ok()?;
-        let token = Owned::new(token);
-        let room = size_of_val(&answer) as u32;
-        let to: *mut c_void = answer.as_mut_ptr().cast();
-        GetTokenInformation(*token, TokenIntegrityLevel, Some(to), room, &mut length).ok()?;
-        let sid = (*to.cast::<TOKEN_MANDATORY_LABEL>()).Label.Sid;
-        let parts = *GetSidSubAuthorityCount(sid);
-        Some(*GetSidSubAuthority(sid, u32::from(parts.checked_sub(1)?)))
-    }
 }
 
 /// A window that nobody sees: one clear pixel, far outside of every display. Lives on a thread of its own.
@@ -221,8 +204,6 @@ mod tests {
     fn a_program_knows_its_own_rights_and_is_not_above_itself() {
         let own = level(std::process::id()).unwrap();
         assert!((0x1000..=0x4000).contains(&own), "{own:x}");
-        // The idle process belongs to Windows alone.
-        assert_eq!(level(0), None);
         let stand = Stand::new().unwrap();
         assert!(!above(HWND(stand.0 as _)));
         assert!(class_is(HWND(stand.0 as _), "NodeDeskStand") && !class_is(HWND(stand.0 as _), "Ghost"));

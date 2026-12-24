@@ -22,6 +22,6 @@ NodeDesk has its own engine in Rust, shared by all its apps ([`crates/`](../../c
 ## Consequences
 
 - One setup file and one phone app. No service, no driver, no administrator rights, no open port.
-- Without administrator rights NodeDesk cannot show the lock screen or permission questions. A later version can offer an optional background part for that.
+- Without administrator rights NodeDesk cannot show the lock screen or permission questions. A later version can offer an optional background part for that. Since 2.0.0-preview.6 there is a small optional one for programs that run as administrator, `crates/admin`. It does not reach the lock screen.
 - Finding devices and forwarding depend on public servers of the library's makers. They can be replaced by own servers in one place (`crates/link`).
 - NodeDesk is now responsible for things that the separate programs did before: speed control, colours, input, sound.

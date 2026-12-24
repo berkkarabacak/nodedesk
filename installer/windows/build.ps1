@@ -37,7 +37,7 @@ function Test-Installation {
     if (Test-Path -LiteralPath $target) { throw 'NodeDesk is already installed here.' }
 
     Install
-    foreach ($file in @('nodedesk.exe', 'payload/LICENSE', 'payload/THIRD_PARTY_NOTICES.md', 'payload/LIBRARIES.txt', 'payload/SOURCES.txt',
+    foreach ($file in @('nodedesk.exe', 'payload/LICENSE', 'payload/THIRD_PARTY_NOTICES.md', 'payload/LIBRARIES.txt', 'payload/SOURCES.txt', 'payload/nodedesk-admin.exe',
         'payload/Voice/NodeDesk.Voice.exe', 'payload/Voice/libvosk.dll', 'payload/Voice/model/am/final.mdl', 'payload/Voice/Voice-Apache-2.0.txt')) {
         if (!(Test-Path -LiteralPath "$target/$file" -PathType Leaf)) { throw "$file is missing after the installation." }
     }
@@ -61,9 +61,20 @@ function Test-Installation {
     if (Test-Path -LiteralPath "$target/payload/Old") { throw 'The update left files of the older version.' }
     Wait-Until 'NodeDesk is back after the update' { Get-Process -Name nodedesk -ErrorAction SilentlyContinue }
 
+    # The part for programs that run as administrator: Windows starts it, it answers, and it goes with NodeDesk.
+    $admin = "$env:ProgramFiles/NodeDesk Admin"
+    $person = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    $change = Start-Process -FilePath "$target/payload/nodedesk-admin.exe" -ArgumentList "on $person" -PassThru -Wait
+    if ($change.ExitCode -ne 0) { throw "Turning on the part with more rights ended with $($change.ExitCode)." }
+    Push-Location "$root/crates/admin"
+    try { cargo run --locked --release --example door } finally { Pop-Location }
+    if ($LASTEXITCODE -ne 0) { throw 'The part with more rights does not answer.' }
+
     Start-Process -FilePath "$target/uninstall.exe" -ArgumentList '/S /DELETEAPPDATA'
     Wait-Until 'NodeDesk is removed' { !(Test-Path -LiteralPath $target) -and !(Test-Path -LiteralPath (Split-Path (Split-Path $log))) }
     if ((Get-Item $run).GetValue('NodeDesk')) { throw 'NodeDesk would still start with Windows.' }
+    if (Test-Path -LiteralPath $admin) { throw 'The part with more rights is still there.' }
+    if (Get-ScheduledTask -TaskName 'NodeDesk Admin*' -ErrorAction SilentlyContinue) { throw 'The task of the part with more rights is still there.' }
     Write-Host 'Installed, started, updated and removed NodeDesk.'
 }
 
@@ -81,6 +92,10 @@ try {
     & "$PSScriptRoot/voice.ps1" -Destination "$stage/Voice"
     Copy-Item -LiteralPath "$root/LICENSE", "$root/LICENSE-EXCEPTION.md", "$root/THIRD_PARTY_NOTICES.md", "$PSScriptRoot/SOURCES.txt" -Destination $stage
     Add-Content -LiteralPath "$stage/SOURCES.txt" -Encoding ascii -Value "https://github.com/berkkarabacak/nodedesk/tree/$commit"
+    Push-Location "$root/crates/admin"
+    try { cargo build --locked --release --target-dir "$root/crates/admin/target" } finally { Pop-Location }
+    if ($LASTEXITCODE -ne 0) { throw 'The part for programs that run as administrator could not be built.' }
+    Copy-Item -LiteralPath "$root/crates/admin/target/release/nodedesk-admin.exe" -Destination $stage
     node "$root/installer/licences.mjs" windows "$stage/LIBRARIES.txt"
     if ($LASTEXITCODE -ne 0) { throw 'The licences of the libraries could not be collected.' }
     Push-Location $app

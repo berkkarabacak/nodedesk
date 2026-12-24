@@ -175,6 +175,12 @@ FunctionEnd
   ${If} $0 = 0
     SetDetailsPrint none
   ${EndIf}
+  ; The part for programs that run as administrator, if somebody has turned it on.
+  ; Windows asks, because this folder belongs to the administrator.
+  ${If} $UpdateMode <> 1
+  ${AndIf} ${FileExists} "$PROGRAMFILES64\NodeDesk Admin\*.*"
+    ExecShellWait "runas" "$INSTDIR\payload\nodedesk-admin.exe" "off" SW_HIDE
+  ${EndIf}
 !macroend
 
 !macro NSIS_HOOK_POSTUNINSTALL

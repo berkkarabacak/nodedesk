@@ -44,6 +44,8 @@ pub trait Screen {
 /// Pointer, keyboard and clipboard.
 pub trait Hands {
     fn show(&mut self, display: u32);
+    /// Whether what comes now is from the person. The helper may do less.
+    fn person_acts(&mut self, person: bool);
     fn apply(&mut self, input: &Input);
     /// Types a text. A long one ends early when `go_on` says no.
     fn write(&mut self, text: &str, go_on: &dyn Fn() -> bool);
@@ -100,8 +102,10 @@ impl Desk for ThisPc {
     }
 
     fn hands(&self, display: u32) -> Box<dyn Hands> {
+        let mut controls = nodedesk_controls::controls::Controls::new(display);
+        controls.reach_all();
         Box::new(PcHands {
-            controls: nodedesk_controls::controls::Controls::new(display),
+            controls,
             cursor: nodedesk_controls::cursor::Watch::new(display),
             clipboard: nodedesk_controls::clipboard::Watch::new(),
             waiting: None,
@@ -165,6 +169,10 @@ impl Hands for PcHands {
     fn show(&mut self, display: u32) {
         self.controls.show(display);
         self.cursor.show(display);
+    }
+
+    fn person_acts(&mut self, person: bool) {
+        self.controls.person_acts(person);
     }
 
     fn apply(&mut self, input: &Input) {
