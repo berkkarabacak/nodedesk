@@ -44,14 +44,15 @@ export type Remote = {
   lidSleeps: boolean
 }
 
+export type Maker = 'anthropic' | 'openai' | 'google'
+
 /** The settings of the helper of this PC. The key for the AI service stays in the native half. */
 export type Helper = {
   on: boolean
-  /** There is a key. */
-  key: boolean
-  /** The id of the one that does the work. */
+  /** The id of the model that does the work. */
   model: string
-  models: { id: string; name: string }[]
+  /** The AI services. `key`: there is a key for it. */
+  makers: { id: Maker; key: boolean; models: { id: string; name: string }[] }[]
 }
 
 /** A newer version. It is installed as soon as nobody uses NodeDesk, unless that `failed` several times. */
@@ -191,8 +192,8 @@ export const helper = {
   /** Turns it on, if the key works. */
   start: (key: string, model: string) => forHelper<void>('helper_start', { key, model }),
   settings: (on: boolean, model: string) => forHelper<void>('helper_settings', { on, model }),
-  /** Deletes the key and turns it off. */
-  forget: () => forHelper<void>('helper_forget'),
+  /** Deletes the key for this service, and turns the helper off if it worked with it. */
+  forget: (maker: Maker) => forHelper<void>('helper_forget', { maker }),
 }
 
 /** Whether devices reach programs that run as administrator on this PC. */

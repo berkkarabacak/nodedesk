@@ -6,7 +6,7 @@
 import type { Channel } from '@tauri-apps/api/core'
 import { emit } from '@tauri-apps/api/event'
 import { mockIPC, mockWindows } from '@tauri-apps/api/mocks'
-import type { Account, Device, Helper, Job, Problem, Remote, RemoteEvent, ToHost, Update, Want } from '../lib/remote'
+import type { Account, Device, Helper, Job, Maker, Problem, Remote, RemoteEvent, ToHost, Update, Want } from '../lib/remote'
 
 const daysAgo = (days: number) => Math.round(Date.now() / 1000 - days * 86_400)
 
@@ -27,11 +27,25 @@ export const usual: Remote = {
 export const out = (problem: Problem | null = null): Partial<Remote> =>
   ({ account: { state: 'out', email: null, problem }, devices: [], connected: null })
 
-const models = [
-  { id: 'claude-opus-5-6', name: 'Claude Opus 5.6' },
-  { id: 'claude-sonnet-5-6', name: 'Claude Sonnet 5.6' },
-  { id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5' },
-]
+const models: Record<Maker, { id: string; name: string }[]> = {
+  anthropic: [
+    { id: 'claude-opus-5-6', name: 'Claude Opus 5.6' },
+    { id: 'claude-sonnet-5-6', name: 'Claude Sonnet 5.6' },
+    { id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5' },
+  ],
+  openai: [
+    { id: 'gpt-6.2-sol', name: 'GPT-6.2 Sol' },
+    { id: 'gpt-6.1-terra', name: 'GPT-6.1 Terra' },
+    { id: 'gpt-6-luna', name: 'GPT-6 Luna' },
+  ],
+  google: [
+    { id: 'gemini-4-carbon', name: 'Gemini 4 Carbon' },
+    { id: 'gemini-4-neon', name: 'Gemini 4 Neon' },
+    { id: 'gemini-helium', name: 'Gemini Helium' },
+  ],
+}
+const makers = Object.keys(models) as Maker[]
+const maker = (model: string) => makers.find(id => models[id].some(({ id }) => id === model))
 
 const problems: Problem[] = ['noInternet', 'cancelled', 'ended', 'removed', 'unavailable', 'full', 'failed']
 
@@ -68,7 +82,7 @@ const later: Record<string, (remote: Remote) => Partial<Remote>> = {
 
 export type Args = Want & {
   id: string; name: string; pc: string | null; on: boolean; keepAwake: boolean; startWithWindows: boolean
-  key: string; model: string; paths: string[]; offer: number; job: Job; message: ToHost; events: Channel<RemoteEvent>; media: Channel<ArrayBuffer>
+  key: string; model: string; maker: Maker; paths: string[]; offer: number; job: Job; message: ToHost; events: Channel<RemoteEvent>; media: Channel<ArrayBuffer>
 }
 export type Other = { take(message: ToHost): void; shown(id: number): void; stop(): void; files?(job: Job, cancel: boolean): void }
 
@@ -82,7 +96,8 @@ export function pretend(remote = usual, connect?: (args: Args) => Other, signing
   let voice = { phase: 'idle', message: '' }
   let lastPc: string | null = null
   let admin = false
-  let helper: Helper = { on: false, key: false, model: models[0].id, models }
+  let helper: Helper = { on: false, model: models.anthropic[0].id, makers: makers.map(id => ({ id, key: false, models: models[id] })) }
+  const keep = (id: Maker | undefined, key: boolean) => helper.makers.map(maker => (maker.id === id ? { ...maker, key } : maker))
   const calls: [string, Record<string, unknown>][] = []
   const change = (patch: Partial<Remote>) => {
     remote = { ...remote, ...patch }
@@ -125,10 +140,10 @@ export function pretend(remote = usual, connect?: (args: Args) => Other, signing
     async helper_start({ key, model }) {
       await new Promise(done => setTimeout(done, 300))
       if (key === 'wrong') throw 'The AI service does not accept this key. Check that you have copied all of it.'
-      helper = { ...helper, on: true, key: true, model }
+      helper = { on: true, model, makers: keep(maker(model), true) }
     },
     helper_settings: ({ on, model }) => void (helper = { ...helper, on, model }),
-    helper_forget: () => void (helper = { ...helper, on: false, key: false }),
+    helper_forget: args => void (helper = { ...helper, on: helper.on && maker(helper.model) !== args.maker, makers: keep(args.maker, false) }),
     admin_status: () => admin,
     admin_change({ on }) {
       if (refuse) throw 'Windows did not get your approval, so nothing has changed.'

@@ -1,7 +1,7 @@
 //! What the helper does, from an order to its end.
 
 use crate::action::Action;
-use crate::claude::Talk;
+use crate::talk::Talk;
 use crate::{hold, Gate, Part, Pc, Problem, Service, Still};
 use nodedesk_wire::{cut, HelperState, ToViewer, Who, MAX_LINE};
 use std::collections::VecDeque;
@@ -15,8 +15,6 @@ use tokio::time::{sleep, timeout, timeout_at, Instant};
 
 /// So many answers of the AI may one order take.
 const STEPS: usize = 60;
-/// So many pictures may one conversation have.
-const PICTURES: usize = 90;
 /// A device that loses its connection is back within this time, as a rule.
 const AWAY: Duration = Duration::from_secs(90);
 /// Whoever is away for longer does not come back to this conversation.
@@ -25,6 +23,8 @@ const GONE: Duration = Duration::from_secs(600);
 const LINES: usize = 300;
 /// So much of them gets a new conversation to know, in bytes.
 const BEFORE: usize = 6000;
+/// So much of the reason of a service is shown, in bytes.
+const REASON: usize = 1000;
 /// Windows open and pages change within this time, as a rule.
 const SETTLE: Duration = Duration::from_millis(350);
 
@@ -39,6 +39,8 @@ const NO_PICTURE: &str = "Error: Failed to capture screenshot. Display may be lo
 const STOPPED: &str = "(The person pressed Stop before this was finished.)";
 const TAKEN: &str = "(The person used the PC themselves in the meantime.)";
 const ALONE: &str = "(Nobody watched for a while, so you had to wait.)";
+const NOT_AGREED: &str = "Error: Not executed. The person has not agreed to this. Read what they say instead.";
+const AGREED_LATE: &str = "Error: Not executed. The person agreed, but they used the PC in the meantime, so the screen may have changed. Look at the new picture and try again.";
 const GO_ON: &str = "Go on with what you were doing.";
 
 pub enum Event {
@@ -56,9 +58,17 @@ pub enum Event {
     Service(Option<Service>),
 }
 
+/// Every way to agree that is surely nothing else. Whatever else somebody says goes to the AI.
+const YES: &[&str] = &[
+    "yes", "yes please", "yes go ahead", "yes do it", "yeah", "yep", "ok", "okay", "sure", "go ahead", "do it", "i agree", "ja",
+    "ja bitte", "ja mach das", "evet", "evet lütfen", "tamam", "olur", "oui", "oui vas y", "d accord", "sí", "si", "sim", "da", "tak", "ano", "да", "はい", "是", "是的", "好的", "네",
+];
+
 /// Why the work is over.
 enum Over {
     Done,
+    /// The person has to agree to the next step first.
+    Asked,
     Stopped,
     Taken,
     /// Nobody watched for too long.
@@ -101,6 +111,8 @@ pub struct Worker {
     /// So many of the lines must not get into a new conversation.
     refused: usize,
     talk: Option<Talk>,
+    /// What waits for a yes of the person.
+    held: Option<Vec<Result<Action, String>>>,
     /// What the AI has to know before the person's next words.
     note: Option<&'static str>,
     /// What the person said while the helper worked.
@@ -126,6 +138,7 @@ impl Worker {
             lines: VecDeque::new(),
             refused: 0,
             talk: None,
+            held: None,
             note: None,
             said: vec![],
             display: 0,
@@ -175,18 +188,25 @@ impl Worker {
         if let Some(text) = &text {
             self.add(Who::Person, text);
         }
-        let talk = self.talk.take().filter(Talk::is_fresh).map_or_else(|| Talk::new(&service, &before), Ok);
+        let held = self.held.take();
+        let good = |talk: &Talk| held.is_some() || talk.is_fresh();
+        let talk = self.talk.take().filter(good).map_or_else(|| Talk::new(&service, &before), Ok);
         let mut talk = match talk {
             Ok(talk) => talk,
             Err(problem) => return Over::Trouble(problem),
         };
         self.set(HelperState::Working);
         (self.log)("Helper: works");
-        hold(&self.gate).turn(true);
-        let spent = talk.spent;
-        let over = self.work(&mut talk, text).await;
+        let touched = {
+            let mut gate = hold(&self.gate);
+            let touched = gate.touched;
+            gate.turn(true);
+            touched
+        };
+        let spent = talk.spent();
+        let over = self.work(&mut talk, text, held, touched).await;
         hold(&self.gate).turn(false);
-        self.spent += talk.spent - spent;
+        self.spent += talk.spent() - spent;
         for text in std::mem::take(&mut self.said) {
             talk.say(&text);
         }
@@ -194,19 +214,43 @@ impl Worker {
         over
     }
 
-    async fn work(&mut self, talk: &mut Talk, text: Option<String>) -> Over {
+    /// `held` is what waited for a yes. `touched` if the person has used the PC since then.
+    async fn work(
+        &mut self,
+        talk: &mut Talk,
+        text: Option<String>,
+        held: Option<Vec<Result<Action, String>>>,
+        touched: bool,
+    ) -> Over {
         // Before anything that can end it, so that an order is never lost.
         if let Some(note) = self.note.take() {
             talk.say(note);
         }
         talk.say(text.as_deref().unwrap_or(GO_ON));
-        match self.look(None).await {
-            Ok(still) => talk.show(still),
-            Err(Cut::Failed(_)) => return Over::Blind,
-            Err(Cut::Over(over)) => return over,
+        let mut seen = false;
+        if let Some(calls) = held {
+            let agreed = text.as_deref().is_some_and(agrees);
+            if agreed && !touched {
+                let (results, over) = self.act(calls).await;
+                seen = matches!(results.last(), Some(Ok(Some(_))));
+                talk.take(results, true);
+                if let Some(over) = over {
+                    return over;
+                }
+            } else {
+                let why = if agreed { AGREED_LATE } else { NOT_AGREED };
+                talk.take(calls.iter().map(|_| Err(why.into())).collect(), false);
+            }
+        }
+        if !seen {
+            match self.look(None).await {
+                Ok(still) => talk.show(still),
+                Err(Cut::Failed(_)) => return Over::Blind,
+                Err(Cut::Over(over)) => return over,
+            }
         }
         for _ in 0..STEPS {
-            if talk.pictures > PICTURES {
+            if talk.is_full() {
                 return Over::Enough;
             }
             if let Err(over) = self.watched().await {
@@ -221,12 +265,17 @@ impl Worker {
             for note in &reply.notes {
                 self.add(Who::Helper, note);
             }
+            if let Some(why) = reply.ask {
+                self.add(Who::Helper, &question(&reply.calls, &why));
+                self.held = Some(reply.calls);
+                return Over::Asked;
+            }
             let done = reply.calls.is_empty();
             if done && self.said.is_empty() {
                 return Over::Done;
             }
             let (results, over) = self.act(reply.calls).await;
-            talk.take(results);
+            talk.take(results, false);
             if let Some(over) = over {
                 return over;
             }
@@ -363,7 +412,7 @@ impl Worker {
     fn end(&mut self, over: Over) {
         let mut paused = false;
         match over {
-            Over::Done | Over::Closing => {}
+            Over::Done | Over::Asked | Over::Closing => {}
             Over::Stopped => self.note = Some(STOPPED),
             Over::Taken => (self.note, paused) = (Some(TAKEN), true),
             Over::Alone => (self.note, paused) = (Some(ALONE), true),
@@ -383,7 +432,7 @@ impl Worker {
             Over::Changed(service) => {
                 if service != self.service {
                     // Another model cannot read the thoughts of this one.
-                    self.talk = None;
+                    (self.talk, self.held) = (None, None);
                     self.service = service;
                 }
                 if self.service.is_none() {
@@ -404,7 +453,7 @@ impl Worker {
     }
 
     fn forget(&mut self) {
-        (self.talk, self.note, self.spent, self.refused) = (None, None, 0.0, 0);
+        (self.talk, self.held, self.note, self.spent, self.refused) = (None, None, None, 0.0, 0);
         self.lines.clear();
         if self.state == HelperState::Paused {
             self.set(HelperState::Ready);
@@ -462,6 +511,27 @@ impl Worker {
     }
 }
 
+/// Whether somebody says yes and nothing else.
+fn agrees(text: &str) -> bool {
+    let words: String = text.to_lowercase().chars().map(|c| if c.is_alphanumeric() { c } else { ' ' }).collect();
+    let words = words.split_whitespace().collect::<Vec<_>>().join(" ");
+    YES.contains(&words.as_str())
+}
+
+/// What the person reads when the service wants their yes.
+fn question(calls: &[Result<Action, String>], why: &str) -> String {
+    let steps: Vec<_> = calls.iter().filter_map(|call| call.as_ref().ok()?.line()).collect();
+    let mut text = String::from("The AI service wants your yes before the next step.");
+    if !steps.is_empty() {
+        text += &format!("\nNext step: {}", steps.join(", "));
+    }
+    if !why.is_empty() {
+        text += &format!("\nReason: {}", cut(why, REASON));
+    }
+    // The apps show Yes and No below a question.
+    text + "\nMay I do this?"
+}
+
 /// About what the work cost.
 fn price(dollars: f64) -> String {
     let cents = (dollars * 100.0).round();
@@ -479,6 +549,16 @@ fn price(dollars: f64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_clear_yes_is_a_yes() {
+        for text in ["yes", "Yes!", " OK. ", "Yes, go ahead.", "Evet", "Oui, vas-y", "Sí"] {
+            assert!(agrees(text), "{text}");
+        }
+        for text in ["", "no", "yes, but not to Dana", "go on", "yes and then delete it", "Not okay", "?"] {
+            assert!(!agrees(text), "{text}");
+        }
+    }
 
     #[test]
     fn the_cost_is_easy_to_read() {

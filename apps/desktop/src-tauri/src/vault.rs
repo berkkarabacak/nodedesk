@@ -1,4 +1,4 @@
-//! The secrets of this PC: its permanent key, what keeps it signed in, and the person's key for the helper.
+//! The secrets of this PC: its permanent key, what keeps it signed in, and the person's keys for the helper.
 
 use nodedesk_account::Safe;
 use std::io::{Error, ErrorKind, Result};
@@ -12,7 +12,10 @@ use windows_sys::Win32::Security::Credentials::{
 // The setup knows these names too, see `installer/windows/hooks.nsh`.
 pub const KEY: &str = "device-key.dev.nodedesk.app";
 pub const SIGN_IN: &str = "google-sign-in.dev.nodedesk.app";
+/// The key for Anthropic. The ones for the other services came later.
 pub const HELPER: &str = "helper-key.dev.nodedesk.app";
+pub const HELPER_OPENAI: &str = "helper-key-openai.dev.nodedesk.app";
+pub const HELPER_GOOGLE: &str = "helper-key-google.dev.nodedesk.app";
 
 /// One entry in the credential store of Windows. It stays on this PC, also where
 /// a company lets such entries follow a person to other PCs.

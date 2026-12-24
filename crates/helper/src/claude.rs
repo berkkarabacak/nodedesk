@@ -1,6 +1,8 @@
 //! A conversation with Claude.
 
 use crate::action::Action;
+use crate::talk::Reply;
+use crate::whole::PROMPT;
 use crate::{Model, Problem, Service};
 use anthropic::error::{ApiError, ApiErrorKind, CallError, ErrorCode};
 use anthropic::types::beta::messages::{
@@ -17,7 +19,6 @@ use std::time::Duration;
 use tokio::time::Instant;
 
 const ADDRESS: &str = "https://api.anthropic.com";
-const PROMPT: &str = include_str!("prompt.txt");
 /// How long one answer may take. The library asks again if there is none.
 const PATIENCE: Duration = Duration::from_secs(120);
 /// The longest answer, in tokens. One step needs a small part of it.
@@ -26,14 +27,8 @@ const LONGEST: i64 = 16_000;
 const FRESH: Duration = Duration::from_secs(290);
 /// More pictures than this make every further step slow and dear.
 const PICTURES: usize = 60;
-
-/// What Claude says to one message.
-pub struct Reply {
-    /// For the person.
-    pub notes: Vec<String>,
-    /// What to do now, or for Claude why that cannot be done. Empty if it is the person's turn.
-    pub calls: Vec<Result<Action, String>>,
-}
+/// So many may one conversation have.
+const MOST: usize = 90;
 
 pub struct Talk {
     client: Client,
@@ -53,7 +48,7 @@ pub struct Talk {
     /// Use what may be gone one day.
     extras: bool,
     used: Instant,
-    pub pictures: usize,
+    pictures: usize,
     /// In US dollars.
     pub spent: f64,
 }
@@ -76,9 +71,8 @@ fn client(service: &Service) -> Result<Client, Problem> {
 }
 
 impl Talk {
-    /// `before` is what was said in the conversation that this one takes the place of.
-    pub fn new(service: &Service, before: &str) -> Result<Self, Problem> {
-        let mut talk = Self {
+    pub fn new(service: &Service) -> Result<Self, Problem> {
+        Ok(Self {
             client: client(service)?,
             model: Model::of(&service.model),
             messages: vec![],
@@ -91,16 +85,16 @@ impl Talk {
             used: Instant::now(),
             pictures: 0,
             spent: 0.0,
-        };
-        if !before.is_empty() {
-            talk.say(&format!("(This was said before. The pictures from then are gone.)\n{before}\n(Now it goes on.)"));
-        }
-        Ok(talk)
+        })
     }
 
     /// Going on with it is better than beginning again.
     pub fn is_fresh(&self) -> bool {
         self.used.elapsed() < FRESH && self.pictures < PICTURES
+    }
+
+    pub fn is_full(&self) -> bool {
+        self.pictures > MOST
     }
 
     pub fn say(&mut self, text: &str) {
@@ -155,7 +149,7 @@ impl Talk {
             }
         };
         self.used = Instant::now();
-        self.spent += self.model.cost(&answer.usage);
+        self.spent += self.model.cost(tokens(&answer.usage));
         self.read(answer)
     }
 
@@ -233,7 +227,7 @@ impl Talk {
             });
         }
         content.retain(|block| !matches!(block, BetaContentBlock::Text(text) if text.text.trim().is_empty()));
-        let (mut reply, mut open) = (Reply { notes: vec![], calls: vec![] }, vec![]);
+        let (mut reply, mut open) = (Reply { notes: vec![], calls: vec![], ask: None }, vec![]);
         for block in &content {
             let note = match block {
                 BetaContentBlock::Text(text) => text.text.trim(),
@@ -318,17 +312,13 @@ impl Problem {
     }
 }
 
-impl Model {
-    /// About so many US dollars.
-    fn cost(&self, usage: &BetaUsage) -> f64 {
-        let count = |tokens: Option<i64>| tokens.unwrap_or(0).max(0) as f64;
-        let input = count(Some(usage.input_tokens));
-        let write = count(usage.cache_creation_input_tokens);
-        let read = count(usage.cache_read_input_tokens);
-        let output = count(Some(usage.output_tokens));
-        let [input_price, write_price, read_price, output_price] = self.price;
-        let factor = if input + write + read > 100_000.0 { self.long } else { 1.0 };
-        let all = input * input_price + write * write_price + read * read_price + output * output_price;
-        all * factor / 1e6
-    }
+/// New ones, new ones that the service keeps, kept ones, and written ones.
+fn tokens(usage: &BetaUsage) -> [f64; 4] {
+    let count = |tokens: Option<i64>| tokens.unwrap_or(0).max(0) as f64;
+    [
+        count(Some(usage.input_tokens)),
+        count(usage.cache_creation_input_tokens),
+        count(usage.cache_read_input_tokens),
+        count(Some(usage.output_tokens)),
+    ]
 }

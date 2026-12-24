@@ -722,6 +722,7 @@ name = "nodedesk-helper"
 version = "2.0.0"
 dependencies = [
  "anthropic",
+ "base64",
  "nodedesk-account",
  "nodedesk-helper",
  "nodedesk-screen",

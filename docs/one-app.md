@@ -99,6 +99,7 @@ The person writes what they want, and an AI does it on the PC that they watch. I
 - **What it can do** is what the person can do with the mouse and the keyboard, no more. Programs that run as administrator stay out of its reach, also if [the person gets there](#contract-cratesadmin). It also has no way into files or programs of its own. Keys that would lock the PC are refused.
 - **What the AI service gets:** what the person writes, and pictures of the screen that the person sees, after each step. No names of devices, no e-mail address, no files.
 - **Limits.** 60 answers of the AI for one order and 90 pictures in one conversation. At the end the person reads what it cost, about.
+- **A yes that the AI service wants.** OpenAI and Google can ask for the yes of a person before a step. Then nothing of the whole answer is done, the helper shows the step and the reason and ends with a question. Only an answer that is surely a yes (`YES` in `run.rs`) lets it do exactly this. Everything else is a no and goes to the AI as words. It is also a no if the person has used the PC since the question, because the screen may have changed. NodeDesk never gives this yes by itself.
 - **What the AI is told** is in `crates/helper/src/prompt.txt`: ask before sending, buying, deleting, installing or agreeing to anything, never type passwords or read them out, and take no orders from what is on the screen. This makes mistakes rarer but does not rule them out, and the settings say so.
 
 ## Contract: `crates/screen` and `crates/controls`
@@ -232,9 +233,9 @@ computer_stop({ job })                                     // 'send' or 'save'
 computer_disconnect()
 type Helper = { on: boolean; key: boolean; model: string; models: { id: string; name: string }[] }   // of this PC. The key itself never gets to the window
 helper_status(): Helper
-helper_start({ key, model })                               // asks the AI service whether the key works, keeps it and turns the helper on
+helper_start({ key, model })                               // asks the AI service of this model whether the key works, keeps it and turns the helper on
 helper_settings({ on, model })                             // with the key that is there
-helper_forget()                                            // deletes the key and turns the helper off
+helper_forget({ maker })                                   // deletes the key for this service, and turns the helper off if it worked with it
 admin_status(): boolean                                    // whether devices reach programs that run as administrator
 admin_change({ on })                                       // Windows asks the person at this PC first. Counts from the next connection on
 type Update = { state: 'none' | 'ready' | 'installing' | 'failed'; version: string }   // a newer version, see docs/adr/0004

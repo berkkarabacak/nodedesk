@@ -13,6 +13,7 @@ pretend = []
 
 [dependencies]
 anthropic = { version = "0.5", default-features = false, features = ["reqwest-0_13"] }
+base64 = "0.23"
 nodedesk-account = { path = "../account" }
 nodedesk-screen = { path = "../screen" }
 nodedesk-wire = { path = "../wire" }

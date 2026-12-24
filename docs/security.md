@@ -57,7 +57,7 @@ Some programs, such as the Task Manager, run with the rights of an administrator
 
 - **Google** keeps the list of your devices in your account. It can see when a device asks for the list and from which internet address. A PC also asks whenever one of your devices connects to it, so Google can tell when that happens. It does not see what your devices send.
 - **Public servers.** Two devices find each other through a public directory on the internet. If their networks do not allow a direct path, a public forwarding server passes the encrypted data on. Both are run by another company, free of charge and without a promise that they are always available. They can see the ids and internet addresses of your devices, when they are connected and how much they send. They cannot see your screen, your input, your sound, or names.
-- **Anthropic** gets pictures of the screen and what you write to the AI helper, but only if you turned it on and while it works, see [below](#the-ai-helper).
+- **The AI service that you choose** (Anthropic, OpenAI or Google) gets pictures of the screen and what you write to the AI helper, but only if you turned it on and while it works, see [below](#the-ai-helper).
 - **The makers of NodeDesk** do not see your account, your devices or what you do. NodeDesk has no server of its own and sends no usage data. Google tells them only how many requests all copies of NodeDesk make together.
 
 ## Updates
@@ -66,14 +66,15 @@ NodeDesk on Windows looks for a newer version on GitHub every 30 minutes and ins
 
 ## The AI helper
 
-[The helper](../README.md#let-the-ai-helper-do-it) lets an AI use a PC with the mouse and the keyboard while one of your devices watches. It is off until somebody turns it on at that PC and enters a key for the AI service there. This is Claude, made by Anthropic.
+[The helper](../README.md#let-the-ai-helper-do-it) lets an AI use a PC with the mouse and the keyboard while one of your devices watches. It is off until somebody turns it on at that PC and enters a key for the AI service there. The person chooses between Anthropic, OpenAI and Google.
 
 - **It can do what a connected device can do, and no more.** It has no way of its own into files or programs, but on the screen it can open all of them.
 - **It can make mistakes, and it can be tricked.** It is told to ask before it sends, buys, deletes or installs something, never to type passwords, and to take orders only from you and not from what it reads on the screen. No AI keeps to such rules with certainty, and websites, mails and documents can contain text that is made to mislead one. So close what it must not see or touch, keep it away from your bank and from accounts that matter, and watch what it does.
 - **You can stop it at any time.** It works only while a device is connected and shows the PC. It pauses as soon as you click, scroll or type on that device, and **Stop** ends the task. From then on nothing of it gets to Windows. At the PC itself, **End connection** helps too: without a device that watches, the helper does nothing. After 60 answers of the AI it stops by itself.
-- **All your devices can use it** once it is on, and your key pays for it. Set a [monthly limit](https://platform.claude.com/spending/spend-limits) at Anthropic.
-- **What leaves the PC** goes straight to Anthropic, encrypted: what you write to the helper, and while it works a picture of the whole screen after each step. NodeDesk does not send names of devices, your e-mail address or files. But whatever can be seen on the screen is in the picture. The [privacy page](https://berkkarabacak.github.io/nodedesk/privacy.html#helper) says what Anthropic does with it.
-- **The key** is in the Windows Credential Manager of that PC. It goes to Anthropic and to nobody else, also not to your other devices. Other programs that run in your Windows account could read it there. **Remove key** deletes it from the PC. If somebody else may know it, delete it at Anthropic too.
+- **All your devices can use it** once it is on, and your key pays for it. Set a monthly limit at the AI service. The settings of the helper have the link.
+- **OpenAI and Google can want your yes** before a step that they find risky. The helper then does nothing of it until you answer with Yes. Any other answer, or using the PC yourself in the meantime, counts as no.
+- **What leaves the PC** goes straight to the AI service, encrypted: what you write to the helper, and while it works a picture of the whole screen after each step. NodeDesk does not send names of devices, your e-mail address or files. But whatever can be seen on the screen is in the picture. The [privacy page](https://berkkarabacak.github.io/nodedesk/privacy.html#helper) says what each of them does with it. NodeDesk asks OpenAI and Google to keep nothing of the conversation, but they still keep some of it for a while to find abuse. With Google, use a key from a project with billing: without it, people there may read what the helper sees.
+- **The keys**, one for each service, are in the Windows Credential Manager of that PC. Each goes to its own service and to nobody else, also not to your other devices. Other programs that run in your Windows account could read them there. **Remove key** deletes it from the PC. If somebody else may know it, delete it at the AI service too.
 - The log file says when the AI service reports an error. It says nothing about what you wrote, what the AI answered or what it did.
 
 ## Voice control

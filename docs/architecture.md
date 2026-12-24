@@ -31,7 +31,7 @@ speaker ◄───────────── AAC packets ─────�
 
 ## The helper
 
-What the person writes arrives at the PC as a `helper` message. [`crates/helper`](../crates/helper/src/run.rs) takes a picture of the screen, sends both to the AI service and gets the next steps back. It does them through the same thread as the input of the device, takes the next picture, and goes on like this until the AI says that it is done. A gate in between closes as soon as the person clicks, types or presses Stop, so nothing that was still on its way gets to Windows. [`claude.rs`](../crates/helper/src/claude.rs) is the only file that knows the AI service.
+What the person writes arrives at the PC as a `helper` message. [`crates/helper`](../crates/helper/src/run.rs) takes a picture of the screen, sends both to the AI service and gets the next steps back. It does them through the same thread as the input of the device, takes the next picture, and goes on like this until the AI says that it is done. A gate in between closes as soon as the person clicks, types or presses Stop, so nothing that was still on its way gets to Windows. [`talk.rs`](../crates/helper/src/talk.rs) chooses the AI service. [`claude.rs`](../crates/helper/src/claude.rs) knows Anthropic, which keeps the conversation for some minutes. [`openai.rs`](../crates/helper/src/openai.rs) and [`google.rs`](../crates/helper/src/google.rs) know the other two, and [`whole.rs`](../crates/helper/src/whole.rs) sends them everything every time, with the request to keep nothing.
 
 ## Programs that run as administrator
 

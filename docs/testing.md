@@ -43,6 +43,15 @@ Write each result into the table below with the date, version, devices, network 
 
 ## Results
 
+### 25 December 2026, version 2.0.0-preview.7
+
+New are OpenAI and Google as further AI services for the helper.
+
+- **With a program that pretends to be these services** and objects to every mistake that their documentation names: mouse, keys, scrolling and text, Stop, a question before a risky step, wrong keys, no credit, refusals, a busy service, and one that no longer knows a part of the question. Nothing of a risky step happened before a clear yes. The old tests for Anthropic pass unchanged.
+- **The settings** with all three services were seen in the PC app's window with a pretended engine.
+
+Not tried yet: any of the three with a real key.
+
 ### 25 December 2026, version 2.0.0-preview.6
 
 New are the optional part for programs that run as administrator and shorter times between updates.

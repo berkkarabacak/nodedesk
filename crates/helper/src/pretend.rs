@@ -1,6 +1,6 @@
 //! A pretended AI service on this computer, for tests and for trying the helper at no cost.
 //!
-//! It keeps conversations and objects to mistakes as the real one does. What it answers comes from a script.
+//! It speaks as Anthropic, OpenAI and Google do, keeps conversations and objects to mistakes as the real ones do. What it answers comes from a script.
 //! [`obey`] is one that does what the person writes: `click 500 300; type hello & key Return; ask Shall I go on?`
 
 use serde_json::{json, Value};
@@ -11,7 +11,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::{sleep, spawn};
 use std::time::Duration;
 
-use crate::hold;
+use crate::{hold, Maker};
+
+mod others;
 
 pub enum Answer {
     /// Blocks as the real service writes them. It waits for the PC if there is a call among them.
@@ -101,9 +103,33 @@ impl World {
         reader.read_exact(&mut body).ok()?;
         let key = head.iter().find_map(|line| {
             let (name, value) = line.split_once(": ")?;
+            if name.eq_ignore_ascii_case("x-goog-api-key") {
+                return Some(value);
+            }
             name.eq_ignore_ascii_case("authorization").then(|| value.strip_prefix("Bearer ")).flatten()
         });
-        let (status, body) = match head.first()?.split(' ').nth(1)?.split('?').next()? {
+        let path = head.first()?.split(' ').nth(1)?.split('?').next()?;
+        let other = match path {
+            "/v1/responses" => Some(Maker::OpenAi),
+            _ if path.starts_with("/v1/models/gpt-") => Some(Maker::OpenAi),
+            _ if path.starts_with("/v1beta/") => Some(Maker::Google),
+            _ => None,
+        };
+        let (status, body) = match path {
+            _ if other.is_some() => {
+                let maker = other?;
+                match path {
+                    _ if key.is_none_or(|key| key == "wrong") => {
+                        let code = if maker == Maker::OpenAi { "invalid_api_key" } else { "authentication" };
+                        others::error(maker, 401, code, "This key is not right.")
+                    }
+                    "/v1/responses" | "/v1beta/interactions" => {
+                        self.other(maker, serde_json::from_slice(&body).unwrap_or_default())
+                    }
+                    "/v1beta/models" | "/v1/models/gpt-6.2-sol" => (200, json!({})),
+                    _ => others::error(maker, 404, "model_not_found", "nothing here"),
+                }
+            }
             _ if key.is_none_or(|key| key == "wrong") => error(401, "authentication_error", "invalid x-api-key", None),
             _ if key == Some("everywhere") => {
                 let words = "This API key is not scoped to a workspace, so this request must include a header.";
@@ -122,6 +148,21 @@ impl World {
         let head = "Content-Type: application/json\r\nConnection: close\r\nRequest-Id: req_pretended";
         write!(stream, "HTTP/1.1 {status} Pretended\r\n{head}\r\nContent-Length: {}\r\n\r\n{body}", body.len()).ok()?;
         stream.flush().ok()
+    }
+
+    fn other(&self, maker: Maker, ask: Value) -> Reply {
+        hold(&self.asked).push(ask.clone());
+        let refused = hold(&self.refused).map(|(part, _)| part);
+        if let Some(part) = refused.filter(|part| {
+            let outputs = ask["input"].as_array().into_iter().flatten().map(|item| &item["output"]);
+            outputs.chain([&ask["tools"][0]]).any(|place| place.get(part).is_some())
+        }) {
+            return others::error(maker, 400, "unknown_parameter", &format!("Unknown parameter: {part}"));
+        }
+        match others::talk(maker, &ask) {
+            Err(words) => others::error(maker, 400, "invalid_request", &words),
+            Ok(talk) => others::reply(maker, (self.script)(&talk)),
+        }
     }
 
     fn message(&self, ask: Value) -> Reply {
@@ -236,6 +277,11 @@ fn objection(talk: &[Value]) -> Option<String> {
     None
 }
 
+/// What was asked at OpenAI or Google, as the scripts get it.
+pub fn talk(maker: Maker, ask: &Value) -> Vec<Value> {
+    others::talk(maker, ask).unwrap_or_default()
+}
+
 /// What the person or this PC said last, in one line each.
 pub fn heard(talk: &[Value]) -> Vec<String> {
     let line = |block: &Value| match block["type"].as_str().unwrap_or_default() {
@@ -267,6 +313,12 @@ pub fn call(id: &str, name: &str, input: Value) -> Value {
     json!({ "type": "tool_use", "id": id, "name": name, "input": input, "toolset_name": "computer" })
 }
 
+/// The service wants a yes of the person before this one, and says why. Anthropic does not do that.
+pub fn risky(mut call: Value, why: &str) -> Value {
+    call["check"] = why.into();
+    call
+}
+
 /// Does what the person writes. Steps are divided by `;`, and actions that go together by `&`.
 pub fn obey(talk: &[Value]) -> Answer {
     let words = |message: &Value| {
@@ -285,6 +337,8 @@ pub fn obey(talk: &[Value]) -> Answer {
     };
     let mut answer = vec![note(&format!("Now: {step_text}"))];
     for (n, action) in step_text.split('&').map(str::trim).enumerate() {
+        let risk = action.strip_prefix("risky ");
+        let action = risk.unwrap_or(action);
         let (what, rest) = action.split_once(' ').unwrap_or((action, ""));
         let numbers: Vec<f64> = rest.split(' ').filter_map(|word| word.parse().ok()).collect();
         let two = |from: usize| numbers.get(from..from + 2).map_or(json!([0, 0]), |two| json!(two));
@@ -308,7 +362,8 @@ pub fn obey(talk: &[Value]) -> Answer {
             }
             _ => return Answer::Say(vec![text(&format!("You said: {order}"))]),
         };
-        answer.push(call(&format!("toolu_{}_{step}_{n}", talk.len()), name, input));
+        let call = call(&format!("toolu_{}_{step}_{n}", talk.len()), name, input);
+        answer.push(if risk.is_some() { risky(call, "This cannot be undone.") } else { call });
     }
     Answer::Slowly(Duration::from_millis(900), answer)
 }

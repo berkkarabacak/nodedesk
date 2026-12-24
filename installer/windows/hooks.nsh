@@ -190,6 +190,8 @@ FunctionEnd
     System::Call 'advapi32::CredDeleteW(w "device-key.${BUNDLEID}", i 1, i 0)'
     System::Call 'advapi32::CredDeleteW(w "google-sign-in.${BUNDLEID}", i 1, i 0)'
     System::Call 'advapi32::CredDeleteW(w "helper-key.${BUNDLEID}", i 1, i 0)'
+    System::Call 'advapi32::CredDeleteW(w "helper-key-openai.${BUNDLEID}", i 1, i 0)'
+    System::Call 'advapi32::CredDeleteW(w "helper-key-google.${BUNDLEID}", i 1, i 0)'
     ; What version 1 kept there
     System::Call 'advapi32::CredDeleteW(w "host-access-code.${BUNDLEID}", i 1, i 0)'
     System::Call 'advapi32::CredDeleteW(w "sunshine-credentials.${BUNDLEID}", i 1, i 0)' ; names-ok: the name that version 1 gave this entry

@@ -19,7 +19,8 @@ pub enum Action {
     Click { at: Option<Spot>, button: Button, times: u32, with: Vec<Key> },
     /// Press the left button and keep it down, or let go of it.
     Hold(bool),
-    Drag { from: Spot, to: Spot, with: Vec<Key> },
+    /// Through all of these places, of which there are at least two.
+    Drag { path: Vec<Spot>, with: Vec<Key> },
     /// So many notches to the right and up.
     Scroll { at: Option<Spot>, right: i32, up: i32, with: Vec<Key> },
     Type(String),
@@ -34,6 +35,8 @@ const LONGEST: Duration = Duration::from_secs(60);
 const PIECE: usize = 100;
 /// So much of a text is shown to the person.
 const SHOWN: usize = 200;
+/// More places than this has no line that somebody draws.
+const MOST: usize = 200;
 /// Programs react to an action within this time, as a rule.
 const SETTLE: Duration = Duration::from_millis(350);
 
@@ -81,7 +84,7 @@ impl Action {
             "left_click_drag" => {
                 let from = details.start_coordinate.ok_or_else(|| missing("start_coordinate"))?;
                 let to = at.ok_or_else(|| missing("coordinate"))?;
-                Ok(Self::Drag { from: spot(from, picture)?, to, with: with()? })
+                Ok(Self::Drag { path: vec![spot(from, picture)?, to], with: with()? })
             }
             "scroll" => {
                 let amount = details.scroll_amount.unwrap_or(3.0).clamp(0.0, 100.0).round() as i32;
@@ -111,6 +114,21 @@ impl Action {
             "wait" => Ok(Self::Wait(time()?)),
             _ => Err(format!("Error: {name} is not available here.")),
         }
+    }
+
+    /// Along a line of places.
+    pub fn drag(path: &[[f64; 2]], keys: &str, picture: (u32, u32)) -> Result<Self, String> {
+        if !(2..=MOST).contains(&path.len()) {
+            return Err(format!("Error: drag needs a path with 2 to {MOST} places."));
+        }
+        let path = path.iter().map(|at| spot(*at, picture)).collect::<Result<_, _>>()?;
+        Ok(Self::Drag { path, with: held(keys)? })
+    }
+
+    /// So many notches to the right and up.
+    pub fn scroll(at: [f64; 2], right: f64, up: f64, keys: &str, picture: (u32, u32)) -> Result<Self, String> {
+        let whole = |way: f64| way.clamp(-100.0, 100.0).round() as i32;
+        Ok(Self::Scroll { at: Some(spot(at, picture)?), right: whole(right), up: whole(up), with: held(keys)? })
     }
 
     /// What the person reads about it.
@@ -166,7 +184,7 @@ impl Action {
         let (at, with) = match self {
             Self::Click { at, with, .. } | Self::Scroll { at, with, .. } => (*at, with.as_slice()),
             Self::Move(at) => (Some(*at), &[][..]),
-            Self::Drag { from, with, .. } => (Some(*from), with.as_slice()),
+            Self::Drag { path, with } => (path.first().copied(), with.as_slice()),
             _ => (None, &[][..]),
         };
         // Many programs look first where the pointer is.
@@ -184,12 +202,14 @@ impl Action {
                 }
             }
             Self::Hold(down) => all.push((vec![hold(*down)], short(100))),
-            Self::Drag { from, to, .. } => {
+            Self::Drag { path, .. } => {
                 all.push((vec![hold(true)], short(100)));
-                const STEPS: i32 = 12;
-                for step in 1..=STEPS {
-                    let between = |a: u16, b: u16| (i32::from(a) + (i32::from(b) - i32::from(a)) * step / STEPS) as u16;
-                    all.push((vec![go((between(from.0, to.0), between(from.1, to.1)))], short(20)));
+                let steps = if path.len() > 2 { 3 } else { 12 };
+                for (from, to) in path.iter().zip(&path[1..]) {
+                    for step in 1..=steps {
+                        let between = |a: u16, b: u16| (i32::from(a) + (i32::from(b) - i32::from(a)) * step / steps) as u16;
+                        all.push((vec![go((between(from.0, to.0), between(from.1, to.1)))], short(20)));
+                    }
                 }
                 all.push((vec![], short(100)));
                 all.push((vec![hold(false)], short(30)));
@@ -226,6 +246,11 @@ impl Action {
         }
         all
     }
+}
+
+/// Keys that are held during something else. There may be none.
+fn held(keys: &str) -> Result<Vec<Key>, String> {
+    if keys.is_empty() { Ok(vec![]) } else { keys::read(keys) }
 }
 
 fn names(keys: &[Key]) -> String {

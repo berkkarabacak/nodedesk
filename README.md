@@ -56,11 +56,11 @@ They always land in the Downloads folder. Folders do not work yet, so pack them 
 
 Say what you want done on the PC, for example "Open the newest file in Downloads". An AI does it with the mouse and the keyboard while you watch.
 
-1. **On the PC** that you want to control, go to **Settings → AI helper** in NodeDesk. Read what can go wrong, paste your own key from Anthropic and choose **Turn on the helper**. The page says where you get a key.
+1. **On the PC** that you want to control, go to **Settings → AI helper** in NodeDesk. Read what can go wrong, choose an AI service, paste your own key from there and choose **Turn on the helper**. The page says where you get a key.
 2. **On the phone or another PC**, connect and choose **AI helper** in the toolbar. Write what you want. On the phone you can also speak.
 3. **Watch it.** It is told to ask before it sends, buys, deletes or installs something. **Stop** ends the task, and the helper pauses as soon as you click or type yourself.
 
-The AI is Claude, made by Anthropic. You pay Anthropic for what it does: roughly 2 to 65 US cents for a task with 20 steps, depending on which Claude you choose. While it works, pictures of the whole screen go to Anthropic. It can make mistakes, and websites or mails can try to trick it, so read [what to think of](docs/security.md#the-ai-helper) before you turn it on. Both devices need version 2.0.0-preview.5 or later.
+The AI is Claude by Anthropic, GPT by OpenAI or Gemini by Google. You pay that company for what it does: roughly 2 to 65 US cents for a task with 20 steps, depending on the model. While it works, pictures of the whole screen go there. OpenAI and Google need 2.0.0-preview.7 on the PC that does the work. It can make mistakes, and websites or mails can try to trick it, so read [what to think of](docs/security.md#the-ai-helper) before you turn it on. Both devices need version 2.0.0-preview.5 or later.
 
 ## Reach your laptop while you are away
 

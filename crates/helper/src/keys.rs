@@ -13,7 +13,7 @@ const WINDOWS: u16 = 0x5b;
 
 /// Every way to write a key, its number and its name.
 const NAMES: &[(&[&str], u16, &str)] = &[
-    (&["ctrl", "control", "control_l", "control_r", "ctrl_l", "ctrl_r"], CTRL, "Ctrl"),
+    (&["ctrl", "control", "control_l", "control_r", "ctrl_l", "ctrl_r", "controlormeta"], CTRL, "Ctrl"),
     (&["shift", "shift_l", "shift_r"], 0x10, "Shift"),
     (&["alt", "alt_l", "alt_r", "option"], ALT, "Alt"),
     (&["altgr", "alt_gr", "iso_level3_shift"], 0xa5, "AltGr"),

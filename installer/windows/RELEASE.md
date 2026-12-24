@@ -11,9 +11,19 @@ Your PC is in the list on the phone. Tap it, and its screen appears. Do the same
 
 You need Windows 10 (64-bit, version 2004) or later and Android 9 or later. The setup is not signed yet. If Windows warns, choose **More info → Run anyway**. Android asks once whether you allow the installation. `SHA256SUMS.txt` has the checksums of both files.
 
-### New in this version: programs that run as administrator
+### New in this version: more AI services for the helper
 
-Until now you could see programs such as the Task Manager on your devices, but not click or type in them. Now you can, if you turn it on.
+The AI helper now works with **Claude** by Anthropic, **GPT** by OpenAI and **Gemini** by Google. Choose one on the PC that you control, under **Settings → AI helper**, and paste your own key from there. Each service gets a key of its own, so you can change between them.
+
+- **OpenAI and Google can want your yes** before a step that they find risky. The helper then shows you what it wants to do and waits. Nothing happens until you press **Yes**.
+- **With Google, use a key from a project with billing.** Without billing, people at Google may read what the helper sees.
+- These two were only tried with a program that pretends to be the service. Begin with something harmless.
+
+Only the PC that you control needs 2.0.0-preview.7. Your phone and your other devices can stay as they are.
+
+### Programs that run as administrator
+
+You can click and type in programs such as the Task Manager, if you turn it on.
 
 1. **On the PC that you control**, go to **Settings → Control programs that run as administrator** in NodeDesk. Read the question and choose **Turn on**. Windows asks for your approval.
 2. **Connect again.** Clicks and keys now arrive in such windows too.
@@ -21,11 +31,11 @@ Until now you could see programs such as the Task Manager on your devices, but n
 Please know this before you turn it on:
 
 - It is off by default. A small part of NodeDesk then runs as administrator while a device is connected.
-- Other programs in your Windows account could misuse that part to get the same rights. So turn it on only if you need it. [What you give up](https://github.com/berkkarabacak/nodedesk/blob/v2.0.0-preview.6/docs/security.md#programs-that-run-as-administrator)
+- Other programs in your Windows account could misuse that part to get the same rights. So turn it on only if you need it. [What you give up](https://github.com/berkkarabacak/nodedesk/blob/v2.0.0-preview.7/docs/security.md#programs-that-run-as-administrator)
 - The AI helper does not get these rights. The lock screen and permission questions of Windows stay out of reach.
 - It needs a Windows account that is an administrator itself. Turning it off removes the part again, and so does uninstalling NodeDesk.
 
-Only the PC that you control needs 2.0.0-preview.6. Update your other devices too, so that they tell you about the switch.
+Only the PC that you control needs 2.0.0-preview.6 or later. Update your other devices too, so that they tell you about the switch.
 
 **Your PCs also get new versions sooner.** From this version on, NodeDesk on the PC looks for updates every 30 minutes instead of every six hours, and installs them when nobody is using it. So all your PCs soon have the same version. The step to this version can still take a few hours.
 
@@ -33,15 +43,15 @@ Only the PC that you control needs 2.0.0-preview.6. Update your other devices to
 
 Say what you want done on your PC, for example "Open the newest file in Downloads", and watch an AI do it with the mouse and the keyboard. It is off until you turn it on.
 
-1. **On the PC that you control**, go to **Settings → AI helper** in NodeDesk. Read what can go wrong, paste your own key from Anthropic and choose **Turn on the helper**. The page says where you get a key.
+1. **On the PC that you control**, go to **Settings → AI helper** in NodeDesk. Read what can go wrong, choose an AI service, paste your own key from there and choose **Turn on the helper**. The page says where you get a key.
 2. **On the phone or another PC**, connect and choose **AI helper** in the toolbar. Write what you want. On the phone you can also speak.
 3. **Watch it.** You see every step. **Stop** ends the task, and the helper pauses as soon as you click or type yourself.
 
 Please know this before you turn it on:
 
-- The AI is Claude, made by Anthropic. You use your own account there and pay for what the helper does. A task with 20 steps costs roughly 2 to 65 US cents, depending on which Claude you choose. After each task the helper tells you about how much it was.
-- While it works, pictures of the whole screen go to Anthropic. At any other time none do. [Privacy](https://berkkarabacak.github.io/nodedesk/privacy.html#helper)
-- It can make mistakes, and websites, mails or documents can try to trick it. It is told to ask before it sends, buys, deletes or installs something and never to type passwords, but that is not certain. Close what it must not see or touch, and watch it. [What to think of](https://github.com/berkkarabacak/nodedesk/blob/v2.0.0-preview.6/docs/security.md#the-ai-helper)
+- You use your own account at the AI service and pay for what the helper does. A task with 20 steps costs roughly 2 to 65 US cents, depending on the model. After each task the helper tells you about how much it was.
+- While it works, pictures of the whole screen go to the AI service. At any other time none do. [Privacy](https://berkkarabacak.github.io/nodedesk/privacy.html#helper)
+- It can make mistakes, and websites, mails or documents can try to trick it. It is told to ask before it sends, buys, deletes or installs something and never to type passwords, but that is not certain. Close what it must not see or touch, and watch it. [What to think of](https://github.com/berkkarabacak/nodedesk/blob/v2.0.0-preview.7/docs/security.md#the-ai-helper)
 - It cannot use the lock screen, permission questions or programs that run as administrator.
 - Both devices need 2.0.0-preview.5 or later. With an older one everything else works as before, and the button for the helper is not there.
 
@@ -88,6 +98,6 @@ The first one needs 2.0.0-preview.4 or later on the PC that you control, the oth
 
 ### Tested so far
 
-Signing in with Google, controlling a laptop from an Android phone and from another laptop, and sound work with real devices. Files were tried with a simulated phone and a pretended PC so far. The AI helper was tried on the real screen of a laptop, but with a program that pretends to be the AI service, not yet with Claude itself. The part for programs that run as administrator was tried with the mouse and the keyboard in the real Task Manager of a laptop, but not yet from another device. So begin with something harmless, and [tell us](https://github.com/berkkarabacak/nodedesk/issues) if something is odd. Mobile data, Windows 10, older Android versions and several screens have not been tried yet.
+Signing in with Google, controlling a laptop from an Android phone and from another laptop, and sound work with real devices. Files were tried with a simulated phone and a pretended PC so far. The AI helper was tried on the real screen of a laptop, but with a program that pretends to be the AI service, not yet with a real AI. The part for programs that run as administrator was tried with the mouse and the keyboard in the real Task Manager of a laptop, but not yet from another device. So begin with something harmless, and [tell us](https://github.com/berkkarabacak/nodedesk/issues) if something is odd. Mobile data, Windows 10, older Android versions and several screens have not been tried yet.
 
-Please try it once before you rely on it far from home. [Connections](https://github.com/berkkarabacak/nodedesk/blob/v2.0.0-preview.6/docs/networking.md) helps if something does not work.
+Please try it once before you rely on it far from home. [Connections](https://github.com/berkkarabacak/nodedesk/blob/v2.0.0-preview.7/docs/networking.md) helps if something does not work.

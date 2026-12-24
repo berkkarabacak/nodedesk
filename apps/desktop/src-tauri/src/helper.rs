@@ -1,12 +1,12 @@
 //! The settings of the helper: whether the devices may give orders to an AI on this PC, which one does the work,
-//! and the key of the person for it.
+//! and the keys of the person for it.
 
 use crate::home::Home;
 use crate::log;
 use crate::remote::{Answer, Remote};
-use crate::vault::{Paper, Vault, HELPER};
+use crate::vault::{Paper, Vault, HELPER, HELPER_GOOGLE, HELPER_OPENAI};
 use nodedesk_account::Safe;
-use nodedesk_host::helper::{check, Problem, Service, MODELS};
+use nodedesk_host::helper::{check, Maker, Model, Problem, Service, MODELS};
 use serde::Serialize;
 use tauri::State;
 
@@ -14,14 +14,21 @@ const KEPT: &str = "Windows could not keep the key. Restart this PC and try agai
 const GONE: &str = "Windows could not delete the key. Restart this PC and try again.";
 const SAVED: &str = "This could not be saved, so it only holds until NodeDesk starts again. Check that the disk is not full.";
 
-/// What the window shows. It never gets to see the key.
+/// What the window shows. It never gets to see a key.
 #[derive(Debug, PartialEq, Serialize)]
 pub struct Status {
     on: bool,
-    /// There is a key.
-    key: bool,
     /// The id of the model that does the work.
     model: &'static str,
+    makers: Vec<Offer>,
+}
+
+/// One AI service.
+#[derive(Debug, PartialEq, Serialize)]
+struct Offer {
+    id: &'static str,
+    /// There is a key for it.
+    key: bool,
     models: Vec<Choice>,
 }
 
@@ -37,32 +44,47 @@ fn pretended() -> Option<String> {
     address.filter(|address| cfg!(feature = "pretend") && !address.is_empty())
 }
 
-fn safe(home: &Home) -> Box<dyn Safe> {
-    if home.test { Box::new(Paper(home.data.join("helper-key"))) } else { Box::new(Vault(HELPER.into())) }
+/// Every service has its own place, so that nobody has to look for a key again after trying another one.
+fn safe(home: &Home, maker: Maker) -> Box<dyn Safe> {
+    if home.test {
+        return Box::new(Paper(home.data.join(format!("helper-key-{}", maker.id()))));
+    }
+    let name = match maker {
+        Maker::Anthropic => HELPER,
+        Maker::OpenAi => HELPER_OPENAI,
+        Maker::Google => HELPER_GOOGLE,
+    };
+    Box::new(Vault(name.into()))
 }
 
-fn key(home: &Home) -> Option<String> {
-    let key = safe(home).read();
+fn key(home: &Home, maker: Maker) -> Option<String> {
+    let key = safe(home, maker).read();
     let key = key.inspect_err(|error| log::say(&format!("The key of the helper cannot be read: {error}")));
     key.ok().flatten().filter(|key| !key.is_empty())
 }
 
 /// The best one if the person has not chosen, or if this version does not know it any more.
-fn model(home: &Home) -> &'static str {
-    let chosen = home.settings().helper_model;
-    MODELS.iter().find(|model| Some(model.id) == chosen.as_deref()).unwrap_or(&MODELS[0]).id
+fn model(home: &Home) -> &'static Model {
+    Model::of(home.settings().helper_model.as_deref().unwrap_or_default())
 }
 
 fn status(home: &Home) -> Status {
-    let key = key(home).is_some();
-    let models = MODELS.iter().map(|model| Choice { id: model.id, name: model.name }).collect();
-    Status { on: key && home.settings().helper, key, model: model(home), models }
+    let model = model(home);
+    let offer = |maker: Maker| Offer {
+        id: maker.id(),
+        key: key(home, maker).is_some(),
+        models: MODELS.iter().filter(|m| m.maker == maker).map(|m| Choice { id: m.id, name: m.name }).collect(),
+    };
+    let makers: Vec<_> = Maker::ALL.into_iter().map(offer).collect();
+    let key = makers.iter().any(|offer| offer.key && offer.id == model.maker.id());
+    Status { on: key && home.settings().helper, model: model.id, makers }
 }
 
 /// What the host needs for it. `None` if it is off.
 pub fn service(home: &Home) -> Option<Service> {
-    let key = home.settings().helper.then(|| key(home)).flatten()?;
-    Some(Service { key, model: model(home).into(), address: pretended() })
+    let model = model(home);
+    let key = home.settings().helper.then(|| key(home, model.maker)).flatten()?;
+    Some(Service { key, model: model.id.into(), address: pretended() })
 }
 
 /// Nothing changes if the AI service does not accept this key.
@@ -71,7 +93,7 @@ async fn begin(home: &Home, service: Service) -> Answer {
         log::say(&format!("The key of the helper was not accepted: {problem:?}"));
         sentence(problem)
     })?;
-    safe(home).write(&service.key).map_err(|error| {
+    safe(home, Model::of(&service.model).maker).write(&service.key).map_err(|error| {
         log::say(&format!("The key of the helper cannot be saved: {error}"));
         KEPT
     })?;
@@ -83,10 +105,11 @@ fn choose(home: &Home, on: bool, model: String) -> Answer {
     changed.map_err(|_| SAVED.into())
 }
 
-fn forget(home: &Home) -> Answer {
+fn forget(home: &Home, maker: Maker) -> Answer {
     // Without this setting nobody can use the key, even if Windows does not let go of it.
-    let off = home.change(|settings| settings.helper = false);
-    safe(home).clear().map_err(|error| {
+    let working = model(home).maker == maker;
+    let off = if working { home.change(|settings| settings.helper = false) } else { Ok(()) };
+    safe(home, maker).clear().map_err(|error| {
         log::say(&format!("The key of the helper cannot be deleted: {error}"));
         GONE
     })?;
@@ -129,10 +152,11 @@ pub async fn helper_settings(remote: State<'_, Remote>, on: bool, model: String)
     result
 }
 
-/// Deletes the key and turns the helper off.
+/// Deletes the key for this service, and turns the helper off if it worked with it.
 #[tauri::command]
-pub async fn helper_forget(remote: State<'_, Remote>) -> Answer {
-    let result = forget(&remote.home);
+pub async fn helper_forget(remote: State<'_, Remote>, maker: String) -> Answer {
+    let maker = Maker::ALL.into_iter().find(|known| known.id() == maker).ok_or(GONE)?;
+    let result = forget(&remote.home, maker);
     remote.help();
     result
 }
@@ -171,9 +195,12 @@ mod tests {
             model: MODELS[n].id.into(),
             address: Some(server.address()),
         };
-        let models = MODELS.iter().map(|model| json!({ "id": model.id, "name": model.name })).collect::<Vec<_>>();
-        let off = json!({ "on": false, "key": false, "model": MODELS[0].id, "models": models });
-        assert_eq!(serde_json::to_value(status(&home())).unwrap(), off);
+        let off = serde_json::to_value(status(&home())).unwrap();
+        assert_eq!((&off["on"], &off["model"]), (&json!(false), &json!(MODELS[0].id)));
+        let makers: Vec<_> = off["makers"].as_array().unwrap().iter().map(|maker| (&maker["id"], &maker["key"])).collect();
+        assert_eq!(json!(makers), json!([["anthropic", false], ["openai", false], ["google", false]]));
+        assert_eq!(off["makers"][0]["models"][0], json!({ "id": MODELS[0].id, "name": MODELS[0].name }));
+        let has = |maker: Maker| key(&home(), maker).is_some();
         assert!(service(&home()).is_none());
 
         for (key, part) in [("wrong", "does not accept"), ("", "does not accept"), ("everywhere", "no workspace")] {
@@ -183,7 +210,7 @@ mod tests {
 
         begin(&home(), with("right", 1)).await.unwrap();
         let after = status(&home());
-        assert_eq!((after.on, after.key, after.model), (true, true, MODELS[1].id));
+        assert_eq!((after.on, after.model, has(Maker::Anthropic)), (true, MODELS[1].id, true));
         let found = service(&home()).unwrap();
         assert_eq!((found.key.as_str(), found.model.as_str()), ("right", MODELS[1].id));
         // The key is in no file that people send around when they look for a mistake.
@@ -192,13 +219,26 @@ mod tests {
         choose(&home(), false, MODELS[2].id.into()).unwrap();
         assert!(service(&home()).is_none());
         let after = status(&home());
-        assert_eq!((after.on, after.key, after.model), (false, true, MODELS[2].id));
+        assert_eq!((after.on, after.model, has(Maker::Anthropic)), (false, MODELS[2].id, true));
         choose(&home(), true, "gone".into()).unwrap();
         assert_eq!(service(&home()).unwrap().model, MODELS[0].id);
 
-        forget(&home()).unwrap();
-        assert_eq!((status(&home()).on, status(&home()).key), (false, false));
-        assert!(!folder.join("helper-key").exists());
+        // Another service has a key of its own, and nobody else gets to see that one.
+        let first = |maker| MODELS.iter().position(|model| model.maker == maker).unwrap();
+        choose(&home(), true, MODELS[first(Maker::OpenAi)].id.into()).unwrap();
+        assert!(!status(&home()).on && service(&home()).is_none());
+        for (maker, key) in [(Maker::OpenAi, "one"), (Maker::Google, "two")] {
+            begin(&home(), with(key, first(maker))).await.unwrap();
+            assert_eq!(service(&home()).unwrap().key, key);
+        }
+        choose(&home(), true, MODELS[0].id.into()).unwrap();
+        assert_eq!(service(&home()).unwrap().key, "right");
+        // The helper goes on if it does not need the key that goes.
+        forget(&home(), Maker::Google).unwrap();
+        assert!(status(&home()).on && !has(Maker::Google) && has(Maker::OpenAi));
+
+        forget(&home(), Maker::Anthropic).unwrap();
+        assert!(!status(&home()).on && !has(Maker::Anthropic) && has(Maker::OpenAi));
         std::fs::remove_dir_all(&folder).unwrap();
     }
 }

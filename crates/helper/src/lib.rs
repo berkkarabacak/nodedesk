@@ -5,10 +5,14 @@
 
 mod action;
 mod claude;
+mod google;
 mod keys;
+mod openai;
 #[cfg(feature = "pretend")]
 pub mod pretend;
 mod run;
+mod talk;
+mod whole;
 
 pub use nodedesk_screen::{Part, Still};
 
@@ -33,9 +37,30 @@ pub struct Service {
     pub address: Option<String>,
 }
 
+/// Who runs an AI service. The person needs a key from this one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Maker {
+    Anthropic,
+    OpenAi,
+    Google,
+}
+
+impl Maker {
+    pub const ALL: [Self; 3] = [Self::Anthropic, Self::OpenAi, Self::Google];
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Anthropic => "anthropic",
+            Self::OpenAi => "openai",
+            Self::Google => "google",
+        }
+    }
+}
+
 /// A model that the person can choose.
 #[derive(Debug, PartialEq)]
 pub struct Model {
+    pub maker: Maker,
     pub id: &'static str,
     pub name: &'static str,
     /// US dollars for a million tokens: new ones, new ones that the service keeps, kept ones, and written ones.
@@ -46,23 +71,36 @@ pub struct Model {
     extras: bool,
 }
 
-/// The best one first.
-pub static MODELS: [Model; 3] = [
-    Model { id: "claude-opus-5-6", name: "Claude Opus 5.6", price: [4.0, 5.0, 0.2, 20.0], long: 1.0, extras: true },
-    Model { id: "claude-sonnet-5-6", name: "Claude Sonnet 5.6", price: [2.0, 2.5, 0.1, 10.0], long: 1.0, extras: true },
-    Model { id: "claude-haiku-5-5", name: "Claude Haiku 5.5", price: [0.1, 0.125, 0.01, 0.5], long: 5.0, extras: false },
+/// The best one of each service first. Prices of December 2026.
+pub static MODELS: [Model; 9] = [
+    Model { maker: Maker::Anthropic, id: "claude-opus-5-6", name: "Claude Opus 5.6", price: [4.0, 5.0, 0.2, 20.0], long: 1.0, extras: true },
+    Model { maker: Maker::Anthropic, id: "claude-sonnet-5-6", name: "Claude Sonnet 5.6", price: [2.0, 2.5, 0.1, 10.0], long: 1.0, extras: true },
+    Model { maker: Maker::Anthropic, id: "claude-haiku-5-5", name: "Claude Haiku 5.5", price: [0.1, 0.125, 0.01, 0.5], long: 5.0, extras: false },
+    Model { maker: Maker::OpenAi, id: "gpt-6.2-sol", name: "GPT-6.2 Sol", price: [2.0, 2.5, 0.1, 10.0], long: 1.0, extras: false },
+    Model { maker: Maker::OpenAi, id: "gpt-6.1-terra", name: "GPT-6.1 Terra", price: [1.0, 1.25, 0.05, 5.0], long: 1.0, extras: false },
+    Model { maker: Maker::OpenAi, id: "gpt-6-luna", name: "GPT-6 Luna", price: [0.1, 0.125, 0.01, 0.5], long: 1.0, extras: false },
+    Model { maker: Maker::Google, id: "gemini-4-carbon", name: "Gemini 4 Carbon", price: [4.0, 4.0, 0.2, 20.0], long: 1.0, extras: false },
+    Model { maker: Maker::Google, id: "gemini-4-neon", name: "Gemini 4 Neon", price: [3.0, 3.0, 0.15, 15.0], long: 1.0, extras: false },
+    Model { maker: Maker::Google, id: "gemini-helium", name: "Gemini Helium", price: [1.5, 1.5, 0.075, 7.5], long: 1.0, extras: false },
 ];
 
 impl Model {
     /// The best one if this one is unknown.
-    fn of(id: &str) -> &'static Self {
+    pub fn of(id: &str) -> &'static Self {
         MODELS.iter().find(|model| model.id == id).unwrap_or(&MODELS[0])
+    }
+
+    /// About so many US dollars for new tokens, new ones that the service keeps, kept ones, and written ones.
+    fn cost(&self, tokens: [f64; 4]) -> f64 {
+        let factor = if tokens[..3].iter().sum::<f64>() > 100_000.0 { self.long } else { 1.0 };
+        let all: f64 = tokens.iter().zip(self.price).map(|(count, price)| count * price).sum();
+        all * factor / 1e6
     }
 }
 
 /// Asks the service whether this key works. It costs nothing.
 pub async fn check(service: &Service) -> Result<(), Problem> {
-    timeout(PATIENCE, claude::check(service)).await.unwrap_or(Err(Problem::Unreachable))
+    timeout(PATIENCE, talk::check(service)).await.unwrap_or(Err(Problem::Unreachable))
 }
 
 /// Why the AI service is of no use at the moment.
@@ -128,6 +166,8 @@ struct Gate {
     open: bool,
     /// Where the person pointed to while it was open.
     pointed: Option<Input>,
+    /// The person has used the PC since it was closed.
+    touched: bool,
 }
 
 impl Gate {
@@ -147,7 +187,7 @@ impl Gate {
     /// Opens or closes it, and lets go of every key, whoever pressed it.
     fn turn(&mut self, open: bool) {
         if std::mem::replace(&mut self.open, open) != open {
-            self.pointed = None;
+            (self.pointed, self.touched) = (None, false);
             self.touch(vec![Input::Release]);
         }
     }
@@ -238,12 +278,17 @@ impl Helper {
     /// a mere movement does nothing, and everything else makes the helper pause.
     pub fn allows(&self, input: &Input) -> bool {
         let mut gate = hold(&self.gate);
+        let small = matches!(
+            input,
+            Input::Move { .. } | Input::Key { down: false, .. } | Input::Button { down: false, .. } | Input::Release | Input::Unknown
+        );
         if !gate.open {
+            gate.touched |= !small;
             return true;
         }
         match input {
             Input::Move { .. } => gate.pointed = Some(input.clone()),
-            Input::Key { down: false, .. } | Input::Button { down: false, .. } | Input::Release | Input::Unknown => {}
+            _ if small => {}
             _ => {
                 let pointed = gate.pointed.take();
                 self.events.send(Event::Taken).ok();
