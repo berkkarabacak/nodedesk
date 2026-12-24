@@ -1,8 +1,9 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { emit } from '@tauri-apps/api/event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { pretend, usual, type Args } from '../dev/pretend'
-import type { Link, ScreenState, ToHost, ToViewer, Why } from '../lib/remote'
+import type { Files, Link, ScreenState, ToHost, ToViewer, Why } from '../lib/remote'
 import Viewer from './Viewer'
 
 // The browser of the tests has no video decoder.
@@ -22,6 +23,7 @@ const displays = [
 const leave = vi.fn()
 let connections: Args[]
 let sent: ToHost[]
+let native: ReturnType<typeof pretend>
 
 function show(showing = true) {
   const page = (showing: boolean) => <Viewer pc={{ id: 'office', name: 'Office' }} showing={showing} onLeave={leave} />
@@ -48,7 +50,7 @@ beforeEach(() => {
   leave.mockClear()
   connections = []
   sent = []
-  pretend(usual, args => {
+  native = pretend(usual, args => {
     connections.push(args)
     return { take: message => sent.push(message), shown() {}, stop() {} }
   })
@@ -218,5 +220,65 @@ describe('Another PC', () => {
     await waitFor(() => expect(sent).toEqual([
       { t: 'input', event: { k: 'key', vk: 9, down: true } }, { t: 'input', event: { k: 'release' } },
     ]))
+  })
+
+  describe('and files', () => {
+    const files = (more: Partial<Files> = {}) => act(async () => last().events.onmessage({
+      e: 'files', job: 'send', state: 'moving', name: 'a.txt', nth: 1, count: 1, bytes: 1, size: 4, ...more,
+    } as { e: 'files' } & Files))
+    const asked = (command: string) => native.calls.filter(([name]) => name === command).map(([, args]) => args)
+    const welcome = () => message({ t: 'welcome', displays, display: 1, files: true })
+    const offer: ToViewer = { t: 'files', offer: 7, files: [{ name: 'report.pdf', size: 2_000_000 }] }
+
+    it('has no button for them if it is older', async () => {
+      show()
+      await connect()
+      expect(screen.queryByRole('button', { name: 'Send files' })).toBeNull()
+      await welcome()
+      expect(screen.getByRole('button', { name: 'Send files' })).toBeVisible()
+    })
+
+    it('gets those that the person chooses or drops, and the keyboard stays with it', async () => {
+      const { user } = show()
+      await connect()
+      await welcome()
+      native.answers.computer_pick = () => { throw 'Only the first 500 files.' }
+      await user.click(screen.getByRole('button', { name: 'Send files' }))
+      expect(await screen.findByText('Only the first 500 files.')).toBeVisible()
+      await act(() => emit('tauri://drag-enter', { paths: ['C:\\a.txt'], position: { x: 1, y: 1 } }))
+      expect(screen.getByText('Let go to send the files to Office.')).toBeVisible()
+      await act(() => emit('tauri://drag-drop', { paths: ['C:\\a.txt'], position: { x: 1, y: 1 } }))
+      expect(asked('computer_give')).toEqual([{ paths: ['C:\\a.txt'] }])
+      expect(screen.queryByText(/^Let go/)).toBeNull()
+      expect(screen.queryByText('Only the first 500 files.')).toBeNull()
+      await files()
+      expect(screen.getByText('Sending a.txt…')).toBeVisible()
+      expect(screen.getByRole('progressbar')).toHaveAttribute('value', '25')
+      await user.click(screen.getByRole('button', { name: 'Cancel' }))
+      expect(asked('computer_stop')).toEqual([{ job: 'send' }])
+      expect(field()).toHaveFocus()
+      await files({ state: 'failed', why: 'cancelled' } as Partial<Files>)
+      expect(screen.queryByText(/a\.txt/)).toBeNull()
+    })
+
+    it('offers what was copied there, and nothing moves before the person wants it', async () => {
+      const { user } = show()
+      await connect()
+      await welcome()
+      await message(offer)
+      expect(screen.getByText('report.pdf, 2 MB')).toBeVisible()
+      expect(asked('computer_save')).toEqual([])
+      await user.click(screen.getByRole('button', { name: 'Save' }))
+      expect(asked('computer_save')).toEqual([{ offer: 7 }])
+      expect(screen.queryByText('report.pdf, 2 MB')).toBeNull()
+      await files({ job: 'save', state: 'done', name: 'report.pdf' })
+      expect(screen.getByText('report.pdf is in your Downloads folder.')).toBeVisible()
+      await user.click(screen.getByRole('button', { name: 'Dismiss' }))
+      expect(screen.queryByText(/report/)).toBeNull()
+      await message({ ...offer, offer: 8, folders: true })
+      expect(screen.getByText('Folders do not work yet. Pack them into a zip file first.')).toBeVisible()
+      await user.click(screen.getByRole('button', { name: 'Dismiss' }))
+      expect(screen.queryByText(/report/)).toBeNull()
+    })
   })
 })

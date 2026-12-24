@@ -4,6 +4,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod autostart;
+mod files;
 mod home;
 mod key;
 mod log;
@@ -55,6 +56,10 @@ fn main() {
             remote::computer_send,
             remote::computer_shown,
             remote::computer_disconnect,
+            files::computer_pick,
+            files::computer_give,
+            files::computer_save,
+            files::computer_stop,
             rdp::rdp_connect,
             rdp::rdp_settings,
             rdp::rdp_remembered,

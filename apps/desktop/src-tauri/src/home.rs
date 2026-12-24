@@ -85,6 +85,16 @@ impl Home {
         folders.iter().find(|folder| !in_use(folder)).unwrap_or(&self.data).clone()
     }
 
+    /// Where files from other devices go.
+    pub fn downloads(&self, app: &AppHandle) -> PathBuf {
+        let own = self.data.join("downloads");
+        if self.test {
+            return own;
+        }
+        let paths = app.path();
+        paths.download_dir().or_else(|_| paths.home_dir().map(|home| home.join("Downloads"))).unwrap_or(own)
+    }
+
     pub fn settings(&self) -> Settings {
         self.settings.lock().unwrap_or_else(PoisonError::into_inner).clone()
     }

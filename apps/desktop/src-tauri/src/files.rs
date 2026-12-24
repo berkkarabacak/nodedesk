@@ -1,0 +1,160 @@
+//! What the window asks for about files, see "Files" in docs/one-app.md.
+
+use crate::remote::{Answer, Remote};
+use nodedesk_viewer::Job;
+use nodedesk_wire::files::{clean, Source};
+use nodedesk_wire::MAX_FILES;
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
+use tauri::async_runtime::spawn_blocking;
+use tauri::{State, WebviewWindow};
+use windows_sys::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED};
+use windows_sys::Win32::UI::Controls::Dialogs::{
+    GetOpenFileNameW, OFN_ALLOWMULTISELECT, OFN_EXPLORER, OFN_FILEMUSTEXIST, OFN_HIDEREADONLY, OFN_NOCHANGEDIR,
+    OPENFILENAMEW,
+};
+
+const FOLDERS: &str = "Folders do not work yet. Pack them into a zip file first.";
+const MANY: &str = "Only the first 500 files.";
+/// Room for the names of all files that somebody can choose at once.
+const ROOM: usize = 1 << 19;
+
+/// The title and the text of the message about files from another device.
+pub fn arrival(names: &[String]) -> (String, &'static str) {
+    match names {
+        [name] => (format!("{name} was sent to this PC"), "It is in your Downloads folder."),
+        _ => (format!("{} files were sent to this PC", names.len()), "They are in your Downloads folder."),
+    }
+}
+
+/// The files among these, and what the person has to know about the rest.
+fn choose(paths: &[PathBuf]) -> (Vec<Source>, Answer) {
+    let (mut files, mut result) = (vec![], Ok(()));
+    for path in paths {
+        if files.len() == MAX_FILES {
+            result = Err(MANY.into());
+            break;
+        }
+        match Source::at(path) {
+            Ok(source) => files.push(source),
+            Err(error) => result = Err(sentence(path, error.kind())),
+        }
+    }
+    (files, result)
+}
+
+fn sentence(path: &Path, error: ErrorKind) -> String {
+    let name = clean(&path.file_name().unwrap_or_default().to_string_lossy());
+    match error {
+        ErrorKind::IsADirectory => FOLDERS.into(),
+        ErrorKind::NotFound => format!("{name} is not there any more."),
+        _ => format!("{name} could not be sent."),
+    }
+}
+
+async fn give(remote: &Remote, paths: Vec<PathBuf>) -> Answer {
+    let viewer = remote.viewer()?;
+    // A disk or another computer in the network may need a while.
+    let chosen = spawn_blocking(move || choose(&paths)).await;
+    let (files, result) = chosen.map_err(|error| error.to_string())?;
+    viewer.give(files);
+    result
+}
+
+#[tauri::command]
+pub async fn computer_give(remote: State<'_, Remote>, paths: Vec<PathBuf>) -> Answer {
+    give(&remote, paths).await
+}
+
+#[tauri::command]
+pub async fn computer_pick(remote: State<'_, Remote>, window: WebviewWindow) -> Answer {
+    let owner = window.hwnd().map_err(|error| error.to_string())?.0 as isize;
+    let picked = spawn_blocking(move || pick(owner)).await;
+    give(&remote, picked.map_err(|error| error.to_string())?).await
+}
+
+#[tauri::command]
+pub fn computer_save(remote: State<'_, Remote>, offer: u32) -> Answer {
+    remote.viewer()?.save(offer);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn computer_stop(remote: State<'_, Remote>, job: Job) -> Answer {
+    remote.viewer()?.stop(job);
+    Ok(())
+}
+
+/// Shows the window of Windows for choosing files. Returns nothing if the person closes it.
+fn pick(owner: isize) -> Vec<PathBuf> {
+    let title: Vec<u16> = "Send files\0".encode_utf16().collect();
+    let mut names = vec![0u16; ROOM];
+    // SAFETY: the texts live until the window is closed, and Windows gets the true length of `names`.
+    let chosen = unsafe {
+        let ready = CoInitializeEx(std::ptr::null(), COINIT_APARTMENTTHREADED as u32) >= 0;
+        let mut wish: OPENFILENAMEW = std::mem::zeroed();
+        wish.lStructSize = size_of::<OPENFILENAMEW>() as u32;
+        wish.hwndOwner = owner as _;
+        wish.lpstrFile = names.as_mut_ptr();
+        wish.nMaxFile = ROOM as u32;
+        wish.lpstrTitle = title.as_ptr();
+        wish.Flags = OFN_ALLOWMULTISELECT | OFN_EXPLORER | OFN_FILEMUSTEXIST | OFN_HIDEREADONLY | OFN_NOCHANGEDIR;
+        let chosen = GetOpenFileNameW(&mut wish) != 0;
+        if ready {
+            CoUninitialize();
+        }
+        chosen
+    };
+    if chosen { paths(&names) } else { vec![] }
+}
+
+/// Windows writes the whole path of a single file. Of several, it writes the folder first and then the names.
+fn paths(names: &[u16]) -> Vec<PathBuf> {
+    let mut parts = names.split(|&unit| unit == 0).take_while(|part| !part.is_empty()).map(String::from_utf16_lossy);
+    let Some(first) = parts.next().map(PathBuf::from) else { return vec![] };
+    let files: Vec<_> = parts.map(|name| first.join(name)).collect();
+    if files.is_empty() { vec![first] } else { files }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_the_person_chose_is_understood() {
+        let chosen = |text: &str| paths(&text.encode_utf16().chain([0; 9]).collect::<Vec<_>>());
+        assert_eq!(chosen("C:\\a\\b.txt"), [PathBuf::from("C:\\a\\b.txt")]);
+        assert_eq!(chosen("C:\\a\0b.txt\0Işık.txt"), [PathBuf::from("C:\\a\\b.txt"), PathBuf::from("C:\\a\\Işık.txt")]);
+        assert_eq!(chosen("D:\\\0b\0c"), [PathBuf::from("D:\\b"), PathBuf::from("D:\\c")]);
+        assert!(chosen("").is_empty());
+    }
+
+    #[test]
+    fn files_are_sent_and_the_person_hears_about_the_rest() {
+        let folder = std::env::temp_dir().join(format!("nodedesk-choose-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("a.txt"), "a").unwrap();
+        let (files, result) = choose(&[folder.join("a.txt"), folder.clone()]);
+        assert_eq!((files.len(), files[0].name.as_str(), files[0].size), (1, "a.txt", 1));
+        assert_eq!(result, Err(FOLDERS.into()));
+        assert_eq!(choose(&[folder.join("b.txt")]).1, Err("b.txt is not there any more.".into()));
+        let many = vec![folder.join("a.txt"); MAX_FILES + 1];
+        let (files, result) = choose(&many);
+        assert_eq!((files.len(), result), (MAX_FILES, Err(MANY.into())));
+        assert_eq!(choose(&many[1..]).1, Ok(()));
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn the_sentences_are_those_of_the_contract() {
+        let contract = include_str!("../../../../docs/one-app.md");
+        let line = |names: &[&str]| {
+            let (title, text) = arrival(&names.iter().map(|name| name.to_string()).collect::<Vec<_>>());
+            format!("{title}. {text}")
+        };
+        assert!(contract.contains(&line(&["{name}"])));
+        assert!(contract.contains(&line(&["a", "b"]).replace('2', "{count}")));
+        assert!(contract.contains(FOLDERS) && contract.contains(MANY));
+        assert_eq!(MANY, format!("Only the first {MAX_FILES} files."));
+    }
+}

@@ -1,6 +1,6 @@
 // The sentences of docs/one-app.md, so that the phone and the PC say the same.
 
-import type { Account, Device, Link, ScreenState, Why } from './remote'
+import type { Account, Device, Files, Link, Offer, ScreenState, Why } from './remote'
 
 const DAY = 86_400_000
 const SIGN_IN = 'Sign in with the same Google account on all your devices. They find each other by themselves.'
@@ -97,4 +97,43 @@ export function lastUsed(seconds: number | null, now = Date.now()): string {
   if (days === 1) return 'Used yesterday'
   if (days < 30) return `Used ${days} days ago`
   return `Used on ${new Date(used).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`
+}
+
+/** 1000 bytes are a KB, as on the phone. */
+export function amount(bytes: number): string {
+  if (bytes < 1000) return bytes === 1 ? '1 byte' : `${bytes} bytes`
+  const units = ['KB', 'MB', 'GB', 'TB']
+  let [value, unit] = [bytes / 1000, 0]
+  // What would be rounded to 1000 belongs to the next one.
+  while (value >= 999.5 && unit < units.length - 1) [value, unit] = [value / 1000, unit + 1]
+  return `${value < 9.95 ? Number(value.toFixed(1)) : Math.round(value)} ${units[unit]}`
+}
+
+const FOLDERS = 'Folders do not work yet. Pack them into a zip file first.'
+
+/** What the other PC offers, and what is missing in it. The first is null if there are only folders. */
+export function offered({ files, folders, more }: Offer): [string | null, string | null] {
+  const size = amount(files.reduce((sum, file) => sum + file.size, 0))
+  const what = files.length === 1 ? `${files[0].name}, ${size}` : `${files.length} files, ${size}`
+  return [files.length ? what : null, folders ? FOLDERS : more ? `Only the first ${files.length} files.` : null]
+}
+
+/** What happens with files, or how it ended. */
+export function progress(files: Files, pc: string): string {
+  const { job, name, nth, count } = files
+  const send = job === 'send'
+  if (files.state === 'moving') return `${send ? 'Sending' : 'Saving'} ${count > 1 ? `file ${nth} of ${count}` : name}…`
+  if (files.state === 'done') return `${count > 1 ? `${count} files are` : `${name} is`} in ${send ? `the Downloads folder of ${pc}` : 'your Downloads folder'}.`
+  switch (files.why) {
+    case 'full':
+      return send ? `${pc} has no space left for ${name}.` : `There is no space left for ${name}.`
+    case 'gone':
+      return `${name} is not there any more.`
+    case 'changed':
+      return `${name} changed in the meantime. Try it again.`
+    case 'lost':
+      return `The connection was lost before ${name} was complete.`
+    default:
+      return `${name} could not be ${send ? 'sent' : 'saved'}.`
+  }
 }

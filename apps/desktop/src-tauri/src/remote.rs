@@ -4,13 +4,14 @@
 use crate::home::Home;
 use crate::signin::{sentence, Membership};
 use crate::vault::{Vault, KEY};
-use crate::{autostart, key, log, toast, tray, window};
+use crate::{autostart, files, key, log, toast, tray, window};
 use nodedesk_account::{Problem, Safe, State as Signed, Status as Account};
 use nodedesk_controls::{clipboard, desk};
 use nodedesk_host::desk::ThisPc;
 use nodedesk_host::{Host, Log};
 use nodedesk_link::{id_of, Link, Net};
 use nodedesk_viewer::{Other, Overview, Stage, Viewer, Want};
+use nodedesk_wire::files::{Landing, Target};
 use nodedesk_wire::{Picture, SoundFormat, SoundPacket, ToHost, MAX_CLIPBOARD};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -30,7 +31,7 @@ const STARTUP: &str =
 /// A device that comes back this soon does not need to be announced again.
 const SHORT_BREAK: Duration = Duration::from_secs(60);
 
-type Answer<T = ()> = Result<T, String>;
+pub type Answer<T = ()> = Result<T, String>;
 type ToPage = Channel<InvokeResponseBody>;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -234,7 +235,13 @@ impl Remote {
         let changed = move |status| {
             news.send(Some(status)).ok();
         };
-        let (desk, log) = (Arc::new(ThisPc::new()), Log::new(log::say));
+        let teller = self.app.clone();
+        let arrived = move |names: &[String]| {
+            let (title, text) = files::arrival(names);
+            toast::show(&teller, &title, text);
+        };
+        let desk = Arc::new(ThisPc::new(self.home.downloads(&self.app), arrived));
+        let log = Log::new(log::say);
         let host = Host::start(link.clone(), &self.home.data, account.clone(), desk, log, changed);
         host.keep_awake(host.keeps_awake());
         // The window may have been open for a while.
@@ -262,6 +269,10 @@ impl Remote {
 
     fn member(&self) -> Answer<&Membership> {
         self.member.get().ok_or_else(|| STARTING.into())
+    }
+
+    pub fn viewer(&self) -> Answer<&Viewer> {
+        Ok(&self.engine()?.viewer)
     }
 
     fn engine(&self) -> Answer<&Engine> {
@@ -386,8 +397,9 @@ fn share(viewer: &Viewer, copied_there: Receiver<String>, seen: &Mutex<Option<cl
             }
         }
         // Half of a long text would look like all of it.
-        if let Some(text) = clipboard.changed().filter(|text| text.len() <= MAX_CLIPBOARD) {
-            viewer.send(ToHost::Clipboard { text });
+        match clipboard.changed() {
+            Some(clipboard::Copied::Text(text)) if text.len() <= MAX_CLIPBOARD => viewer.send(ToHost::Clipboard { text }),
+            _ => {}
         }
     }
 }
@@ -456,6 +468,11 @@ impl Stage for Screen {
 
     fn restart(&self) {
         self.media(4, &[]);
+    }
+
+    fn save(&self, name: &str, size: u64) -> std::io::Result<Box<dyn Target>> {
+        let folder = self.0.state::<Remote>().home.downloads(&self.0);
+        Ok(Box::new(Landing::begin(&folder, name, size)?))
     }
 }
 

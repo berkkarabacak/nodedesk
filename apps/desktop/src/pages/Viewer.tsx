@@ -1,4 +1,4 @@
-import { ArrowLeft, Lock, Maximize, Minimize, Unplug, Volume2, VolumeX } from 'lucide-react'
+import { ArrowLeft, FileUp, Lock, Maximize, Minimize, Unplug, Volume2, VolumeX } from 'lucide-react'
 import { useEffect, useReducer, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { Button, Spinner } from '../components/parts'
@@ -6,6 +6,7 @@ import { useFullScreen, type FullScreen } from '../lib/fullscreen'
 import type { Quality } from '../lib/remote'
 import { beginning, follow, open } from '../lib/session'
 import { news } from '../lib/words'
+import { useFiles } from './Files'
 import type { Pc } from './home/Devices'
 
 type Props = { pc: Pc; showing: boolean; onLeave: () => void }
@@ -45,6 +46,7 @@ function Connection({ pc, showing, full, finger, whole, toggle, onLeave, onAgain
   const text = failed ?? news(link, screen, seen, pc.name)
   const ended = failed !== null || link.state === 'ended'
   const why = link.state === 'ended' ? link.why : null
+  const files = useFiles({ pc: pc.name, view, tell })
 
   useEffect(() => {
     session.current = open(pc.id, {
@@ -131,6 +133,7 @@ function Connection({ pc, showing, full, finger, whole, toggle, onLeave, onAgain
             label="Picture" value={quality} options={qualities}
             onChange={level => { setQuality(level); session.current?.send({ t: 'quality', level }) }} onDone={back}
           />
+          {files.can && <Tool label="Send files" onClick={files.pick}><FileUp size={18} /></Tool>}
           <Tool label={sound ? 'Turn sound off' : 'Turn sound on'} onClick={() => { session.current?.sound(!sound); setSound(!sound) }}>
             {sound ? <Volume2 size={18} /> : <VolumeX size={18} />}
           </Tool>
@@ -139,6 +142,7 @@ function Connection({ pc, showing, full, finger, whole, toggle, onLeave, onAgain
           {full ? <Minimize size={18} /> : <Maximize size={18} />}
         </Tool>
       </nav>
+      {files.bars}
 
       <main
         ref={room} className="relative min-h-0 flex-1"

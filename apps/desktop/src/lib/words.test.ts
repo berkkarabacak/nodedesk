@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import type { Account, Device, Link, Problem, Why } from './remote'
-import { lastUsed, news, nobody, removing, signingIn, whereabouts, type Notice } from './words'
+import type { Account, Device, Files, Link, Problem, Trouble, Why } from './remote'
+import { amount, lastUsed, news, nobody, offered, progress, removing, signingIn, whereabouts, type Notice } from './words'
 
 /** The table of sentences in the contract, as this PC says them. */
 const agreed = new Map(
@@ -90,5 +90,30 @@ describe('Times', () => {
 
   it('does not mind a clock that is wrong', () => {
     expect(lastUsed(at(2027, 0, 5, 12), now)).toBe('Used today')
+  })
+})
+
+describe('What the window says about files', () => {
+  const files = (more: Partial<Files>) => ({ job: 'send', state: 'moving', name: 'My phone', nth: 1, count: 1, bytes: 0, size: 9, ...more }) as Files
+
+  it('uses the sentences of docs/one-app.md', () => {
+    const [send, save] = (['send', 'save'] as const).map(job => (more: Partial<Files> = {}) => progress(files({ job, ...more }), 'Office'))
+    expect(agreed.get('files: moving')).toBe(`${send()} or ${save()} For several: ${send({ nth: 2, count: 3 }).replace('2', '{nth}').replace('3', '{count}')}`)
+    expect(agreed.get('files: done')).toContain(`${send({ state: 'done' })} or ${save({ state: 'done' })} For several`)
+    for (const why of ['full', 'gone', 'changed', 'lost', 'failed'] as Trouble[]) {
+      const failed = { state: 'failed', why } as Partial<Files>
+      const sentences = [...new Set([send(failed), save(failed)])]
+      expect(sentences.join(' or '), why).toBe(agreed.get('files: ' + why))
+    }
+    expect(save({ state: 'done', count: 3 })).toBe('3 files are in your Downloads folder.')
+    expect(offered({ offer: 1, files: [], folders: true })).toEqual([null, agreed.get('a folder in it')])
+    const many = Array.from({ length: 500 }, () => ({ name: 'a', size: 2 }))
+    expect(offered({ offer: 1, files: many, more: true })).toEqual(['500 files, 1 KB', agreed.get('more than 500')])
+    expect(offered({ offer: 1, files: [{ name: 'report.pdf', size: 2_000_000 }] })).toEqual(['report.pdf, 2 MB', null])
+  })
+
+  it('says how much it is in few digits', () => {
+    const sizes = [0, 1, 999, 1000, 9_940, 9_960, 999_400, 999_600, 1_449_999, 12_345_678, 5e9, 4.2e15].map(amount)
+    expect(sizes).toEqual(['0 bytes', '1 byte', '999 bytes', '1 KB', '9.9 KB', '10 KB', '999 KB', '1 MB', '1.4 MB', '12 MB', '5 GB', '4200 TB'])
   })
 })

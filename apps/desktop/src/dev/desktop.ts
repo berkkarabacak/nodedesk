@@ -2,7 +2,7 @@
 
 import type { Channel } from '@tauri-apps/api/core'
 import { fit, type Size } from '../lib/geometry'
-import type { Display, Input, RemoteEvent, ScreenState, ToViewer, Want, Why } from '../lib/remote'
+import type { Display, Files, Input, Job, RemoteEvent, ScreenState, ToViewer, Trouble, Want, Why } from '../lib/remote'
 import type { Other } from './pretend'
 
 const displays: Display[] = [
@@ -50,7 +50,13 @@ function arrow(): ToViewer {
   return { t: 'cursorShape', width: 32, height: 32, hotX: 0, hotY: 0, rgba }
 }
 
-/** `state` is a screen state, a link state or a reason for the end: ?other=… */
+const copied = [{ name: 'report.pdf', size: 2_100_000 }, { name: 'The minutes of the meeting about the new offices in spring.docx', size: 88_000 }]
+const troubles: Trouble[] = ['full', 'gone', 'changed', 'lost', 'failed']
+
+/**
+ * `state` is a screen state, a link state, a reason for the end, or something about files: `offer`, `offers`, `folder`,
+ * or why files fail half-way: ?other=…
+ */
 export function desktop(state: string, want: Want & { events: Channel<RemoteEvent>; media: Channel<ArrayBuffer> }): Other {
   const { events, media } = want
   const tell = (message: ToViewer) => events.onmessage({ e: 'message', message })
@@ -59,6 +65,23 @@ export function desktop(state: string, want: Want & { events: Channel<RemoteEven
   let limit: Size = want
   let encoder: VideoEncoder | undefined
   let [id, waiting, key, paused] = [0, 0, true, false]
+  const moving: Partial<Record<Job, ReturnType<typeof setInterval>>> = {}
+
+  /** Files need five seconds. */
+  function move(job: Job, cancel: boolean) {
+    clearInterval(moving[job])
+    const about = { job, name: copied[0].name, nth: 1, count: 1, bytes: 0, size: copied[0].size }
+    const say = (files: Files) => events.onmessage({ e: 'files', ...files })
+    if (cancel) return say({ ...about, state: 'failed', why: 'cancelled' })
+    const why = troubles.find(trouble => trouble === state)
+    say({ ...about, state: 'moving' })
+    moving[job] = setInterval(() => {
+      about.bytes = Math.min(about.size, about.bytes + about.size / 25)
+      const end = about.bytes >= about.size * (why ? 0.5 : 1)
+      if (end) clearInterval(moving[job])
+      say(end && why ? { ...about, state: 'failed', why } : { ...about, state: end ? 'done' : 'moving' })
+    }, 200)
+  }
 
   function pack(chunk: EncodedVideoChunk) {
     const record = new Uint8Array(14 + chunk.byteLength)
@@ -107,7 +130,7 @@ export function desktop(state: string, want: Want & { events: Channel<RemoteEven
       if (state === 'connecting') return
       if (why) return events.onmessage({ e: 'link', state: 'ended', why })
       events.onmessage({ e: 'link', state: 'connected' })
-      tell({ t: 'welcome', displays, display: 1 })
+      tell({ t: 'welcome', displays, display: 1, files: true })
       tell(arrow())
       tell({ t: 'cursor', ...scene.at, shown: true })
       begin()
@@ -115,6 +138,8 @@ export function desktop(state: string, want: Want & { events: Channel<RemoteEven
     setInterval(picture, 33),
     setTimeout(() => {
       if (state === 'reconnecting') events.onmessage({ e: 'link', state })
+      const count = ['folder', 'offer', 'offers'].indexOf(state)
+      if (count >= 0) tell({ t: 'files', offer: 1, files: copied.slice(0, count), folders: state !== 'offer' })
       if (state === 'locked' || state === 'dark') tell({ t: 'screen', state: (state === 'dark' ? 'off' : state) as ScreenState })
     }, 2000),
   ]
@@ -130,6 +155,7 @@ export function desktop(state: string, want: Want & { events: Channel<RemoteEven
       if (message.t === 'size' || message.t === 'display') begin()
     },
     shown: () => void waiting--,
-    stop: () => timers.forEach(clearInterval),
+    stop: () => [...timers, ...Object.values(moving)].forEach(clearInterval),
+    files: move,
   }
 }

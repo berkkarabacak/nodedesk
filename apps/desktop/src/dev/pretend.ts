@@ -6,7 +6,7 @@
 import type { Channel } from '@tauri-apps/api/core'
 import { emit } from '@tauri-apps/api/event'
 import { mockIPC, mockWindows } from '@tauri-apps/api/mocks'
-import type { Account, Device, Problem, Remote, RemoteEvent, ToHost, Update, Want } from '../lib/remote'
+import type { Account, Device, Job, Problem, Remote, RemoteEvent, ToHost, Update, Want } from '../lib/remote'
 
 const daysAgo = (days: number) => Math.round(Date.now() / 1000 - days * 86_400)
 
@@ -62,9 +62,9 @@ const later: Record<string, (remote: Remote) => Partial<Remote>> = {
 
 export type Args = Want & {
   id: string; name: string; pc: string | null; on: boolean; keepAwake: boolean; startWithWindows: boolean
-  message: ToHost; events: Channel<RemoteEvent>; media: Channel<ArrayBuffer>
+  paths: string[]; offer: number; job: Job; message: ToHost; events: Channel<RemoteEvent>; media: Channel<ArrayBuffer>
 }
-export type Other = { take(message: ToHost): void; shown(id: number): void; stop(): void }
+export type Other = { take(message: ToHost): void; shown(id: number): void; stop(): void; files?(job: Job, cancel: boolean): void }
 
 /** The person in the browser, who needs a moment. */
 let browser: ReturnType<typeof setTimeout> | undefined
@@ -109,6 +109,10 @@ export function pretend(remote = usual, connect?: (args: Args) => Other, signing
     computer_send: ({ message }) => other?.take(message),
     computer_shown: ({ id }) => other?.shown(id as unknown as number),
     computer_disconnect: () => other?.stop(),
+    computer_pick: () => other?.files?.('send', false),
+    computer_give: () => other?.files?.('send', false),
+    computer_save: () => other?.files?.('save', false),
+    computer_stop: ({ job }) => other?.files?.(job, true),
     rdp_remembered: () => lastPc,
     rdp_remember: ({ pc }) => void (lastPc = pc),
     voice_status: () => voice,

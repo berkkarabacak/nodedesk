@@ -70,8 +70,21 @@ export type ToHost =
   | { t: 'quality'; level: Quality }
   | { t: 'input'; event: Input }
 
+/** Files that somebody copied on the other PC. It is empty when something else was copied since. */
+export type Offer = {
+  offer: number
+  files: { name: string; size: number }[]
+  /** Folders were copied too. */
+  folders?: boolean
+  /** There were too many. */
+  more?: boolean
+}
+
 export type ToViewer =
-  | { t: 'welcome' | 'displays'; displays: Display[]; display: number }
+  /** `files` is missing if the other PC cannot do anything with files. */
+  | { t: 'welcome'; displays: Display[]; display: number; files?: boolean }
+  | { t: 'displays'; displays: Display[]; display: number }
+  | ({ t: 'files' } & Offer)
   | { t: 'screen'; state: ScreenState }
   | { t: 'cursor'; x: number; y: number; shown: boolean }
   | ({ t: 'cursorShape' } & Shape)
@@ -80,7 +93,23 @@ export type Why =
   | 'closed' | 'unreachable' | 'noInternet' | 'removed' | 'oldVersion' | 'off' | 'replaced' | 'endedThere'
 
 export type Link = { state: 'connecting' | 'connected' | 'reconnecting' } | { state: 'ended'; why: Why }
-export type RemoteEvent = ({ e: 'link' } & Link) | { e: 'message'; message: ToViewer }
+
+/** Files go to the other PC with `send` and come from there with `save`. */
+export type Job = 'send' | 'save'
+export type Trouble = 'cancelled' | 'full' | 'gone' | 'changed' | 'lost' | 'failed'
+/** How far the files are that somebody chose at once. */
+export type Files = {
+  job: Job
+  /** The present one, the one that failed, or the last one. */
+  name: string
+  nth: number
+  count: number
+  /** Of all together. */
+  bytes: number
+  size: number
+} & ({ state: 'moving' } | { state: 'done' } | { state: 'failed'; why: Trouble })
+
+export type RemoteEvent = ({ e: 'link' } & Link) | { e: 'message'; message: ToViewer } | ({ e: 'files' } & Files)
 
 export type Want = { width: number; height: number; fps: number; sound: boolean }
 
@@ -140,6 +169,11 @@ export const otherPc = {
   /** This picture is on the screen or was dropped. The other PC waits for it. */
   shown: (id: number) => invoke<void>('computer_shown', { id }),
   disconnect: () => forOtherPc<void>('computer_disconnect'),
+  // Choosing files takes as long as the person likes, so nothing waits for these.
+  pick: () => invoke<void>('computer_pick'),
+  give: (paths: string[]) => invoke<void>('computer_give', { paths }),
+  save: (offer: number) => invoke<void>('computer_save', { offer }),
+  stop: (job: Job) => invoke<void>('computer_stop', { job }),
 }
 
 /** Errors of the native half are finished sentences. */

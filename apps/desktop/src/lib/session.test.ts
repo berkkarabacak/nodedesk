@@ -21,6 +21,31 @@ describe('What happened', () => {
     expect(follow(view, { e: 'link', state: 'ended', why: 'off' }).link).toMatchObject({ state: 'ended', why: 'off' })
   })
 
+  it('leads to files that can be saved, and saved again if that did not work', () => {
+    const offer = { offer: 3, files: [{ name: 'a.txt', size: 5 }] }
+    const files = { e: 'files', job: 'save', name: 'a.txt', nth: 1, count: 1, bytes: 0, size: 5 } as const
+    let view = follow(beginning, welcome)
+    expect(view.files).toBe(false)
+    view = follow(view, { e: 'message', message: { t: 'welcome', displays: [screen], display: 1, files: true } })
+    view = follow(view, { e: 'message', message: { t: 'displays', displays: [screen], display: 1 } })
+    expect(view.files).toBe(true)
+    view = follow(view, { e: 'message', message: { t: 'files', ...offer } })
+    expect(view).toMatchObject({ offer, taken: false })
+    const taken = follow(follow(view, { e: 'taken' }), { ...files, state: 'moving' })
+    expect(taken).toMatchObject({ offer, taken: true, jobs: { save: { state: 'moving' } } })
+    expect(follow(taken, { ...files, state: 'done' })).toMatchObject({ offer: null, jobs: { save: { state: 'done' } } })
+    expect(follow(taken, { ...files, state: 'failed', why: 'full' })).toMatchObject({ offer, taken: false, jobs: { save: { why: 'full' } } })
+    expect(follow(taken, { ...files, state: 'failed', why: 'changed' }).offer).toBeNull()
+    const cancelled = follow(taken, { ...files, state: 'failed', why: 'cancelled' })
+    expect(cancelled).toMatchObject({ offer, taken: false })
+    expect(cancelled.jobs.save).toBeUndefined()
+    expect(follow(view, { ...files, job: 'send', state: 'done' }).offer).not.toBeNull()
+    // Something else was copied, or the connection is gone.
+    expect(follow(view, { e: 'message', message: { t: 'files', offer: 4, files: [] } }).offer).toBeNull()
+    expect(follow(view, { e: 'link', state: 'reconnecting' }).offer).toBeNull()
+    expect(follow(view, { e: 'dismissed', what: 'offer' }).offer).toBeNull()
+  })
+
   it('may be something that a newer version knows', () => {
     expect(follow(beginning, { e: 'stats' } as never)).toBe(beginning)
     expect(follow(beginning, { e: 'message', message: { t: 'clipboard' } } as never)).toBe(beginning)

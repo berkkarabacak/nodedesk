@@ -3,7 +3,9 @@ import { hands } from './hands'
 import { read } from './media'
 import { Pictures } from './pictures'
 import { Pointer } from './pointer'
-import { otherPc, sentence, type Display, type Link, type RemoteEvent, type ScreenState, type ToHost } from './remote'
+import {
+  otherPc, sentence, type Display, type Files, type Job, type Link, type Offer, type RemoteEvent, type ScreenState, type ToHost,
+} from './remote'
 import { Sound } from './sound'
 
 /** The window must keep its size for so long before the other PC is asked for pictures of that size. */
@@ -22,7 +24,12 @@ export type Parts = {
   arrow: HTMLImageElement
 }
 
-export type News = RemoteEvent | { e: 'seen' } | { e: 'failed'; sentence: string }
+export type News =
+  | RemoteEvent | { e: 'seen' } | { e: 'failed'; sentence: string }
+  /** The person saves the files that the other PC offers. */
+  | { e: 'taken' }
+  /** The person has read it. */
+  | { e: 'dismissed'; what: 'offer' | Job }
 
 /** What the page needs to know about the connection. */
 export type View = {
@@ -34,23 +41,48 @@ export type View = {
   seen: boolean
   /** The connection could not even begin. */
   failed: string | null
+  /** The other PC knows what to do with files. */
+  files: boolean
+  offer: Offer | null
+  /** The files of the offer are on their way, so there is nothing to ask. */
+  taken: boolean
+  jobs: Partial<Record<Job, Files>>
 }
 
 export const beginning: View = {
   link: { state: 'connecting' }, screen: 'shown', displays: [], display: 0, seen: false, failed: null,
+  files: false, offer: null, taken: false, jobs: {},
 }
 
 export function follow(view: View, news: News): View {
   switch (news.e) {
     case 'link':
-      return { ...view, link: news }
+      // What the other PC offered is over with the connection.
+      return news.state === 'connected' ? { ...view, link: news } : { ...view, link: news, offer: null }
     case 'seen':
       return { ...view, seen: true }
     case 'failed':
       return { ...view, failed: news.sentence }
-    case 'message':
-      if ('displays' in news.message) return { ...view, displays: news.message.displays, display: news.message.display }
-      return news.message.t === 'screen' ? { ...view, screen: news.message.state } : view
+    case 'files': {
+      const jobs = { ...view.jobs, [news.job]: news }
+      if (news.state === 'failed' && news.why === 'cancelled') delete jobs[news.job]
+      if (news.job === 'send' || news.state === 'moving') return { ...view, jobs }
+      // What was not saved can be saved again, unless it is not the same any more.
+      const over = news.state === 'done' || news.why === 'gone' || news.why === 'changed'
+      return { ...view, jobs, taken: false, offer: view.taken && over ? null : view.offer }
+    }
+    case 'taken':
+      return { ...view, taken: true }
+    case 'dismissed':
+      return news.what === 'offer' ? { ...view, offer: null } : { ...view, jobs: { ...view.jobs, [news.what]: undefined } }
+    case 'message': {
+      const { message } = news
+      if (message.t === 'files') return { ...view, taken: false, offer: message.files.length || message.folders ? message : null }
+      if (message.t === 'screen') return { ...view, screen: message.state }
+      if (!('displays' in message)) return view
+      const files = message.t === 'welcome' ? message.files === true : view.files
+      return { ...view, displays: message.displays, display: message.display, files }
+    }
     default:
       return view
   }
