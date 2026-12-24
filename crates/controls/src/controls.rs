@@ -1,6 +1,6 @@
 //! Pointer and keyboard.
 
-use crate::front::{above_at, is_shut, Front, Way};
+use crate::front::{above_at, Front, Way};
 use crate::out::Out;
 use crate::win::{RealPixels, Screen};
 use nodedesk_wire::{Button, Input, ToViewer};
@@ -156,9 +156,9 @@ impl Controls {
                 "The part for programs that run as administrator did not start"
             });
         }
-        // Letting go counts where the button is, also if another window is still in front.
-        let there = matches!(input, Input::Button { .. } | Input::Wheel { .. }) && pointer().is_some_and(above_at);
-        if self.out.go_through(self.person && (there || is_shut())) {
+        // All of it takes one way, whatever is in front. A window comes to the front a moment after the click, so
+        // choosing for each window would tear a drag or a shortcut apart.
+        if self.out.go_through(self.person) {
             return;
         }
         match self.front.clear() {
@@ -170,7 +170,7 @@ impl Controls {
             }
         }
         let lost = match input {
-            Input::Button { down: true, .. } | Input::Wheel { .. } => there,
+            Input::Button { down: true, .. } | Input::Wheel { .. } => pointer().is_some_and(above_at),
             Input::Key { vk, down: true } => writes(*vk, &self.keys) && self.front.is_empty(),
             Input::Text { .. } => self.front.is_empty(),
             _ => false,
@@ -184,7 +184,7 @@ impl Controls {
     pub fn release(&mut self) {
         if !(self.keys.is_empty() && self.buttons.is_empty()) {
             let _pixels = RealPixels::here();
-            if !self.out.go_through(is_shut()) {
+            if !self.out.go_through(true) {
                 self.front.clear();
             }
         }

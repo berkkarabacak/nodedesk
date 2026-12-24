@@ -70,12 +70,6 @@ fn takes_input() -> bool {
     unsafe { GetCursorPos(&mut at).is_err() || SetCursorPos(at.x, at.y).is_ok() }
 }
 
-/// The window in front belongs to a program with more rights, so nothing that this program sends arrives.
-pub fn is_shut() -> bool {
-    // SAFETY: only asks for a number.
-    !takes_input() && above(unsafe { GetForegroundWindow() })
-}
-
 /// The window at this pixel belongs to a program with more rights than this one. Needs [`crate::win::RealPixels`].
 pub fn above_at((x, y): (i32, i32)) -> bool {
     // SAFETY: only asks for a number.

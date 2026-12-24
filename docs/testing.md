@@ -51,7 +51,10 @@ New are the optional part for programs that run as administrator and shorter tim
 - **The switch** and its question were seen in the PC app's window with a pretended engine, also without the approval of Windows.
 - **Updates.** The owner's laptop had installed 2.0.0-preview.3 and preview.4 by itself, 20 seconds after each was ready. It found them late, because it looked only every six hours. Now it looks every 30 minutes.
 
-Not tried yet: a click in a real window of a program that runs as administrator. `the_real_task_manager_can_be_used` in `crates/controls/tests/desktop` does that, but it needs a PC that nobody uses meanwhile.
+- **In the real Task Manager** on a laptop with Windows 11: without the part its window did not move. With it, the mouse dragged the window by exactly 120 pixels and Alt+F4 closed it. The AI helper could not move it. This is a test now, `the_real_task_manager_can_be_used` in `crates/controls/tests/desktop`.
+- **Found and repaired:** right after a click the window is not in front yet. NodeDesk chose the usual way again for that moment and tore the drag apart. Now everything that a person does takes the same way.
+
+Not tried yet: the same from another device, and turning it on in the installed app.
 
 ### 24 December 2026, version 2.0.0-preview.5
 

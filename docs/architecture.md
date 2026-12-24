@@ -35,7 +35,7 @@ What the person writes arrives at the PC as a `helper` message. [`crates/helper`
 
 ## Programs that run as administrator
 
-Windows keeps input away from them, unless it comes from a program with as many rights. So there is an optional small program, [`crates/admin`](../crates/admin/src/lib.rs), that a task of Windows starts with these rights while a device is connected. [`Controls`](../crates/controls/src/controls.rs) looks before every input which window it is for and chooses the way in [`out.rs`](../crates/controls/src/out.rs): straight to Windows, or through that program. Input of the helper always goes straight.
+Windows keeps input away from them, unless it comes from a program with as many rights. So there is an optional small program, [`crates/admin`](../crates/admin/src/lib.rs), that a task of Windows starts with these rights while a device is connected. [`Controls`](../crates/controls/src/controls.rs) sends what the person does through that program while it is there, and otherwise straight to Windows ([`out.rs`](../crates/controls/src/out.rs)). What the helper does always goes straight.
 
 ## Threads and blocking
 

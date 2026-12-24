@@ -649,6 +649,9 @@ fn the_real_task_manager_can_be_used() {
 
     hand.go(before.0 + 200, before.1 + 24);
     hand.click();
+    // Keys go to the window in front, and it gets there a moment after the click.
+    wait("the Task Manager in front", || unsafe { GetForegroundWindow() } == window);
+    std::thread::sleep(Duration::from_millis(300));
     for (key, down) in [(VK_MENU, true), (VK_F4, true), (VK_F4, false), (VK_MENU, false)] {
         hand.key(key, down);
     }
