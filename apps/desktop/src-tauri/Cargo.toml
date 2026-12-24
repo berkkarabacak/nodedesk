@@ -1,6 +1,6 @@
 [package]
 name = "nodedesk"
-version = "2.0.0-preview.2"
+version = "2.0.0-preview.3"
 description = "NodeDesk"
 authors = ["NodeDesk contributors"]
 edition = "2021"

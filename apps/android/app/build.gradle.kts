@@ -21,8 +21,8 @@ android {
         applicationId = "dev.nodedesk.app"
         minSdk = 28
         targetSdk = 36
-        versionCode = 20002
-        versionName = "2.0.0-preview.2"
+        versionCode = 20003
+        versionName = "2.0.0-preview.3"
         // Those the engine is built for. An older phone must not get an app without it.
         ndk.abiFilters += Engine.TARGETS.keys
         buildConfigField("String", "GOOGLE", google?.let { "\"$it\"" } ?: "null")
