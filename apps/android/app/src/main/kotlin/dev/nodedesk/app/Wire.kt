@@ -54,6 +54,12 @@ object Say {
     fun display(id: Long) = message("display", "id", id)
     fun quality(level: Quality) = message("quality", "level", level.wire)
     fun clipboard(text: String) = message("clipboard", "text", text)
+
+    /** To the helper on the PC: something to do, or an answer. */
+    fun tell(text: String) = order("say", text)
+    fun goOn() = order("go")
+    fun stop() = order("stop")
+    private fun order(kind: String, text: String? = null) = message("helper", "order", JSONObject().put("k", kind).put("text", text))
 }
 
 enum class AccountState { Out, Opening, In }
@@ -91,6 +97,12 @@ enum class Trouble { Cancelled, Full, Gone, Changed, Lost, Failed }
 
 data class Listed(val name: String, val size: Long)
 
+/** What the helper does: the AI on the PC that the person can tell what to do. */
+enum class HelperState { Off, Ready, Working, Paused }
+
+/** Who says a line of the conversation with the helper. A step is what it does at the moment. */
+enum class Who { Person, Helper, Step, Problem }
+
 /** What the pointer looks like, in pixels of the PC's screen. */
 class Shape(val width: Int, val height: Int, val hotX: Int, val hotY: Int, val colors: IntArray)
 
@@ -126,6 +138,12 @@ sealed interface Event {
         /** There were too many. */
         val more: Boolean,
     ) : Event
+
+    /** A PC that never says this has no helper. */
+    data class Helper(val state: HelperState) : Event
+
+    /** With [first], nothing that was said before counts any more. */
+    data class HelperLine(val first: Boolean, val who: Who, val text: String) : Event
 
     /** How far the files are that somebody chose at once. */
     data class Files(
@@ -182,6 +200,8 @@ private fun message(it: JSONObject): Event? = when (it.getString("t")) {
     "cursor" -> Event.Cursor(it.getInt("x"), it.getInt("y"), it.getBoolean("shown"))
     "cursorShape" -> shape(it)?.let(Event::CursorShape)
     "clipboard" -> Event.Clipboard(it.getString("text"))
+    "helper" -> named<HelperState>(it.getString("state"))?.let(Event::Helper)
+    "helperLine" -> Event.HelperLine(it.optBoolean("first"), named<Who>(it.optString("who")) ?: Who.Helper, it.getString("text"))
     else -> null
 }
 

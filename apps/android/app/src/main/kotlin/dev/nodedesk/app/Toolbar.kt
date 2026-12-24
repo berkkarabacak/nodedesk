@@ -212,6 +212,7 @@ private fun Main(
         add { ToolTile(R.drawable.ic_keyboard, R.string.keyboard, it) { close(); view.type(!view.typing) } }
         add { ToolTile(R.drawable.ic_paste, R.string.paste, it) { close(); model.notice = paste(context, model, view) } }
         if (remote.files) add { ToolTile(R.drawable.ic_files, R.string.files, it) { close(); choose() } }
+        if (remote.helper != null) add { ToolTile(R.drawable.ic_helper, R.string.helper, it) { close(); view.type(false); remote.helperOpen = true } }
         add { ToolTile(R.drawable.ic_quality, R.string.quality, it) { turn(Part.Quality) } }
         if (remote.displays.size > 1) add { ToolTile(R.drawable.ic_screens, R.string.screens, it) { turn(Part.Screens) } }
         add {

@@ -51,10 +51,12 @@ export function Helper({ pc, state, lines, there, give, onClose, onDone }: Props
         <Button look="text" aria-label="Close" title="Close" onClick={onClose} className="!px-2.5"><X size={17} /></Button>
       </div>
       <div ref={list} role="log" tabIndex={0} className="min-h-0 flex-1 space-y-2.5 overflow-y-auto px-4 py-2">
-        {!lines.length && <p className="leading-relaxed text-quiet">{helping(state === 'off' ? state : 'ready', pc)}</p>}
         {lines.map(({ who, text }, n) => (
           <p key={n} className={`cursor-text select-text whitespace-pre-wrap break-words ${looks[who] ?? looks.helper}`}>{text}</p>
         ))}
+        {(state === 'off' || !lines.length) && (
+          <p className="leading-relaxed text-quiet">{helping(state === 'off' ? state : 'ready', pc)}</p>
+        )}
       </div>
       {state !== 'off' && (
         <form onSubmit={send} className="space-y-2.5 border-t border-line p-3">

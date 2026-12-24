@@ -39,6 +39,9 @@ class WireTest {
         assertJson("""{"t":"display","id":4294967295}""", Say.display(4294967295))
         assertJson("""{"t":"quality","level":"saver"}""", Say.quality(Quality.Saver))
         assertJson("""{"t":"clipboard","text":"a\nb"}""", Say.clipboard("a\nb"))
+        assertJson("""{"t":"helper","order":{"k":"say","text":"Open \"Mail\""}}""", Say.tell("Open \"Mail\""))
+        assertJson("""{"t":"helper","order":{"k":"go"}}""", Say.goOn())
+        assertJson("""{"t":"helper","order":{"k":"stop"}}""", Say.stop())
     }
 
     @Test
@@ -60,6 +63,9 @@ class WireTest {
         assertEquals(Event.Admin(true), said("""{"t":"admin","all":true}"""))
         assertEquals(Event.Cursor(7, 9, true), said("""{"t":"cursor","x":7,"y":9,"shown":true}"""))
         assertEquals(Event.Clipboard("hi"), said("""{"t":"clipboard","text":"hi"}"""))
+        assertEquals(Event.Helper(HelperState.Paused), said("""{"t":"helper","state":"paused"}"""))
+        assertEquals(Event.HelperLine(true, Who.Step, "Clicks"), said("""{"t":"helperLine","first":true,"who":"step","text":"Clicks"}"""))
+        assertEquals("a newer kind", Event.HelperLine(false, Who.Helper, "Meow"), said("""{"t":"helperLine","who":"cat","text":"Meow"}"""))
         val listed = listOf(Listed("a.txt", 5_000_000_000))
         assertEquals(Event.Offer(3, listed, true, false), said("""{"t":"files","offer":3,"files":[{"name":"a.txt","size":5000000000}],"folders":true}"""))
         assertEquals(Event.Offer(-1, listOf(), false, false), said("""{"t":"files","offer":4294967295,"files":[]}"""))
@@ -84,7 +90,8 @@ class WireTest {
     fun whatIsNewOrDamagedIsIgnored() {
         for (json in listOf(
             "", "[]", "{}", """{"e":"smell","of":"coffee"}""", """{"e":"link","state":"sleeping"}""",
-            """{"e":"message","message":{"t":"teleport"}}""", """{"e":"message","message":{"t":"picture","width":0,"height":5}}""",
+            """{"e":"message","message":{"t":"teleport"}}""", """{"e":"message","message":{"t":"helper","state":"asleep"}}""",
+            """{"e":"message","message":{"t":"picture","width":0,"height":5}}""",
             """{"e":"message","message":{"t":"cursorShape","width":9999,"height":9,"hotX":0,"hotY":0,"rgba":"AAAA"}}""",
             """{"e":"message","message":{"t":"cursorShape","width":1,"height":1,"hotX":0,"hotY":0,"rgba":"??"}}""",
         )) assertNull(json, event(json))

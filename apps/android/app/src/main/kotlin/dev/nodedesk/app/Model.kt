@@ -18,6 +18,9 @@ enum class Speed(val below: Int) { Good(150), Slow(400), VerySlow(Int.MAX_VALUE)
 /** The largest picture this phone can use, and how many a second. */
 class Glass(val edge: Int, val fps: Int)
 
+/** So many lines of the conversation with the helper are kept, as on the PC. */
+private const val LINES = 300
+
 /** The connection to one PC. */
 class Remote(val id: String, val name: String) {
     var link by mutableStateOf(LinkState.Connecting)
@@ -38,6 +41,19 @@ class Remote(val id: String, val name: String) {
 
     /** One that this phone could not even open. */
     var unread by mutableStateOf<String?>(null)
+
+    /** `null` if the PC has no helper. */
+    var helper by mutableStateOf<HelperState?>(null)
+    var said by mutableStateOf(emptyList<Event.HelperLine>())
+
+    /** What the person sees of the helper: everything, or only what it does at the moment. */
+    var helperOpen by mutableStateOf(false)
+
+    /** What the person has written for it and not sent yet. */
+    var draft by mutableStateOf("")
+
+    /** The helper waits for a yes or a no. */
+    val asked get() = helper == HelperState.Ready && asks(said)
 
     /** The person sees the PC and can use it. */
     val usable get() = link == LinkState.Connected && screen == ScreenState.Shown && picture != null
@@ -213,10 +229,11 @@ class Model(
 
     /** Returns false if the text is too long for the PC. */
     fun giveClipboard(text: String): Boolean {
-        val bytes = text.toByteArray()
-        // Reading the bytes again replaces half characters, which cannot be sent.
-        return (bytes.size <= MAX_CLIPBOARD).also { fits -> if (fits) engine.send(Say.clipboard(String(bytes))) }
+        return (text.toByteArray().size <= MAX_CLIPBOARD).also { fits -> if (fits) engine.send(Say.clipboard(whole(text))) }
     }
+
+    /** Half characters cannot be sent. Writing the text as bytes replaces them. */
+    private fun whole(text: String) = String(text.toByteArray())
 
     /** `unread` is the name of one that could not be opened. */
     fun sendFiles(files: List<Opened>, unread: String?) {
@@ -236,6 +253,23 @@ class Model(
     }
 
     fun cancelFiles(job: Job) = engine.cancelFiles(job.name.lowercase())
+
+    /** Tells the helper on the PC what to do, or answers it. */
+    fun tell(text: String) = engine.send(Say.tell(whole(text.trim())))
+
+    fun helperGoesOn() = engine.send(Say.goOn())
+
+    fun stopHelper() = engine.send(Say.stop())
+
+    /** The person speaks to the phone. The sound of the PC would get in between. */
+    fun listen() = engine.send(Say.sound(false))
+
+    /** What the phone has understood, or `null`. The person can still change it. */
+    fun heard(text: String?) {
+        val remote = remote ?: return
+        engine.send(Say.sound(choices.sound))
+        if (text != null) remote.draft = "${remote.draft} $text".trim()
+    }
 
     /** Nobody sees the app any more. */
     fun away() {
@@ -293,6 +327,8 @@ class Model(
                 remote.forgetTimes()
                 // What the PC offered is over with the connection.
                 if (event.state != LinkState.Connected) remote.offer = null
+                // The helper tells again what was said.
+                else remote.said = emptyList()
                 if (event.why == Why.Closed) leave()
             }
             is Event.Stats -> remote.measured(event.ms)
@@ -325,6 +361,12 @@ class Model(
                 remote.offer = event.takeIf { saves && (it.files.isNotEmpty() || it.folders) }
             }
             is Event.Files -> on(remote, event)
+            is Event.Helper -> {
+                // Whoever has closed it still wants to know how it ended.
+                if (remote.helper == HelperState.Working && event.state == HelperState.Ready) remote.helperOpen = true
+                remote.helper = event.state
+            }
+            is Event.HelperLine -> remote.said = ((if (event.first) emptyList() else remote.said) + event).takeLast(LINES)
             else -> {}
         }
     }

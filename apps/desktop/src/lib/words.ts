@@ -109,7 +109,7 @@ export function helping(state: HelperState, pc: string): string {
 /** The last thing that the helper said is a question, and nobody has answered it. */
 export function asks(lines: HelperLine[]): boolean {
   const said = lines.filter(({ who }) => who === 'helper' || who === 'person').pop()
-  return said?.who === 'helper' && said.text.trimEnd().endsWith('?')
+  return said?.who === 'helper' && /[?？؟]$/.test(said.text.trimEnd())
 }
 
 /** `seconds` since 1970, as the native half counts. */

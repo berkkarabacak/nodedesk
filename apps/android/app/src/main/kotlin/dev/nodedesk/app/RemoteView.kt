@@ -291,6 +291,12 @@ class RemoteView(context: Context, private val model: Model, private val remote:
         }
     }
 
+    /** The person has written something for the phone itself. From now on the keys are for the PC again. */
+    fun takeKeys() {
+        requestFocus()
+        context.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(windowToken, 0)
+    }
+
     override fun onCheckIsTextEditor() = typing
     override fun onCreateInputConnection(info: EditorInfo): InputConnection? = if (typing) writer.connect(info) else null
 

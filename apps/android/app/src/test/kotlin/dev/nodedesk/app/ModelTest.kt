@@ -141,6 +141,55 @@ class ModelTest {
         assertNull(model.remote!!.unread)
     }
 
+    private fun line(who: Who, text: String, first: Boolean = false) = Event.HelperLine(first, who, text)
+
+    @Test
+    fun theHelperOfThePcDoesWhatThePersonSays() {
+        model.connect("a")
+        link(LinkState.Connecting)
+        link(LinkState.Connected)
+        val remote = model.remote!!
+        assertNull("an older PC has none", remote.helper)
+        model.on(Event.Helper(HelperState.Ready))
+        assertFalse(remote.helperOpen)
+        engine.calls.clear()
+        model.tell(" Open the \ud83d mail ")
+        assertEquals("half characters cannot be sent", listOf(Say.tell("Open the ? mail")), engine.calls)
+        model.on(line(Who.Person, "Open the mail", first = true))
+        model.on(Event.Helper(HelperState.Working))
+        model.on(line(Who.Step, "Clicks"))
+        model.on(Event.Helper(HelperState.Paused))
+        model.on(Event.Helper(HelperState.Working))
+        assertFalse("only what it does at the moment is shown", remote.helperOpen)
+        model.on(line(Who.Helper, "Shall I answer it?"))
+        assertFalse("it still works", remote.asked)
+        model.on(Event.Helper(HelperState.Ready))
+        assertTrue(remote.asked)
+        assertTrue("the person sees how it ended", remote.helperOpen)
+        assertEquals(3, remote.said.size)
+        model.on(line(Who.Person, "Something else", first = true))
+        assertEquals(listOf("Something else"), remote.said.map { it.text })
+        link(LinkState.Reconnecting)
+        assertEquals("the last words stay until the PC is there again", 1, remote.said.size)
+        link(LinkState.Connected)
+        repeat(400) { model.on(line(Who.Step, "$it")) }
+        assertEquals("the oldest ones are forgotten", listOf("100", "399"), listOf(remote.said.first().text, remote.said.last().text))
+    }
+
+    @Test
+    fun whatThePersonSpeaksCanBeChangedBeforeItIsSent() {
+        model.heard("nobody is there")
+        model.connect("a")
+        engine.calls.clear()
+        val remote = model.remote!!
+        model.listen()
+        model.heard("open the mail")
+        assertEquals("the PC is quiet in the meantime", listOf(Say.sound(false), Say.sound(true)), engine.calls)
+        model.heard(null)
+        model.heard("and read it to me")
+        assertEquals("open the mail and read it to me", remote.draft)
+    }
+
     @Test
     fun aPhoneThatCannotSaveIsNotAsked() {
         val old = Model(engine, google, Choices(saved), { Glass(2712, 120) }, copied::add, false)

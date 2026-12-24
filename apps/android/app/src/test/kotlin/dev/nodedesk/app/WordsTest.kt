@@ -1,7 +1,9 @@
 package dev.nodedesk.app
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.w3c.dom.Element
 import java.io.File
@@ -43,6 +45,7 @@ class WordsTest {
             for (state in listOf(LinkState.Connecting, LinkState.Reconnecting)) put(state.wire, says(sentence(remote.apply { link = state })))
             remote.link = LinkState.Connected
             for (state in listOf(ScreenState.Locked, ScreenState.Off)) put("screen: ${state.wire}", says(sentence(remote.apply { screen = state })))
+            for (state in HelperState.entries) put("helper: ${state.wire}", says(words(state, "{pc}")))
             put("admin", says(R.string.notice_admin))
             put("admin: all", says(R.string.notice_admin_all))
             fun files(state: Going, why: Trouble? = null, count: Int = 1) = Job.entries.map {
@@ -61,6 +64,17 @@ class WordsTest {
             )
         }
         assertEquals(contract.toSortedMap().entries.joinToString("\n"), app.toSortedMap().entries.joinToString("\n"))
+    }
+
+    @Test
+    fun aQuestionOfTheHelperWaitsForItsAnswer() {
+        fun line(who: Who, text: String) = Event.HelperLine(false, who, text)
+        val question = line(Who.Helper, "Shall I send it?\n")
+        assertTrue(asks(listOf(line(Who.Person, "Write to Ann"), question)))
+        assertTrue("what it cost comes after that", asks(listOf(question, line(Who.Step, "About 3 cents"))))
+        assertFalse(asks(listOf(question, line(Who.Person, "Yes"))))
+        assertFalse(asks(listOf(question, line(Who.Helper, "It is sent."))))
+        assertFalse(asks(emptyList()))
     }
 
     @Test

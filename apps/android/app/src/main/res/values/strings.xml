@@ -103,6 +103,23 @@
     <string name="files_not_saved">%s could not be saved.</string>
     <string name="dismiss">Dismiss</string>
 
+    <!-- The helper: an AI on the PC that does what the person says. What it says itself comes from the PC. -->
+    <string name="helper">AI helper</string>
+    <string name="helper_off">The helper is turned off on %s. Turn it on in NodeDesk there, under Settings.</string>
+    <string name="helper_ready">Say what you want done on %1$s. An AI does it while you watch. It can make mistakes: stop it at any time, or use %1$s yourself and it pauses. While it works, pictures of the whole screen go to the AI service.</string>
+    <string name="helper_working">Working…</string>
+    <string name="helper_paused">Paused, so that you can use %s yourself.</string>
+    <string name="helper_field">What the helper should do</string>
+    <string name="helper_example">For example: Open the newest file in Downloads</string>
+    <string name="helper_go_on">Continue</string>
+    <string name="helper_stop">Stop</string>
+    <string name="yes">Yes</string>
+    <string name="no">No</string>
+    <string name="send">Send</string>
+    <string name="speak">Speak</string>
+    <string name="close">Close</string>
+    <string name="notice_no_speech">This phone cannot turn speech into text.</string>
+
     <!-- The toolbar -->
     <string name="files">Send files</string>
     <string name="toolbar_open">Open the toolbar</string>

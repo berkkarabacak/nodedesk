@@ -33,7 +33,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
 @Composable
-fun Pages(model: Model?, choose: () -> Unit) = Box(Modifier.fillMaxSize().background(Background)) {
+fun Pages(model: Model?, choose: () -> Unit, listen: () -> Unit) = Box(Modifier.fillMaxSize().background(Background)) {
     if (model == null) {
         return@Box Text(
             stringResource(R.string.incomplete),
@@ -55,10 +55,11 @@ fun Pages(model: Model?, choose: () -> Unit) = Box(Modifier.fillMaxSize().backgr
         when (page) {
             Page.Home -> if (account.state == AccountState.In) DevicesPage(model, account) else SignInPage(model, account)
             Page.About -> AboutPage(model, account)
-            Page.Remote -> model.remote?.let { key(it) { RemotePage(model, it, choose) } }
+            Page.Remote -> model.remote?.let { key(it) { RemotePage(model, it, choose, listen) } }
         }
     }
-    DoubleTaps(listOf(model.page, model.account.state == AccountState.In, model.remote, model.remote?.why, model.remote?.usable))
+    val remote = model.remote
+    DoubleTaps(listOf(model.page, model.account.state == AccountState.In, remote, remote?.why, remote?.usable, remote?.helperOpen, remote?.asked))
 }
 
 /** On a PC people click twice. The second tap must not hit what the first one has just put there. */

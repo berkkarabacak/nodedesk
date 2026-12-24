@@ -2,6 +2,7 @@ package dev.nodedesk.app
 
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.annotation.StringRes
@@ -14,11 +15,13 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.ime
@@ -26,6 +29,7 @@ import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -61,7 +65,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.min
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -70,7 +76,7 @@ import kotlinx.coroutines.delay
 
 /** The screen of the PC and everything that lies on it. */
 @Composable
-fun RemotePage(model: Model, remote: Remote, choose: () -> Unit) {
+fun RemotePage(model: Model, remote: Remote, choose: () -> Unit, listen: () -> Unit) {
     val context = LocalContext.current
     val view = remember { RemoteView(context, model, remote) }
     var toolbar by remember { mutableStateOf(false) }
@@ -79,8 +85,18 @@ fun RemotePage(model: Model, remote: Remote, choose: () -> Unit) {
     var wrote by remember { mutableStateOf(false) }
     val usable = remote.usable
 
+    val lying = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val helper = remote.helper
+    val talking = usable && remote.helperOpen && helper != null
+    // While the person types there is no room for it on a phone that lies.
+    val waits = helper == HelperState.Paused && !(lying && view.typing)
+    val bar = usable && !talking && (helper == HelperState.Working || waits)
+    var room by remember { mutableStateOf(IntSize.Zero) }
+    val below = if (bar || talking && !lying) room.height else 0
+    val beside = if (talking && lying) room.width else 0
+
     FullScreen()
-    Picture(view, if (view.typing) row else 0)
+    Picture(view, if (view.typing) row else 0, below, beside)
     LaunchedEffect(model.choices.touchpad) { view.touchpad(model.choices.touchpad) }
     LaunchedEffect(usable) {
         if (!usable) {
@@ -91,6 +107,7 @@ fun RemotePage(model: Model, remote: Remote, choose: () -> Unit) {
         } else if (wrote) view.type(true) // It was only a short interruption.
         else if (model.choices.firstTime("fingers")) help = true
     }
+    LaunchedEffect(view.typing) { if (view.typing) remote.helperOpen = false }
     LaunchedEffect(remote.link) { view.keepScreenOn = remote.link != LinkState.Ended }
     // The link is stuck when nothing is heard for a while.
     LaunchedEffect(remote.link, remote.heard) {
@@ -107,6 +124,7 @@ fun RemotePage(model: Model, remote: Remote, choose: () -> Unit) {
             help -> help = false
             view.typing -> view.type(false)
             toolbar -> toolbar = false
+            talking -> remote.helperOpen = false
             !usable || model.notice == R.string.notice_leave -> model.leave()
             else -> model.notice = R.string.notice_leave
         }
@@ -118,19 +136,29 @@ fun RemotePage(model: Model, remote: Remote, choose: () -> Unit) {
             remote.speed == Speed.Slow -> LinkLine(R.string.slow, Warning)
             remote.speed == Speed.VerySlow -> LinkLine(R.string.very_slow, Bad)
         }
-        if (view.typing) Column(Modifier.align(Alignment.BottomStart)) {
-            Unfinished(view.writer.unfinished)
-            KeyRow(view, Modifier.onSizeChanged { row = it.height })
+        Column(Modifier.align(Alignment.BottomCenter)) {
+            if (view.typing) Unfinished(view.writer.unfinished)
+            if (bar) HelperBar(model, remote, Modifier.align(Alignment.CenterHorizontally).onSizeChanged { room = it }.padding(8.dp))
+            if (view.typing) KeyRow(view, Modifier.onSizeChanged { row = it.height })
         }
     }
-    if (usable) {
-        val lift = with(LocalDensity.current) { if (view.typing) row.toDp() else 0.dp }
-        Toolbar(model, remote, view, toolbar, Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = lift), { toolbar = it }, choose) {
-            toolbar = false
-            help = true
-        }
-    } else Cover(model, remote)
-    FileBars(model, remote, if (model.notice == null) 56.dp else 112.dp)
+    if (talking) BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+        val wide = min(340.dp * LocalDensity.current.fontScale.coerceAtLeast(1f), maxWidth * 0.45f)
+        // The picture gets the rest, so that the person sees both.
+        val place = if (lying) Modifier.align(Alignment.CenterEnd).width(wide).fillMaxHeight()
+        else Modifier.align(Alignment.BottomCenter).widthIn(max = 600.dp).fillMaxWidth().fillMaxHeight(0.5f)
+        HelperPanel(model, remote, maxHeight < 280.dp, listen, view::takeKeys, place.onSizeChanged { room = it }.padding(8.dp))
+    }
+    Box(Modifier.fillMaxSize().padding(end = with(LocalDensity.current) { beside.toDp() })) {
+        if (usable) {
+            val lift = with(LocalDensity.current) { (below + if (view.typing) row else 0).toDp() }
+            Toolbar(model, remote, view, toolbar, Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = lift), { toolbar = it }, choose) {
+                toolbar = false
+                help = true
+            }
+        } else Cover(model, remote)
+        FileBars(model, remote, if (model.notice == null) 56.dp else 112.dp)
+    }
     if (help) Help(model.choices.touchpad) { help = false }
     Notice(model.notice)
 }
@@ -149,7 +177,7 @@ private fun FullScreen() {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Picture(view: RemoteView, row: Int) {
+private fun Picture(view: RemoteView, row: Int, below: Int, beside: Int) {
     val density = LocalDensity.current
     val direction = LocalLayoutDirection.current
     val camera = WindowInsets.displayCutout
@@ -169,9 +197,9 @@ private fun Picture(view: RemoteView, row: Int) {
     AndroidView({ view }, Modifier.fillMaxSize()) {
         val insets = Box(
             camera.getLeft(density, direction).toFloat(), camera.getTop(density).toFloat(),
-            camera.getRight(density, direction).toFloat(), camera.getBottom(density).toFloat(),
+            (camera.getRight(density, direction) + beside).toFloat(), (camera.getBottom(density) + below).toFloat(),
         )
-        it.room(insets, (keyboard + row).toFloat())
+        it.room(insets, (keyboard + row + below).toFloat())
     }
 }
 

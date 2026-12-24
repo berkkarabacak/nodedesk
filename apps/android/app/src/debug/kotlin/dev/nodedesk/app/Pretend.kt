@@ -159,6 +159,8 @@ object Pretend : Engine {
             message("""{"t":"picture","width":1920,"height":1200}""")
             message("""{"t":"screen","state":"shown"}""")
             message(pointer())
+            said = false
+            helper("ready")
             follow()
             stats()
         }
@@ -216,13 +218,51 @@ object Pretend : Engine {
                     message("""{"t":"displays","displays":$DISPLAYS,"display":${if (one) 1 else 2}}""")
                     message(if (one) """{"t":"picture","width":1920,"height":1200}""" else """{"t":"picture","width":1920,"height":1080}""")
                 }
+                "helper" -> order(said.getJSONObject("order"))
                 "input" -> input(said.getJSONObject("event"))
             }
         }
     }
 
+    private val steps = listOf(
+        "step" to "Clicks", "step" to "Types “Letter.txt”", "step" to "Presses Enter",
+        "helper" to "The letter is open now. Shall I send it to Ada?", "step" to "This cost about 4 US cents.",
+    )
+    private var step = 0
+    private var working = false
+
+    /** Somebody has said something to the helper. */
+    private var said = false
+
+    private fun helper(state: String) {
+        working = state == "working"
+        message("""{"t":"helper","state":"$state"}""")
+    }
+
+    private fun line(who: String, text: String) {
+        message(JSONObject().put("t", "helperLine").put("who", who).put("text", text).put("first", !said).toString())
+        said = true
+    }
+
+    private fun order(it: JSONObject) {
+        val kind = it.getString("k")
+        if (kind == "say") line("person", it.getString("text"))
+        if (kind == "stop") step = 0
+        helper(if (kind == "stop") "ready" else "working")
+        if (kind != "stop") after(1500, ::work)
+    }
+
+    /** The helper needs some time for a step, and it always does the same. */
+    private fun work() {
+        if (!working) return
+        steps[step].let { (who, text) -> line(who, text) }
+        step = (step + 1) % steps.size
+        if (step == 0) helper("ready") else after(1500, ::work)
+    }
+
     private fun input(it: JSONObject) {
         val before = Point(x, y)
+        if (working && it.getString("k") in listOf("button", "key", "wheel", "text")) helper("paused")
         when (it.getString("k")) {
             "move" -> {
                 x = it.getInt("x") * WIDTH / EDGE.toFloat()

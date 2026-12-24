@@ -43,6 +43,23 @@ fun words(why: Why) = when (why) {
     Why.EndedThere -> R.string.ended_there
 }
 
+/** What the helper of the PC is for, or what it is doing. */
+fun words(state: HelperState, pc: String) = Words(
+    when (state) {
+        HelperState.Off -> R.string.helper_off
+        HelperState.Ready -> R.string.helper_ready
+        HelperState.Working -> R.string.helper_working
+        HelperState.Paused -> R.string.helper_paused
+    },
+    pc,
+)
+
+/** The last thing that the helper said is a question, and nobody has answered it. */
+fun asks(lines: List<Event.HelperLine>): Boolean {
+    val said = lines.lastOrNull { it.who == Who.Helper || it.who == Who.Person }
+    return said?.who == Who.Helper && said.text.trimEnd().lastOrNull() in setOf('?', '？', '؟')
+}
+
 /** A sentence with names or numbers in it. */
 class Words(@param:StringRes val id: Int, vararg val about: String) {
     @Composable
