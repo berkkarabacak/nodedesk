@@ -4,7 +4,8 @@ import { read } from './media'
 import { Pictures } from './pictures'
 import { Pointer } from './pointer'
 import {
-  otherPc, sentence, type Display, type Files, type Job, type Link, type Offer, type RemoteEvent, type ScreenState, type ToHost,
+  otherPc, sentence, type Display, type Files, type HelperLine, type HelperState, type Job, type Link, type Offer,
+  type RemoteEvent, type ScreenState, type ToHost,
 } from './remote'
 import { Sound } from './sound'
 
@@ -49,18 +50,22 @@ export type View = {
   jobs: Partial<Record<Job, Files>>
   /** What the person did last did not arrive. A new one each time that happens. */
   admin: { all?: boolean } | null
+  /** Null if the other PC has none. */
+  helper: { state: HelperState; lines: HelperLine[] } | null
 }
 
 export const beginning: View = {
   link: { state: 'connecting' }, screen: 'shown', displays: [], display: 0, seen: false, failed: null,
-  files: false, offer: null, taken: false, jobs: {}, admin: null,
+  files: false, offer: null, taken: false, jobs: {}, admin: null, helper: null,
 }
 
 export function follow(view: View, news: News): View {
   switch (news.e) {
     case 'link':
       // What the other PC offered is over with the connection.
-      return news.state === 'connected' ? { ...view, link: news } : { ...view, link: news, offer: null }
+      if (news.state !== 'connected') return { ...view, link: news, offer: null }
+      // It tells again what was said.
+      return { ...view, link: news, helper: view.helper && { ...view.helper, lines: [] } }
     case 'seen':
       return { ...view, seen: true }
     case 'failed':
@@ -82,6 +87,11 @@ export function follow(view: View, news: News): View {
       if (message.t === 'files') return { ...view, taken: false, offer: message.files.length || message.folders ? message : null }
       if (message.t === 'screen') return { ...view, screen: message.state }
       if (message.t === 'admin') return { ...view, admin: message }
+      if (message.t === 'helper') return { ...view, helper: { lines: [], ...view.helper, state: message.state } }
+      if (message.t === 'helperLine') {
+        const lines = [...(message.first || !view.helper ? [] : view.helper.lines), message]
+        return { ...view, helper: { state: 'ready', ...view.helper, lines } }
+      }
       if (!('displays' in message)) return view
       const files = message.t === 'welcome' ? message.files === true : view.files
       return { ...view, displays: message.displays, display: message.display, files }

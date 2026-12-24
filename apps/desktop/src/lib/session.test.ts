@@ -46,6 +46,23 @@ describe('What happened', () => {
     expect(follow(view, { e: 'dismissed', what: 'offer' }).offer).toBeNull()
   })
 
+  it('leads to what the helper said, once', () => {
+    const say = (text: string, first?: boolean): RemoteEvent => ({ e: 'message', message: { t: 'helperLine', who: 'helper', text, first } })
+    const now = (state: 'off' | 'ready' | 'working'): RemoteEvent => ({ e: 'message', message: { t: 'helper', state } })
+    const texts = ({ helper }: typeof beginning) => helper?.lines.map(({ text }) => text)
+    let view = follow(beginning, welcome)
+    expect(view.helper).toBeNull()
+    view = [now('ready'), say('One', true), now('working'), say('Two')].reduce(follow, view)
+    expect(view.helper?.state).toBe('working')
+    expect(texts(view)).toEqual(['One', 'Two'])
+    // It says all of it again to every device that connects.
+    view = follow(follow(view, { e: 'link', state: 'reconnecting' }), { e: 'link', state: 'connected' })
+    expect(view.helper).toEqual({ state: 'working', lines: [] })
+    view = [now('working'), say('One', true), say('Two'), say('Three')].reduce(follow, view)
+    expect(texts(view)).toEqual(['One', 'Two', 'Three'])
+    expect(texts(follow(view, say('New', true)))).toEqual(['New'])
+  })
+
   it('may be something that a newer version knows', () => {
     expect(follow(beginning, { e: 'stats' } as never)).toBe(beginning)
     expect(follow(beginning, { e: 'message', message: { t: 'clipboard' } } as never)).toBe(beginning)

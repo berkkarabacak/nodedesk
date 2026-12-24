@@ -381,6 +381,8 @@ async fn trouble_is_told_in_plain_words() {
     for key in ["", " ", "a\nb"] {
         assert_eq!(check(&Service { key: key.into(), ..wrong.clone() }).await, Err(Problem::Key));
     }
+    let everywhere = Service { key: "everywhere".into(), ..wrong.clone() };
+    assert_eq!(check(&everywhere).await, Err(Problem::Scope));
     assert_eq!(check(&service(&scene.server)).await, Ok(()));
     assert_eq!(check(&Service { model: "gone".into(), ..service(&scene.server) }).await, Err(Problem::Model));
     scene.helper.set(Some(wrong));

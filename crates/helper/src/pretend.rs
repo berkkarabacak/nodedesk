@@ -105,6 +105,10 @@ impl World {
         });
         let (status, body) = match head.first()?.split(' ').nth(1)?.split('?').next()? {
             _ if key.is_none_or(|key| key == "wrong") => error(401, "authentication_error", "invalid x-api-key", None),
+            _ if key == Some("everywhere") => {
+                let words = "This API key is not scoped to a workspace, so this request must include a header.";
+                error(400, "invalid_request_error", words, None)
+            }
             "/v1/messages" => self.message(serde_json::from_slice(&body).unwrap_or_default()),
             path => match path.strip_prefix("/v1/models/") {
                 Some(id) if id.starts_with("claude-") => {

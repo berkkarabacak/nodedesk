@@ -217,6 +217,11 @@ computer_give({ paths })                                   // sends files that w
 computer_save({ offer })                                   // saves everything in this offer in the Downloads folder
 computer_stop({ job })                                     // 'send' or 'save'
 computer_disconnect()
+type Helper = { on: boolean; key: boolean; model: string; models: { id: string; name: string }[] }   // of this PC. The key itself never gets to the window
+helper_status(): Helper
+helper_start({ key, model })                               // asks the AI service whether the key works, keeps it and turns the helper on
+helper_settings({ on, model })                             // with the key that is there
+helper_forget()                                            // deletes the key and turns the helper off
 type Update = { state: 'none' | 'ready' | 'installing' | 'failed'; version: string }   // a newer version, see docs/adr/0004
 update_status(): Update                                    // also sent as the event "update-changed" with an Update
 update_install()                                           // closes NodeDesk, so it only answers if it did not work
@@ -263,6 +268,10 @@ Both apps use these sentences, so that phone and PC say the same. `{pc}` is the 
 | `screen: off` | {pc} has no screen to show right now. Trying again… |
 | `admin` | Windows does not let NodeDesk click or type in this window, because its program runs as administrator. Everything else works. |
 | `admin: all` | Windows does not let NodeDesk click or type while a program that runs as administrator is in front. Someone at the PC has to close it. |
+| `helper: off` | The helper is turned off on {pc}. Turn it on in NodeDesk there, under Settings. |
+| `helper: ready` | Say what you want done on {pc}. An AI does it while you watch. It can make mistakes: stop it at any time, or use {pc} yourself and it pauses. While it works, pictures of the whole screen go to the AI service. |
+| `helper: working` | Working… |
+| `helper: paused` | Paused, so that you can use {pc} yourself. |
 | an offer of files | {name}, {size}. For several: {count} files, {size}. With the buttons Save and Dismiss |
 | files held over the picture, PC | Let go to send the files to {pc}. |
 | a folder in it | Folders do not work yet. Pack them into a zip file first. |
@@ -276,6 +285,8 @@ Both apps use these sentences, so that phone and PC say the same. `{pc}` is the 
 | `files: lost` | The connection was lost before {name} was complete. |
 | `files: failed` | {name} could not be sent. or {name} could not be saved. |
 | files arrived, message of Windows | {name} was sent to this PC. It is in your Downloads folder. For several: {count} files were sent to this PC. They are in your Downloads folder. |
+
+The sentence for `helper: ready` is there until somebody has said something. What comes as a `helperLine` is shown as it is, and the sentences for that are in `crates/helper`. If the helper ends with a question, there are buttons for Yes and No. While it works, the last step and the button Stop stay visible even if the rest is closed, and at the end the rest opens again.
 
 When Android itself reports no network, the phone says "This phone has no internet connection." in place of the sentences for `connecting`, `reconnecting` and `unreachable`. It cannot know then whether the PC would answer.
 

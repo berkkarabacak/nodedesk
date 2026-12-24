@@ -49,7 +49,7 @@ export function useFiles({ pc, view, tell }: Props) {
   const [what, missing] = offer && !taken ? offered(offer) : [null, null]
   const shown = [jobs.send, jobs.save].filter(files => files !== undefined)
   const bars = (
-    <div aria-live="polite" className="pointer-events-none absolute inset-x-4 bottom-4 z-20 flex flex-col items-center gap-2 [&>*]:pointer-events-auto">
+    <>
       {over && <Bar>Let go to send the files to {pc}.</Bar>}
       {problem && <Bar end={<Close onClick={() => setProblem('')} />}>{problem}</Bar>}
       {shown.map(files => <Job key={files.job} files={files} pc={pc} tell={tell} />)}
@@ -72,7 +72,7 @@ export function useFiles({ pc, view, tell }: Props) {
           {what ?? missing}
         </Bar>
       )}
-    </div>
+    </>
   )
   return { can, pick: () => void send(otherPc.pick), bars }
 }
@@ -96,7 +96,8 @@ function Job({ files, pc, tell }: { files: Moving; pc: string; tell: (news: News
   )
 }
 
-function Bar({ children, more, end, below }: { children: ReactNode; more?: string | null; end?: ReactNode; below?: ReactNode }) {
+/** Lies over the lower part of the picture. */
+export function Bar({ children, more, end, below }: { children: ReactNode; more?: string | null; end?: ReactNode; below?: ReactNode }) {
   return (
     // A click here must not take the keyboard away from the other PC.
     <div onMouseDown={event => event.preventDefault()} className="max-w-full rounded-card border border-line bg-card/95 px-4 py-2 shadow-2xl">

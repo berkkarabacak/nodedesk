@@ -5,6 +5,7 @@
 
 mod autostart;
 mod files;
+mod helper;
 mod home;
 mod key;
 mod log;
@@ -60,6 +61,10 @@ fn main() {
             files::computer_give,
             files::computer_save,
             files::computer_stop,
+            helper::helper_status,
+            helper::helper_start,
+            helper::helper_settings,
+            helper::helper_forget,
             rdp::rdp_connect,
             rdp::rdp_settings,
             rdp::rdp_remembered,

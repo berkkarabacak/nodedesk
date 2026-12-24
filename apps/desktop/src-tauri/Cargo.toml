@@ -8,7 +8,8 @@ license = "GPL-3.0-only"
 publish = false
 
 [features]
-# Also signs in to the pretended Google of crates/account, for trying NodeDesk out. Never part of a published version.
+# Also signs in to the pretended Google of crates/account and asks the pretended AI service of crates/helper, for
+# trying NodeDesk out. Never part of a published version.
 pretend = ["nodedesk-account/pretend"]
 
 [build-dependencies]
@@ -50,6 +51,7 @@ winreg = "0.56"
 
 [dev-dependencies]
 nodedesk-account = { path = "../../../crates/account", features = ["pretend"] }
+nodedesk-helper = { path = "../../../crates/helper", features = ["pretend"] }
 tokio = { version = "1", features = ["io-util", "rt-multi-thread"] }
 
 [profile.release]

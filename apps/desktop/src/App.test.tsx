@@ -369,7 +369,7 @@ describe('Settings', () => {
     expect(await screen.findByText('NodeDesk 2.0.0')).toBeVisible()
     expect(screen.getByRole('link', { name: 'source code' })).toHaveAttribute('href', 'https://github.com/berkkarabacak/nodedesk')
     expect(screen.getByRole('link', { name: 'privacy' })).toHaveAttribute('href', 'https://berkkarabacak.github.io/nodedesk/privacy.html')
-    for (const page of ['Voice control', 'Windows Remote Desktop', 'Licences']) {
+    for (const page of ['AI helper', 'Voice control', 'Windows Remote Desktop', 'Licences']) {
       await user.click(button(new RegExp(page)))
       expect(screen.getByRole('heading', { level: 1, name: page })).toHaveFocus()
       await user.click(button('Back'))
@@ -384,6 +384,65 @@ describe('Settings', () => {
     await user.click(button('Licences'))
     expect(screen.getByText(/GNU GENERAL PUBLIC LICENSE/)).toBeVisible()
     expect(document.querySelector('pre')?.textContent).not.toMatch(/\|---|^#|\]\(/m)
+  })
+})
+
+describe('The helper of this PC', () => {
+  const open = async () => {
+    const view = await show()
+    await view.user.click(button('Settings'))
+    await view.user.click(await screen.findByRole('button', { name: /^AI helper ?Off\./ }))
+    return { ...view, key: await screen.findByLabelText(/^Your key from Anthropic/) }
+  }
+  const on = () => screen.getByRole('switch', { name: 'Let my devices use the helper' })
+
+  it('is off until somebody has read what can go wrong and puts in a key that works', async () => {
+    const { user, asked, key } = await open()
+    const risks = within(screen.getByRole('region', { name: 'Before you turn it on' }))
+    for (const risk of [/can make mistakes/, /That is not certain/, /made to trick an AI/, /pictures of the whole screen .* go to Anthropic/, /pay Anthropic/]) {
+      expect(risks.getByText(risk)).toBeVisible()
+    }
+    expect(screen.getByRole('link', { name: 'Make a key' })).toHaveAttribute('href', 'https://platform.claude.com/keys/api-keys')
+    expect(key).toHaveAttribute('type', 'password')
+    expect(button('Turn on the helper')).toBeDisabled()
+    expect(screen.getByRole('radio', { name: /^Claude Opus/ })).toBeChecked()
+
+    await user.type(key, 'wrong')
+    await user.click(button('Turn on the helper'))
+    expect(button('Checking the key…')).toBeVisible()
+    expect(await screen.findByRole('alert')).toHaveTextContent('The AI service does not accept this key.')
+    expect(screen.queryByRole('switch')).toBeNull()
+
+    await user.clear(key)
+    await user.type(key, 'right')
+    await user.click(screen.getByRole('radio', { name: /^Claude Sonnet/ }))
+    await user.click(button('Turn on the helper'))
+    await waitFor(() => expect(on()).toBeChecked())
+    expect(asked('helper_start')[1]).toEqual({ key: 'right', model: 'claude-sonnet-5-6' })
+    expect(screen.getByText(/^The helper is on\. Open this PC on your phone/)).toBeVisible()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.queryByLabelText(/^Your key from Anthropic/)).toBeNull()
+    await user.click(button('Back'))
+    expect(await screen.findByRole('button', { name: /^AI helper ?On\./ })).toBeVisible()
+  })
+
+  it('can be turned off, changed and forgotten', async () => {
+    const { user, asked, key } = await open()
+    await user.type(key, 'right{Enter}')
+    await waitFor(() => expect(on()).toBeChecked())
+    await user.click(screen.getByRole('radio', { name: /^Claude Haiku/ }))
+    await waitFor(() => expect(screen.getByRole('radio', { name: /^Claude Haiku/ })).toBeChecked())
+    await user.click(on())
+    await waitFor(() => expect(on()).not.toBeChecked())
+    expect(asked('helper_settings')).toEqual([{ on: true, model: 'claude-haiku-5-5' }, { on: false, model: 'claude-haiku-5-5' }])
+    await user.click(button('Remove key'))
+    await user.click(button('Keep'))
+    expect(asked('helper_forget')).toEqual([])
+    await user.click(button('Remove key'))
+    await user.click(button('Remove'))
+    expect(await screen.findByLabelText(/^Your key from Anthropic/)).toHaveValue('')
+    expect(asked('helper_forget')).toHaveLength(1)
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 })
 

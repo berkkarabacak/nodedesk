@@ -2,7 +2,7 @@
 
 import type { Channel } from '@tauri-apps/api/core'
 import { fit, type Size } from '../lib/geometry'
-import type { Display, Files, Input, Job, RemoteEvent, ScreenState, ToViewer, Trouble, Want, Why } from '../lib/remote'
+import type { Display, Files, HelperLine, HelperState, Input, Job, Order, RemoteEvent, ScreenState, ToViewer, Trouble, Want, Why } from '../lib/remote'
 import type { Other } from './pretend'
 
 const displays: Display[] = [
@@ -54,8 +54,8 @@ const copied = [{ name: 'report.pdf', size: 2_100_000 }, { name: 'The minutes of
 const troubles: Trouble[] = ['full', 'gone', 'changed', 'lost', 'failed']
 
 /**
- * `state` is a screen state, a link state, a reason for the end, or something about files: `offer`, `offers`, `folder`,
- * or why files fail half-way: ?other=…
+ * `state` is a screen state, a link state, a reason for the end, something about files: `offer`, `offers`, `folder`,
+ * or why files fail half-way, or `helper-off`: ?other=…
  */
 export function desktop(state: string, want: Want & { events: Channel<RemoteEvent>; media: Channel<ArrayBuffer> }): Other {
   const { events, media } = want
@@ -81,6 +81,37 @@ export function desktop(state: string, want: Want & { events: Channel<RemoteEven
       if (end) clearInterval(moving[job])
       say(end && why ? { ...about, state: 'failed', why } : { ...about, state: end ? 'done' : 'moving' })
     }, 200)
+  }
+
+  /** The helper needs a second for a step, and it always does the same. */
+  const steps: [HelperLine['who'], string][] = [
+    ['step', 'Clicks'], ['step', 'Types “Letter.txt”'], ['step', 'Presses Enter'],
+    ['helper', 'The letter is open now. Shall I send it to Ada?'], ['step', 'This cost about 4 US cents.'],
+  ]
+  let doing: ReturnType<typeof setInterval> | undefined
+  let [begun, step] = [false, 0]
+  const now = (state: HelperState) => tell({ t: 'helper', state })
+  const say = (who: HelperLine['who'], text: string) => {
+    tell({ t: 'helperLine', who, text, first: !begun })
+    begun = true
+  }
+  function work() {
+    clearInterval(doing)
+    now('working')
+    doing = setInterval(() => {
+      say(...steps[step])
+      step = (step + 1) % steps.length
+      if (step) return
+      clearInterval(doing)
+      now('ready')
+    }, 1500)
+  }
+  function order(order: Order) {
+    if (order.k === 'say') say('person', order.text)
+    if (order.k !== 'stop') return work()
+    clearInterval(doing)
+    step = 0
+    now('ready')
   }
 
   function pack(chunk: EncodedVideoChunk) {
@@ -117,6 +148,10 @@ export function desktop(state: string, want: Want & { events: Channel<RemoteEven
   }
 
   function act(input: Input) {
+    if (doing && step && (input.k === 'button' || input.k === 'key' || input.k === 'wheel' || input.k === 'text')) {
+      clearInterval(doing)
+      now('paused')
+    }
     if (input.k === 'move') tell({ t: 'cursor', x: (scene.at.x = input.x), y: (scene.at.y = input.y), shown: true })
     if (input.k === 'button') scene.pressed = input.down
     if (input.k === 'button' && input.down && state === 'admin') tell({ t: 'admin', all: false })
@@ -134,6 +169,7 @@ export function desktop(state: string, want: Want & { events: Channel<RemoteEven
       tell({ t: 'welcome', displays, display: 1, files: true })
       tell(arrow())
       tell({ t: 'cursor', ...scene.at, shown: true })
+      now(state === 'helper-off' ? 'off' : 'ready')
       begin()
     }, 500),
     setInterval(picture, 33),
@@ -150,13 +186,14 @@ export function desktop(state: string, want: Want & { events: Channel<RemoteEven
       if (message.t === 'needKey') key = true
       if (message.t === 'pause') paused = message.on
       if (message.t === 'input') act(message.event)
+      if (message.t === 'helper') order(message.order)
       if (message.t === 'size') limit = message
       if (message.t === 'display') scene.screen = displays.find(one => one.id === message.id) ?? scene.screen
       if (message.t === 'display') tell({ t: 'displays', displays, display: message.id })
       if (message.t === 'size' || message.t === 'display') begin()
     },
     shown: () => void waiting--,
-    stop: () => [...timers, ...Object.values(moving)].forEach(clearInterval),
+    stop: () => [...timers, doing, ...Object.values(moving)].forEach(clearInterval),
     files: move,
   }
 }

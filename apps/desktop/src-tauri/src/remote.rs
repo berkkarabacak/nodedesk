@@ -4,7 +4,7 @@
 use crate::home::Home;
 use crate::signin::{sentence, Membership};
 use crate::vault::{Vault, KEY};
-use crate::{autostart, files, key, log, toast, tray, window};
+use crate::{autostart, files, helper, key, log, toast, tray, window};
 use nodedesk_account::{Problem, Safe, State as Signed, Status as Account};
 use nodedesk_controls::{clipboard, desk};
 use nodedesk_host::desk::ThisPc;
@@ -92,6 +92,8 @@ pub struct Remote {
     copied: Mutex<Option<Sender<String>>>,
     /// Knows after a short break of the connection what was copied meanwhile.
     seen: Arc<Mutex<Option<clipboard::Watch>>>,
+    /// Whoever holds this may tell the host about the helper.
+    helping: Mutex<()>,
 }
 
 /// A panic in one place must not take the whole app down with it.
@@ -112,6 +114,7 @@ pub fn start(app: &AppHandle, home: Home) {
         page: Mutex::new(None),
         copied: Mutex::new(None),
         seen: Arc::default(),
+        helping: Mutex::default(),
     });
     let (teller, opener) = (app.clone(), app.clone());
     std::thread::Builder::new().name("news".into()).spawn(move || tell(&teller, inbox)).ok();
@@ -248,7 +251,17 @@ impl Remote {
         let looking = hold(&self.looking);
         viewer.watched(*looking);
         self.engine.set(Engine { link, host, viewer }).ok();
+        self.help();
         self.refresh();
+    }
+
+    /// Passes the settings of the helper on, as soon as there is somebody to pass them to.
+    pub fn help(&self) {
+        // Whoever reads them last also passes them on last.
+        let _turn = hold(&self.helping);
+        if let Some(engine) = self.engine.get() {
+            engine.host.help(helper::service(&self.home));
+        }
     }
 
     async fn link(&self) -> Answer<Link> {

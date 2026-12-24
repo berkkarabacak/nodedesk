@@ -1,12 +1,13 @@
-import { ArrowLeft, FileUp, Lock, Maximize, Minimize, Unplug, Volume2, VolumeX } from 'lucide-react'
+import { ArrowLeft, FileUp, Lock, Maximize, Minimize, Sparkles, Unplug, Volume2, VolumeX } from 'lucide-react'
 import { useEffect, useReducer, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { Button, Spinner } from '../components/parts'
 import { useFullScreen, type FullScreen } from '../lib/fullscreen'
-import type { Quality } from '../lib/remote'
+import type { Order, Quality } from '../lib/remote'
 import { beginning, follow, open } from '../lib/session'
 import { news, refused } from '../lib/words'
 import { useFiles } from './Files'
+import { Helper, HelperBar } from './Helper'
 import type { Pc } from './home/Devices'
 
 type Props = { pc: Pc; showing: boolean; onLeave: () => void }
@@ -32,12 +33,14 @@ function Connection({ pc, showing, full, finger, whole, toggle, onLeave, onAgain
   const frame = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const field = useRef<HTMLTextAreaElement>(null)
+  const beside = useRef<HTMLDivElement>(null)
   const arrow = useRef<HTMLImageElement>(null)
   const session = useRef<ReturnType<typeof open>>(null)
   const [view, tell] = useReducer(follow, beginning)
   const [quality, setQuality] = useState<Quality>('auto')
   const [sound, setSound] = useState(true)
   const [barOpen, setBarOpen] = useState(false)
+  const [helperOpen, setHelperOpen] = useState(false)
   const [hint, setHint] = useState('')
   const hinted = useRef(false)
   const message = useRef<HTMLParagraphElement>(null)
@@ -47,6 +50,8 @@ function Connection({ pc, showing, full, finger, whole, toggle, onLeave, onAgain
   const ended = failed !== null || link.state === 'ended'
   const why = link.state === 'ended' ? link.why : null
   const files = useFiles({ pc: pc.name, view, tell })
+  const give = (order: Order) => session.current?.send({ t: 'helper', order })
+  const helper = view.helper && !ended ? { pc: pc.name, ...view.helper, there: link.state === 'connected', give } : null
 
   useEffect(() => {
     session.current = open(pc.id, {
@@ -68,13 +73,22 @@ function Connection({ pc, showing, full, finger, whole, toggle, onLeave, onAgain
   // Without a picture, nothing may reach the other PC. At the end the keyboard goes to the message and not to a
   // button, because somebody who is still typing would press it.
   useEffect(() => {
-    if (!text) field.current?.focus()
+    // Whoever is writing to the helper goes on with that.
+    if (!text) beside.current?.contains(document.activeElement) || field.current?.focus()
     else if (ended) message.current?.focus()
     else field.current?.blur()
   }, [text, ended])
 
   /** The keys go to the other PC again, unless a sentence covers it. */
   const back = () => { if (!text) field.current?.focus() }
+
+  // Whoever has closed the panel still wants to know how it ended.
+  const doing = view.helper?.state
+  const did = useRef(doing)
+  useEffect(() => {
+    if (did.current === 'working' && doing === 'ready') setHelperOpen(true)
+    did.current = doing
+  }, [doing])
 
   // The way out for somebody who has only a keyboard.
   useEffect(() => {
@@ -136,6 +150,11 @@ function Connection({ pc, showing, full, finger, whole, toggle, onLeave, onAgain
             label="Picture" value={quality} options={qualities}
             onChange={level => { setQuality(level); session.current?.send({ t: 'quality', level }) }} onDone={back}
           />
+          {helper && (
+            <Tool label="AI helper" pressed={helperOpen} onClick={() => { setHelperOpen(!helperOpen); if (helperOpen) back() }}>
+              <Sparkles size={18} />
+            </Tool>
+          )}
           {files.can && <Tool label="Send files" onClick={files.pick}><FileUp size={18} /></Tool>}
           <Tool label={sound ? 'Turn sound off' : 'Turn sound on'} onClick={() => { session.current?.sound(!sound); setSound(!sound) }}>
             {sound ? <Volume2 size={18} /> : <VolumeX size={18} />}
@@ -145,42 +164,49 @@ function Connection({ pc, showing, full, finger, whole, toggle, onLeave, onAgain
           {full ? <Minimize size={18} /> : <Maximize size={18} />}
         </Tool>
       </nav>
-      {files.bars}
-
-      <main
-        ref={room} className="relative min-h-0 flex-1"
-        onMouseDown={event => { event.preventDefault(); back() }}
-      >
-        <div ref={frame} className="absolute overflow-hidden">
-          <canvas ref={canvas} width={0} height={0} className="h-full w-full" />
-          <img ref={arrow} alt="" hidden className="pointer-events-none absolute max-w-none" />
-          <textarea
-            ref={field} tabIndex={text ? -1 : 0} autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false}
-            aria-label={`Screen of ${pc.name}. Your keys go there. Press Ctrl, Alt and Home together for the controls.`}
-            onKeyDown={event => event.key === 'Tab' && onTab()}
-            className="absolute inset-0 h-full w-full touch-none resize-none overflow-hidden bg-transparent text-transparent caret-transparent outline-none"
-          />
-        </div>
-        <div role="status">
-          {text && (
-            <div className="absolute inset-0 grid place-items-center bg-black/60 p-6">
-              <div className="w-[25rem] max-w-full rounded-card border border-line bg-card p-6 text-center shadow-2xl">
-                <Sign ended={ended} locked={!ended && link.state === 'connected' && screen === 'locked'} />
-                <p ref={message} tabIndex={-1} className="mt-3 text-balance text-base leading-relaxed outline-none">{text}</p>
-                {ended && (
-                  <div className="mt-5 flex justify-center gap-2">
-                    <Button onClick={onLeave}>Back</Button>
-                    <Button look="main" onClick={onAgain}>Try again</Button>
-                  </div>
-                )}
+      <div className="flex min-h-0 flex-1">
+        <main
+          ref={room} className="relative min-w-0 flex-1"
+          onMouseDown={event => { event.preventDefault(); back() }}
+        >
+          <div ref={frame} className="absolute overflow-hidden">
+            <canvas ref={canvas} width={0} height={0} className="h-full w-full" />
+            <img ref={arrow} alt="" hidden className="pointer-events-none absolute max-w-none" />
+            <textarea
+              ref={field} tabIndex={text ? -1 : 0} autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false}
+              aria-label={`Screen of ${pc.name}. Your keys go there. Press Ctrl, Alt and Home together for the controls.`}
+              onKeyDown={event => event.key === 'Tab' && onTab()}
+              className="absolute inset-0 h-full w-full touch-none resize-none overflow-hidden bg-transparent text-transparent caret-transparent outline-none"
+            />
+          </div>
+          <div role="status">
+            {text && (
+              <div className="absolute inset-0 grid place-items-center bg-black/60 p-6">
+                <div className="w-[25rem] max-w-full rounded-card border border-line bg-card p-6 text-center shadow-2xl">
+                  <Sign ended={ended} locked={!ended && link.state === 'connected' && screen === 'locked'} />
+                  <p ref={message} tabIndex={-1} className="mt-3 text-balance text-base leading-relaxed outline-none">{text}</p>
+                  {ended && (
+                    <div className="mt-5 flex justify-center gap-2">
+                      <Button onClick={onLeave}>Back</Button>
+                      <Button look="main" onClick={onAgain}>Try again</Button>
+                    </div>
+                  )}
+                </div>
               </div>
-            </div>
-          )}
+            )}
+          </div>
+          <p role="status" className={`${hint && !text && !(full && barShown) ? '' : 'invisible'} pointer-events-none absolute inset-x-6 top-5 mx-auto w-fit rounded-3xl border border-line bg-card/95 px-5 py-2.5 text-center shadow-2xl`}>
+            {hint}
+          </p>
+          <div aria-live="polite" className="pointer-events-none absolute inset-x-4 bottom-4 z-20 flex flex-col items-center gap-2 [&>*]:pointer-events-auto">
+            {helper && !helperOpen && <HelperBar {...helper} onOpen={() => setHelperOpen(true)} />}
+            {files.bars}
+          </div>
+        </main>
+        <div ref={beside} className="contents">
+          {helper && helperOpen && <Helper {...helper} onClose={() => { setHelperOpen(false); back() }} onDone={back} />}
         </div>
-        <p role="status" className={`${hint && !text && !(full && barShown) ? '' : 'invisible'} pointer-events-none absolute inset-x-6 top-5 mx-auto w-fit rounded-3xl border border-line bg-card/95 px-5 py-2.5 text-center shadow-2xl`}>
-          {hint}
-        </p>
-      </main>
+      </div>
     </div>
   )
 }
@@ -190,8 +216,14 @@ function Sign({ ended, locked }: { ended: boolean; locked: boolean }) {
   return <div className="flex h-7 items-center justify-center text-quiet">{Icon ? <Icon aria-hidden="true" size={24} /> : <Spinner />}</div>
 }
 
-function Tool({ label, onClick, children }: { label: string; onClick: (event: MouseEvent) => void; children: ReactNode }) {
-  return <Button look="text" aria-label={label} title={label} onClick={onClick} className="!px-2.5">{children}</Button>
+type ToolProps = { label: string; pressed?: boolean; onClick: (event: MouseEvent) => void; children: ReactNode }
+
+function Tool({ label, pressed, onClick, children }: ToolProps) {
+  return (
+    <Button look="text" aria-label={label} aria-pressed={pressed} title={label} onClick={onClick} className="!px-2.5 aria-pressed:bg-line aria-pressed:text-ink">
+      {children}
+    </Button>
+  )
 }
 
 function Choice<T extends string>({ label, value, options, onChange, onDone }: {

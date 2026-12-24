@@ -15,8 +15,13 @@ pub use nodedesk_screen::{Part, Still};
 use nodedesk_wire::{cut, Input, Order, ToViewer, MAX_LINE};
 use run::{Event, Worker};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
 use tokio::sync::oneshot;
+use tokio::time::timeout;
+
+/// Somebody waits for the answer to whether their key works.
+const PATIENCE: Duration = Duration::from_secs(20);
 
 /// Which AI does the work, and with whose key. It has no `Debug` on purpose.
 #[derive(Clone, PartialEq, Eq)]
@@ -57,7 +62,7 @@ impl Model {
 
 /// Asks the service whether this key works. It costs nothing.
 pub async fn check(service: &Service) -> Result<(), Problem> {
-    claude::check(service).await
+    timeout(PATIENCE, claude::check(service)).await.unwrap_or(Err(Problem::Unreachable))
 }
 
 /// Why the AI service is of no use at the moment.
@@ -65,6 +70,8 @@ pub async fn check(service: &Service) -> Result<(), Problem> {
 pub enum Problem {
     /// It does not know the key.
     Key,
+    /// The key is for several places of an account, and every question would have to name one.
+    Scope,
     /// Nothing is paid for any more.
     Credit,
     /// The account must not spend more.
@@ -84,7 +91,8 @@ impl Problem {
     /// For the person, wherever they are.
     pub fn line(self) -> &'static str {
         match self {
-            Self::Key => "The AI service does not accept the key. Put in a new one in NodeDesk on the PC, under Settings.",
+            Self::Key => "The AI service does not accept the key. Enter a new one in NodeDesk on the PC, under Settings.",
+            Self::Scope => "The key belongs to no workspace. Make another one at the AI service, choose a workspace for it, and enter it in NodeDesk on the PC, under Settings.",
             Self::Credit => "The credit at the AI service is used up. Add some there, then write “go on”.",
             Self::Limit => "Your account at the AI service has reached its spending limit.",
             Self::Model => "The key does not work for this model. Choose another one in NodeDesk on the PC, under Settings.",

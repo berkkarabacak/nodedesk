@@ -25,6 +25,10 @@ pub struct Settings {
     pub knows_the_icon: bool,
     /// The PC that Windows Remote Desktop opened last, if the person wants it to be remembered.
     pub last_pc: Option<String>,
+    /// The devices may give orders to the helper.
+    pub helper: bool,
+    /// The id of the AI model that works for it. `None` is the best one.
+    pub helper_model: Option<String>,
     /// The same as `start_with_windows` in version 1.
     #[serde(skip_serializing)]
     start_on_boot: Option<bool>,
@@ -76,6 +80,12 @@ impl Home {
         let file = config.join("settings.json");
         let settings = Settings::read(&file);
         Self { data, logs, test, unsure: settings.is_none(), settings: Mutex::new(settings.unwrap_or_default()), file }
+    }
+
+    /// Everything in one folder.
+    #[cfg(test)]
+    pub fn at(folder: &Path) -> Self {
+        Self::open(folder, folder.into(), folder.into(), true)
     }
 
     /// Where the browser part of a new window keeps its files. The one of a closed window needs its folder
@@ -135,7 +145,7 @@ mod tests {
     fn a_new_window_does_not_wait_until_the_closed_one_has_ended() {
         use std::os::windows::fs::OpenOptionsExt;
         let folder = std::env::temp_dir().join(format!("nodedesk-window-{}", std::process::id()));
-        let home = Home::open(&folder, folder.clone(), folder.clone(), true);
+        let home = Home::at(&folder);
         let begin = || {
             let own = home.free_folder();
             std::fs::create_dir_all(own.join("EBWebView")).unwrap();
@@ -157,7 +167,7 @@ mod tests {
     #[test]
     fn settings_survive_a_restart_and_those_of_version_1_are_understood() {
         let folder = std::env::temp_dir().join(format!("nodedesk-home-{}", std::process::id()));
-        let open = || Home::open(&folder, folder.clone(), folder.clone(), true);
+        let open = || Home::at(&folder);
         assert_eq!(open().settings(), Settings::default());
         open().change(|s| s.knows_the_icon = true).unwrap();
         assert!(open().settings().knows_the_icon);
@@ -180,7 +190,7 @@ mod tests {
     #[test]
     fn settings_that_cannot_be_saved_or_read_are_noticed() {
         let folder = std::env::temp_dir().join(format!("nodedesk-unsure-{}", std::process::id()));
-        let open = || Home::open(&folder, folder.clone(), folder.clone(), true);
+        let open = || Home::at(&folder);
         let home = open();
         assert!(!home.unsure, "the first start");
         home.change(|s| s.start_with_windows = Some(true)).unwrap();

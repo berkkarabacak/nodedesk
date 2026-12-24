@@ -1,18 +1,22 @@
 import { getVersion } from '@tauri-apps/api/app'
-import { ChevronRight, Mic, Monitor, type LucideIcon } from 'lucide-react'
+import { ChevronRight, Mic, Monitor, Sparkles, type LucideIcon } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useAttempt } from '../components/attempt'
 import { Button, card, Page, Question, Switch } from '../components/parts'
-import { account, PRIVACY, thisPc, type Remote } from '../lib/remote'
+import { account, helper, PRIVACY, thisPc, type Remote } from '../lib/remote'
 
 const SOURCE = 'https://github.com/berkkarabacak/nodedesk'
 
-type Props = { remote: Remote | null; onBack: () => void; onOpen: (page: 'voice' | 'desktop' | 'licences') => void }
+type Props = { remote: Remote | null; onBack: () => void; onOpen: (page: 'helper' | 'voice' | 'desktop' | 'licences') => void }
 
 export default function Settings({ remote, onBack, onOpen }: Props) {
   const { problem, attempt } = useAttempt()
   const [version, setVersion] = useState('')
-  useEffect(() => void getVersion().then(setVersion, () => {}), [])
+  const [helping, setHelping] = useState(false)
+  useEffect(() => {
+    void getVersion().then(setVersion, () => {})
+    void helper.status().then(({ on }) => setHelping(on), () => {})
+  }, [])
 
   return (
     <Page title="Settings" onBack={onBack}>
@@ -30,6 +34,10 @@ export default function Settings({ remote, onBack, onOpen }: Props) {
           <Switch
             label="Stay awake while plugged in" hint="Your devices cannot use a PC that is asleep or locked. Many laptops lock themselves when the screen goes off. With the lid closed, NodeDesk keeps the screen on, so the PC stays unlocked."
             on={remote.keepAwake} onChange={on => attempt(() => thisPc.settings(on, remote.startWithWindows))}
+          />
+          <Entry
+            icon={Sparkles} label="AI helper" onClick={() => onOpen('helper')}
+            hint={`${helping ? 'On.' : 'Off.'} Say what you want done on this PC, and an AI does it while you watch.`}
           />
         </Group>
       )}

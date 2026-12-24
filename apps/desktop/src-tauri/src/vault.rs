@@ -1,4 +1,4 @@
-//! The two secrets of this PC: its permanent key, and what keeps it signed in.
+//! The secrets of this PC: its permanent key, what keeps it signed in, and the person's key for the helper.
 
 use nodedesk_account::Safe;
 use std::io::{Error, ErrorKind, Result};
@@ -12,6 +12,7 @@ use windows_sys::Win32::Security::Credentials::{
 // The setup knows these names too, see `installer/windows/hooks.nsh`.
 pub const KEY: &str = "device-key.dev.nodedesk.app";
 pub const SIGN_IN: &str = "google-sign-in.dev.nodedesk.app";
+pub const HELPER: &str = "helper-key.dev.nodedesk.app";
 
 /// One entry in the credential store of Windows. It stays on this PC, also where
 /// a company lets such entries follow a person to other PCs.

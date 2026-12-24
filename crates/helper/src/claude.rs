@@ -299,6 +299,9 @@ impl Problem {
         if says("credit balance") {
             return Self::Credit;
         }
+        if says("not scoped to a workspace") {
+            return Self::Scope;
+        }
         match error.kind() {
             ApiErrorKind::Authentication => Self::Key,
             ApiErrorKind::PaymentRequired => Self::Credit,

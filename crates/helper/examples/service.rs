@@ -1,8 +1,9 @@
 //! A pretended AI service for trying the helper on this computer at no cost.
 //!
 //! `cargo run --example service -- 8900` listens on this port until it is stopped. The PC app uses it with
-//! `NODEDESK_HELPER=http://127.0.0.1:8900`, and accepts every key but `wrong`. Instead of thinking, it does what the
-//! person writes. Steps are divided by `;`, and actions that belong together by `&`:
+//! `NODEDESK_HELPER=http://127.0.0.1:8900`. It accepts every key but `wrong`, and `everywhere`, which is for several
+//! workspaces. Instead of thinking, it does what the person writes. Steps are divided by `;`, and actions that belong
+//! together by `&`:
 //!
 //! - `click 500 300`, `double 500 300`, `right 500 300`, `move 500 300`, `drag 100 100 500 300`, `scroll down`
 //! - `type hello`, `key ctrl+s`, `wait 5`, `look`, `zoom 0 0 400 200`

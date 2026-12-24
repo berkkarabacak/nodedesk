@@ -3,6 +3,7 @@ import { thisPc, type Remote } from './lib/remote'
 import { useShowing } from './lib/showing'
 import Home from './pages/Home'
 import type { Pc } from './pages/home/Devices'
+import HelperSettings from './pages/HelperSettings'
 import Licences from './pages/Licences'
 import RemoteDesktop from './pages/RemoteDesktop'
 import Settings from './pages/Settings'
@@ -12,7 +13,7 @@ import Voice from './pages/Voice'
 /** Reaching the internet takes a moment after the start. Until then it is not missing. */
 const PATIENCE = 6000
 
-type Place = 'home' | 'settings' | 'voice' | 'desktop' | 'licences' | { pc: Pc }
+type Place = 'home' | 'settings' | 'helper' | 'voice' | 'desktop' | 'licences' | { pc: Pc }
 
 export default function App() {
   const remote = useRemote()
@@ -33,6 +34,8 @@ export default function App() {
       return <Home remote={remote} offline={offline} showing={showing} onSettings={settings} onOpen={pc => setPlace({ pc })} />
     case 'settings':
       return <Settings remote={remote} onBack={home} onOpen={setPlace} />
+    case 'helper':
+      return <HelperSettings onBack={settings} />
     case 'voice':
       return <Voice onBack={settings} />
     case 'desktop':

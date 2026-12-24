@@ -6,7 +6,7 @@
 import type { Channel } from '@tauri-apps/api/core'
 import { emit } from '@tauri-apps/api/event'
 import { mockIPC, mockWindows } from '@tauri-apps/api/mocks'
-import type { Account, Device, Job, Problem, Remote, RemoteEvent, ToHost, Update, Want } from '../lib/remote'
+import type { Account, Device, Helper, Job, Problem, Remote, RemoteEvent, ToHost, Update, Want } from '../lib/remote'
 
 const daysAgo = (days: number) => Math.round(Date.now() / 1000 - days * 86_400)
 
@@ -26,6 +26,12 @@ export const usual: Remote = {
 /** Nobody is signed in on this PC. */
 export const out = (problem: Problem | null = null): Partial<Remote> =>
   ({ account: { state: 'out', email: null, problem }, devices: [], connected: null })
+
+const models = [
+  { id: 'claude-opus-5-6', name: 'Claude Opus 5.6' },
+  { id: 'claude-sonnet-5-6', name: 'Claude Sonnet 5.6' },
+  { id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5' },
+]
 
 const problems: Problem[] = ['noInternet', 'cancelled', 'ended', 'removed', 'unavailable', 'full', 'failed']
 
@@ -62,7 +68,7 @@ const later: Record<string, (remote: Remote) => Partial<Remote>> = {
 
 export type Args = Want & {
   id: string; name: string; pc: string | null; on: boolean; keepAwake: boolean; startWithWindows: boolean
-  paths: string[]; offer: number; job: Job; message: ToHost; events: Channel<RemoteEvent>; media: Channel<ArrayBuffer>
+  key: string; model: string; paths: string[]; offer: number; job: Job; message: ToHost; events: Channel<RemoteEvent>; media: Channel<ArrayBuffer>
 }
 export type Other = { take(message: ToHost): void; shown(id: number): void; stop(): void; files?(job: Job, cancel: boolean): void }
 
@@ -75,6 +81,7 @@ export function pretend(remote = usual, connect?: (args: Args) => Other, signing
   let other: Other | undefined
   let voice = { phase: 'idle', message: '' }
   let lastPc: string | null = null
+  let helper: Helper = { on: false, key: false, model: models[0].id, models }
   const calls: [string, Record<string, unknown>][] = []
   const change = (patch: Partial<Remote>) => {
     remote = { ...remote, ...patch }
@@ -113,6 +120,14 @@ export function pretend(remote = usual, connect?: (args: Args) => Other, signing
     computer_give: () => other?.files?.('send', false),
     computer_save: () => other?.files?.('save', false),
     computer_stop: ({ job }) => other?.files?.(job, true),
+    helper_status: () => helper,
+    async helper_start({ key, model }) {
+      await new Promise(done => setTimeout(done, 300))
+      if (key === 'wrong') throw 'The AI service does not accept this key. Check that you have copied all of it.'
+      helper = { ...helper, on: true, key: true, model }
+    },
+    helper_settings: ({ on, model }) => void (helper = { ...helper, on, model }),
+    helper_forget: () => void (helper = { ...helper, on: false, key: false }),
     rdp_remembered: () => lastPc,
     rdp_remember: ({ pc }) => void (lastPc = pc),
     voice_status: () => voice,

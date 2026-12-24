@@ -44,6 +44,16 @@ export type Remote = {
   lidSleeps: boolean
 }
 
+/** The settings of the helper of this PC. The key for the AI service stays in the native half. */
+export type Helper = {
+  on: boolean
+  /** There is a key. */
+  key: boolean
+  /** The id of the one that does the work. */
+  model: string
+  models: { id: string; name: string }[]
+}
+
 /** A newer version. It is installed as soon as nobody uses NodeDesk, unless that `failed` several times. */
 export type Update = { state: 'none' | 'ready' | 'installing' | 'failed'; version: string }
 
@@ -69,6 +79,13 @@ export type ToHost =
   | { t: 'sound'; on: boolean }
   | { t: 'quality'; level: Quality }
   | { t: 'input'; event: Input }
+  | { t: 'helper'; order: Order }
+
+/** What the person wants from the helper of the other PC. `go` ends a pause. */
+export type Order = { k: 'say'; text: string } | { k: 'go' } | { k: 'stop' }
+export type HelperState = 'off' | 'ready' | 'working' | 'paused'
+/** With `first`, nothing before this line counts any more. A `step` is what the helper does now, or what it cost. */
+export type HelperLine = { first?: boolean; who: 'person' | 'helper' | 'step' | 'problem'; text: string }
 
 /** Files that somebody copied on the other PC. It is empty when something else was copied since. */
 export type Offer = {
@@ -90,6 +107,9 @@ export type ToViewer =
   | { t: 'admin'; all?: boolean }
   | { t: 'cursor'; x: number; y: number; shown: boolean }
   | ({ t: 'cursorShape' } & Shape)
+  /** It never comes from a PC that has no helper, because its NodeDesk is older. */
+  | { t: 'helper'; state: HelperState }
+  | ({ t: 'helperLine' } & HelperLine)
 
 export type Why =
   | 'closed' | 'unreachable' | 'noInternet' | 'removed' | 'oldVersion' | 'off' | 'replaced' | 'endedThere'
@@ -129,6 +149,7 @@ function queue(): Ask {
 
 const forThisPc = queue()
 const forOtherPc = queue()
+const forHelper = queue()
 
 export const thisPc = {
   status: () => invoke<Remote>('remote_status'),
@@ -162,6 +183,16 @@ export const devices = {
   /** An empty name brings back the one that the device has by itself. */
   rename: (id: string, name: string) => invoke<void>('device_rename', { id, name }),
   remove: (id: string) => invoke<void>('device_remove', { id }),
+}
+
+/** Everything waits until the AI service has said whether a new key works. */
+export const helper = {
+  status: () => forHelper<Helper>('helper_status'),
+  /** Turns it on, if the key works. */
+  start: (key: string, model: string) => forHelper<void>('helper_start', { key, model }),
+  settings: (on: boolean, model: string) => forHelper<void>('helper_settings', { on, model }),
+  /** Deletes the key and turns it off. */
+  forget: () => forHelper<void>('helper_forget'),
 }
 
 export const otherPc = {

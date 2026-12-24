@@ -1,6 +1,6 @@
 // The sentences of docs/one-app.md, so that the phone and the PC say the same.
 
-import type { Account, Device, Files, Link, Offer, ScreenState, Why } from './remote'
+import type { Account, Device, Files, HelperLine, HelperState, Link, Offer, ScreenState, Why } from './remote'
 
 const DAY = 86_400_000
 const SIGN_IN = 'Sign in with the same Google account on all your devices. They find each other by themselves.'
@@ -91,6 +91,26 @@ export function news(link: Link, screen: ScreenState, seen: boolean, pc: string)
 export const refused = (all = false) => all
   ? 'Windows does not let NodeDesk click or type while a program that runs as administrator is in front. Someone at the PC has to close it.'
   : 'Windows does not let NodeDesk click or type in this window, because its program runs as administrator. Everything else works.'
+
+/** What the helper of the other PC is for, or what it is doing. */
+export function helping(state: HelperState, pc: string): string {
+  switch (state) {
+    case 'off':
+      return `The helper is turned off on ${pc}. Turn it on in NodeDesk there, under Settings.`
+    case 'working':
+      return 'Working…'
+    case 'paused':
+      return `Paused, so that you can use ${pc} yourself.`
+    default:
+      return `Say what you want done on ${pc}. An AI does it while you watch. It can make mistakes: stop it at any time, or use ${pc} yourself and it pauses. While it works, pictures of the whole screen go to the AI service.`
+  }
+}
+
+/** The last thing that the helper said is a question, and nobody has answered it. */
+export function asks(lines: HelperLine[]): boolean {
+  const said = lines.filter(({ who }) => who === 'helper' || who === 'person').pop()
+  return said?.who === 'helper' && said.text.trimEnd().endsWith('?')
+}
 
 /** `seconds` since 1970, as the native half counts. */
 export function lastUsed(seconds: number | null, now = Date.now()): string {

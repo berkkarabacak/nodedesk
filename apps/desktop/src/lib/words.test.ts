@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import type { Account, Device, Files, Link, Problem, Trouble, Why } from './remote'
-import { amount, lastUsed, news, nobody, offered, progress, refused, removing, signingIn, whereabouts, type Notice } from './words'
+import type { Account, Device, Files, HelperLine, HelperState, Link, Problem, Trouble, Why } from './remote'
+import {
+  amount, asks, helping, lastUsed, news, nobody, offered, progress, refused, removing, signingIn, whereabouts, type Notice,
+} from './words'
 
 /** The table of sentences in the contract, as this PC says them. */
 const agreed = new Map(
@@ -75,6 +77,22 @@ describe('What the window says about a connection', () => {
 
   it('has an answer for a reason that a newer version may know', () => {
     expect(news({ state: 'ended', why: 'somethingNew' as Why }, 'shown', false, 'Office')).toMatch(/does not answer/)
+  })
+})
+
+describe('What the window says about the helper', () => {
+  it('uses the sentences of docs/one-app.md', () => {
+    const states: HelperState[] = ['off', 'ready', 'working', 'paused']
+    for (const state of states) expect(helping(state, 'Office'), state).toBe(agreed.get('helper: ' + state))
+  })
+
+  it('notices a question that nobody has answered', () => {
+    const lines = (...said: [HelperLine['who'], string][]) => asks(said.map(([who, text]) => ({ who, text })))
+    expect(lines()).toBe(false)
+    expect(lines(['person', 'Shall we begin?'])).toBe(false)
+    expect(lines(['person', 'Send it'], ['helper', 'Shall I send it to Ada?\n'], ['step', 'This cost about 2 US cents.'])).toBe(true)
+    expect(lines(['helper', 'Shall I send it?'], ['person', 'No'], ['step', 'Clicks'])).toBe(false)
+    expect(lines(['helper', 'Did it work? Yes, it did.'])).toBe(false)
   })
 })
 

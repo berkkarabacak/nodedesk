@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { emit } from '@tauri-apps/api/event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { pretend, usual, type Args } from '../dev/pretend'
-import type { Files, Link, ScreenState, ToHost, ToViewer, Why } from '../lib/remote'
+import type { Files, HelperLine, HelperState, Link, ScreenState, ToHost, ToViewer, Why } from '../lib/remote'
 import Viewer from './Viewer'
 
 // The browser of the tests has no video decoder.
@@ -236,6 +236,90 @@ describe('Another PC', () => {
     await refuse(true)
     expect(screen.getByText(/Someone at the PC has to close it/)).toBeVisible()
   }, 15_000)
+
+  describe('and its helper', () => {
+    const now = (state: HelperState) => message({ t: 'helper', state })
+    const say = (who: HelperLine['who'], text: string) => message({ t: 'helperLine', who, text })
+    const button = (name: string) => screen.getByRole('button', { name })
+    const input = () => screen.getByRole('textbox', { name: 'What the helper should do' })
+    const orders = () => sent.flatMap(message => (message.t === 'helper' ? [message.order] : []))
+
+    it('has no button for it if it is older', async () => {
+      const { user } = show()
+      await connect()
+      expect(screen.queryByRole('button', { name: 'AI helper' })).toBeNull()
+      await now('off')
+      await user.click(button('AI helper'))
+      expect(screen.getByText('The helper is turned off on Office. Turn it on in NodeDesk there, under Settings.')).toBeVisible()
+      expect(screen.queryByRole('textbox', { name: 'What the helper should do' })).toBeNull()
+    })
+
+    it('does what the person wants, and asks', async () => {
+      const { user } = show()
+      await connect()
+      await now('ready')
+      await user.click(button('AI helper'))
+      expect(screen.getByText(/^Say what you want done on Office\./)).toBeVisible()
+      expect(input()).toHaveFocus()
+      await user.type(input(), 'Open the letter{Shift>}{Enter}{/Shift}and send it{Enter}')
+      expect(input()).toHaveValue('')
+      expect(orders()).toEqual([{ k: 'say', text: 'Open the letter\nand send it' }])
+      await say('person', 'Open the letter\nand send it')
+      await now('working')
+      await say('step', 'Clicks')
+      expect(screen.queryByText(/^Say what you want done/)).toBeNull()
+      expect(screen.getByRole('log')).toHaveTextContent('Open the letter and send itClicks')
+      expect(screen.getByText('Working…')).toBeVisible()
+      expect(screen.queryByRole('button', { name: 'Yes' })).toBeNull()
+      await say('helper', 'Shall I send it?')
+      await say('step', 'This cost about 2 US cents.')
+      await now('ready')
+      await user.click(button('Yes'))
+      expect(orders()).toHaveLength(2)
+      expect(orders()[1]).toEqual({ k: 'say', text: 'Yes' })
+    })
+
+    it('can be stopped even if the rest is closed, which opens again at the end', async () => {
+      const { user } = show()
+      await connect()
+      await now('working')
+      await say('step', 'Types “Dear Ada”')
+      expect(screen.getByText('AI helper: Types “Dear Ada”')).toBeVisible()
+      await user.click(button('Stop'))
+      expect(orders()).toEqual([{ k: 'stop' }])
+      expect(field()).toHaveFocus()
+      await now('paused')
+      expect(screen.getByText('AI helper: Paused, so that you can use Office yourself.')).toBeVisible()
+      await user.click(button('Show'))
+      await user.click(button('Continue'))
+      expect(orders()[1]).toEqual({ k: 'go' })
+      await now('working')
+      await user.click(button('Close'))
+      expect(field()).toHaveFocus()
+      expect(screen.queryByRole('log')).toBeNull()
+      await say('helper', 'It is done.')
+      await now('ready')
+      expect(screen.getByRole('log')).toHaveTextContent('It is done.')
+      expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull()
+    })
+
+    it('gets the words, and not the PC, when the connection comes back while somebody writes', async () => {
+      const { user } = show()
+      await connect()
+      await now('ready')
+      await user.click(button('AI helper'))
+      await user.type(input(), 'Open')
+      await link({ state: 'reconnecting' })
+      await user.type(input(), ' it{Enter}')
+      expect(input()).toHaveValue('Open it')
+      await link({ state: 'connected' })
+      expect(input()).toHaveFocus()
+      await user.keyboard('{Enter}')
+      expect(orders()).toEqual([{ k: 'say', text: 'Open it' }])
+      await user.keyboard('{Escape}')
+      expect(field()).toHaveFocus()
+    })
+  })
 
   describe('and files', () => {
     const files = (more: Partial<Files> = {}) => act(async () => last().events.onmessage({
