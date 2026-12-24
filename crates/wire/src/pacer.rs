@@ -341,6 +341,7 @@ impl Pacer {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::window::{tests::Receiver, Window};
 
     const FPS: u32 = 60;
 
@@ -373,6 +374,16 @@ mod tests {
     }
 
     fn run(pacer: &mut Pacer, world: &World, seconds: std::ops::Range<u64>) -> Seen {
+        run_beside(pacer, None, world, seconds)
+    }
+
+    /// The same while a file without an end uses the link too.
+    fn run_beside(
+        pacer: &mut Pacer,
+        mut file: Option<&mut File>,
+        world: &World,
+        seconds: std::ops::Range<u64>,
+    ) -> Seen {
         let mut due: VecDeque<(f64, u32, u64, usize, Pace)> = VecDeque::new();
         let (mut free, mut id, mut next, mut wanted) = (0.0f64, seconds.start as u32 * 1000, 0, (0, 0));
         let mut room = 0.0f64;
@@ -405,8 +416,37 @@ mod tests {
                 due.push_back((arrives, id, t, bytes, pace));
                 (wanted, next) = ((0, 0), t + 1000 / u64::from(FPS));
             }
+            if let Some(file) = &mut file {
+                free = file.step(t, free, world);
+            }
         }
         seen
+    }
+
+    /// Nothing overtakes it once it was sent, which is the worst that a network can do to the pictures.
+    struct File {
+        window: Window,
+        sent: u64,
+        got: u64,
+        other: Receiver,
+    }
+
+    impl File {
+        fn new() -> Self {
+            Self { window: Window::new(), sent: 0, got: 0, other: Receiver::default() }
+        }
+
+        fn step(&mut self, t: u64, free: f64, world: &World) -> f64 {
+            self.got = self.other.answer(t, &mut self.window).unwrap_or(self.got);
+            let mut free = free;
+            while let bytes @ 1.. = self.window.room() {
+                self.sent += bytes as u64;
+                self.window.sent(bytes, ms(t));
+                free = free.max(t as f64) + bytes as f64 * 8000.0 / (world.bits)(t);
+                self.other.due.push_back((free + (world.trip)(t) as f64, self.sent));
+            }
+            free
+        }
     }
 
     fn way(trip: u64) -> Way {
@@ -440,6 +480,42 @@ mod tests {
         assert!((400_000..900_000).contains(&pacer.rate()), "{}", pacer.rate());
         assert!(seen.worst(5..60) < 420, "{}", seen.worst(5..60));
         assert!(seen.within(5..60).count() > 55 * 7, "{}", seen.within(5..60).count());
+    }
+
+    #[test]
+    fn a_film_stays_fluent_beside_a_file() {
+        for (trip, bits) in [
+            ((|_| 110) as fn(u64) -> u64, (|_| 700e3) as fn(u64) -> f64),
+            (|_| 60, |_| 4e6),
+            (|_| 60, |_| 30e6),
+            (|_| 8, |_| 200e6),
+        ] {
+            let world = World { trip, bits, ..WORLD };
+            let mut alone = pacer(trip(0));
+            let before = run(&mut alone, &world, 0..60);
+            let (mut beside, mut file) = (pacer(trip(0)), File::new());
+            let seen = run_beside(&mut beside, Some(&mut file), &world, 0..60);
+            let second = |seen: &Seen| seen.within(10..60).count() / 50;
+            println!(
+                "{} ms, {} kbit: {} instead of {} pictures, {} instead of {} ms, {} instead of {} kbit, file {} kbit",
+                trip(0), bits(0) / 1e3, second(&seen), second(&before), seen.worst(10..60), before.worst(10..60),
+                beside.rate() / 1000, alone.rate() / 1000, file.got * 8 / 60_000
+            );
+            assert!(second(&seen) * 5 >= second(&before) * 4, "too few pictures");
+            assert!(seen.worst(10..60) <= before.worst(10..60) + 80, "too late");
+            assert!(beside.rate() * 4 >= alone.rate() * 3, "worse pictures");
+            assert!(file.got > 500_000, "the file has to go on");
+        }
+    }
+
+    #[test]
+    fn a_file_is_quick_while_little_happens_on_the_screen() {
+        let (mut pacer, mut file) = (pacer(60), File::new());
+        let world = World { bits: |_| 8e6, change: TYPING, ..WORLD };
+        let seen = run_beside(&mut pacer, Some(&mut file), &world, 0..30);
+        println!("{} ms, file {} kbit", seen.worst(5..30), file.got * 8 / 30_000);
+        assert!(seen.worst(5..30) < 160, "{}", seen.worst(5..30));
+        assert!(file.got * 8 > 30 * 5_000_000, "{}", file.got * 8);
     }
 
     #[test]

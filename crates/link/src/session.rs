@@ -7,7 +7,7 @@ use iroh::endpoint::{
 };
 use iroh::{EndpointId, Watcher};
 pub use nodedesk_wire::Way;
-use nodedesk_wire::{End, Pace, MAX_MESSAGE, MAX_PICTURE};
+use nodedesk_wire::{End, Pace, FILES, MAX_MESSAGE, MAX_PICTURE, PICTURES};
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -254,16 +254,22 @@ impl Session {
         self.heard.load(Relaxed)
     }
 
-    /// Host: a one-way stream of pictures or sound. See [`nodedesk_wire::PICTURES`].
+    /// A one-way stream of pictures, sound or a file. See [`nodedesk_wire::PICTURES`].
     pub async fn open(&self, kind: u8) -> Result<Writer, Gone> {
         let mut stream = self.connection.open_uni().await.map_err(|_| Gone)?;
-        // Sound has gaps if it waits, a picture is only a little later.
-        stream.set_priority(i32::from(kind != nodedesk_wire::PICTURES)).ok();
+        let priority = match kind {
+            // Everything goes before a file, also what a viewer says.
+            FILES => -1,
+            PICTURES => 0,
+            // Sound has gaps if it waits, a picture is only a little later.
+            _ => 1,
+        };
+        stream.set_priority(priority).ok();
         stream.write_all(&[kind]).await.map_err(|_| Gone)?;
         Ok(Writer(stream))
     }
 
-    /// Viewer: the next one-way stream and its kind.
+    /// The next one-way stream of the other side and its kind.
     pub async fn next_stream(&self) -> Result<(u8, Reader), Gone> {
         let mut stream = self.connection.accept_uni().await.map_err(|_| Gone)?;
         let mut kind = [0];
@@ -299,12 +305,40 @@ impl Writer {
     pub async fn send(&mut self, record: &[u8]) -> Result<(), Gone> {
         self.0.write_all(record).await.map_err(|_| Gone)
     }
+
+    /// Sends the beginning of `data` and returns how much that was. May be dropped at any time.
+    pub(crate) async fn some(&mut self, data: &[u8]) -> Result<usize, Gone> {
+        self.0.write(data).await.map_err(|_| Gone)
+    }
+
+    /// Nothing more comes, and the other side has everything.
+    pub(crate) fn finish(&mut self) {
+        self.0.finish().ok();
+    }
+
+    /// Nothing more comes, and what came before counts for nothing.
+    pub(crate) fn break_off(&mut self) {
+        self.0.reset(VarInt::from_u32(0)).ok();
+    }
 }
 
 impl Reader {
     /// The next record without its length.
     pub async fn next(&mut self) -> Result<Vec<u8>, Gone> {
         self.measured().await.map(|(record, _)| record)
+    }
+
+    /// What comes next, whatever it is, after the last record. `None` at the end. May be dropped at any time.
+    pub(crate) async fn raw(&mut self, into: &mut [u8]) -> Result<Option<usize>, Gone> {
+        if !self.buffer.is_empty() {
+            let count = self.buffer.len().min(into.len());
+            into[..count].copy_from_slice(&self.buffer[..count]);
+            self.buffer.drain(..count);
+            return Ok(Some(count));
+        }
+        let read = self.stream.read(into).await.map_err(|_| Gone)?;
+        self.heard.fetch_add(1, Relaxed);
+        Ok(read)
     }
 
     /// The next record without its length, and how fast it came in.

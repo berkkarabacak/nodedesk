@@ -8,6 +8,7 @@
 //! Whether two devices belong together is not decided here: a [`Knock`] says
 //! who is at the door.
 
+pub mod files;
 mod session;
 
 pub use session::{Arrival, ConnectError, Gone, Knock, Reader, Session, Way, Writer};
@@ -126,7 +127,8 @@ async fn bind(key: &SecretKey, net: &Net) -> Result<Endpoint, String> {
         .keep_alive_interval(SIGN_OF_LIFE)
         .default_path_keep_alive_interval(SIGN_OF_LIFE)
         .max_concurrent_bidi_streams(VarInt::from_u32(1))
-        .max_concurrent_uni_streams(VarInt::from_u32(4))
+        // Pictures, sound and a file, and another one of each that is just ending.
+        .max_concurrent_uni_streams(VarInt::from_u32(6))
         .build();
     let builder = match net {
         Net::Public => Endpoint::builder(presets::N0),

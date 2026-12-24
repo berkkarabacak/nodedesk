@@ -9,11 +9,16 @@
 //!   [`PICTURES`];
 //! - a one-way stream of [`SoundPacket`]s, host to viewer. Its first byte is
 //!   [`SOUND`] and its first record a [`SoundFormat`] written by [`frame`]. A
-//!   new format starts a new stream.
+//!   new format starts a new stream;
+//! - one-way streams of files in both directions, if both sides can do that.
+//!   The first byte is [`FILES`] and the first record a [`FileHead`] written by
+//!   [`frame`]. After it come the bytes of the file and nothing else.
 
+pub mod files;
 pub mod h264;
 pub mod pacer;
 pub mod store;
+pub mod window;
 
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::time::Duration;
@@ -30,6 +35,10 @@ pub const MAX_CLIPBOARD: usize = 256 << 10;
 pub const PICTURES: u8 = 1;
 /// First byte of the one-way sound stream.
 pub const SOUND: u8 = 2;
+/// First byte of the one-way stream of a file.
+pub const FILES: u8 = 3;
+/// So many files are offered or sent at a time.
+pub const MAX_FILES: usize = 500;
 
 /// Viewer to host.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -48,6 +57,9 @@ pub enum ToHost {
         /// The viewer comes back by itself after a lost connection. Nobody asked for it just now.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         again: bool,
+        /// The viewer can send and save files.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        files: bool,
     },
     /// This picture and every earlier one has been shown or dropped. The host
     /// waits for this, so a viewer answers every picture it receives. It also
@@ -78,6 +90,10 @@ pub enum ToHost {
         at: u32,
     },
     Clipboard { text: String },
+    /// Send this file of [`ToViewer::Files`]. `id` is the number that it gets on its way.
+    Fetch { offer: u32, file: u32, id: u32 },
+    /// About a file that the PC sends.
+    File { id: u32, news: News },
     /// Sent by a newer version. Ignore it.
     #[serde(other)]
     Unknown,
@@ -88,7 +104,15 @@ pub enum ToHost {
 #[serde(tag = "t", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum ToViewer {
     /// The answer to [`ToHost::Hello`]. `display` is the one being shown.
-    Welcome { version: u32, name: String, displays: Vec<Display>, display: u32 },
+    Welcome {
+        version: u32,
+        name: String,
+        displays: Vec<Display>,
+        display: u32,
+        /// The PC can send and save files.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        files: bool,
+    },
     /// The size of every picture after this one, in pixels.
     Picture { width: u32, height: u32 },
     Displays { displays: Vec<Display>, display: u32 },
@@ -98,6 +122,20 @@ pub enum ToViewer {
     /// The pointer's look: `width * height * 4` bytes of straight RGBA in base64.
     CursorShape { width: u32, height: u32, hot_x: u32, hot_y: u32, rgba: String },
     Clipboard { text: String },
+    /// Somebody copied files on the PC. Takes the place of every earlier offer. Empty when something else was
+    /// copied since.
+    Files {
+        offer: u32,
+        files: Vec<FileInfo>,
+        /// Folders were copied too. They do not work yet.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        folders: bool,
+        /// There were more than [`MAX_FILES`].
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        more: bool,
+    },
+    /// About a file that the viewer sends.
+    File { id: u32, news: News },
     /// Said once a second as long as something comes in from the viewer. When
     /// the viewer hears nothing at all for a few seconds, one of the two
     /// directions is blocked and a new connection is the quickest way out.
@@ -114,6 +152,60 @@ pub struct Display {
     pub width: u32,
     pub height: u32,
     pub primary: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileInfo {
+    pub name: String,
+    pub size: u64,
+}
+
+/// Comes before the bytes of a file.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileHead {
+    /// The viewer chooses it, for both directions.
+    pub id: u32,
+    pub name: String,
+    pub size: u64,
+}
+
+/// What the two sides say about a file on its way.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "n", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum News {
+    /// So many bytes are written over there. The sender waits for this.
+    /// `held` is how many milliseconds this answer waited at the receiver, which says nothing about the network.
+    Got {
+        bytes: u64,
+        #[serde(default)]
+        held: u32,
+    },
+    /// The whole file is there.
+    Done,
+    /// It ends here, on either side.
+    Failed { why: Trouble },
+    #[serde(other)]
+    Unknown,
+}
+
+/// Why a file did not arrive.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Trouble {
+    /// The person did not want it any more.
+    Cancelled,
+    /// The disk is full where it should go.
+    Full,
+    /// It is not there any more, or not offered any more.
+    Gone,
+    /// It has another size than announced.
+    Changed,
+    /// The connection ended.
+    Lost,
+    #[serde(other)]
+    Failed,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -345,8 +437,11 @@ mod tests {
         let sent = [
             ToHost::Hello {
                 version: VERSION, name: "Phone".into(), platform: "android".into(),
-                width: 2712, height: 1220, fps: 60, sound: true, again: true,
+                width: 2712, height: 1220, fps: 60, sound: true, again: true, files: true,
             },
+            ToHost::Fetch { offer: 3, file: 0, id: 9 },
+            ToHost::File { id: 9, news: News::Got { bytes: 5_000_000_000, held: 12 } },
+            ToHost::File { id: 9, news: News::Failed { why: Trouble::Full } },
             ToHost::Ack { id: 8, bytes: 70_000, micros: 1_200_000 },
             ToHost::Input { event: Input::Text { text: "Çağrı 👋\n".into() }, at: 0 },
             ToHost::Input { event: Input::Button { button: Button::Right, down: true }, at: 1234 },
@@ -372,6 +467,23 @@ mod tests {
         );
         let shape = ToViewer::CursorShape { width: 1, height: 1, hot_x: 0, hot_y: 0, rgba: "AAAAAA==".into() };
         assert!(String::from_utf8(frame(&shape)).unwrap().contains(r#""hotX":0"#));
+        let failed = ToHost::File { id: 4, news: News::Failed { why: Trouble::Cancelled } };
+        assert_eq!(text(&failed), r#"{"t":"file","id":4,"news":{"n":"failed","why":"cancelled"}}"#);
+        let files = vec![FileInfo { name: "a.txt".into(), size: 3 }];
+        let offer = ToViewer::Files { offer: 1, files, folders: true, more: false };
+        let offer = String::from_utf8(frame(&offer)[4..].to_vec()).unwrap();
+        assert_eq!(offer, r#"{"t":"files","offer":1,"files":[{"name":"a.txt","size":3}],"folders":true}"#);
+    }
+
+    #[test]
+    fn a_version_that_knows_nothing_about_files_says_so_by_silence() {
+        let old = br#"{"t":"hello","version":1,"name":"P","platform":"android","width":9,"height":9,"fps":60,"sound":true}"#;
+        assert!(matches!(parse(old), Some(ToHost::Hello { files: false, .. })));
+        let old = br#"{"t":"welcome","version":1,"name":"PC","displays":[],"display":1}"#;
+        assert!(matches!(parse(old), Some(ToViewer::Welcome { files: false, .. })));
+        // A newer one may know more reasons and more to say.
+        assert_eq!(parse(br#"{"n":"failed","why":"rain"}"#), Some(News::Failed { why: Trouble::Failed }));
+        assert_eq!(parse(br#"{"n":"halfway"}"#), Some(News::Unknown));
     }
 
     #[test]

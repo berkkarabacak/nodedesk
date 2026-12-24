@@ -71,6 +71,19 @@ Whoever gets into the Google account of the person can add a device and control 
 - **Leaving the account.** A device that is signed out or removed ends its connection to another PC at once.
 - Pictures use one reliable stream. The PC reads the screen only when `Pacer` says that the link has room, so the newest picture always wins and nothing queues. The viewer answers every picture with `ack`, including those it dropped. The answer also says how fast the picture came in, which is what the PC sets the sending speed by.
 
+## Files
+
+Files go in both directions through the connection that shows the screen. There is no second connection, and nothing about files happens before the PC has let the viewer in.
+
+- **Who can.** Both sides say `files: true` in `hello` and `welcome`. Without it from the other side, the apps show nothing about files, so older versions keep working.
+- **To the PC.** The viewer opens a stream for each file, one after the other. The file lands in the Downloads folder of the PC. When all have arrived, the PC shows one notice.
+- **From the PC.** Somebody copies files on the PC as usual. The PC sends an offer (`files`) with names and sizes, and a new one, perhaps empty, when something else is copied. Nothing else is sent before the person presses Save. Then the viewer asks with `fetch` for a file of the present offer by its number, never by a path. What was asked for goes on when something else is copied. Like text, files that a program marks as private are never offered, and neither is what was on the clipboard before the viewer came.
+- **On the stream.** The first byte is `FILES`, then one record with a `FileHead` (number, name, size), then the bytes of the file. The one who receives says with `file` how much is written and how long this answer had to wait there (`got`), that all is done (`done`) or why not (`failed`). The viewer chooses the number of every file.
+- **Pictures come first.** Files have a lower priority than everything else. That alone is not enough, because what is in the network already cannot be overtaken. So `Window` in `crates/wire` limits how much of a file is on its way: it grows while the answers come as quickly as usual and shrinks when they are more than 25 ms late.
+- **Nothing is trusted.** Of a name only the last part counts. Names that Windows reserves, control characters, `:` and dots at the end are taken out, and it is cut to 180 bytes. An existing file is never overwritten, the new one gets " (2)". A file has a temporary name until its last byte is written, and is deleted if that never happens. More or fewer bytes than announced are a failure. On Windows it gets the mark of files from another computer (`Zone.Identifier`). NodeDesk never opens a file by itself.
+- **When something fails,** the rest of the same selection is not sent either, and the person reads which file it was. Files before it are complete. After a lost connection nothing goes on by itself.
+- Folders do not work yet. At most 500 files at a time. Log files never contain names of files.
+
 ## Contract: `crates/screen` and `crates/controls`
 
 The public functions, types and their comments in these two crates are the contract. `crates/host/src/desk.rs` uses all of them.
@@ -89,7 +102,7 @@ The public functions, types and their comments in these two crates are the contr
 external fun start(                                                           // once, first, from Application.onCreate
     context: Context, folder: String, deviceName: String,
     machine: String,                                                          // stays the same when the app is installed again
-    tokens: Tokens, google: String?)                                          // google: the address of a pretended Google in test versions
+    tokens: Tokens, shelf: Shelf, google: String?)                            // google: the address of a pretended Google in test versions
 external fun listen(listener: Listener?)                                      // fun interface Listener { fun onEvent(json: String) }, called on other threads
 external fun account(): String                                                // what the event account says, for the start
 external fun signIn()                                                         // the person has allowed it, so Tokens has a token now
@@ -100,6 +113,9 @@ external fun remove(id: String)                                               //
 external fun connect(id: String, width: Int, height: Int, fps: Int, sound: Boolean)
 external fun surface(surface: Surface?)                                       // null: returns only when the old one is no longer used
 external fun send(message: String)                                            // a wire ToHost message as JSON
+external fun sendFiles(names: Array<String>, sizes: LongArray, files: IntArray)  // open files as detached descriptors. The core closes them
+external fun saveFiles(offer: Int)                                            // everything in this offer of the PC
+external fun cancelFiles(job: String)                                         // send or save
 external fun disconnect()
 external fun networkChanged(other: Boolean)                                   // the default network of Android is another one now or came back. false: something about it is different
 ```
@@ -116,6 +132,19 @@ fun interface Tokens {
 }
 ```
 
+```kotlin
+/** Puts files into Downloads. Called on threads that may wait. */
+interface Shelf {
+    /** Makes a new file and returns its address, or null if that does not work. Nobody else sees the file yet. */
+    fun create(name: String, size: Long): String?
+    /** A detached descriptor to write to, or -1. */
+    fun open(address: String): Int
+    /** The file is complete and can be seen now. Returns the name that it got, or null if that does not work. */
+    fun finish(address: String): String?
+    fun delete(address: String)
+}
+```
+
 `width` and `height` are the largest picture this phone can use. Pass the longer edge of the screen twice, so that zooming in stays sharp. The picture always has the shape of the PC's screen.
 
 Events are JSON objects with the field `e`:
@@ -125,7 +154,8 @@ Events are JSON objects with the field `e`:
 | `account` | `state`: `out`, `opening`, `in`; `email` or null; `problem`: null, `noInternet`, `cancelled`, `ended`, `removed`, `unavailable` (this copy of NodeDesk cannot sign in), `full` (the account has no space left), `failed`; `name`: what the others call this device; `devices`: the others, last used first: `id`, `name`, `platform`, `used` (unix seconds or null), `here`: `yes`, `off`, `no` or null while it is not known. Comes after `listen`, after every change, and when an attempt to sign in ends, also if everything is as it was before |
 | `changed` | the answer to `rename` and `remove`: `id`, `problem`: null, or one of those above. The app has sentences for `noInternet` and `full`, everything else is `failed` |
 | `link` | `state`: `connecting`, `connected`, `reconnecting`, `ended`; for `ended` also `why`: `closed`, `unreachable`, `noInternet`, `removed`, `oldVersion`, `off`, `replaced`, `endedThere` |
-| `message` | `message`: a wire `ToViewer` message: `welcome`, `picture`, `displays`, `screen`, `cursor`, `cursorShape`, `clipboard` |
+| `message` | `message`: a wire `ToViewer` message: `welcome`, `picture`, `displays`, `screen`, `cursor`, `cursorShape`, `clipboard`, `files` |
+| `files` | what happens with files, several times a second while they move: `job`: `send` or `save`; `state`: `moving`, `done`, `failed`; `name` of the present file, or of the one that failed; `nth` of `count`; `bytes` of `size`, both for all files together; for `failed` also `why`: `cancelled`, `full`, `gone`, `changed`, `lost`, `failed` |
 | `stats` | once a second: `fps`, `ms` (time to the PC and back), `direct`, `kbps` |
 
 A connection that was lost is tried again for 60 seconds. The last picture stays on the surface. `ack` and `needKey` are sent by the core, everything else by the app. `again` in `hello` and `at` in `input` are filled in by `crates/viewer`. The exact JSON of all messages is in `crates/wire/src/lib.rs`: tag `t` for messages, `k` for input, camelCase names.
@@ -161,9 +191,13 @@ remote_access({ on })                                      // allow connections 
 remote_end()                                               // end the running connection to this PC
 remote_settings({ keepAwake, startWithWindows })
 remote_lid()                                               // keep working with the lid closed while plugged in
-computer_connect({ id, width, height, fps, sound, events, media })   // events: Channel<the same JSON events link, message and stats as on the phone>, media: Channel<ArrayBuffer>
+computer_connect({ id, width, height, fps, sound, events, media })   // events: Channel<the same JSON events link, message, stats and files as on the phone>, media: Channel<ArrayBuffer>
 computer_send({ message })                                 // a wire ToHost message as an object
 computer_shown({ id })                                     // the picture with this id is on the screen, or was dropped
+computer_pick()                                            // asks for files in a window of Windows and sends them
+computer_give({ paths })                                   // sends files that were dropped on the picture. The error says it if there is a folder among them
+computer_save({ offer })                                   // saves everything in this offer in the Downloads folder
+computer_stop({ job })                                     // 'send' or 'save'
 computer_disconnect()
 type Update = { state: 'none' | 'ready' | 'installing' | 'failed'; version: string }   // a newer version, see docs/adr/0004
 update_status(): Update                                    // also sent as the event "update-changed" with an Update
@@ -209,6 +243,19 @@ Both apps use these sentences, so that phone and PC say the same. `{pc}` is the 
 | `ended: endedThere` | The connection was ended on {pc}. |
 | `screen: locked` | {pc} is locked or Windows asks for permission. Only someone at the PC can continue here. |
 | `screen: off` | {pc} has no screen to show right now. Trying again… |
+| an offer of files | {name}, {size}. For several: {count} files, {size}. With the buttons Save and Dismiss |
+| files held over the picture, PC | Let go to send the files to {pc}. |
+| a folder in it | Folders do not work yet. Pack them into a zip file first. |
+| more than 500 | Only the first 500 files. |
+| `files: moving` | Sending {name}… or Saving {name}… For several: Sending file {nth} of {count}… |
+| `files: done` | {name} is in the Downloads folder of {pc}. or {name} is in your Downloads folder. For several: {count} files are in … |
+| `files: cancelled` | (nothing) |
+| `files: full` | {pc} has no space left for {name}. or There is no space left for {name}. |
+| `files: gone` | {name} is not there any more. |
+| `files: changed` | {name} changed in the meantime. Try it again. |
+| `files: lost` | The connection was lost before {name} was complete. |
+| `files: failed` | {name} could not be sent. or {name} could not be saved. |
+| files arrived, message of Windows | {name} was sent to this PC. It is in your Downloads folder. For several: {count} files were sent to this PC. They are in your Downloads folder. |
 
 When Android itself reports no network, the phone says "This phone has no internet connection." in place of the sentences for `connecting`, `reconnecting` and `unreachable`. It cannot know then whether the PC would answer.
 
