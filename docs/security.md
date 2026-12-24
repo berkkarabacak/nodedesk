@@ -1,146 +1,68 @@
-# NodeDesk Security Model
+# Security
+
+NodeDesk lets another device see and control a PC. This page says who can do that, what protects it, and what does not.
+
+## Who can connect
+
+Every device that is signed in to NodeDesk with the same Google account as the PC. No other.
+
+- **Your Google account is the key to your PCs.** Whoever gets into it can add a device and control them. Use a password that you use nowhere else, and turn on [two-step verification](https://myaccount.google.com/signinoptions/twosv).
+- Every PC shows a notification when a device was added to the account. If it was not you, remove the device at once and change the password of the account. Then [take the permission of NodeDesk back](https://myaccount.google.com/connections), because a new password alone does not end a sign-in. This signs out all your devices too. Sign in again on your own ones, remove every device from the list that is not yours, and look for strangers under [your devices](https://myaccount.google.com/device-activity) at Google.
+- The PC checks the device before it reads anything else it sends. Unknown devices are refused.
+- One device can be connected at a time. A new connection replaces the old one.
+
+**To remove a device**, open NodeDesk on any of your devices and choose **Remove** in its menu. It is signed out and cannot connect until somebody signs in there again. On the PC where you do this, a running connection ends at once. Your other PCs notice it when the removed device tries to connect, and after five minutes at the latest.
+
+**Allow connections to this PC** under **Settings** turns everything off for one PC without removing a device. **Sign out** does the same and takes the PC off the list. Without internet it stays on the list, so remove it on one of your other devices then.
+
+While a device is connected, the PC shows a notification and a different icon next to the clock. **End connection** is on the main page.
+
+## What a connected device can do
+
+Everything that you can do at the PC with your own account: open programs, read and change files, type. It cannot see or use the Windows lock screen, the sign-in screen or permission questions. It sees programs that run as administrator but cannot use them, because NodeDesk itself runs without administrator rights.
+
+Plain text on the clipboard goes both ways while a device is connected. Text that a password manager marks as private is left out. Files and pictures on the clipboard stay where they are.
+
+## How signing in works
+
+- NodeDesk asks Google for one permission: to keep its own data in your Google Drive. With it NodeDesk sees one hidden folder that belongs to it and the e-mail address of the account, and nothing else: no files, no mail, no contacts. It shows the address and keeps it only on your devices. You can [take the permission back](https://myaccount.google.com/connections) at any time. Then all your devices are signed out.
+- The hidden folder holds the list of your devices: for each one its name, its public id, whether it is a PC or a phone, the version of NodeDesk, and a short number that tells whether NodeDesk was installed there before.
+- On a PC you sign in with your own browser, so NodeDesk never sees your password. What Google gives NodeDesk for later is kept in the Windows Credential Manager. On a phone Android itself asks Google, and NodeDesk keeps nothing.
+- If a PC cannot reach Google, the last list counts. So your devices can still connect then, and a device that was removed in the meantime can too until the PC is back online.
+
+## How a connection is protected
+
+- Every installation makes one permanent key. It is kept in the Windows Credential Manager on the PC and in the app's private storage on the phone. Its public half is the device's id. The list tells every device the ids of the others.
+- Connections are encrypted from device to device with TLS 1.3 over QUIC. Both sides prove that they own their key, so nobody in between can read or change anything or pretend to be your PC. This also holds for Google: it knows the list, but it is not part of a connection.
+- NodeDesk installs no service or driver, adds no firewall rule, and needs no setting on your router. If the router allows it, NodeDesk asks it for a temporary way in, because that makes direct connections more likely. Whoever arrives there without a key from your list is refused before NodeDesk reads anything from them.
+
+## What others can see
+
+- **Google** keeps the list of your devices in your account. It can see when a device asks for the list and from which internet address. A PC also asks whenever one of your devices connects to it, so Google can tell when that happens. It does not see what your devices send.
+- **Public servers.** Two devices find each other through a public directory on the internet. If their networks do not allow a direct path, a public forwarding server passes the encrypted data on. Both are run by another company, free of charge and without a promise that they are always available. They can see the ids and internet addresses of your devices, when they are connected and how much they send. They cannot see your screen, your input, your sound, or names.
+- **The makers of NodeDesk** do not see your account, your devices or what you do. NodeDesk has no server of its own and sends no usage data. Google tells them only how many requests all copies of NodeDesk make together.
+
+## Updates
+
+NodeDesk on Windows looks for a newer version on GitHub every six hours and installs it when nobody is using NodeDesk. It runs a setup file only if it was signed with the key of the project and is newer than itself. Whoever has that key can run programs on your PCs, so only the last step of publishing may use it. GitHub sees the internet address of your PC when it asks.
 
 ## Voice control
 
-[Voice control](voice.md) is off until started. The bundled helper uses fixed commands and Windows accessibility APIs in the signed-in session. A wake phrase and a spoken confirmation protect against some mistakes. They do not identify the speaker. Nearby speech and audio playback can trigger actions. Applications supply their own accessibility labels, so a navigation label cannot guarantee what a button does. Only confirm in trusted windows.
-
-Speech recognition and speech playback use local components. RDP can carry the microphone and playback between the two computers. Selected text and window titles can be heard by others. No transcript is sent to the UI. Confirmed notes are new text files in Documents and can sync with your storage provider. Stop before working with secrets. Pausing leaves the microphone open for the resume and stop commands.
+[Voice control](voice.md) is off until you start it. It understands fixed commands and works on the PC without the internet. A wake word and a spoken confirmation protect against some mistakes, but not against another person in the room. Stop it before you work with secrets.
 
 ## Windows Remote Desktop
 
-The built-in Windows Remote Desktop client handles sign-in, resource permission prompts and disconnection. NodeDesk only opens Windows Settings on request. Enabling Remote Desktop allows authorized Windows accounts to sign in to that PC. Keep Network Level Authentication enabled and use a trusted network. Never forward port 3389 on your router.
+This page of NodeDesk only starts the remote desktop program that belongs to Windows. Windows handles the sign-in, the permissions and the connection. Use it on a network that you trust and never open port 3389 on your router.
 
-A direct name resolves to a private IPv4 address. Signed-in device selection rechecks the Tailscale device ID and address. The generated profile contains the selected address and resource settings. NodeDesk requests no drives, cameras, printers, smart cards, COM ports or WebAuthn redirection. It makes no changes to Windows trust settings or saved credentials. A temporary profile is removed on normal client exit while NodeDesk stays open. It can remain in the user’s temporary folder if either process is interrupted. **Remember this PC** saves only the entered direct address or name in local app storage. Windows can retain its own connection history.
+## Known limits
 
-Confirm the destination and any certificate warnings before sharing. Only enable the microphone or clipboard for a trusted PC. Windows may share files and existing clipboard content. These permissions apply to the Windows connection and are separate from the text-only stream bridge. Close the Windows Remote Desktop window to disconnect. Closing NodeDesk alone does not end the Windows session.
+- The setup file and the phone app are not signed with a public certificate yet. Windows and Android warn about that. Compare the checksum on the release page.
+- Nobody outside the project has reviewed the code for security.
+- The streaming service of version 1 stays on a PC after the update and keeps running. Devices that were connected with version 1 can still see and control the PC through it, and NodeDesk 2 neither shows nor stops them. Remove it under **Windows Settings → Apps → Installed apps**. The [notes of version 1.8](https://github.com/berkkarabacak/nodedesk/releases/tag/v1.8.0-preview.1) name it.
+- There is no list of past connections. The PC shows only when a device was last connected.
+- A stolen phone that is unlocked can control your PC. Removing it in NodeDesk is not enough, because whoever has it can sign in there again without a password. First [sign the phone out at Google](https://myaccount.google.com/device-activity), then remove it in NodeDesk. Until then, turn connections off on the PC.
+- Google could add a device to the list, because it keeps the list. Your PCs would show a notification. If you do not want to trust Google with this, do not use NodeDesk.
 
-## My computers in the Windows preview
+## Reporting a problem
 
-NodeDesk uses the installed Tailscale client to sign in through your browser and to find computers. If it is missing, the first sign-in button requests approval to download the Windows MSI directly from Tailscale. NodeDesk checks the pinned SHA-256 before running Windows Installer. Your network membership, login and device metadata are handled by Tailscale. Its [terms](https://tailscale.com/terms) apply. NodeDesk stores local device identifiers and addresses for saved pairings. It does not ask for your account password.
-
-The list includes eligible Windows peers belonging to the same Tailscale user. The personal pairing and connection actions look up an online peer by its stable ID before opening Moonlight. Pairing also requires approval at the host. In managed mode, NodeDesk accepts one pending Sunshine request at a time, checks that its source matches an online Windows peer on your account, and submits the PIN for that request. Existing Sunshine installations may require approval in their own dashboard.
-
-**Treat a paired controller like a key to your desktop.** Sunshine trusts client certificates independently of the NodeDesk list or Tailscale account. A paired controller can reconnect over another reachable network, including the local LAN. The host service stays installed when NodeDesk closes. Do not forward Sunshine or agent ports on the router. Personal setup does not start the optional LAN file and command agent. Existing LAN sharing settings are independent.
-
-To remove access, choose **Revoke all pairings on this PC** on the host. This removes every Sunshine client, including LAN clients, and interrupts active Sunshine sessions. For an externally managed host, use Sunshine’s own dashboard. Remove a lost computer in Tailscale as well. If you enabled **Keep connected**, turn it off to stop Tailscale staying connected after Windows sign-out. Remove Sunshine and Tailscale separately in Windows if you no longer need them.
-
-### Clipboard and microphone sharing
-
-Both options are off by default in each **My computers** session. The controller needs an active stream to a saved Windows PC on the same Tailscale account. In NodeDesk on the host, select the controller, choose **Review request** and check the requested features. Compare all six digits on both PCs. Choose **Cancel** if anything differs. Sharing starts only after **Allow**. Requests expire after two minutes.
-
-Only a sharing request opens a temporary listener on the controller’s Tailscale IP, TCP 47804. Do not forward this port on your router. NodeDesk uses `snow` with `Noise_NN_25519_ChaChaPoly_BLAKE2s` to encrypt the connection. The six digits let you verify the handshake, including the requested features. A paired controller can operate the host desktop, so approval there does not prove a separate person is present.
-
-- **Clipboard** copies new plain text both ways, up to 60 KiB per item in UTF-8. Existing contents, files and images stay local. Copied passwords and other secrets can transfer. Stopping leaves any received text on the Windows clipboard.
-- **Microphone** sends the controller’s default microphone to **CABLE Input** on the host. The host needs the optional [VB-CABLE driver](https://vb-audio.com/Cable/). Apps using **CABLE Output** can hear or record that audio. NodeDesk does not save audio.
-
-Choose **Stop sharing** on either PC. Sharing also ends on disconnect or after four hours. A new session requires fresh approval.
-
-## Internet support in the Windows preview
-
-Both computers make outbound WebSocket connections to the relay. This mode accepts one helper per invitation and requires the person at the sharing PC to approve each session. A fresh installation can use it without enabling the private network agent. Existing local sharing settings remain in effect independently.
-
-The invitation is a private, randomly generated 16-character code. The clients derive a room identifier and a separate secret with PBKDF2-SHA256. They combine the secret with ephemeral P-256 ECDH and the ordered public keys using HKDF-SHA256. Each direction has an AES-GCM key and a monotonically increasing message counter. Both clients must authenticate encrypted messages before the verification step. Check the six digits on a separate call before sharing. Anyone who learns the invitation can try to join until it expires or is used.
-
-The relay forwards encrypted content. The service and network providers can observe connection metadata such as timing, traffic volume and addresses. The preview uses a temporary tunnel. This protocol has not been independently audited. Avoid sharing sensitive content during testing.
-
-An approved controller can interact with apps, make changes and access whatever the signed-in user can access through the desktop. Native input requires an explicit confirmation and a short local permission renewed during the session. The sharing PC can revoke control with **Ctrl+Shift+F11** or end the session with **Stop sharing**. The session ends on disconnect or timeout. Closing a session cannot undo actions taken while access was granted.
-
-See [deployment, scope and test limits](internet-support.md) and the [preview source](https://github.com/berkkarabacak/nodedesk/tree/v1.8.0-preview.1/apps/desktop/src/support).
-
-## Saved devices on private networks
-
-Protection depends on the channel.
-
-| Channel | What it carries | Protection |
-|---|---|---|
-| **Streaming** (Sunshine ↔ Moonlight) | video, audio, input | Upstream: certificate-pinned pairing and encrypted transport, unchanged by NodeDesk |
-| **Session sharing** (My computers) | plain text, microphone | Noise over Tailscale with per-session approval |
-| **Agent** (NodeDesk's own) | metrics, power actions, file transfer, remote terminal | Signed requests over plain HTTP on the LAN/tailnet — see below |
-
-## Trust model
-
-Users see exactly one security concept: **Trusted Computers**.
-
-- No unauthenticated remote-desktop access, ever.
-- Pairing = explicit user approval on both devices, backed by the upstream
-  Sunshine/Moonlight certificate handshake.
-- Forgetting a computer deletes its stored access code from this machine.
-
-## The agent channel
-
-The agent is the powerful part of NodeDesk: it can run commands, move files
-and power the machine off. It is worth being precise about how it is guarded.
-
-**Authentication.** Every request carries an HMAC-SHA256 over its method, path,
-query, timestamp, nonce and body digest, keyed by the host's access code. The
-access code itself is **never transmitted**. Someone capturing traffic learns a
-signature over one specific request, which authorizes nothing else.
-
-**Replay.** Timestamps more than 120 seconds from the host clock are rejected,
-and every nonce is accepted exactly once. A captured request cannot be sent
-twice.
-
-**Guessing.** Access codes are 12 characters from a 32-symbol alphabet (~60
-bits). After 10 failed attempts a peer is locked out for a minute, so an online
-search is not viable.
-
-**Rotation.** Regenerating the access code takes effect on the running listener
-immediately. The previous code stops working at once, without a restart.
-
-**File access.** Paths arriving from the network are resolved and confined
-before they reach the filesystem: reads to the user's own folders, writes to
-the incoming-transfer folder only. Traversal (`..`, mixed separators, symlinks
-pointing outward) is rejected.
-
-**What the agent channel does _not_ do.** Its payloads are **not encrypted**.
-The signature proves who sent a request and that it was not altered, but an
-observer on the same LAN segment can read file contents in transit and see
-which commands are run. Treat the agent channel as authenticated and
-tamper-evident, not confidential. For confidentiality across an untrusted
-network, run NodeDesk over Tailscale, which encrypts the path end to end.
-*Planned: TLS with per-device certificates on the agent channel, which would
-remove this caveat.*
-
-## Mechanisms
-
-| Area | Approach | Status |
-|---|---|---|
-| Pairing | Upstream certificate exchange; approval UX simplified, cryptography unchanged | Implemented |
-| Streaming transport | Encrypted by upstream Sunshine/Moonlight | Implemented |
-| Agent transport | Signed, replay-protected, throttled; **not encrypted** | Implemented |
-| Credential storage | OS secure storage — for this host's code and every remote host's code. Windows Credential Manager, macOS Keychain, and Secret Service (GNOME Keyring / KWallet) on Linux | Implemented |
-| Path confinement | Network-supplied paths confined to shared folders | Implemented |
-| Upstream downloads | Origin-verified against the expected GitHub repository before an installer is written or run | Implemented |
-| Diagnostic exports | Contain no credentials, keys, tokens or clipboard contents | Implemented |
-| Internet exposure | LAN-first. Tailscale (optional) for remote access. NodeDesk does **not** silently expose the host to the public internet | Implemented |
-| Release signing | Windows/macOS binaries are **unsigned** in v1.x | *Planned* |
-| Update verification | Update check links to the release page; there is no in-place auto-update to verify yet | *Planned* |
-| Session audit log | Per-session logging of agent actions | *Planned* |
-
-## Threat model
-
-| Threat | Mitigation | Status |
-|---|---|---|
-| Rogue device on LAN attempts pairing | Explicit approval on the *host* screen; no silent pairing | Implemented |
-| Attacker guesses the access code | ~60-bit code; lockout after 10 failures | Implemented |
-| Attacker sniffs the code off the wire | The code is never transmitted; only per-request signatures are | Implemented |
-| Attacker replays a captured request | Timestamp window plus single-use nonces | Implemented |
-| Attacker reads file contents off the wire | **Not mitigated** — the agent channel is not encrypted; use Tailscale | *Planned (TLS)* |
-| Compromised code used to read the whole disk | Reads confined to the user's folders, writes to the incoming folder | Implemented |
-| Stolen credentials | Codes in OS secure storage; forgetting a host deletes its code, regenerating invalidates it immediately | Implemented |
-| Tampered upstream installer URL | Asset origin verified against the expected GitHub repository | Implemented |
-| Unexpected Windows component contents | Packaging checks pinned SHA-256 values for the Sunshine MSI and Moonlight archive. The app checks the Sunshine and Tailscale installers again before use. Review hash updates separately. | Windows preview |
-| Malicious NodeDesk update | **Not mitigated** — releases are unsigned in v1.x | *Planned* |
-| Virtual display driver risk | NodeDesk opens the third-party release page. The user chooses whether to obtain and install the driver. | External component |
-
-### A note on Linux
-
-Secure storage on Linux is provided by a Secret Service daemon — GNOME Keyring
-or KWallet — which desktop installs normally have running. On a system without
-one (a bare server, some minimal window managers), NodeDesk will report that no
-secure credential store is available and refuse to save an access code, rather
-than falling back to writing it somewhere unprotected.
-
-## Reporting
-
-See [SECURITY.md](../SECURITY.md) for coordinated vulnerability disclosure.
+See [SECURITY.md](../SECURITY.md).

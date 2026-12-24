@@ -25,6 +25,9 @@ Thumbs.db
 *.log
 npm-debug.log*
 
+# What NodeDesk is registered with at Google
+apps/desktop/src-tauri/google/*.json
+
 # Staged Windows bundle, regenerated from pinned releases
 apps/desktop/src-tauri/payload/
 
@@ -40,3 +43,5 @@ services/relay/SHA256SUMS.txt
 *.pfx
 *.p12
 *.key
+*.jks
+*.keystore

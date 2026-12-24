@@ -1,95 +1,67 @@
-# Testing NodeDesk
+# Testing
 
-## What the Windows preview has passed
+## What is tested automatically
 
-### 1.8.0-preview.1
+| Part | What the tests prove |
+| --- | --- |
+| [`crates/wire`](../crates/wire/) | Messages keep their written form, unknown messages of newer versions are ignored, video headers are repaired, and the speed control keeps the delay small on slow, fast and distant links |
+| [`crates/account`](../crates/account/tests/whole.rs) | Signing in to a pretended Google with a pretended browser, the list of devices, renaming and removing, a device that was installed again, what happens when Google is silent, busy, full or ends the sign-in |
+| [`crates/link`](../crates/link/) | Two devices connect by their ids, a refused device learns why, asking whether a PC is there |
+| [`crates/viewer`](../crates/viewer/) | What the list says about the PCs |
+| [`crates/host`](../crates/host/tests/whole.rs) | Whole connections between real viewers and a real host with a pretended PC, all signed in to a pretended Google: who gets in and who does not, removing, signing out, turning access off, taking over, coming back after a break, locked screen, slow links, clipboard, released keys |
+| [`crates/screen`](../crates/screen/), [`crates/controls`](../crates/controls/) | Picture sizes, encoding, pointer positions, keys, clipboard rules. Tests that need a real screen or sound device are ignored by default |
+| [`apps/desktop`](../apps/desktop/) | The window's pages with a pretended engine, the commands, the settings |
+| [`apps/android`](../apps/android/) | Touch, zoom and keyboard translation, the texts for every event |
+| [`installer/names.mjs`](../installer/names.mjs) | Nothing that people read names another product |
 
-| Check | Evidence | Coverage |
+[CI](../.github/workflows/ci.yml) runs them for every change. They cannot tell whether a real phone on a real mobile network feels good. The list below can.
+
+## Try it with real devices
+
+Use your own PC and phone. Use an empty document and harmless text.
+
+1. **First connection.** Install both apps and sign in on both with the same account. Write down every question that Windows, Android or Google asks. The PC is in the phone's list within 15 seconds. Tap it, and its screen appears within a few seconds.
+2. **Work.** Open a program, type a sentence with capitals and accents, right-click, scroll a long page, move a window, zoom in and out, change to touchpad and back.
+3. **Sound.** Play a video on the PC. Turn sound off and on in the toolbar.
+4. **Text.** Copy on the PC and paste on the phone, then the other way round.
+5. **Another network.** Turn off Wi-Fi on the phone while connected. The picture comes back within some seconds. End, and connect again over mobile data.
+6. **Closed lid.** Plug the laptop in, close the lid, wait five minutes, connect. Then open the lid while connected.
+7. **Lock.** Lock Windows while connected. The phone says so. Unlock at the PC, and the picture returns.
+8. **Restart.** Restart the PC and sign in. NodeDesk runs next to the clock without being opened. Connect.
+9. **Signing in.** Stop halfway once on each device: close the page of Google, and refuse the permission. Sign out and in again. Sign in with another account on the phone: the two devices do not see each other any more. Each time, the app says what to do.
+10. **Take access away.** Remove the phone on the PC while it is connected. The connection ends at once, and the phone says that it was removed. Sign in there again. Then try **Allow connections to this PC** off and on.
+11. **Two PCs.** Repeat steps 1, 2 and 4 with a second PC instead of the phone. Try keyboard shortcuts such as Alt+Tab.
+12. **Update.** Install a newer version over the old one on both devices. The PC is still in the phone's list and connects.
+
+For voice control, follow [its guide](voice.md) with a real headset: start, list and switch windows, cancel and save a note, pause, stop by voice.
+
+Write each result into the table below with the date, version, devices, network and what you saw. Leave out names, addresses and pictures of private content.
+
+## Results
+
+### 24 December 2026, version 2.0.0-preview.2
+
+NodeDesk is not registered with Google yet, so nobody could sign in with a real account. All of this was done with a program that pretends to be Google ([`google.rs`](../crates/account/examples/google.rs)). The PC was a laptop with Windows 11, a closed lid, a 4K screen and many other programs running. The second PC was a second copy of NodeDesk on the same laptop. The phone was a simulated one with Android 16 in the same network, because no real phone has the app yet.
+
+| Step | Two PCs | Phone |
 | --- | --- | --- |
-| Packaged application | [Installer check](https://github.com/berkkarabacak/nodedesk/actions/runs/51130980352) | Installed the EXE on a clean Windows VM, ran recognition on the installed files, launched NodeDesk and checked that the voice process stayed off at startup. |
-| Windows app | [Desktop tests](https://github.com/berkkarabacak/nodedesk/actions/runs/51130980408) | 44 interface tests and 91 Windows Rust tests. Covers explicit start and stop, navigation away from the panel, microphone state, worker lifetime and rejecting invalid status messages. |
-| Windows integration | [Disposable Windows runner](https://github.com/berkkarabacak/nodedesk/actions/runs/51130980296) | Six separate checks for the existing remote desktop, sharing and host setup features |
-| Local recognition | [Vosk and Windows speech synthesis](https://github.com/berkkarabacak/nodedesk/actions/runs/51130542067) | All five synthetic commands and one note recognized. The helper also checks model vocabulary, confidence filtering, unsafe labels, pause, cancellation and saving with an in-memory test target. |
-| Command vocabulary | [Full vocabulary run](https://github.com/berkkarabacak/nodedesk/actions/runs/51132169767) | One synthetic Windows voice produced an exact match for all 35 accepted phrases in isolation. This does not measure recognition rates for real speakers. |
-| Continuous session | [Simulated headset](https://github.com/berkkarabacak/nodedesk/actions/runs/51132828040) · [Windows fixture](https://github.com/berkkarabacak/nodedesk/blob/1b93b8051a90cd038bde960954c7a812a67756fa/installer/Headset.cs) | The test piped synthetic speech into the helper and directed playback to a null device. It paused, resumed, dictated and cancelled a note. Windows UI Automation found Home, excluded Delete, and activated Home only after confirmation. Spoken stop ended the process. Test instrumentation logged only synthetic input and fixture prompts and is absent from the installer. |
-| Site preview | [Browser checks](https://github.com/berkkarabacak/nodedesk/actions/runs/51131877342) | Direct voice setup URL, guide switching, Windows download paths and page width at 390 and 1366 pixels |
+| 1. First connection | Each PC was in the list of the other within 2 s after signing in, and **Online** within 10 s. The picture came 1 to 3 s after the click | The PC was in the list and **Online** within 23 s after signing in, on a simulated phone that was very slow at that moment. The picture came 2 to 3 s after the tap |
+| 2. Work | In a small test window, clicks landed one dot beside the target. Typing with accents and emoji, shortcuts, right-click, double-click, scrolling and dragging the window worked, and nothing stayed pressed at the end. A new picture came 75 ms after a turn of the wheel | With a pretended PC only: taps landed at most one dot beside the target. Two taps, press and hold, scrolling, dragging, enlarging, typing, Enter and Ctrl+A worked, and nothing stayed pressed |
+| 3. Sound | Not tried, because both copies share the speaker | The phone played the sound of a pretended PC |
+| 4. Text | Not tried, because both copies share the clipboard | Text copied on a pretended PC was on the phone |
+| 5. Another network | Only an interruption: NodeDesk was ended on the controlled PC. The other one said after 4 s that the connection was lost and tried again by itself. The picture was back 7 s after NodeDesk had been started again | Without a network the phone said so after 2 s. When the network was back, the picture was back within 5 s |
+| 6. Closed lid | The lid was closed all the time. Windows itself draws only about 30 pictures a second then | The same |
+| 7. Lock | Only with a pretended PC | With the real lock screen: the phone said after 4 s that only someone at the PC can continue, and a tap changed nothing |
+| 8. Restart | NodeDesk was ended and started again, and was signed in without a question. Windows was not restarted | After Android had ended the app it opened with the list, without signing in again |
+| 9. Signing in | Worked again after signing out and after a removal. While Google did not answer, the PCs still connected, with the picture after 1 to 2 s. A PC with another account saw nothing and was refused | Now and then the simulated network cut off an answer, and the phone said that there was no internet. NodeDesk asks again since then |
+| 10. Take access away | A removed PC said so after 20 s and could not come back without signing in. **End connection** worked at once, and signing out ended the connection too. Turning connections off was known on the other PC after 14 to 28 s | **End connection** on the PC ended it at once, and turned-off connections were named in the list and on the page within 2 s. A removal while connected was only tried between PCs |
+| 11. Two PCs | This column | |
+| 12. Update | An installed older copy found the new version, checked it, installed it and was online again 15 s after it had closed. A second try was ended in the middle of the installation, with 7 of 23 files. What Windows starts after the next sign-in repaired it within 20 s. The PC itself was not restarted | The new file replaces the old app. The app itself does not look for new versions. |
 
-### Voice checks on actual hardware
+Signing in at the real Google worked on one PC on 24 December 2026.
 
-These steps require a live microphone and headphones. They remain unverified in the automated runs. Use non-sensitive test content.
+Not tried yet: the real Google on a phone or with two devices, two real computers, a real phone, mobile data, Android 9 to 15, Windows 10, several screens, a real restart, waking up from sleep, voice control with a real microphone, and a real connection with Windows Remote Desktop.
 
-1. On a clean Windows x64 PC, install the preview. Check the mic is off at startup. Disconnect from the internet and press **Ctrl+Alt+F9** in NodeDesk. Listen for the greeting and check the **Stop mic** indicator.
-2. Say “Computer open files”, then “Computer list windows”. Choose the number for a known test window. Check “Computer where am I” and “Computer read selection” on a short selection of ordinary text in a compatible editor.
-3. Say “Computer list controls”. Choose a navigation item and cancel, then verify that a second choice expires after ten seconds. Try again with a fresh choice and say “Computer confirm” after the prompt.
-4. Dictate “open calculator” as a note. Check that no app is launched. Cancel, then try another sentence and save it. Verify the text under Documents → NodeDesk Notes.
-5. Pause and check that unrelated commands are ignored. Resume, then stop by voice. Restart and check **Ctrl+Alt+F9** during a spoken answer. Verify that the indicator disappears and the Windows microphone is released each time.
-6. Repeat with **Use my microphone** in a native RDP session and run NodeDesk on the remote PC. Confirm that only the remote desktop is controlled and feedback reaches the local headset. Disconnect, reconnect and confirm voice control is off.
+## Older versions
 
-### 1.7.0-preview.1
-
-| Check | Evidence | Coverage |
-| --- | --- | --- |
-| App and installer | [Windows build](https://github.com/berkkarabacak/nodedesk/actions/runs/51050801172) | 38 interface tests, 89 Rust tests, clean EXE installation and application launch |
-| Windows integration | [Six checks on a Windows VM](https://github.com/berkkarabacak/nodedesk/actions/runs/51050801115) | Native Remote Desktop profile editor launch, clipboard exchange, audio fallback protection, private network setup, pairing, reconnect and revocation |
-| Native redirection settings | [Windows editor test](https://github.com/berkkarabacak/nodedesk/actions/runs/51052351418/job/157627373653) · [Test code](https://github.com/berkkarabacak/nodedesk/blob/3c2b571957374e85eadf4c409abcd64ca0a62fec/installer/windows/check-rdp-editor.ps1) | Loaded a profile made by the production writer into mstsc /edit and verified the private address, Clipboard and Record from this computer settings in the native UI. |
-| Connection screens | [Preview tests](https://github.com/berkkarabacak/nodedesk/actions/runs/51052351418/job/157627373799) | Account and direct connection launch with simulated desktop responses at 720 and 860 pixels. Setup guides and download links at 390 and 1366 pixels. |
-
-The editor check uses the local Windows client without connecting to a host. A [two-PC test with a real microphone](#native-windows-remote-desktop-check) is still needed.
-
-### 1.6.0-preview.1
-
-| Check | Evidence | Coverage |
-| --- | --- | --- |
-| Desktop | [Automated checks](https://github.com/berkkarabacak/nodedesk/actions/runs/51010110876) | 33 interface tests, 87 Windows Rust tests, including approval, expiration of old grants, packet direction, transfer limits and mixed text and voice |
-| Windows integration | [Five checks on a Windows VM](https://github.com/berkkarabacak/nodedesk/actions/runs/51010110897) | Windows clipboard round trip over encrypted loopback TCP, private format exclusion, no initial copy or echo, no speaker fallback without a cable, host setup, pairing, reconnect, revocation and Tailscale sign-in prompt |
-| Simulated audio | [Synthetic endpoints](https://github.com/berkkarabacak/nodedesk/actions/runs/51010862008) · [Test code](https://github.com/berkkarabacak/nodedesk/tree/bb812760b179dcde4be462a080507b8e759031c9/qa/audio) | Production audio adapter and encrypted transport using simulated WinMM callbacks on Linux. Checks 150 synthetic frames, partial buffers, concurrent reverse text, device changes and cleanup. |
-| Screens | [Browser checks](https://github.com/berkkarabacak/nodedesk/actions/runs/51010442948) | Both roles at 720 and 860 pixels with simulated desktop responses. Proposed download links and FAQs at 390 and 1366 pixels. |
-| Windows setup | [Installer test](https://github.com/berkkarabacak/nodedesk/actions/runs/51010110777) | Clean installation, application launch, bundled controller files, host opt-in and embedded MSI |
-
-The automated tests use one Windows VM at a time. They do not prove that sound will reach a call app through a physical microphone and VB-CABLE. The [two-PC test](#two-pc-check) and [sharing checks](#clipboard-and-microphone-checks) remain manual.
-
-### 1.5.0-preview.1
-
-| Check | Evidence | Coverage |
-| --- | --- | --- |
-| App and installer | [Windows build](https://github.com/berkkarabacak/nodedesk/actions/runs/50943548248) | 28 UI tests, 78 Rust tests, clean EXE installation, app launch, host opt-in and embedded MSI |
-| Private connection setup | [Disposable Windows test](https://github.com/berkkarabacak/nodedesk/actions/runs/50944436506) | Tailscale install and sign-in URL, local Sunshine setup, Moonlight pairing, desktop launch, disconnect, reconnect and revocation |
-| One-time support | [Relay and browser test](https://github.com/berkkarabacak/nodedesk/actions/runs/50943758158) | Two clients, encrypted test data, consent, synthetic video, simulated native input and disconnect |
-| Public download | [Published website check](https://github.com/berkkarabacak/nodedesk/actions/runs/50945496040) | Three setup paths, 390 px and 1366 px layouts, installer checksum and relay health |
-
-The desktop integration test runs the real controller and host on **one Windows machine** over loopback. It does not authenticate a personal account or test two different networks. The runner lacked an audio device. The relay test uses a mock input bridge. Neither test establishes physical laptop reliability.
-
-## Native Windows Remote Desktop check
-
-Use a local Windows PC with the [1.8 preview](https://github.com/berkkarabacak/nodedesk/releases/tag/v1.8.0-preview.1) and a reachable Windows Pro, Enterprise, Education or Server PC that you control. Enable **Remote Desktop** on that host. Keep the PCs on a trusted LAN. This test needs no NodeDesk installation on the host.
-
-1. Open **Windows Remote Desktop** on the first screen without signing in to Tailscale. Enter the private address and confirm **Use my microphone** and **Share clipboard** are both off. Choose **Remember this PC** only if you want to test saved addresses.
-2. Connect with just **Use my microphone** selected. Verify the destination in the Windows prompt. Confirm microphone access and sign in to Windows. Check the recording meter in a remote call app while speaking and confirm clipboard access is off.
-3. Close the Windows session window, return to NodeDesk and verify neither permission is retained. Repeat with just **Share clipboard**, using harmless text in each direction and checking that the microphone is unavailable. Test both together.
-4. Deny a requested resource at the Windows prompt and confirm it stays unavailable. If a policy blocks redirection, respect that policy. Verify that neither NodeDesk host setup nor a third-party driver installer appears.
-5. For an existing private account, select an online peer without a Sunshine pairing. Confirm the Windows connection uses the intended private IP and Windows sign-in. Test address removal and an offline host.
-
-## Two-PC check
-
-Use two Windows x64 computers you control. Keep local access to the host during the test.
-
-1. Install the same [Windows preview](https://github.com/berkkarabacak/nodedesk/releases/tag/v1.8.0-preview.1) on both. Sign in with the same Tailscale account. Verify that sign-in alone does not grant desktop control.
-2. On the host, allow access and enable hosting. On the controller, pair with the host and enter the PIN on the host.
-3. Put the controller on a different network, such as a phone hotspot. Connect, open a blank document on the host, type a short test line and check the pointer and live video.
-4. Disconnect, reopen NodeDesk and reconnect from the saved list. Verify that you can work without another PIN.
-5. For a laptop, plug it in and set the Windows plugged-in lid action to **Do nothing**. In NodeDesk, open **Laptop and sign-out settings**. If you choose idle sleep prevention, keep NodeDesk open. Try closing and reopening the lid. Some hardware needs an optional virtual display driver.
-6. If you need access after restart, review the Tailscale **Keep connected** option. Restart the host and record when video and input become available. Verify the behavior at Windows sign-out separately.
-7. Test revocation only on a host where removing **every** Sunshine pairing is acceptable. Revoke all pairings and confirm the previous controller cannot resume without approval. Pair again if needed.
-
-## Clipboard and microphone checks
-
-These are manual checks, outside the preview results above. Use the same build with sharing controls on both PCs. Connect to a saved Windows host through **My computers** on the same Tailscale account. Use disposable text and turn off other clipboard sync tools for the test.
-
-1. **Consent.** Confirm both options start unchecked. Select **Sync text both ways** and choose **Start sharing**. Check that the controller listens on TCP 47804 only on its Tailscale IP while awaiting a connection. On the host, select the controller and choose **Review request**. Verify the requested features and six digits on both PCs. Cancel once and let another request expire after two minutes. Neither should transfer content.
-2. **Text only.** Copy different text on each PC before approval. Request again, confirm matching digits and choose **Allow** on the host. Verify both clipboards retain their previous contents. Copy fresh text such as `İstanbul ✓` and paste on the other PC, then reverse direction. Check that an image, a file and text over 60 KiB in UTF-8 each leave the receiving clipboard unchanged. No microphone or driver should be needed.
-3. **Microphone only.** With no cable on the host, verify a microphone request blocks **Allow**. Cancel. For the remaining Moonlight audio checks use a separate host that already has VB-CABLE. For a driver-free call use the [native RDP check](#native-windows-remote-desktop-check). Select **CABLE Output** in the host call app. Request **Send my microphone**. Check that the input meter responds to the controller’s default microphone only after approval. Confirm copied text stays local and the host microphone is never sent back.
-4. **Both features.** Approve both together and copy text while speaking. Check the sharing indicators on both PCs. Try **Stop sharing** from each side in separate sessions, then disconnect during sharing. Verify both transfers end, the listener closes and reconnecting requires new approval. In a long session, check that sharing ends after four hours.
-
-## Reporting problems
-
-Record the build, both Windows versions, display and GPU models, the failing step and whether the same action works locally. Remove account names, addresses, tokens, PINs and screenshots of private content before [filing a bug](https://github.com/berkkarabacak/nodedesk/issues/new/choose). Report security issues [privately](../SECURITY.md).
+The test records of version 1 are in [its last state](https://github.com/berkkarabacak/nodedesk/blob/2af6e5df7e32504747779ff4e8913a4e0d8b09c4/docs/testing.md).

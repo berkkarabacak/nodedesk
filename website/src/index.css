@@ -35,7 +35,7 @@ p a:hover, .source:hover {text-decoration:underline;text-underline-offset:4px}
 .skip {position:fixed;top:-100px;left:10px;padding:12px;background:white;z-index:5}
 .skip:focus {top:10px}
 header {position:relative;z-index:3}
-nav,.brand,.github,.navlinks,.actions,.primary,.secondary,.kicker,.meta,.meta a,.perks li,.switch,.switch button,.source,.os,.win,.os a,.check,footer,footer>a,.copy {display:flex;align-items:center}
+nav,.brand,.github,.navlinks,.actions,.primary,.secondary,.kicker,.meta,.meta a,.perks li,.switch,.switch button,.source,.win,.check,footer,footer>a {display:flex;align-items:center}
 nav {height:88px;border-bottom:1px solid var(--rule);justify-content:space-between}
 .brand {font-size:25px;letter-spacing:-1.15px;gap:10px;font-weight:720;line-height:1}
 .navlinks,.github {font-size:15px;font-weight:550}
@@ -48,7 +48,7 @@ nav {height:88px;border-bottom:1px solid var(--rule);justify-content:space-betwe
 .kicker {gap:10px;font-size:12px;font-weight:710;letter-spacing:1.65px;line-height:1.4;text-transform:uppercase;color:var(--green)}
 .dot {width:9px;height:9px;margin-left:4px;background:#15965b;border-radius:50%;box-shadow:0 0 0 4px #d9f2df}
 h1,h2 {font-weight:650;line-height:1.05;letter-spacing:-.055em;text-wrap:balance}
-h1 {font-size:clamp(44px,5.54vw,77px);margin:23px 0 21px;line-height:1.01}
+h1 {font-size:clamp(44px,4.9vw,69px);margin:23px 0 21px;line-height:1.01}
 h1 em {font-family:Georgia,"Times New Roman",serif;font-weight:400;font-size:1.12em;letter-spacing:-.062em;color:#087453;line-height:1.05}
 .intro>p {font-size:clamp(17px,1.39vw,20px);line-height:1.54;max-width:500px;width:94%;letter-spacing:-.018em}
 .actions {margin-top:31px;gap:12px;flex-wrap:wrap}
@@ -57,10 +57,6 @@ h1 em {font-family:Georgia,"Times New Roman",serif;font-weight:400;font-size:1.1
 .primary:hover {color:#fff;background:#07593f;transform:translateY(-2px)}
 .primary:active {transform:translateY(2px);box-shadow:none}
 .secondary {border:1px solid #c0cdc4;background:#ffffff77;min-width:192px;margin-bottom:3px}
-.share {position:relative;width:fit-content}
-.copy {position:absolute;z-index:2;background:white;top:100%;left:0;padding:12px;border:1px solid var(--rule);border-radius:9px;gap:8px;font-size:13px;flex-wrap:wrap;width:230px;box-shadow:0 6px 16px #032b1a15}
-.copy button {margin-left:auto}
-.copy input {width:100%;padding:6px;border:1px solid var(--rule);order:3}
 .meta {gap:9px;margin-top:17px;font-size:13px;color:var(--muted);flex-wrap:wrap}
 .meta a {gap:3px;color:var(--green);font-weight:570}
 .meta a:hover {text-decoration:underline}
@@ -81,13 +77,10 @@ h2 {font-size:clamp(36px,3.6vw,50px);margin:17px 0 20px}
 .switch {gap:3px;background:#e9efe6;padding:5px;border-radius:13px;width:max-content;max-width:100%;margin-top:24px}
 .switch button {gap:9px;padding:12px 19px;border-radius:9px;color:#436057;font-size:15px;font-weight:620}
 .switch button[aria-pressed=true] {color:#fff;background:#124534;box-shadow:0 2px 5px #03221714}
-.network {margin:17px 0 26px;color:var(--green);max-width:400px}
 summary {list-style:none;cursor:pointer;display:flex;align-items:center;font-weight:600}
 summary::-webkit-details-marker {display:none}
 summary svg:last-child {transition:transform .25s}
 details[open] summary svg:last-child {transform:rotate(180deg)}
-.network summary {gap:8px;font-size:15px;width:fit-content}
-.network p {font-size:15px;padding-top:12px}
 .steps {align-self:center;border-radius:23px;background:#edf3e9;padding:8px 34px;border:1px solid #e1eadd}
 .steps li {display:flex;gap:21px;padding-block:26px}
 .steps li+li {border-top:1px solid #d4dfd2}
@@ -100,14 +93,12 @@ details[open] summary svg:last-child {transform:rotate(180deg)}
 .download-band .primary {min-height:46px;color:var(--ink);background:#a7f7b6;box-shadow:none}
 .download-band .primary:hover {background:#cbffd5}
 .source {width:fit-content;gap:8px;margin-top:24px}
-.win,.os {gap:20px;flex-wrap:wrap}
-.win>div,.os>div {margin-right:auto}
-.win h3,.os h3 {font-size:21px}
+.win {gap:20px;flex-wrap:wrap}
+.win+.win {border-top:1px solid #386052;margin-top:24px;padding-top:24px}
+.win>div {margin-right:auto}
+.win h3 {font-size:21px}
 .win h3 span {font-size:12px;font-weight:600;letter-spacing:.02em;border:1px solid #578373;color:#c9f8d2;padding:4px 7px;border-radius:6px;vertical-align:middle;margin-left:4px}
 .formats p {font-size:14px;margin-top:5px}
-.os {border-top:1px solid #386052;padding:22px 0}
-.os a {gap:6px;font-size:15px;font-weight:620}
-.os a:hover {text-decoration:underline}
 .formats .check {flex-wrap:wrap;gap:6px;margin:18px 0 25px;font-size:13px}
 .formats .other {margin-top:2px}
 .faq details {border-bottom:1px solid var(--rule)}
@@ -153,11 +144,10 @@ footer>a {gap:6px;font-weight:570}
   .intro>p {font-size:17px;max-width:490px;margin:auto}
   .actions {gap:12px;margin-top:24px}
   .actions .primary,.actions .secondary {font-size:15px;padding-inline:18px;min-height:53px}
-  .copy {right:0;left:auto}
   .meta {font-size:13px;gap:8px}
   .devices {max-width:540px;width:96%;margin:32px 0 0}
   .section {grid-template-columns:1fr;gap:32px;padding-block:64px}
-  .section>div:first-child>p,.network {max-width:580px}
+  .section>div:first-child>p {max-width:580px}
   .switch button {padding:12px 21px;font-size:15px}
   .perks {padding-inline:0;gap:24px}
   .perks li {gap:10px}
@@ -183,8 +173,6 @@ footer>a {gap:6px;font-weight:570}
   .steps p,.faq p {font-size:15px}
   .steps li>span {width:30px;height:30px}
   .steps h3 {margin-top:2px;font-size:18px}
-  .os {gap:10px 20px}
-  .os>div {width:100%}
   .faq summary {font-size:17px}
   footer {gap:16px 22px}
   footer .brand {width:100%}
@@ -196,7 +184,7 @@ footer>a {gap:6px;font-weight:570}
   h1 {font-size:11.1vw}
   .intro>p {font-size:16px;width:100%}
   .actions {display:grid;gap:9px}
-  .actions .primary,.actions .share,.actions .secondary {width:100%;min-width:min(295px,82vw)}
+  .actions .primary,.actions .secondary {width:100%;min-width:min(295px,82vw)}
   .actions .secondary {min-height:46px}
   .meta {font-size:12px;gap:5px;margin-top:13px}
   .devices {width:102%;margin-top:23px}
@@ -217,24 +205,10 @@ footer>a {gap:6px;font-weight:570}
   *,*::before,*::after {transition:none!important;animation:none!important}
 }
 
-.guide-actions,.tour-link,.tour-head,.tour-foot,.tour-foot button {display:flex;align-items:center}
-.guide-actions {gap:16px;flex-wrap:wrap}
-.tour-link {gap:7px;font-size:14px;color:var(--green);font-weight:600;min-height:40px}
-.tour-link:hover {text-decoration:underline;text-underline-offset:4px}
-.tour {margin:auto;width:min(94%,590px);background:var(--paper);color:var(--ink);border:none;border-radius:18px;padding:18px 24px 22px;max-height:92dvh}
-.tour::backdrop {background:#031911b3;backdrop-filter:blur(5px)}
-.tour-head,.tour-foot {justify-content:space-between}
-.tour-head button {padding:6px}
-.tour img {display:block;width:100%;height:auto;max-height:52dvh;object-fit:contain;border-radius:10px;background:#09090b;margin:12px 0 18px}
-.tour p {margin-top:6px;font-size:15px}
-.tour-foot {margin-top:18px}
-.tour-foot button {font-size:15px;gap:6px;font-weight:620;padding:9px 15px;border:1px solid var(--rule);border-radius:9px}
-.tour-foot button:disabled {opacity:.44;cursor:default}
-.tour-foot button:last-child {background:var(--green);color:white}
-body:has(.tour[open]) {overflow:hidden}
+.guide-actions {display:flex;align-items:center;gap:16px;flex-wrap:wrap}
 
-/* Keep all three setup paths reachable on narrow displays. */
-.guide .switch { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;max-width:420px }
+/* On a narrow display the symbols go, so that every guide stays reachable. */
+.guide .switch { display:grid;grid-template-columns:repeat(3,auto);width:100%;max-width:420px }
 .guide .switch button { flex:1;justify-content:center;gap:6px;font-size:14px;white-space:nowrap;padding:12px 6px }
 @media (min-width:741px) and (max-width:1080px), (max-width:455px) {
   .guide .switch button svg { display:none }
@@ -242,5 +216,4 @@ body:has(.tour[open]) {overflow:hidden}
 }
 @media (max-width:340px) { .guide .switch button { font-size:12px } }
 
-.guide .switch .voice-guide {grid-column:1 / -1}
 .guide .switch + .guide-actions {margin-top:24px}

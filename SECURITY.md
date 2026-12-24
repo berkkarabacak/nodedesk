@@ -25,10 +25,9 @@ disclosure: a fix and advisory are prepared before public details.
 
 ## Scope notes
 
-- NodeDesk's own code, installer, update mechanism, agent, and its
-  configuration of Sunshine/Moonlight are in scope.
-- Vulnerabilities in unmodified upstream Sunshine/Moonlight code should also
-  be reported to those projects; we will coordinate.
+- NodeDesk's own code, the setup file and the phone app are in scope, and so is
+  the way NodeDesk uses the libraries in it.
+- Report a vulnerability in a library to its project as well. We will coordinate.
 
 ## Security model
 

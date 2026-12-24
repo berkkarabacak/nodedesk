@@ -1,0 +1,151 @@
+name: Build NodeDesk
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        type: boolean
+        default: false
+        description: Publish a new GitHub prerelease from main
+  push:
+    branches: [preview/windows-setup]
+    paths: ['apps/**', 'crates/**', 'installer/**', '.github/workflows/build.yml']
+permissions:
+  contents: read
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      GOOGLE_CLIENT: ${{ secrets.GOOGLE_CLIENT }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri
+      - run: npm ci
+        working-directory: apps/desktop
+      - name: Put in what NodeDesk is registered with at Google
+        if: env.GOOGLE_CLIENT != ''
+        shell: bash
+        run: printf %s "$GOOGLE_CLIENT" > apps/desktop/src-tauri/google/client.json
+      - name: Build the setup file, install it and start NodeDesk
+        shell: pwsh
+        run: ./installer/windows/build.ps1 -SmokeTest
+      - shell: bash
+        run: echo "${{ env.GOOGLE_CLIENT != '' }}" > installer/windows/dist/SIGN-IN.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: installer/windows/dist/*
+          if-no-files-found: error
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      ANDROID_KEY: ${{ secrets.ANDROID_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/android
+      - name: Prepare the key that every version is signed with
+        if: env.ANDROID_KEY != ''
+        run: |
+          printf %s "$ANDROID_KEY" | base64 -d > "$RUNNER_TEMP/nodedesk.jks"
+          echo "NODEDESK_KEY=$RUNNER_TEMP/nodedesk.jks" >> "$GITHUB_ENV"
+      - run: sh gradlew assembleRelease
+        working-directory: apps/android
+        env:
+          NODEDESK_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      - name: Remove the key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/nodedesk.jks"
+      - run: |
+          mkdir dist
+          cp apps/android/app/build/outputs/apk/release/app-release.apk dist/NodeDesk-Android.apk
+          sed -n 's/.*versionName = "\(.*\)".*/\1/p' apps/android/app/build.gradle.kts > dist/VERSION.txt
+          echo "${{ env.NODEDESK_KEY != '' }}" > dist/SIGNED.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: dist/*
+          if-no-files-found: error
+  publish:
+    if: github.repository == 'berkkarabacak/nodedesk' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.publish
+    needs: [windows, android]
+    runs-on: ubuntu-latest
+    # The key for updates belongs to this environment, which only main may use.
+    environment: updates
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+        working-directory: apps/desktop
+      - run: sudo apt-get update && sudo apt-get install -y minisign
+      - uses: actions/download-artifact@v4
+        with:
+          path: built
+      - name: Check both files
+        run: |
+          (cd built/windows && sha256sum --check SHA256SUMS.txt)
+          version=$(tr -d '[:space:]' < built/windows/VERSION.txt)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-preview\.[0-9]+)?$ ]]
+          if [[ "$version" != "$(tr -d '[:space:]' < built/android/VERSION.txt)" ]]; then
+            echo "::error::The Windows and Android versions differ"; exit 1
+          fi
+          if [[ "$(cat built/android/SIGNED.txt)" != true ]]; then
+            echo "::error::The phone app needs the permanent key, see docs/releases.md"; exit 1
+          fi
+          if [[ "$(cat built/windows/SIGN-IN.txt)" != true ]]; then
+            echo "::error::Nobody could sign in with this setup file, see docs/releases.md"; exit 1
+          fi
+          mkdir release
+          cp built/windows/NodeDesk-Setup-x64.exe built/android/NodeDesk-Android.apk release/
+          cd release
+          sha256sum NodeDesk-Setup-x64.exe NodeDesk-Android.apk > SHA256SUMS.txt
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Sign the setup file for the PCs that update themselves
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.NODEDESK_UPDATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.NODEDESK_UPDATE_KEY_PASSWORD }}
+        run: bash installer/windows/sign-update.sh built/windows
+      # The last two steps can be run again after one of them stopped half way.
+      - name: Publish both files together
+        working-directory: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release download "v$VERSION" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS.txt --output "$RUNNER_TEMP/published.txt" || touch "$RUNNER_TEMP/published.txt"
+            if [[ -s "$RUNNER_TEMP/published.txt" ]] && ! cmp "$RUNNER_TEMP/published.txt" SHA256SUMS.txt; then
+              echo "::error::Version $VERSION is published already with other files. Choose a higher one."; exit 1
+            fi
+            gh release upload "v$VERSION" --repo "$GITHUB_REPOSITORY" --clobber *
+            gh release edit "v$VERSION" --repo "$GITHUB_REPOSITORY" --draft=false
+          else
+            gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "NodeDesk $VERSION" --notes-file ../built/windows/RELEASE.md *
+          fi
+      - name: Tell the installed copies about it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view updates --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1 ||
+            gh release create updates --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Automatic updates" --notes "NodeDesk reads here which version is the newest. There is nothing to download for people."
+          gh release upload updates built/windows/latest.json --repo "$GITHUB_REPOSITORY" --clobber

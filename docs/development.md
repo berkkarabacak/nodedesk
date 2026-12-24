@@ -1,47 +1,81 @@
 # Development
 
-Start with Node.js 24 and npm. The native desktop build needs stable Rust, Cargo and your platform's Tauri dependencies. On Windows x64, install the Microsoft C++ build tools, Windows SDK, WebView2 runtime and PowerShell 7. The [CI workflow](../.github/workflows/ci.yml) lists the Ubuntu system packages. The [architecture guide](architecture.md) maps the UI and backend.
+NodeDesk has an engine in Rust that all apps share, a Windows app and an Android app. There is no big common project: every folder builds on its own. Read [one app on each device](one-app.md) first. It has the rules and the contracts between the parts.
 
-## Desktop
+## What you need
 
-From the repository root, install the locked dependencies and run the frontend checks.
+| For | Tools |
+| --- | --- |
+| Engine and Windows app | Windows 10 or 11 (64-bit), stable Rust for MSVC with Clippy, Microsoft C++ build tools with the Windows SDK, Node.js 24, PowerShell 7. For the pretended PC also ffmpeg |
+| Android app | JDK 21, Android SDK 36 with NDK 27.1.12297006, the Rust targets `aarch64-linux-android` and `x86_64-linux-android`. Builds on Windows and Linux |
+| Website | Node.js 24 |
+
+If another Rust toolchain is your default on Windows, set `RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-msvc`.
+
+## Engine
+
+Run these in each folder of [`crates`](../crates/) that you changed:
+
+```bash
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+```
+
+`crates/host/tests/whole.rs` connects real viewers to a real host with a pretended PC. Run it after every change to `wire`, `link`, `viewer` or `host`. Some of its tests measure time, so do not run them at low priority. Tests that need a real screen, a microphone or the internet are marked `ignored`, and the text next to them says what they need.
+
+## Signing in without Google
+
+Tests and tries never use a real account. A small program pretends to be Google on your computer and takes everybody at their word:
+
+```bash
+cd crates/account
+cargo run --example google -- 8800      # listens on http://127.0.0.1:8800 until you stop it
+```
+
+Its first lines say how to sign in as somebody else, and how to let Google fail. The engine, the Windows app and the Android app can all use it, as described below. A published version knows only the real Google.
+
+## A PC and a viewer without windows
+
+With the pretended Google running:
+
+```bash
+cd crates/host
+cargo run --example pc -- C:/temp/pc --google http://127.0.0.1:8800 --person ann@example.com
+cargo run --example look -- C:/temp/look --google http://127.0.0.1:8800 --person ann@example.com watch 5 C:/temp/seen.h264
+```
+
+The first one is a pretended PC, the second one connects to it and saves what it sees for five seconds. With `--real`, `pc` shows this PC instead. The first lines of both files list everything they can do. This is also the easiest way to try the phone app in an Android emulator.
+
+## Windows app
 
 ```bash
 cd apps/desktop
 npm ci
 npm test
 npm run build
+npm run tauri dev
 ```
 
-Use `npm run dev` for the browser development server at [localhost:1420](http://localhost:1420). This preview uses simulated LAN data. Use `npm run tauri dev` on Windows for My computers and the native service integration. A development checkout does not include third-party binaries. Use the [Windows packaging script](../installer/windows/README.md) to stage the pinned payload and test the complete installer.
+`npm run dev` opens the window's pages in a browser at [localhost:1420](http://localhost:1420) with a pretended PC. In `apps/desktop/src-tauri`, run the two `cargo` commands from above.
 
-From `apps/desktop`, run the Rust checks in the native project.
+Set `NODEDESK_HOME` to an empty folder to run a second, separate NodeDesk next to your own. It keeps its data and key in that folder and changes nothing in Windows.
+
+Without the file from Google that [releases](releases.md) describes, a build cannot sign in and says so. To try it with the pretended Google, set `NODEDESK_GOOGLE=http://127.0.0.1:8800` and run `npm run tauri dev -- --features pretend`. With two folders for `NODEDESK_HOME`, two PCs of the same person run side by side.
+
+The setup file comes from [`installer/windows`](../installer/windows/README.md).
+
+## Android app
+
+See [`apps/android`](../apps/android/README.md).
+
+## Checks for everything
 
 ```bash
-cd src-tauri
-cargo check --locked --all-targets
-cargo clippy --locked --all-targets -- -D warnings
-cargo test --locked
+node installer/names.mjs          # nobody reads the name of another product
 ```
 
-The [disposable Windows integration tests](../apps/desktop/src-tauri/src/personal/disposable_windows.rs) install actual services and are ignored by normal test runs. Use the dedicated Windows integration check on GitHub Actions. See [testing](testing.md) for what each suite covers.
+[CI](../.github/workflows/ci.yml) runs all of this for every change.
 
-## Website
+## Keep out of Git
 
-From the repository root, run the site independently of the desktop app.
-
-```bash
-cd website
-npm ci
-npm run dev
-```
-
-Use `npm run build` for the production bundle. The [website guide](../website/README.md) explains the GitHub Pages path and download links.
-
-## One-time support relay
-
-The Python relay is only needed for Internet support. The [relay tests](../services/relay/README.md) run on loopback. The [deployment guide](../deploy/relay/README.md) covers the optional hosted server. A personal desktop connection does not need this service.
-
-## Changes and releases
-
-Keep generated installers, runtime payloads, local state and credentials out of Git. Use [the contribution guide](../CONTRIBUTING.md) for changes and the [release checklist](releases.md) for publishing. Release tags pin the code that produced an installer. A later checkout of the same version on `main` can include maintenance fixes.
+Built files, downloaded files, keys, passwords, the file from Google (`apps/desktop/src-tauri/google/client.json`), log files, and pictures of your own screen.

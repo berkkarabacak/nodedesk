@@ -1,0 +1,113 @@
+package dev.nodedesk.app
+
+import android.annotation.SuppressLint
+import android.app.Application
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.hardware.display.DisplayManager
+import android.net.ConnectivityManager
+import android.net.LinkProperties
+import android.net.Network
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.PersistableBundle
+import android.os.SystemClock
+import android.provider.Settings
+import android.view.Display.DEFAULT_DISPLAY
+import java.security.MessageDigest
+import java.util.UUID
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+/** After so many milliseconds in the background the connection ends. */
+private const val AWAY = 10 * 60 * 1000L
+
+/** ClipDescription.EXTRA_IS_REMOTE_DEVICE, which older versions of Android ignore. */
+private const val FROM_ANOTHER_DEVICE = "android.content.extra.IS_REMOTE_DEVICE"
+
+/** Stays the same when NodeDesk is installed again. Nobody can tell from it which phone it is. */
+fun machine(phone: String, app: String) =
+    MessageDigest.getInstance("SHA-256").digest((phone + app).toByteArray()).take(8).joinToString("") { "%02x".format(it) }
+
+/** Starts the engine and holds what must survive when the pages are closed. */
+class NodeDesk : Application() {
+    /** `null` if the library is missing. */
+    var model: Model? = null
+        private set
+
+    private val main = Handler(Looper.getMainLooper())
+    private val leave = Runnable { model?.leave() }
+    private var awaySince: Long? = null
+
+    private val connectivity by lazy { getSystemService(ConnectivityManager::class.java) }
+    private var networks: Networks<Network, List<Any?>>? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        val engine = engine(this) ?: return
+        val google = Google(this)
+        engine.start(this, noBackupFilesDir.path, deviceName(), machine(phone(), packageName), google, BuildConfig.GOOGLE)
+        val model = Model(engine, google, Choices(getSharedPreferences("choices", MODE_PRIVATE)), ::glass, ::copy)
+        engine.listen { json -> event(json)?.let { main.post { model.on(it) } } }
+        this.model = model
+        val first = connectivity.activeNetwork
+        val networks = Networks<Network, List<Any?>>(first, engine::networkChanged)
+        this.networks = networks
+        model.network(first != null)
+        connectivity.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) = use(network)
+            override fun onLost(network: Network) {
+                networks.lose()
+                model.network(false)
+            }
+            override fun onLinkPropertiesChanged(network: Network, now: LinkProperties) =
+                networks.look(listOf(now.interfaceName, now.linkAddresses.map { "$it" }.toSet(), now.dnsServers))
+        }, main)
+    }
+
+    private fun use(network: Network) {
+        networks?.use(network)
+        model?.network(true)
+    }
+
+    /** No page is visible any more. */
+    fun away() {
+        model?.away()
+        awaySince = SystemClock.elapsedRealtime()
+        main.postDelayed(leave, AWAY)
+    }
+
+    /** Somebody sees the app, for the first time or again. */
+    fun back() {
+        main.removeCallbacks(leave)
+        awaySince?.let {
+            // Android does not tell an app that it has stopped about every other network.
+            connectivity.activeNetwork?.let(::use)
+            // The timer stands still while the phone sleeps.
+            if (SystemClock.elapsedRealtime() - it >= AWAY) model?.leave()
+        }
+        awaySince = null
+        model?.back()
+    }
+
+    /** The same until somebody resets the phone. */
+    @SuppressLint("HardwareIds") // It only leaves the phone as a part of the hash.
+    private fun phone() = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID) ?: UUID.randomUUID().toString()
+
+    /** The other devices show it in their lists. */
+    private fun deviceName() =
+        Settings.Global.getString(contentResolver, Settings.Global.DEVICE_NAME)?.trim().orEmpty().ifEmpty { Build.MODEL }
+
+    private fun glass(): Glass {
+        val mode = getSystemService(DisplayManager::class.java).getDisplay(DEFAULT_DISPLAY)?.mode ?: return Glass(1920, 60)
+        return Glass(max(mode.physicalWidth, mode.physicalHeight), mode.refreshRate.roundToInt())
+    }
+
+    private fun copy(text: String) {
+        val clip = ClipData.newPlainText(getString(R.string.app_name), text)
+        clip.description.extras = PersistableBundle().apply { putBoolean(FROM_ANOTHER_DEVICE, true) }
+        // Some phones refuse text that is too long for them.
+        runCatching { getSystemService(ClipboardManager::class.java).setPrimaryClip(clip) }
+    }
+}

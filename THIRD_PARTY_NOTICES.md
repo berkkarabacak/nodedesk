@@ -1,83 +1,128 @@
-# Third-Party Notices
+# Included software
 
-NodeDesk is built on and distributes open-source software. This file is the
-canonical attribution list; it is regenerated and verified before each
-release.
+NodeDesk is free software under [GPL-3.0](LICENSE), with an [additional permission](LICENSE-EXCEPTION.md) for the sign-in libraries of Google. It contains the work of many other people. Thank you.
 
-## Streaming stack
+Both apps come with the complete list of the libraries, their versions, authors and licence texts. On the PC it is the file `LIBRARIES.txt` in the folder `payload` of NodeDesk, on the phone it is under About NodeDesk, Included software. ([`installer/licences.mjs`](installer/licences.mjs) makes the list for each build.) The table names the most important ones.
 
-### Sunshine
+| Software | What it does in NodeDesk | Licence |
+| --- | --- | --- |
+| [iroh](https://github.com/n0-computer/iroh) | Finds and connects devices | MIT or Apache-2.0 |
+| [rustls](https://github.com/rustls/rustls) and [ring](https://github.com/briansmith/ring) | Encrypts connections | Apache-2.0, ISC or MIT |
+| [reqwest](https://github.com/seanmonstar/reqwest) and [hyper](https://github.com/hyperium/hyper) | Asks Google for the list of devices | MIT or Apache-2.0, MIT |
+| [Tokio](https://tokio.rs) and [Serde](https://serde.rs) | Runs connections, reads and writes messages | MIT or Apache-2.0 |
+| [windows-rs](https://github.com/microsoft/windows-rs) | Calls Windows for screen, sound and input | MIT or Apache-2.0 |
+| [Tauri](https://tauri.app) | The window and the icon of the PC app | MIT or Apache-2.0 |
+| [React](https://react.dev), [Tailwind CSS](https://tailwindcss.com), [Lucide](https://lucide.dev) | The pages of the PC app | MIT, ISC |
+| [Kotlin](https://kotlinlang.org), [AndroidX and Compose](https://developer.android.com/jetpack) | The pages of the phone app | Apache-2.0 |
+| [jni-rs](https://github.com/jni-rs/jni-rs), [ndk](https://github.com/rust-mobile/ndk) | Connects the two halves of the phone app | MIT or Apache-2.0 |
+| [Google Play services](https://developers.google.com/android/guides/setup), the libraries for signing in | Signs the phone in to the Google account | [Android Software Development Kit License](https://developer.android.com/studio/terms). Not free software |
 
-- <https://github.com/LizardByte/Sunshine>
-- License: **GPL-3.0** — © LizardByte and contributors
-- Use in NodeDesk: managed host component (unmodified upstream build),
-  deployed and configured by the NodeDesk installer.
+NodeDesk uses the video and sound functions of Windows and Android and does not contain its own. The setup file contains Microsoft's small program that installs the browser runtime of Windows if a PC does not have it. NodeDesk itself contains the loader of this runtime from the package [Microsoft.Web.WebView2](https://www.nuget.org/packages/Microsoft.Web.WebView2) (BSD-3-Clause):
 
-### Moonlight
+```text
+Copyright (C) Microsoft Corporation. All rights reserved.
 
-- <https://github.com/moonlight-stream>
-- License: **GPL-3.0** — © Moonlight project contributors
-- Use in NodeDesk: client protocol technology for remote desktop sessions.
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
 
-NodeDesk is not affiliated with or endorsed by LizardByte or the Moonlight
-project. “Sunshine” and “Moonlight” are referenced descriptively.
+   * Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+   * Redistributions in binary form must reproduce the above
+copyright notice, this list of conditions and the following disclaimer
+in the documentation and/or other materials provided with the
+distribution.
+   * The name of Microsoft Corporation, or the names of its contributors
+may not be used to endorse or promote products derived from this
+software without specific prior written permission.
 
-## Application framework
-
-### Tauri
-
-- <https://tauri.app> — License: Apache-2.0 / MIT
-
-### React
-
-- <https://react.dev> — License: MIT
-
-### Tailwind CSS
-
-- <https://tailwindcss.com> — License: MIT
-
-### lucide-react (icons)
-
-- <https://lucide.dev> — License: ISC
-
-### snow
-
-- <https://github.com/mcginty/snow> — Apache-2.0 or MIT. NodeDesk uses this
-  Rust implementation of the Noise Protocol Framework to encrypt clipboard
-  and microphone sharing in **My computers**.
-
-## Inherited via upstream builds
-
-Sunshine/Moonlight builds bundle components under their own licenses
-(including but not limited to ffmpeg (LGPL/GPL), Opus (BSD), and
-vendor encoder SDKs such as NVENC/AMF/Quick Sync wrappers). Refer to the
-upstream projects' own THIRD-PARTY notices for the authoritative list.
-
-## Optional integrations
-
-### Tailscale
-
-- <https://tailscale.com> — Tailscale client is **not** distributed with
-  NodeDesk. With explicit approval, NodeDesk can download the Windows MSI
-  directly from pkgs.tailscale.com and verify its pinned SHA-256. It uses
-  the installed Tailscale CLI for authentication and device discovery. Tailscale's own terms and licenses apply to its software.
-
-### VB-Audio VB-CABLE
-
-- <https://vb-audio.com/Cable/> — The standard VB-CABLE Windows driver is an
-  optional third-party component for receiving microphone audio on the host.
-  The driver is not bundled. Built-in Windows Remote Desktop works without it. Check [VB-Audio’s licensing terms](https://vb-audio.com/Services/licensing.htm), particularly for professional use.
-
----
-
-*This list must be reviewed per [docs/upstream.md](docs/upstream.md) before
-every tagged release.*
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
 
 ## Offline voice control
 
 - [Vosk API](https://github.com/alphacep/vosk-api) 0.3.45 and [small US English model 0.15](https://alphacephei.com/vosk/models), Apache-2.0. Model copyright 2020 Alpha Cephei Inc. The Windows setup preserves the model README and includes the [license](installer/windows/Voice-Apache-2.0.txt).
 - The unmodified native DLLs come from the [Windows library distribution](https://pypi.org/project/vosk/0.3.45/). Its GCC runtimes libgcc and libstdc++ use the [GCC Runtime Library Exception](https://gcc.gnu.org/onlinedocs/libstdc++/manual/license.html) to GPLv3. The [MinGW-w64 winpthreads runtime](https://github.com/mingw-w64/mingw-w64/tree/master/mingw-w64-libraries/winpthreads) includes its own permissive license terms.
+- The library for Windows also contains [Kaldi](https://github.com/kaldi-asr/kaldi) and [OpenFst](https://www.openfst.org/) (Apache-2.0), [OpenBLAS](https://github.com/OpenMathLib/OpenBLAS) and [CLAPACK](https://www.netlib.org/clapack/) (BSD-3-Clause, both below).
 - Windows provides .NET Framework, UI Automation and the speech synthesis voice. NodeDesk does not distribute a Microsoft voice.
+
+### OpenBLAS license
+
+```text
+Copyright (c) 2011-2014, The OpenBLAS Project
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+   1. Redistributions of source code must retain the above copyright
+      notice, this list of conditions and the following disclaimer.
+
+   2. Redistributions in binary form must reproduce the above copyright
+      notice, this list of conditions and the following disclaimer in
+      the documentation and/or other materials provided with the
+      distribution.
+   3. Neither the name of the OpenBLAS project nor the names of
+      its contributors may be used to endorse or promote products
+      derived from this software without specific prior written
+      permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE
+LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE
+USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+### CLAPACK license
+
+```text
+Copyright (c) 1992-2008 The University of Tennessee.  All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+- Redistributions of source code must retain the above copyright
+  notice, this list of conditions and the following disclaimer.
+
+- Redistributions in binary form must reproduce the above copyright
+  notice, this list of conditions and the following disclaimer listed
+  in this license in the documentation and/or other materials
+  provided with the distribution.
+
+- Neither the name of the copyright holders nor the names of its
+  contributors may be used to endorse or promote products derived from
+  this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
 
 ### MinGW-w64 winpthreads license
 

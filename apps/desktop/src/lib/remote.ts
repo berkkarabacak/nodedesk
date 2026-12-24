@@ -1,0 +1,147 @@
+// Everything the window asks of the native half. The contract is in
+// docs/one-app.md, the messages to and from another PC are in crates/wire.
+
+import { Channel, invoke } from '@tauri-apps/api/core'
+import { listen } from '@tauri-apps/api/event'
+
+export const WEBSITE = 'https://berkkarabacak.github.io/nodedesk/'
+export const PRIVACY = WEBSITE + 'privacy.html'
+
+/** Why nobody is signed in here. The Google account is `full` when it has no space left. */
+export type Problem = 'noInternet' | 'cancelled' | 'ended' | 'removed' | 'unavailable' | 'full' | 'failed'
+
+export type Account = {
+  /** While it is `opening`, the page of Google is open in the browser. */
+  state: 'out' | 'opening' | 'in'
+  email: string | null
+  problem: Problem | null
+}
+
+/** Another device of the account. */
+export type Device = {
+  id: string
+  name: string
+  platform: 'windows' | 'android'
+  /** Seconds since 1970. */
+  used: number | null
+  /** Whether it can be controlled now. Null while that is not known, and for phones. */
+  here: 'yes' | 'off' | 'no' | null
+}
+
+export type Remote = {
+  /** What the others call this PC. */
+  name: string
+  access: boolean
+  online: boolean
+  account: Account
+  /** The one that was used last comes first. */
+  devices: Device[]
+  /** The id of the device that controls this PC now. */
+  connected: string | null
+  keepAwake: boolean
+  startWithWindows: boolean
+  /** Plugged in, closing the lid still puts this PC to sleep. */
+  lidSleeps: boolean
+}
+
+/** A newer version. It is installed as soon as nobody uses NodeDesk, unless that `failed` several times. */
+export type Update = { state: 'none' | 'ready' | 'installing' | 'failed'; version: string }
+
+export type Display = { id: number; name: string; width: number; height: number; primary: boolean }
+export type Quality = 'auto' | 'saver' | 'sharp'
+export type ScreenState = 'shown' | 'locked' | 'off'
+/** The colours are RGBA in base64. */
+export type Shape = { width: number; height: number; hotX: number; hotY: number; rgba: string }
+
+export type Input =
+  | { k: 'move'; x: number; y: number }
+  | { k: 'button'; button: 'left' | 'middle' | 'right'; down: boolean }
+  | { k: 'wheel'; dx: number; dy: number }
+  | { k: 'key'; vk: number; down: boolean }
+  | { k: 'text'; text: string }
+  | { k: 'release' }
+
+export type ToHost =
+  | { t: 'needKey' }
+  | { t: 'size'; width: number; height: number }
+  | { t: 'display'; id: number }
+  | { t: 'pause'; on: boolean }
+  | { t: 'sound'; on: boolean }
+  | { t: 'quality'; level: Quality }
+  | { t: 'input'; event: Input }
+
+export type ToViewer =
+  | { t: 'welcome' | 'displays'; displays: Display[]; display: number }
+  | { t: 'screen'; state: ScreenState }
+  | { t: 'cursor'; x: number; y: number; shown: boolean }
+  | ({ t: 'cursorShape' } & Shape)
+
+export type Why =
+  | 'closed' | 'unreachable' | 'noInternet' | 'removed' | 'oldVersion' | 'off' | 'replaced' | 'endedThere'
+
+export type Link = { state: 'connecting' | 'connected' | 'reconnecting' } | { state: 'ended'; why: Why }
+export type RemoteEvent = ({ e: 'link' } & Link) | { e: 'message'; message: ToViewer }
+
+export type Want = { width: number; height: number; fps: number; sound: boolean }
+
+type Ask = <T>(command: string, args?: Record<string, unknown>) => Promise<T>
+
+/** Commands can overtake each other. Those of one queue arrive in the order they were given. */
+function queue(): Ask {
+  let last: Promise<unknown> = Promise.resolve()
+  return <T>(command: string, args?: Record<string, unknown>) => {
+    const answer = last.then(() => invoke<T>(command, args))
+    last = answer.catch(() => {})
+    return answer
+  }
+}
+
+const forThisPc = queue()
+const forOtherPc = queue()
+
+export const thisPc = {
+  status: () => invoke<Remote>('remote_status'),
+  onChange: (tell: (remote: Remote) => void) => listen<Remote>('remote-changed', event => tell(event.payload)),
+  /** The others are looked for more often while somebody can see the list. */
+  looking: (yes: boolean) => forThisPc<void>('remote_looking', { yes }),
+  access: (on: boolean) => forThisPc<void>('remote_access', { on }),
+  end: () => forThisPc<void>('remote_end'),
+  settings: (keepAwake: boolean, startWithWindows: boolean) =>
+    forThisPc<void>('remote_settings', { keepAwake, startWithWindows }),
+  /** Keep working with the lid closed while plugged in. */
+  lid: () => forThisPc<void>('remote_lid'),
+}
+
+export const update = {
+  status: () => invoke<Update>('update_status'),
+  onChange: (tell: (update: Update) => void) => listen<Update>('update-changed', event => tell(event.payload)),
+  /** Closes NodeDesk, so this only ends if it did not work. */
+  install: () => invoke<void>('update_install'),
+}
+
+export const account = {
+  /** Opens the page of Google in the browser. While it is open, this shows it again. */
+  signIn: () => invoke<void>('account_sign_in'),
+  /** Stops waiting for the browser. */
+  cancel: () => invoke<void>('account_cancel'),
+  signOut: () => invoke<void>('account_sign_out'),
+}
+
+export const devices = {
+  /** An empty name brings back the one that the device has by itself. */
+  rename: (id: string, name: string) => invoke<void>('device_rename', { id, name }),
+  remove: (id: string) => invoke<void>('device_remove', { id }),
+}
+
+export const otherPc = {
+  connect: (id: string, want: Want, onEvent: (event: RemoteEvent) => void, onMedia: (record: ArrayBuffer) => void) =>
+    forOtherPc<void>('computer_connect', { id, ...want, events: new Channel(onEvent), media: new Channel(onMedia) }),
+  send: (message: ToHost) => forOtherPc<void>('computer_send', { message }),
+  /** This picture is on the screen or was dropped. The other PC waits for it. */
+  shown: (id: number) => invoke<void>('computer_shown', { id }),
+  disconnect: () => forOtherPc<void>('computer_disconnect'),
+}
+
+/** Errors of the native half are finished sentences. */
+export const sentence = (error: unknown) =>
+  typeof error === 'string' && error ? error : 'That did not work. Try again in a moment.'

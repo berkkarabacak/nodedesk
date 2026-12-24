@@ -59,7 +59,7 @@ function Landscape() {
 
 export default function Devices() {
   return (
-    <svg className="devices" viewBox="0 0 640 486" role="img" aria-label="An illustration of a laptop controlling a PC. Both screens show the same mountain lake.">
+    <svg className="devices" viewBox="0 0 640 486" role="img" aria-label="An illustration of a phone controlling a PC. Both screens show the same mountain lake.">
       <defs>
         <Landscape />
         <linearGradient id="case" x2=".4" y2="1"><stop stopColor="#fff"/><stop offset="1" stopColor="#dbdfd6"/></linearGradient>
@@ -67,12 +67,12 @@ export default function Devices() {
         <pattern width="16" height="16" patternUnits="userSpaceOnUse" id="dot"><circle cx="2" cy="2" r="1" fill="#96b6a1"/></pattern>
         <filter id="soft" x="-30%" y="-100%" width="160%" height="300%"><feGaussianBlur stdDeviation="10"/></filter>
         <clipPath id="large"><rect x="184" y="54" width="416" height="251" rx="7"/></clipPath>
-        <clipPath id="small"><rect x="55" y="231" width="323" height="194" rx="6"/></clipPath>
+        <clipPath id="small"><rect x="42" y="268" width="334" height="156" rx="19"/></clipPath>
         <path id="mouse" d="M0 0 4 39l8-10 7 15 8-4-8-14 13-1z" strokeLinejoin="round" strokeWidth="2.8"/>
       </defs>
       <rect x="32" y="3" width="602" height="450" fill="url(#dot)" opacity=".6" rx="70"/>
       <g filter="url(#soft)" opacity=".19" fill="#1d5141">
-        <ellipse cx="389" cy="408" rx="199" ry="12" /><ellipse cx="212" cy="453" rx="196" ry="12"/>
+        <ellipse cx="389" cy="408" rx="199" ry="12" /><ellipse cx="209" cy="446" rx="184" ry="11"/>
       </g>
       <g stroke="#152d28" strokeWidth="2.5" strokeLinejoin="round">
         <path d="M358 314h68l10 72 43 14v6H305v-6l43-14z" fill="url(#foot)"/>
@@ -85,17 +85,19 @@ export default function Devices() {
       </g>
       <g clipPath="url(#large)"><use href="#wallpaper" x="184" y="54" width="416" height="251"/></g>
       <g stroke="#152d28" strokeWidth="2.6" strokeLinejoin="round">
-        <path d="M41 434V236q0-19 17-19h318q17 0 17 19v198z" fill="#a9b3aa"/>
-        <rect x="43" y="218" width="347" height="224" rx="14" fill="url(#case)"/>
-        <rect x="53" y="229" width="327" height="198" rx="8" fill="#0e312b"/>
-        <circle cx="215" cy="224" r="1.5" fill="#25433a" stroke="none"/>
-        <path d="M15 434h403v6q-4 13-29 13H42q-22 0-27-13z" fill="url(#foot)"/>
-        <path d="M15 434h403v7H15z" fill="#f6f8f0"/>
-        <path d="M180 434h73q-2 5-8 5h-57q-6 0-8-5" fill="#aab6b1" strokeWidth="1.6"/>
+        <path d="M120 255v-5h34v5m18 0v-5h58v5" fill="#a9b3aa"/>
+        <rect x="27" y="256" width="365" height="183" rx="33" fill="#a9b3aa"/>
+        <rect x="27" y="253" width="365" height="183" rx="33" fill="url(#case)"/>
+        <rect x="39" y="265" width="340" height="162" rx="22" fill="#0e312b"/>
       </g>
-      <g clipPath="url(#small)"><use href="#wallpaper" x="55" y="231" width="323" height="194"/></g>
+      <g clipPath="url(#small)"><use href="#wallpaper" x="42" y="248" width="334" height="196"/></g>
+      <circle cx="58" cy="346" r="5.5" fill="#0e312b"/>
+      <g transform="translate(349 294)">
+        <circle r="14" fill="#0e312b" opacity=".86"/>
+        <path d="M-5-4H5M-5 0H5M-5 4H5" stroke="#b6f5c0" strokeWidth="2" strokeLinecap="round"/>
+      </g>
       <g fill="none" stroke="#1a7355" strokeWidth="2.4" strokeLinecap="round">
-        <path className="route" d="M79 205v-59q0-44 40-44h40M434 440h85q51 0 51-48v-38" strokeDasharray="6 9" />
+        <path className="route" d="M79 241v-95q0-44 40-44h40M414 440h105q51 0 51-48v-38" strokeDasharray="6 9" />
         <path d="m150 94 10 8-10 8m411 253 9-10 9 10" strokeWidth="3.4"/>
       </g>
       <g transform="translate(79 149)">
@@ -108,7 +110,8 @@ export default function Devices() {
           <rect width="66" height="34" rx="17" fill="#b4ffc2" stroke="#122e25" strokeWidth="2"/>
           <text x="33" y="23" textAnchor="middle" fontWeight="700" fontSize="18" fill="#123227">You</text>
         </g>
-        <use href="#mouse" transform="translate(246 327) rotate(-12) scale(.82)" fill="#fcfff8" stroke="#122e25" />
+        <circle cx="246" cy="352" r="20" fill="#fcfff8" opacity=".38"/>
+        <circle cx="246" cy="352" r="11" fill="#fcfff8" opacity=".92" stroke="#122e25" strokeWidth="2.2"/>
       </g>
     </svg>
   )

@@ -1,0 +1,29 @@
+name: Tools for the phone app
+description: Installs what a build of apps/android needs
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@v4
+      with:
+        distribution: temurin
+        java-version: 21
+    - uses: dtolnay/rust-toolchain@stable
+      with:
+        targets: aarch64-linux-android, x86_64-linux-android
+        components: clippy
+    - uses: Swatinem/rust-cache@v2
+      with:
+        workspaces: apps/android/core
+    - uses: gradle/actions/setup-gradle@v4
+    - name: Install the NDK
+      shell: bash
+      run: |
+        # `yes` only ends when nobody reads any more, which would count as an error.
+        (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;27.1.12297006" "platforms;android-36" > /dev/null
+        ndk="$ANDROID_HOME/ndk/27.1.12297006"
+        tools="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
+        {
+          echo "ANDROID_NDK_HOME=$ndk"
+          echo "CC_x86_64_linux_android=$tools/x86_64-linux-android28-clang"
+          echo "AR_x86_64_linux_android=$tools/llvm-ar"
+        } >> "$GITHUB_ENV"

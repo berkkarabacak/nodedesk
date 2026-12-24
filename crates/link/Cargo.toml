@@ -1,0 +1,16 @@
+[package]
+name = "nodedesk-link"
+version = "2.0.0"
+description = "Connects NodeDesk devices by their ids"
+authors = ["NodeDesk contributors"]
+edition = "2021"
+license = "GPL-3.0-only"
+publish = false
+
+[dependencies]
+iroh = { version = "1.7", default-features = false, features = ["portmapper", "tls-ring-ml-kem"] }
+nodedesk-wire = { path = "../wire" }
+tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt-multi-thread"] }

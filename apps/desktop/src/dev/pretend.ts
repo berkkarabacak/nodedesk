@@ -1,0 +1,150 @@
+// A pretended native half, for tests and for looking at the window in a
+// browser: "npm run dev", then for example http://localhost:1420/?pc=failed or
+// http://localhost:1420/?then=added. Everything that can be asked for is in
+// `states`, `later` and `start`. No build contains this folder.
+
+import type { Channel } from '@tauri-apps/api/core'
+import { emit } from '@tauri-apps/api/event'
+import { mockIPC, mockWindows } from '@tauri-apps/api/mocks'
+import type { Account, Device, Problem, Remote, RemoteEvent, ToHost, Update, Want } from '../lib/remote'
+
+const daysAgo = (days: number) => Math.round(Date.now() / 1000 - days * 86_400)
+
+const [office, phone, living, laptop]: Device[] = [
+  { id: 'office', name: 'Office PC', platform: 'windows', used: daysAgo(0), here: 'yes' },
+  { id: 'phone', name: 'My phone', platform: 'android', used: daysAgo(0), here: null },
+  { id: 'living', name: 'Living room', platform: 'windows', used: daysAgo(12), here: 'no' },
+  { id: 'laptop', name: 'Travel laptop', platform: 'windows', used: null, here: 'off' },
+]
+const tablet: Device = { id: 'tablet', name: 'Kitchen tablet', platform: 'android', used: null, here: null }
+const signedIn: Account = { state: 'in', email: 'ann@example.com', problem: null }
+
+export const usual: Remote = {
+  name: 'Desk PC', access: true, online: true, account: signedIn, devices: [office, phone, living, laptop], connected: null,
+  keepAwake: true, startWithWindows: true, lidSleeps: false,
+}
+/** Nobody is signed in on this PC. */
+export const out = (problem: Problem | null = null): Partial<Remote> =>
+  ({ account: { state: 'out', email: null, problem }, devices: [], connected: null })
+
+const problems: Problem[] = ['noInternet', 'cancelled', 'ended', 'removed', 'unavailable', 'full', 'failed']
+
+/** What this PC can look like: ?pc=… */
+const states: Record<string, Partial<Remote>> = {
+  out: out(),
+  ...Object.fromEntries(problems.map(problem => [problem, out(problem)])),
+  alone: { devices: [] },
+  one: { devices: [phone] },
+  many: { devices: [...usual.devices, tablet, ...['Workshop', 'Studio', 'Server in the basement'].map((name): Device => ({ ...living, id: name, name }))] },
+  long: {
+    name: 'WORKSTATION-IN-THE-BASEMENT-NEXT-TO-THE-PRINTER',
+    account: { ...signedIn, email: 'ann.catherine.montgomery-featherstone@mail.a-rather-long-company-name.example.com' },
+    devices: [
+      { ...phone, id: 'long', name: 'The very old phone from the drawer in the kitchen that somebody should really clean up some day' },
+      { ...office, name: 'DESKTOP-NEXT-TO-THE-WINDOW-ON-THE-SECOND-FLOOR-BEHIND-THE-PLANT-FROM-GRANDMA' }, laptop,
+    ],
+  },
+  asking: { devices: usual.devices.map(device => ({ ...device, here: null })) },
+  offline: { online: false },
+  off: { access: false },
+  connected: { connected: 'phone' },
+  lid: { lidSleeps: true },
+}
+
+/** What happens after three seconds: ?then=… */
+const later: Record<string, (remote: Remote) => Partial<Remote>> = {
+  added: ({ devices }) => ({ devices: [...devices, tablet] }),
+  offline: ({ devices }) => ({ devices: devices.map(device => (device.here ? { ...device, here: 'no' } : device)) }),
+  gone: ({ devices }) => ({ devices: devices.slice(1) }),
+  connected: () => ({ connected: 'phone' }),
+  removed: () => out('removed'),
+}
+
+export type Args = Want & {
+  id: string; name: string; pc: string | null; on: boolean; keepAwake: boolean; startWithWindows: boolean
+  message: ToHost; events: Channel<RemoteEvent>; media: Channel<ArrayBuffer>
+}
+export type Other = { take(message: ToHost): void; shown(id: number): void; stop(): void }
+
+/** The person in the browser, who needs a moment. */
+let browser: ReturnType<typeof setTimeout> | undefined
+
+/** `connect` plays the other PC. `signingIn` is how the person in the browser decides. */
+export function pretend(remote = usual, connect?: (args: Args) => Other, signingIn: Problem | null = null) {
+  clearTimeout(browser)
+  let other: Other | undefined
+  let voice = { phase: 'idle', message: '' }
+  let lastPc: string | null = null
+  const calls: [string, Record<string, unknown>][] = []
+  const change = (patch: Partial<Remote>) => {
+    remote = { ...remote, ...patch }
+    return emit('remote-changed', remote)
+  }
+  let update: Update = { state: 'none', version: '' }
+  const offer = (next: Update) => {
+    update = next
+    return emit('update-changed', update)
+  }
+  const answers: Record<string, (args: Args) => unknown> = {
+    update_status: () => update,
+    update_install: () => offer({ ...update, state: 'installing' }),
+    remote_status: () => remote,
+    remote_access: ({ on }) => change({ access: on, connected: null }),
+    remote_end: () => change({ connected: null }),
+    remote_settings: ({ keepAwake, startWithWindows }) => change({ keepAwake, startWithWindows }),
+    remote_lid: () => change({ lidSleeps: false }),
+    account_sign_in() {
+      clearTimeout(browser)
+      browser = setTimeout(change, 4000, signingIn ? out(signingIn) : { account: signedIn, devices: usual.devices })
+      return change({ account: { state: 'opening', email: null, problem: null } })
+    },
+    account_cancel() {
+      clearTimeout(browser)
+      return change(out())
+    },
+    account_sign_out: () => change(out()),
+    device_rename: ({ id, name }) => change({ devices: remote.devices.map(device => (device.id === id ? { ...device, name: name || 'DESKTOP-4K7QX' } : device)) }),
+    device_remove: ({ id }) => change({ devices: remote.devices.filter(device => device.id !== id) }),
+    computer_connect: args => void (other = connect?.(args)),
+    computer_send: ({ message }) => other?.take(message),
+    computer_shown: ({ id }) => other?.shown(id as unknown as number),
+    computer_disconnect: () => other?.stop(),
+    rdp_remembered: () => lastPc,
+    rdp_remember: ({ pc }) => void (lastPc = pc),
+    voice_status: () => voice,
+    voice_start: () => void (voice = { phase: 'listening', message: 'Ready.' }),
+    voice_stop: () => void (voice = { phase: 'idle', message: '' }),
+    'plugin:window|is_visible': () => true,
+    'plugin:window|is_minimized': () => false,
+    'plugin:app|version': () => '2.0.0',
+  }
+  mockWindows('main')
+  mockIPC((command, args) => {
+    calls.push([command, args as Record<string, unknown>])
+    return answers[command]?.(args as Args)
+  }, { shouldMockEvents: true })
+  return { calls, change, offer, answers }
+}
+
+/**
+ * Starts what the address of the page asks for. ?answer=failed is how signing
+ * in ends, ?fails=device_rename lets a command fail after a moment,
+ * ?update=ready offers a newer version, and ?other=… is what desktop.ts shows.
+ */
+export async function start(address: string) {
+  const asked = new URLSearchParams(address)
+  const word = (name: string) => asked.get(name) ?? ''
+  const { desktop } = await import('./desktop')
+  const remote = { ...usual, ...states[word('pc')] }
+  const pc = pretend(remote, args => desktop(word('other'), args), problems.find(problem => problem === word('answer')))
+  if (word('pc') === 'opening') void pc.answers.account_sign_in({} as Args)
+  if (word('pc') === 'starting') pc.answers.remote_status = () => new Promise(() => {})
+  if (word('fails')) pc.answers[word('fails')] = async () => {
+    await new Promise(done => setTimeout(done, 1500))
+    throw 'That did not work. Try again in a moment.'
+  }
+  const state = (['ready', 'installing', 'failed'] as const).find(state => state === word('update'))
+  if (state) void pc.offer({ state, version: '2.1.0' })
+  const happens = later[word('then')]
+  if (happens) setTimeout(() => void pc.change(happens(remote)), 3000)
+}

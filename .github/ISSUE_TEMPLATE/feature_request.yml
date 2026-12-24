@@ -18,10 +18,4 @@ body:
     id: alternatives
     attributes:
       label: Alternatives considered
-  - type: checkboxes
-    id: upstream
-    attributes:
-      label: Upstream relevance
-      options:
-        - label: This might belong in upstream Sunshine/Moonlight instead
-        - label: I checked the roadmap and this isn't already planned
+

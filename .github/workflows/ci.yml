@@ -13,12 +13,35 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  desktop-frontend:
-    name: Desktop front-end (test · typecheck · build)
+  engine:
+    name: Engine (lint · test)
     runs-on: windows-latest
-    defaults:
-      run:
-        working-directory: apps/desktop
+    env:
+      # The parts are separate projects. One shared folder builds their libraries once.
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target
+      CARGO_PROFILE_DEV_DEBUG: 0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: crates/host -> ../../target
+      - name: Lint and test every part
+        shell: bash
+        # Warnings are errors: a lint that never fails the build is a lint
+        # nobody fixes.
+        run: |
+          for part in crates/{wire,account,link,viewer,host,screen,controls} apps/android/core; do
+            echo "::group::$part"
+            (cd "$part" && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked)
+            echo "::endgroup::"
+          done
+
+  desktop:
+    name: Windows app (lint · test · build)
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -26,44 +49,36 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: apps/desktop/package-lock.json
-      - run: npm ci
-      - run: npm test
-      - run: npm run build
-
-  desktop-core:
-    name: Desktop core (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, ubuntu-24.04, macos-latest]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install Linux build dependencies
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            libwebkit2gtk-4.1-dev libsoup-3.0-dev libdbus-1-dev \
-            build-essential curl wget file libxdo-dev libssl-dev \
-            libayatana-appindicator3-dev librsvg2-dev patchelf
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: apps/desktop/src-tauri
-      - name: cargo check
+      - run: npm ci
+        working-directory: apps/desktop
+      - run: npm test
+        working-directory: apps/desktop
+      - run: npm run build
+        working-directory: apps/desktop
+      - run: cargo clippy --locked --all-targets -- -D warnings
         working-directory: apps/desktop/src-tauri
-        run: cargo check --locked --all-targets
-      - name: cargo clippy
+      - run: cargo test --locked
         working-directory: apps/desktop/src-tauri
-        # Warnings are errors: a lint that never fails the build is a lint
-        # nobody fixes.
-        run: cargo clippy --locked --all-targets -- -D warnings
-      - name: cargo test
+      # The version for trying things out without an account at Google.
+      - run: cargo clippy --locked --all-targets --features pretend -- -D warnings
         working-directory: apps/desktop/src-tauri
-        run: cargo test --locked
+
+  phone:
+    name: Android app (lint · test · build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/android
+      - run: cargo clippy --locked --target x86_64-linux-android -- -D warnings
+        working-directory: apps/android/core
+      - run: sh gradlew lint test assembleDebug
+        working-directory: apps/android
 
   website:
     name: Website (typecheck · build)
@@ -80,6 +95,13 @@ jobs:
           cache-dependency-path: website/package-lock.json
       - run: npm ci
       - run: npm run build
+
+  names:
+    name: No other product is named to people
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: node installer/names.mjs
 
   dependency-audit:
     name: Dependency security audit
@@ -100,11 +122,14 @@ jobs:
       - name: Install cargo-audit
         run: cargo install cargo-audit --locked
       # Fails on vulnerabilities, matching --audit-level=high above. Informational
-      # "unmaintained" and "unsound" notices are printed but do not fail the build.
-      # rustsec/audit-check treated those as failures, which broke main on the day
-      # RUSTSEC-2026-0221 was published rather than on any change here: 18 of them
-      # are Tauri v1's GTK3 stack and cannot be fixed without a Tauri v2 migration.
-      # A job that goes red for reasons the repo cannot act on stops being read.
+      # "unmaintained" and "unsound" notices are printed but do not fail the
+      # build: a job that goes red for reasons the repo cannot act on stops
+      # being read.
       - name: cargo audit
-        working-directory: apps/desktop/src-tauri
-        run: cargo audit
+        shell: bash
+        run: |
+          for lock in apps/desktop/src-tauri apps/android/core crates/host; do
+            echo "::group::$lock"
+            (cd "$lock" && cargo audit)
+            echo "::endgroup::"
+          done

@@ -7,7 +7,9 @@ hardware, and thoughtful issue reports.
 ## Ground rules
 
 1. Read the [Code of Conduct](CODE_OF_CONDUCT.md).
-2. Read [docs/architecture.md](docs/architecture.md) before large changes.
+2. Read [docs/one-app.md](docs/one-app.md) before you change anything people see
+   or anything that two parts share. Its first rule: a person installs NodeDesk
+   and nothing else, and never reads the name of another product.
 3. Priority order when trade-offs appear:
    **stability → security → simplicity → performance → features.**
 4. Keep `main` buildable. Every PR passes CI.
@@ -16,7 +18,7 @@ hardware, and thoughtful issue reports.
 
 - [`good first issue`](https://github.com/berkkarabacak/nodedesk/labels/good%20first%20issue)
   — curated, small, well-described tasks
-- [Report bugs](https://github.com/berkkarabacak/nodedesk/issues/new/choose) with the app version and steps to reproduce. Remove personal data and codes first.
+- [Report bugs](https://github.com/berkkarabacak/nodedesk/issues/new/choose) with the app version and steps to reproduce. Remove personal data first.
 - Feature ideas: open a Discussion first for anything beyond a small change
 - Hardware compatibility reports (NVIDIA / AMD / Intel, headless, HiDPI) are
   extremely valuable even without code
@@ -41,8 +43,8 @@ Use [the testing checklist](docs/testing.md) to distinguish automated checks fro
 - Architectural changes need an ADR in `docs/adr/`
 - UI text must pass the jargon test: would a non-technical user understand it?
 
-## Upstream etiquette
+## Included software
 
-NodeDesk depends on Sunshine and Moonlight. If your change fixes something
-generally useful in an upstream component, propose it upstream first and link
-the upstream PR in your NodeDesk PR. See [docs/upstream.md](docs/upstream.md).
+New libraries need a licence that fits GPL-3.0. See
+[docs/upstream.md](docs/upstream.md). If your change fixes something in a library,
+propose it there first.

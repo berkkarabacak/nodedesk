@@ -1,0 +1,146 @@
+//! Connects NodeDesk devices by their ids.
+//!
+//! Every installation has one permanent key. Its public half is the device's
+//! id, so a connection always reaches exactly the device it was meant for and
+//! nobody in between can read it. Devices talk directly where their networks
+//! allow it. Otherwise a public forwarding server passes on the encrypted data.
+//!
+//! Whether two devices belong together is not decided here: a [`Knock`] says
+//! who is at the door.
+
+mod session;
+
+pub use session::{Arrival, ConnectError, Gone, Knock, Reader, Session, Way, Writer};
+
+use iroh::address_lookup::memory::MemoryLookup;
+use iroh::endpoint::{presets, QuicTransportConfig, VarInt};
+use iroh::{Endpoint, EndpointId, SecretKey};
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::sync::{watch, Mutex};
+
+const SESSION: &[u8] = b"nodedesk/session/1";
+/// Only asks whether this device could connect.
+const HERE: &[u8] = b"nodedesk/here/1";
+
+/// After this long without any answer the other side counts as gone.
+const SILENCE: Duration = Duration::from_secs(12);
+/// How often a quiet connection shows that it is alive. While the person is
+/// looking, the two sides also say something every second.
+const SIGN_OF_LIFE: Duration = Duration::from_secs(3);
+
+/// Where devices are looked up.
+#[derive(Debug, Clone)]
+pub enum Net {
+    /// The internet and the local network.
+    Public,
+    /// Only the devices in this list, for tests.
+    Only(MemoryLookup),
+}
+
+/// This installation on the network. Cheap to clone.
+#[derive(Debug, Clone)]
+pub struct Link(Arc<Inner>);
+
+#[derive(Debug)]
+struct Inner {
+    key: SecretKey,
+    net: Net,
+    /// The one that counts. Another one can take its place, see [`Link::renew`].
+    endpoint: watch::Sender<Endpoint>,
+    /// True after [`Link::close`]. Held while the endpoint is replaced or closed.
+    closed: Mutex<bool>,
+}
+
+/// A fresh permanent key. Keep it secret and never change it.
+pub fn new_key() -> [u8; 32] {
+    SecretKey::generate().to_bytes()
+}
+
+/// The id of the device with this permanent key, the same as [`Link::id`].
+pub fn id_of(key: &[u8; 32]) -> String {
+    SecretKey::from_bytes(key).public().to_string()
+}
+
+impl Link {
+    /// Opens the network for the device with this permanent key.
+    pub async fn open(key: &[u8; 32], net: Net) -> Result<Self, String> {
+        let key = SecretKey::from_bytes(key);
+        let endpoint = watch::Sender::new(bind(&key, &net).await?);
+        Ok(Self(Arc::new(Inner { key, net, endpoint, closed: Mutex::new(false) })))
+    }
+
+    pub fn id(&self) -> String {
+        self.0.key.public().to_string()
+    }
+
+    fn endpoint(&self) -> Endpoint {
+        self.0.endpoint.borrow().clone()
+    }
+
+    /// Call this when something about the network of this device is different, but it is still the same network.
+    /// Connections stay open.
+    pub async fn network_changed(&self) {
+        let endpoint = self.endpoint();
+        if let Ok(names) = endpoint.dns_resolver() {
+            // It would go on asking the name servers from before.
+            names.reset();
+        }
+        endpoint.network_change().await;
+    }
+
+    /// Starts from the beginning with the same key. A phone needs this on another network, because the
+    /// library cannot see there what is different now. Open connections end at once.
+    pub async fn renew(&self) {
+        let closed = self.0.closed.lock().await;
+        if *closed {
+            return;
+        }
+        match bind(&self.0.key, &self.0.net).await {
+            Ok(new) => {
+                // Whoever waits at the old one finds the new one when the old one closes.
+                let old = self.0.endpoint.send_replace(new);
+                // This takes seconds if the old network is gone.
+                tokio::spawn(async move { old.close().await });
+            }
+            Err(_) => self.network_changed().await,
+        }
+    }
+
+    /// Says goodbye to every connected device.
+    pub async fn close(&self) {
+        let mut closed = self.0.closed.lock().await;
+        *closed = true;
+        self.endpoint().close().await;
+    }
+}
+
+fn parse_id(id: &str) -> Option<EndpointId> {
+    id.parse().ok()
+}
+
+async fn bind(key: &SecretKey, net: &Net) -> Result<Endpoint, String> {
+    let quiet = VarInt::from_u32(SILENCE.as_millis() as u32);
+    let transport = QuicTransportConfig::builder()
+        .max_idle_timeout(Some(quiet.into()))
+        .keep_alive_interval(SIGN_OF_LIFE)
+        .default_path_keep_alive_interval(SIGN_OF_LIFE)
+        .max_concurrent_bidi_streams(VarInt::from_u32(1))
+        .max_concurrent_uni_streams(VarInt::from_u32(4))
+        .build();
+    let builder = match net {
+        Net::Public => Endpoint::builder(presets::N0),
+        Net::Only(list) => Endpoint::builder(presets::Minimal).address_lookup(list.clone()),
+    };
+    let endpoint = builder
+        .secret_key(key.clone())
+        .alpns(vec![SESSION.to_vec(), HERE.to_vec()])
+        .transport_config(transport)
+        .bind()
+        .await
+        .map_err(|e| format!("{e:#}"))?;
+    if let Net::Only(list) = net {
+        list.set_endpoint_info(endpoint.addr());
+    }
+    Ok(endpoint)
+}

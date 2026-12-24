@@ -1,0 +1,382 @@
+//! An open connection between a viewer and a host.
+
+use crate::{parse_id, Link, Net, HERE, SESSION};
+use iroh::endpoint::{
+    ConnectError as Trouble, ConnectWithOptsError, Connection, ConnectionError, Incoming, RecvStream, SendStream,
+    VarInt,
+};
+use iroh::{EndpointId, Watcher};
+pub use nodedesk_wire::Way;
+use nodedesk_wire::{End, Pace, MAX_MESSAGE, MAX_PICTURE};
+use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+use tokio::time::{sleep, timeout};
+
+/// A device that does not finish connecting within this time is ignored.
+const PATIENCE: Duration = Duration::from_secs(10);
+/// A PC that says nothing for so long is not there.
+const LISTEN: Duration = Duration::from_secs(6);
+/// Goes with every answer, because a connection that just breaks off ends with the number that means yes.
+const ANSWER: &[u8] = b"answer";
+/// Parts closer together than this came in together.
+const TOGETHER: Duration = Duration::from_micros(500);
+
+/// The other side is no longer there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Gone;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConnectError {
+    /// The PC is off, asleep, offline or NodeDesk is closed there.
+    Unreachable,
+    /// This device has no internet connection.
+    NoInternet,
+    /// The PC has sent this device away already.
+    Refused(End),
+}
+
+/// Someone at the door, not yet known.
+pub struct Arrival(Incoming);
+
+/// A device that proved its id and waits for an answer.
+pub struct Knock {
+    connection: Connection,
+}
+
+#[derive(Debug, Clone)]
+pub struct Session {
+    connection: Connection,
+    /// Counts what the other side said, in any stream.
+    heard: Arc<AtomicU64>,
+}
+
+/// Sends records. Not cancel-safe: do not drop a `send` before it is done.
+#[derive(Debug)]
+pub struct Writer(SendStream);
+
+/// Receives records. `next` may be dropped at any time without losing anything.
+#[derive(Debug)]
+pub struct Reader {
+    stream: RecvStream,
+    buffer: Vec<u8>,
+    limit: usize,
+    heard: Arc<AtomicU64>,
+    clock: Clock,
+}
+
+/// Measures how fast a record comes in. Networks hold data back and pass it
+/// on in groups, so each group counts together with the pause before it.
+#[derive(Debug, Default)]
+struct Clock {
+    /// When the newest part came in.
+    last: Option<Instant>,
+    /// The newest group and its pause. `None` during the first group, which
+    /// nobody knows the pause of.
+    group: Option<(Pace, Duration)>,
+    /// Every finished group after the first one.
+    all: Pace,
+    /// The one with the longest pause.
+    longest: (Pace, Duration),
+}
+
+impl Clock {
+    fn part(&mut self, bytes: usize, now: Instant) {
+        let part = |time| Pace { bytes: bytes as u32, time };
+        let Some(last) = self.last.replace(now) else { return };
+        let gap = now.saturating_duration_since(last);
+        if gap >= TOGETHER {
+            self.finish();
+            self.group = Some((part(gap), gap));
+        } else if let Some((group, _)) = &mut self.group {
+            *group = group.and(part(gap));
+        }
+    }
+
+    fn finish(&mut self) {
+        if let Some((group, pause)) = self.group.take() {
+            self.all = self.all.and(group);
+            if pause > self.longest.1 {
+                self.longest = (group, pause);
+            }
+        }
+    }
+
+    /// The pace of the record that ended with the newest part. If that part
+    /// already belongs to the next record too, it is its first one.
+    fn stop(&mut self, more: bool) -> Pace {
+        self.finish();
+        let done = std::mem::take(self);
+        self.last = done.last.filter(|_| more);
+        let longest = done.longest.0;
+        Pace { bytes: done.all.bytes - longest.bytes, time: done.all.time - longest.time }
+    }
+}
+
+impl Link {
+    /// The next device at the door. `None` after [`Link::close`].
+    pub async fn accept(&self) -> Option<Arrival> {
+        let mut endpoints = self.0.endpoint.subscribe();
+        loop {
+            let endpoint = endpoints.borrow_and_update().clone();
+            if let Some(incoming) = endpoint.accept().await {
+                return Some(Arrival(incoming));
+            }
+            if !endpoints.has_changed().unwrap_or(false) {
+                return None;
+            }
+        }
+    }
+
+    async fn dial(&self, id: EndpointId, protocol: &[u8]) -> Result<Connection, Trouble> {
+        let mut endpoints = self.0.endpoint.subscribe();
+        loop {
+            let endpoint = endpoints.borrow_and_update().clone();
+            tokio::select! {
+                biased;
+                // This one is closed now and reaches nobody.
+                Ok(()) = endpoints.changed() => {}
+                result = endpoint.connect(id, protocol) => return result,
+            }
+        }
+    }
+
+    /// Connects to a PC. Whether the PC lets this device in shows in its first answer, or already here if
+    /// the PC was faster than this device.
+    pub async fn connect(&self, id: &str) -> Result<(Session, Writer, Reader), ConnectError> {
+        let id = parse_id(id).ok_or(ConnectError::Unreachable)?;
+        let connection = self.dial(id, SESSION).await.map_err(|trouble| match trouble {
+            // The PC could not even be looked up.
+            Trouble::Connect { source: ConnectWithOptsError::NoAddress { .. }, .. } if !self.has_internet() => {
+                ConnectError::NoInternet
+            }
+            _ => ConnectError::Unreachable,
+        })?;
+        let refused = |error| reason(error).map_or(ConnectError::Unreachable, ConnectError::Refused);
+        let (send, receive) = connection.open_bi().await.map_err(refused)?;
+        Ok(Session::new(connection, send, receive))
+    }
+
+    /// Asks a PC whether this device could control it now. [`End::Closed`] means yes, [`End::Off`] and
+    /// [`End::Removed`] say why not. `None` means that the PC is not there.
+    pub async fn here(&self, id: &str) -> Option<End> {
+        let id = parse_id(id)?;
+        let answer = async {
+            loop {
+                if let Some(answer) = self.ask(id).await {
+                    return answer;
+                }
+                // The network or NodeDesk over there may be starting just now.
+                sleep(Duration::from_secs(1)).await;
+            }
+        };
+        timeout(LISTEN, answer).await.ok()
+    }
+
+    async fn ask(&self, id: EndpointId) -> Option<End> {
+        let connection = self.dial(id, HERE).await.ok()?;
+        let ConnectionError::ApplicationClosed(close) = connection.closed().await else { return None };
+        let answer = End::from_code(close.error_code.into_inner()).filter(|_| close.reason == ANSWER)?;
+        matches!(answer, End::Closed | End::Off | End::Removed).then_some(answer)
+    }
+
+    /// True if the forwarding network can be reached, which needs a working internet connection.
+    pub fn has_internet(&self) -> bool {
+        match self.0.net {
+            Net::Public => self.endpoint().home_relay_status().get().iter().any(|r| r.is_connected()),
+            Net::Only(_) => true,
+        }
+    }
+}
+
+impl Arrival {
+    pub async fn knock(self) -> Option<Knock> {
+        let connection = timeout(PATIENCE, self.0).await.ok()?.ok()?;
+        Some(Knock { connection })
+    }
+}
+
+impl Knock {
+    /// The proven permanent id of the device.
+    pub fn id(&self) -> String {
+        self.connection.remote_id().to_string()
+    }
+
+    /// The device does not want to connect. It only asks whether it could, see [`Link::here`].
+    pub fn only_asks(&self) -> bool {
+        self.connection.alpn() == HERE
+    }
+
+    /// Sends the device away. For one that only asks the reason is the answer.
+    pub fn end(self, why: End) {
+        self.connection.close(VarInt::from_u32(why.code()), ANSWER);
+        // The close message is sent in the background as long as the connection is held.
+        tokio::spawn(async move { self.connection.closed().await });
+    }
+
+    pub async fn welcome(self) -> Result<(Session, Writer, Reader), Gone> {
+        let (send, receive) =
+            timeout(PATIENCE, self.connection.accept_bi()).await.map_err(|_| Gone)?.map_err(|_| Gone)?;
+        // What the person does and sees around the pictures must not wait for them.
+        send.set_priority(2).ok();
+        Ok(Session::new(self.connection, send, receive))
+    }
+}
+
+impl Session {
+    fn new(connection: Connection, send: SendStream, receive: RecvStream) -> (Self, Writer, Reader) {
+        let session = Self { connection, heard: Arc::default() };
+        let reader = session.reader(receive, MAX_MESSAGE);
+        (session, Writer(send), reader)
+    }
+
+    fn reader(&self, stream: RecvStream, limit: usize) -> Reader {
+        Reader { stream, buffer: vec![], limit, heard: self.heard.clone(), clock: Clock::default() }
+    }
+
+    pub fn id(&self) -> String {
+        self.connection.remote_id().to_string()
+    }
+
+    pub fn way(&self) -> Way {
+        let paths = self.connection.paths();
+        // Right after a change of the network the chosen one may be gone already.
+        let used = paths.iter().find(|p| p.is_selected()).or_else(|| paths.iter().next());
+        Way {
+            direct: used.as_ref().is_some_and(|p| p.is_ip()),
+            trip: used.map_or(Duration::ZERO, |p| p.rtt()),
+        }
+    }
+
+    /// Grows with everything that the other side says, in any stream, also
+    /// while a large record is still coming in.
+    pub fn heard(&self) -> u64 {
+        self.heard.load(Relaxed)
+    }
+
+    /// Host: a one-way stream of pictures or sound. See [`nodedesk_wire::PICTURES`].
+    pub async fn open(&self, kind: u8) -> Result<Writer, Gone> {
+        let mut stream = self.connection.open_uni().await.map_err(|_| Gone)?;
+        // Sound has gaps if it waits, a picture is only a little later.
+        stream.set_priority(i32::from(kind != nodedesk_wire::PICTURES)).ok();
+        stream.write_all(&[kind]).await.map_err(|_| Gone)?;
+        Ok(Writer(stream))
+    }
+
+    /// Viewer: the next one-way stream and its kind.
+    pub async fn next_stream(&self) -> Result<(u8, Reader), Gone> {
+        let mut stream = self.connection.accept_uni().await.map_err(|_| Gone)?;
+        let mut kind = [0];
+        stream.read_exact(&mut kind).await.map_err(|_| Gone)?;
+        Ok((kind[0], self.reader(stream, MAX_PICTURE)))
+    }
+
+    pub fn end(&self, why: End) {
+        self.connection.close(VarInt::from_u32(why.code()), b"");
+    }
+
+    /// The connection has ended, on this side or on the other one.
+    pub fn over(&self) -> bool {
+        self.connection.close_reason().is_some()
+    }
+
+    /// Waits for the end. `None` means that the connection was lost.
+    pub async fn ended(&self) -> Option<End> {
+        reason(self.connection.closed().await)
+    }
+}
+
+fn reason(error: ConnectionError) -> Option<End> {
+    match error {
+        ConnectionError::ApplicationClosed(close) => End::from_code(close.error_code.into_inner()),
+        ConnectionError::LocallyClosed => Some(End::Closed),
+        _ => None,
+    }
+}
+
+impl Writer {
+    /// `record` already starts with its length, as everything in [`nodedesk_wire`] does.
+    pub async fn send(&mut self, record: &[u8]) -> Result<(), Gone> {
+        self.0.write_all(record).await.map_err(|_| Gone)
+    }
+}
+
+impl Reader {
+    /// The next record without its length.
+    pub async fn next(&mut self) -> Result<Vec<u8>, Gone> {
+        self.measured().await.map(|(record, _)| record)
+    }
+
+    /// The next record without its length, and how fast it came in.
+    pub async fn measured(&mut self) -> Result<(Vec<u8>, Pace), Gone> {
+        loop {
+            if let Some(head) = self.buffer.first_chunk::<4>() {
+                let length = u32::from_be_bytes(*head) as usize;
+                if length > self.limit {
+                    return Err(Gone);
+                }
+                if self.buffer.len() >= 4 + length {
+                    let rest = self.buffer.split_off(4 + length);
+                    let mut record = std::mem::replace(&mut self.buffer, rest);
+                    record.drain(..4);
+                    return Ok((record, self.clock.stop(!self.buffer.is_empty())));
+                }
+            }
+            match self.stream.read_chunk(64 * 1024).await {
+                Ok(Some(chunk)) => {
+                    self.heard.fetch_add(1, Relaxed);
+                    self.clock.part(chunk.len(), Instant::now());
+                    self.buffer.extend_from_slice(&chunk);
+                }
+                _ => return Err(Gone),
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The pace of a record whose parts came in after these pauses, in microseconds.
+    fn pace(parts: &[(u64, usize)]) -> (u32, u64) {
+        let (mut clock, mut now) = (Clock::default(), Instant::now());
+        for (pause, bytes) in parts {
+            now += Duration::from_micros(*pause);
+            clock.part(*bytes, now);
+        }
+        let pace = clock.stop(false);
+        (pace.bytes, pace.time.as_micros() as u64)
+    }
+
+    #[test]
+    fn the_speed_of_a_record() {
+        // One part every 5 ms: the first one and the longest pause tell nothing.
+        assert_eq!(pace(&[(0, 1200), (5000, 1200), (5001, 1200), (5000, 1200)]), (2400, 10_000));
+        // Too little to tell.
+        assert_eq!(pace(&[(0, 1200)]), (0, 0));
+        assert_eq!(pace(&[(0, 1200), (5000, 1200)]), (0, 0));
+        // A network that passes on three parts every 40 ms carries 90 kB per second, not more.
+        let groups = [(0, 1200), (10, 1200), (10, 1200), (40_000, 1200), (10, 1200), (10, 1200)];
+        let again = [(39_000, 1200), (10, 1200), (10, 1200)];
+        assert_eq!(pace(&[&groups[..], &again[..]].concat()), (3600, 39_020));
+        // One that stops for two seconds is not a slow one.
+        let steady = [(2000, 1200); 9];
+        assert_eq!(pace(&[&steady[..], &[(2_000_000, 1200)], &steady[..]].concat()), (17 * 1200, 34_000));
+    }
+
+    #[test]
+    fn a_part_that_belongs_to_two_records() {
+        let (mut clock, start) = (Clock::default(), Instant::now());
+        let at = |n| start + Duration::from_millis(n);
+        clock.part(1200, at(0));
+        assert_eq!(clock.stop(true), Pace::default());
+        for n in 1..=3 {
+            clock.part(1200, at(10 * n));
+        }
+        assert_eq!(clock.stop(false), Pace { bytes: 2400, time: Duration::from_millis(20) });
+        // The time until the next record begins is not a slow network.
+        clock.part(1200, at(900));
+        assert_eq!(clock.stop(false), Pace::default());
+    }
+}

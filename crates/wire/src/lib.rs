@@ -1,0 +1,423 @@
+//! What a NodeDesk viewer (phone or PC) and a NodeDesk host (PC) say to each
+//! other, and small things both need. No network and no screen, so everything
+//! here is tested on any computer.
+//!
+//! One connection carries:
+//! - one two-way stream of [`ToHost`] and [`ToViewer`] messages, each written
+//!   by [`frame`]: a 32-bit big-endian length, then JSON;
+//! - a one-way stream of [`Picture`]s, host to viewer. Its first byte is
+//!   [`PICTURES`];
+//! - a one-way stream of [`SoundPacket`]s, host to viewer. Its first byte is
+//!   [`SOUND`] and its first record a [`SoundFormat`] written by [`frame`]. A
+//!   new format starts a new stream.
+
+pub mod h264;
+pub mod pacer;
+pub mod store;
+
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
+use std::time::Duration;
+
+/// Raise this only when an old and a new version can no longer talk.
+pub const VERSION: u32 = 1;
+/// The largest control message. Clipboard text has at most [`MAX_CLIPBOARD`]
+/// bytes, and JSON may need six for one of them.
+pub const MAX_MESSAGE: usize = 2 << 20;
+/// The largest single picture. A 4K key picture stays far below this.
+pub const MAX_PICTURE: usize = 8 << 20;
+pub const MAX_CLIPBOARD: usize = 256 << 10;
+/// First byte of the one-way picture stream.
+pub const PICTURES: u8 = 1;
+/// First byte of the one-way sound stream.
+pub const SOUND: u8 = 2;
+
+/// Viewer to host.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "t", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum ToHost {
+    /// Always first. The size is the largest picture this viewer can use. A
+    /// phone gives its longer edge twice, so that zooming in stays sharp.
+    Hello {
+        version: u32,
+        name: String,
+        platform: String,
+        width: u32,
+        height: u32,
+        fps: u32,
+        sound: bool,
+        /// The viewer comes back by itself after a lost connection. Nobody asked for it just now.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        again: bool,
+    },
+    /// This picture and every earlier one has been shown or dropped. The host
+    /// waits for this, so a viewer answers every picture it receives. It also
+    /// repeats its last answer once a second, see [`ToViewer::Alive`]. `bytes`
+    /// and `micros` are the [`Pace`] of the pictures since the answer before.
+    Ack {
+        id: u32,
+        #[serde(default, skip_serializing_if = "is_zero")]
+        bytes: u32,
+        #[serde(default, skip_serializing_if = "is_zero")]
+        micros: u32,
+    },
+    /// The viewer cannot continue without a key picture. It no longer answers
+    /// the pictures from before.
+    NeedKey,
+    Size { width: u32, height: u32 },
+    /// Show another screen of the host. The ids come from [`ToViewer::Welcome`].
+    Display { id: u32 },
+    /// The app is in the background: keep the connection, stop the pictures.
+    Pause { on: bool },
+    Sound { on: bool },
+    Quality { level: Quality },
+    Input {
+        event: Input,
+        /// When it happened, in milliseconds on the viewer's clock. The PC drops clicks that come much too
+        /// late. The viewer library fills this in.
+        #[serde(default, skip_serializing_if = "is_zero")]
+        at: u32,
+    },
+    Clipboard { text: String },
+    /// Sent by a newer version. Ignore it.
+    #[serde(other)]
+    Unknown,
+}
+
+/// Host to viewer.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "t", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum ToViewer {
+    /// The answer to [`ToHost::Hello`]. `display` is the one being shown.
+    Welcome { version: u32, name: String, displays: Vec<Display>, display: u32 },
+    /// The size of every picture after this one, in pixels.
+    Picture { width: u32, height: u32 },
+    Displays { displays: Vec<Display>, display: u32 },
+    Screen { state: ScreenState },
+    /// The pointer on the shown screen, 0 to 65535 in both directions.
+    Cursor { x: u16, y: u16, shown: bool },
+    /// The pointer's look: `width * height * 4` bytes of straight RGBA in base64.
+    CursorShape { width: u32, height: u32, hot_x: u32, hot_y: u32, rgba: String },
+    Clipboard { text: String },
+    /// Said once a second as long as something comes in from the viewer. When
+    /// the viewer hears nothing at all for a few seconds, one of the two
+    /// directions is blocked and a new connection is the quickest way out.
+    Alive,
+    #[serde(other)]
+    Unknown,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Display {
+    pub id: u32,
+    pub name: String,
+    pub width: u32,
+    pub height: u32,
+    pub primary: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Quality {
+    /// Follow the link.
+    #[default]
+    Auto,
+    /// Little data, for mobile networks.
+    Saver,
+    /// The sharpest picture the link carries.
+    Sharp,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ScreenState {
+    Shown,
+    /// Windows shows its lock or permission screen, which only Windows may draw.
+    Locked,
+    /// There is no screen to show at the moment.
+    Off,
+}
+
+/// How data travels between two devices at the moment.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Way {
+    /// No forwarding server in between.
+    pub direct: bool,
+    /// The time to the other side and back.
+    pub trip: Duration,
+}
+
+/// How fast pictures came in at the viewer: this many bytes within this time.
+/// The longest pause is left out, because a network that stops for a moment is
+/// not a slow one. All zero if it cannot be told.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Pace {
+    pub bytes: u32,
+    pub time: Duration,
+}
+
+impl Pace {
+    pub fn and(self, other: Self) -> Self {
+        Self { bytes: self.bytes.saturating_add(other.bytes), time: self.time + other.time }
+    }
+}
+
+fn is_zero(n: &u32) -> bool {
+    *n == 0
+}
+
+/// Why a connection ended or never began. The number travels as its close code.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum End {
+    /// The person holding the viewer left. For a viewer that only asks whether the PC is there it means yes.
+    Closed = 0,
+    /// The PC does not know this device: it is not signed in to the same account, or it was removed.
+    Removed = 1,
+    /// One side is too old for the other.
+    OldVersion = 2,
+    /// Connections are turned off on the PC.
+    Off = 3,
+    /// Another device took over.
+    Replaced = 4,
+    /// Someone at the PC ended it.
+    EndedThere = 5,
+    /// The PC has no time: NodeDesk is closing there, or too many others wait. That may be over in a moment.
+    Closing = 6,
+}
+
+impl End {
+    const ALL: [Self; 7] = [
+        Self::Closed, Self::Removed, Self::OldVersion, Self::Off, Self::Replaced, Self::EndedThere, Self::Closing,
+    ];
+
+    pub fn code(self) -> u32 {
+        self as u32
+    }
+
+    pub fn from_code(code: u64) -> Option<Self> {
+        Self::ALL.into_iter().find(|end| u64::from(end.code()) == code)
+    }
+}
+
+/// One action of the person holding the viewer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "k", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Input {
+    /// Pointer position on the shown screen, 0 to 65535 in both directions.
+    Move { x: u16, y: u16 },
+    /// Pointer movement in host pixels, for using the phone as a touch pad.
+    Nudge { dx: i32, dy: i32 },
+    Button { button: Button, down: bool },
+    /// 120 is one notch. Positive `dy` scrolls up, positive `dx` scrolls right.
+    Wheel { dx: i32, dy: i32 },
+    /// A Windows virtual-key code.
+    Key { vk: u16, down: bool },
+    /// Text exactly as typed, whatever keyboard layout the PC uses.
+    Text { text: String },
+    /// Let go of every key and button.
+    Release,
+    #[serde(other)]
+    Unknown,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Button {
+    Left,
+    Middle,
+    Right,
+}
+
+/// One H.264 picture in Annex B form. A key picture starts with its SPS and PPS.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Picture {
+    /// Counts up by one from 1 within a session.
+    pub id: u32,
+    pub key: bool,
+    /// Host clock in microseconds when the screen was read.
+    pub at: u64,
+    pub data: Vec<u8>,
+}
+
+/// How to decode the [`SoundPacket`]s that follow.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SoundFormat {
+    pub rate: u32,
+    pub channels: u32,
+    /// The AAC AudioSpecificConfig in base64.
+    pub config: String,
+}
+
+/// One AAC frame, without any header.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SoundPacket {
+    pub at: u64,
+    pub data: Vec<u8>,
+}
+
+const PICTURE_HEAD: usize = 13;
+const SOUND_HEAD: usize = 8;
+
+fn record(head: &[u8], data: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(4 + head.len() + data.len());
+    out.extend_from_slice(&((head.len() + data.len()) as u32).to_be_bytes());
+    out.extend_from_slice(head);
+    out.extend_from_slice(data);
+    out
+}
+
+impl Picture {
+    /// The record as it goes on the stream, length included.
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let mut head = [0; PICTURE_HEAD];
+        head[..4].copy_from_slice(&self.id.to_be_bytes());
+        head[4] = u8::from(self.key);
+        head[5..].copy_from_slice(&self.at.to_be_bytes());
+        record(&head, &self.data)
+    }
+
+    /// `body` is a record without its length.
+    pub fn from_body(body: &[u8]) -> Option<Self> {
+        let (head, data) = body.split_at_checked(PICTURE_HEAD)?;
+        Some(Self {
+            id: u32::from_be_bytes(head[..4].try_into().ok()?),
+            key: head[4] & 1 == 1,
+            at: u64::from_be_bytes(head[5..].try_into().ok()?),
+            data: data.to_vec(),
+        })
+    }
+}
+
+impl SoundPacket {
+    pub fn to_bytes(&self) -> Vec<u8> {
+        record(&self.at.to_be_bytes(), &self.data)
+    }
+
+    pub fn from_body(body: &[u8]) -> Option<Self> {
+        let (head, data) = body.split_at_checked(SOUND_HEAD)?;
+        Some(Self { at: u64::from_be_bytes(head.try_into().ok()?), data: data.to_vec() })
+    }
+}
+
+/// A control message as it goes on the stream, length included.
+pub fn frame<T: Serialize>(message: &T) -> Vec<u8> {
+    // These types hold only strings, numbers and lists, which always serialize.
+    let body = serde_json::to_vec(message).unwrap_or_default();
+    record(&[], &body)
+}
+
+/// `body` is a control message without its length.
+pub fn parse<T: DeserializeOwned>(body: &[u8]) -> Option<T> {
+    serde_json::from_slice(body).ok()
+}
+
+/// Cuts text to `max` bytes without splitting a character.
+pub fn cut(text: &str, max: usize) -> &str {
+    let mut end = text.len().min(max);
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    &text[..end]
+}
+
+/// The largest even size inside `limit` with the shape of `screen`. Never larger than the screen.
+pub fn fit(screen: (u32, u32), limit: (u32, u32)) -> (u32, u32) {
+    let (w, h) = (screen.0.max(2) as f64, screen.1.max(2) as f64);
+    let scale = (limit.0.max(2) as f64 / w).min(limit.1.max(2) as f64 / h).min(1.0);
+    let even = |v: f64| ((v * scale / 2.0).round() as u32 * 2).max(2);
+    (even(w), even(h))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn body(bytes: &[u8]) -> &[u8] {
+        let len = u32::from_be_bytes(bytes[..4].try_into().unwrap()) as usize;
+        assert_eq!(len + 4, bytes.len(), "the length must match the body");
+        &bytes[4..]
+    }
+
+    #[test]
+    fn control_messages_survive_the_trip() {
+        let sent = [
+            ToHost::Hello {
+                version: VERSION, name: "Phone".into(), platform: "android".into(),
+                width: 2712, height: 1220, fps: 60, sound: true, again: true,
+            },
+            ToHost::Ack { id: 8, bytes: 70_000, micros: 1_200_000 },
+            ToHost::Input { event: Input::Text { text: "Çağrı 👋\n".into() }, at: 0 },
+            ToHost::Input { event: Input::Button { button: Button::Right, down: true }, at: 1234 },
+            ToHost::NeedKey,
+        ];
+        for message in sent {
+            assert_eq!(parse::<ToHost>(body(&frame(&message))), Some(message));
+        }
+        let shown = ToViewer::Screen { state: ScreenState::Locked };
+        assert_eq!(parse::<ToViewer>(body(&frame(&shown))), Some(shown));
+    }
+
+    #[test]
+    fn the_written_form_stays_the_same() {
+        // Phones and PCs are updated at different times, so these exact names matter.
+        let text = |m: &ToHost| String::from_utf8(frame(m)[4..].to_vec()).unwrap();
+        assert_eq!(text(&ToHost::Ack { id: 7, bytes: 0, micros: 0 }), r#"{"t":"ack","id":7}"#);
+        assert_eq!(text(&ToHost::Ack { id: 7, bytes: 9, micros: 5 }), r#"{"t":"ack","id":7,"bytes":9,"micros":5}"#);
+        assert_eq!(text(&ToHost::NeedKey), r#"{"t":"needKey"}"#);
+        assert_eq!(
+            text(&ToHost::Input { event: Input::Wheel { dx: 0, dy: -120 }, at: 0 }),
+            r#"{"t":"input","event":{"k":"wheel","dx":0,"dy":-120}}"#
+        );
+        let shape = ToViewer::CursorShape { width: 1, height: 1, hot_x: 0, hot_y: 0, rgba: "AAAAAA==".into() };
+        assert!(String::from_utf8(frame(&shape)).unwrap().contains(r#""hotX":0"#));
+    }
+
+    #[test]
+    fn messages_from_a_newer_version_are_ignored_not_fatal() {
+        assert_eq!(parse::<ToHost>(br#"{"t":"teleport","where":"moon"}"#), Some(ToHost::Unknown));
+        assert_eq!(parse::<ToViewer>(br#"{"t":"smell","of":"coffee"}"#), Some(ToViewer::Unknown));
+        assert_eq!(
+            parse::<ToHost>(br#"{"t":"input","event":{"k":"blink"}}"#),
+            Some(ToHost::Input { event: Input::Unknown, at: 0 })
+        );
+        // A known message with an extra field still counts.
+        assert_eq!(parse::<ToHost>(br#"{"t":"ack","id":3,"extra":1}"#), Some(ToHost::Ack { id: 3, bytes: 0, micros: 0 }));
+        assert_eq!(parse::<ToHost>(b"not json"), None);
+    }
+
+    #[test]
+    fn every_end_has_its_own_code() {
+        for (n, end) in End::ALL.into_iter().enumerate() {
+            assert_eq!(end.code() as usize, n);
+            assert_eq!(End::from_code(n as u64), Some(end));
+        }
+        assert_eq!(End::from_code(99), None);
+    }
+
+    #[test]
+    fn pictures_and_sound_survive_the_trip() {
+        let picture = Picture { id: 9, key: true, at: 1_234_567_890_123, data: vec![0, 0, 0, 1, 0x67] };
+        assert_eq!(Picture::from_body(body(&picture.to_bytes())), Some(picture));
+        let sound = SoundPacket { at: 5, data: vec![1, 2, 3] };
+        assert_eq!(SoundPacket::from_body(body(&sound.to_bytes())), Some(sound));
+        assert_eq!(Picture::from_body(&[1, 2, 3]), None);
+        assert_eq!(SoundPacket::from_body(&[]), None);
+    }
+
+    #[test]
+    fn pictures_keep_the_shape_of_the_screen() {
+        assert_eq!(fit((2880, 1800), (1920, 1920)), (1920, 1200));
+        assert_eq!(fit((1366, 768), (4000, 4000)), (1366, 768));
+        assert_eq!(fit((1920, 1080), (1000, 5000)), (1000, 562));
+        assert_eq!(fit((0, 0), (0, 0)), (2, 2));
+    }
+
+    #[test]
+    fn cutting_text_keeps_whole_characters() {
+        assert_eq!(cut("héllo", 2), "h");
+        assert_eq!(cut("héllo", 3), "hé");
+        assert_eq!(cut("abc", 10), "abc");
+    }
+}

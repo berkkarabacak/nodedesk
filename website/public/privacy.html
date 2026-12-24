@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="What NodeDesk knows about you, where it is kept and how you delete it.">
+<title>Privacy – NodeDesk</title>
+<link rel="icon" href="mark.svg">
+<style>
+  :root { color-scheme: dark }
+  body { margin: 0; background: #09090b; color: #fafafa; font: 17px/1.6 "Segoe UI", system-ui, sans-serif }
+  main { max-width: 42rem; margin: 0 auto; padding: 3rem 1.25rem 5rem }
+  h1 { margin: 1.5rem 0 .25rem; font-size: 2rem; line-height: 1.2 }
+  h2 { margin: 2.25rem 0 .5rem; font-size: 1.2rem }
+  p, li { color: #d4d4d8 }
+  li { margin: .35rem 0 }
+  ul { padding-left: 1.2rem }
+  a { color: #6ee7b7 }
+  .quiet { color: #a1a1aa; font-size: .95rem }
+</style>
+</head>
+<body>
+<main>
+  <a href="./">NodeDesk</a>
+  <h1>Privacy</h1>
+  <p class="quiet">For NodeDesk 2 on Windows and Android. Last changed on 24 December 2026.</p>
+  <p>NodeDesk is a free, open source program that lets you see and control your own PC from your phone or from another PC. It has no server of its own, shows no ads and sends its makers nothing about you.</p>
+
+  <h2>What NodeDesk reads from your Google account</h2>
+  <p>You sign in with Google so that your devices find each other. NodeDesk asks for one permission: to keep its own data in your Google Drive. With it NodeDesk gets</p>
+  <ul>
+    <li><strong>the e-mail address of the account</strong>, to show you which account is signed in,</li>
+    <li><strong>one hidden folder that belongs to NodeDesk</strong>. NodeDesk writes the list of your devices there: for each device its name, its public id, whether it is a PC or a phone, the version of NodeDesk, and a short number that tells whether NodeDesk was installed there before.</li>
+  </ul>
+  <p>NodeDesk cannot see your files, mail, contacts or anything else in the account.</p>
+
+  <h2>Where it is kept, and who gets it</h2>
+  <p>The list is in your own Google account, and a copy of it is on each of your devices, together with the e-mail address. What keeps a PC signed in is in the Windows Credential Manager. Each device also notes when it last used another one. Nobody else gets any of this. It is not sold, not used for ads and not used to train AI models, and no person reads it.</p>
+  <p>The use of information received from Google follows the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
+
+  <h2>What goes between your devices</h2>
+  <p>The picture, the sound, your input and copied text go from one of your devices to the other and are encrypted on the whole way. NodeDesk saves none of it. The log file on each PC notes when something connected or went wrong. It contains no e-mail address, typed text or device names, and it stays on that PC.</p>
+
+  <h2>What others can see</h2>
+  <ul>
+    <li><strong>Google</strong> keeps the list, and sees when a device asks for it and from which internet address. A PC also asks whenever one of your devices connects to it.</li>
+    <li><strong>Public servers of another company</strong> help two devices find each other and pass the encrypted data on if there is no direct way. They see the ids and internet addresses of your devices, when they are connected and how much they send. They cannot see your screen, your input, your sound or names.</li>
+    <li><strong>The makers of NodeDesk</strong> see only how many requests all copies of NodeDesk make together. Google counts them.</li>
+    <li><strong>GitHub</strong> has the downloads, the updates and this website. It sees the internet address of whoever asks for them.</li>
+  </ul>
+  <p>This website uses no cookies and does not count visitors.</p>
+
+  <h2>How you delete it</h2>
+  <ul>
+    <li><strong>Remove</strong> in the menu of a device deletes its entry from the list. <strong>Sign out</strong> does the same for the device in front of you.</li>
+    <li>To delete the whole list, open the <a href="https://drive.google.com/drive/settings">settings of Google Drive</a>, choose <strong>Manage apps</strong>, and delete the hidden app data of NodeDesk.</li>
+    <li>You can <a href="https://myaccount.google.com/connections">take the permission back</a> at any time. Then all your devices are signed out.</li>
+    <li>When you remove NodeDesk from a PC, tick the box that also deletes its data. On a phone, Android does this by itself.</li>
+  </ul>
+  <p>Apart from that, the list stays as long as you use NodeDesk.</p>
+
+  <h2>Questions</h2>
+  <p>Ask on <a href="https://github.com/berkkarabacak/nodedesk/issues">GitHub</a>, but leave out personal information there. Google shows an e-mail address for questions when you sign in. How NodeDesk protects a connection is described under <a href="https://github.com/berkkarabacak/nodedesk/blob/main/docs/security.md">security</a>. If this page changes, the date at the top changes, and older versions stay visible on GitHub.</p>
+</main>
+</body>
+</html>

@@ -1,53 +1,34 @@
-# Networking and troubleshooting
+# Connections
 
-Choose a mode based on who is at the other computer. Leave router ports for Sunshine, the NodeDesk agent and RDP closed.
+NodeDesk needs an internet connection on both devices. There is nothing to set up: no router setting, no firewall rule. If Windows asks whether NodeDesk may use networks, both answers work. Allowing it makes a direct connection more likely.
 
-## Windows Remote Desktop
+## How two devices reach each other
 
-Use the first-screen **Windows Remote Desktop** option with a reachable PC on your LAN or private network. The direct path works without a NodeDesk account, Tailscale, Sunshine or a third-party audio driver. For a computer on another network, an existing private network route is required. Do not expose RDP to the public internet.
+1. Every device has a permanent id. Your devices know the ids of each other from the list in your Google account. A public directory on the internet knows the current address for that id.
+2. Both devices try to reach each other directly, first in the same Wi-Fi, then through their routers. This works in most networks.
+3. If no direct path is possible, for example in some company or mobile networks, a public forwarding server passes the encrypted data on. This is slower.
+4. A connection that started through the server moves to the direct path as soon as one works. It also moves when the phone changes from Wi-Fi to mobile data.
 
-| Symptom | First check |
+The directory and the forwarding servers are public ones that another company runs free of charge. They are meant for trying things out, limit how much they pass on, and promise no availability. The code that uses them is [`crates/link`](../crates/link/src/lib.rs). It can be pointed at own servers later without changing anything else.
+
+## When it does not connect
+
+| What you see | What to check |
 | --- | --- |
-| The host has no Remote Desktop switch | Windows Home can connect out. Hosting requires Windows Pro, Enterprise, Education or Server. Use My computers for screen streaming on Home. |
-| The PC name fails | Enter the current private IPv4 address. Public addresses, custom ports and IPv6 destinations are unsupported in this mode. |
-| A resource is missing | Request it before connecting, then approve it in the Windows prompt after checking the destination. Reconnect if you missed the prompt. Windows policy may restrict microphone or clipboard access. |
-| No microphone signal | Check microphone privacy permissions on the local PC and choose the redirected input in the remote app. Test the input meter before a call. |
-| The remote screen locks | Windows manages RDP sessions. Use Internet support for a shared view with a friend. |
+| The PC is not in the list | Is NodeDesk signed in there with the same Google account? The PC shows the address of the account on its main page, the phone under **About NodeDesk**. A new device is in the list after about 15 seconds. |
+| **Offline** next to a PC | The same as in the next line. |
+| **… does not answer** | Is the PC on, awake and online? Is NodeDesk running there, with its icon next to the clock? After a restart somebody has to sign in to Windows once. |
+| **… is locked or Windows asks for permission** | NodeDesk cannot use the lock screen or permission questions. Somebody at the PC has to continue. |
+| **… does not know this phone** | Check that both are signed in with the same Google account. If the PC was offline for a long time, wait a minute. |
+| **Google asks you to sign in again** | Google ends a sign-in when nobody used NodeDesk for half a year, or when you took the permission back. Choose **Sign in with Google**. |
+| **Signing in did not work** | Google may be busy. Try again after a minute. If you use an account of your company or school, its administrator may have to allow NodeDesk. |
+| **Connections are turned off** | Turn on **Allow connections to this PC** in NodeDesk there. |
+| The picture is slow or blurred | Choose **Quality → Save data** in the toolbar of the phone, or **Less data** in place of **Automatic quality** at the top on a PC. A better network helps more. NodeDesk lowers the quality before it lets pictures pile up. |
 
-See [Microsoft’s setup guide](https://learn.microsoft.com/en-us/windows-server/remote/remote-desktop-services/remotepc/remote-desktop-allow-access) and [RDP file warnings](https://learn.microsoft.com/en-us/windows-server/remote/remote-desktop-services/remotepc/understanding-security-warnings).
+## Keeping a laptop reachable
 
-## My computers
-
-Use the same personal Tailscale account on both Windows PCs. NodeDesk uses the installed Tailscale CLI to find eligible Windows devices. **Online** reflects the device's network status. It does not confirm that Sunshine is running or a display is available.
-
-| Symptom | First check |
-| --- | --- |
-| The other PC is missing | Confirm the same personal account on both PCs and refresh. Shared, tagged and expired nodes are excluded. Check that the device has a private Tailscale IPv4 address. |
-| Online but unable to pair | On the host, select **Allow access → Enable hosting** and confirm the service is running. Close other pairing windows, then choose **Pair** on the controller. |
-| The PIN is refused | Enter the digits shown by the controller on the host. A managed host expects one pending request from an eligible online PC. An existing Sunshine account may need its own local dashboard. |
-| Saved device fails to connect | Check the host, display, network and pairing status. If the device identity or address changed or trust was revoked, choose **Pair again**. |
-| Closing the lid stops the session | Check Windows power settings and the active display. Run the [two-PC test](testing.md#two-pc-check) before depending on unattended use. |
-| Access should end permanently | On the host revoke all Sunshine pairings. Remove lost devices in Tailscale too. See [security](security.md). |
-
-### Session sharing
-
-Open **My computers** on both Windows PCs running the same Windows preview. The controller must have a personal desktop connection to that saved PC. Select **Start sharing** on the controller, then **Review request** on the host. Compare the six digits and select **Allow** on the host.
-
-| Symptom | First check |
-| --- | --- |
-| Review cannot find the request | Check the selected PC and the two-minute request timer. If needed, check the Tailscale policy and Windows firewall for TCP 47804 from the host’s Tailscale address to the controller’s Tailscale address. Keep the port closed on the router. |
-| Nothing pastes | Copy fresh plain text under 60 KiB after approval. Try a short line in Notepad. Private clipboard formats, images and file lists are skipped. |
-| Microphone approval is disabled | For a microphone without a virtual audio device, disconnect the stream and choose Windows Remote Desktop. A Moonlight stream needs a pre-existing, enabled VB-CABLE endpoint for microphone forwarding. |
-| No microphone signal in a call | Confirm Windows allows desktop apps to use the controller’s default microphone. Select **CABLE Output** as the input in the remote app. Leave normal speakers selected. After changing devices, stop sharing and start a fresh request. |
-
-See the [session limits](security.md#clipboard-and-microphone-sharing) and [manual test](testing.md#clipboard-and-microphone-checks).
-
-## Internet support
-
-Both clients connect out to the same HTTPS relay over secure WebSockets. The default comes from the [public directory](../website/public/relay.json). An invitation expires after five minutes. Each new session needs a new invitation and approval. If the test server is offline, use a trusted [self-hosted relay](../deploy/relay/README.md) on both sides. See [session limits](internet-support.md).
-
-## Advanced LAN
-
-The [discovery code](../apps/desktop/src-tauri/src/discovery.rs) uses UDP broadcast on port 47800 by default. Broadcasts generally stay on the local subnet. A manually added address still needs a reachable network path. The optional agent defaults to TCP 47801 and has its own access code. Agent traffic is authenticated but lacks transport encryption. Keep it on a trusted network.
-
-Pairing persists across ordinary disconnects. The agent code and Sunshine client certificate grant different permissions. Only provide the former when you intend to grant the corresponding management actions.
+- **Plug it in.** On battery, Windows puts the laptop to sleep as usual.
+- **Closed lid.** Windows normally sleeps when the lid closes. NodeDesk shows a hint with a button that changes this for the time it is plugged in. To undo it, open Control Panel, then Power Options, then "Choose what closing the lid does".
+- **Open lid.** Many laptops lock themselves when the screen goes off, and then a phone cannot use them. Close the lid, or choose **Never** for "If you've been away, when should Windows require you to sign in again?" in the settings of Windows under Accounts, Sign-in options.
+- **Sign in once after a restart.** NodeDesk starts with Windows, but only after the sign-in.
+- **Try it before you leave.** Close the lid, wait five minutes, turn off Wi-Fi on the phone and connect over mobile data.

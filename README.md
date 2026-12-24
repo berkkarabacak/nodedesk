@@ -4,95 +4,75 @@
 
 <h1 align="center">NodeDesk</h1>
 
-<p align="center">Free, open-source remote desktop for your computers and one-time help for friends.</p>
+<p align="center">See and control your Windows PC from your phone or another PC. Free and open source.</p>
 
 <p align="center">
   <a href="https://berkkarabacak.github.io/nodedesk/">Website</a> ·
-  <a href="https://berkkarabacak.github.io/nodedesk/#setup">Setup guide</a> ·
-  <a href="https://berkkarabacak.github.io/nodedesk/?help=1#setup">Send a friend the guide</a> ·
   <a href="docs/README.md">Documentation</a> ·
-  <a href="docs/HANDOVER.md">Engineering handover</a>
+  <a href="docs/security.md">Security</a>
 </p>
 
 [![CI](https://github.com/berkkarabacak/nodedesk/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/berkkarabacak/nodedesk/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
 
-## Download
+Install NodeDesk on the PC and on the phone. Open both. Sign in with the same Google account. That is all: no code to type, no other program, no router settings.
 
-**[Download NodeDesk for Windows x64](https://github.com/berkkarabacak/nodedesk/releases/download/v1.8.0-preview.1/NodeDesk-Setup-x64.exe)** · 424 MB · 1.8.0-preview.1 · unsigned
+> Version 2 is a test release. Until NodeDesk is published at Google, only invited Google accounts can sign in, and each device has to sign in again after seven days.
 
-For Windows Remote Desktop, install NodeDesk on your local PC only. For streaming or helping a friend, use the same EXE on both PCs. Windows may show an unknown publisher warning. Check the [release notes](https://github.com/berkkarabacak/nodedesk/releases/tag/v1.8.0-preview.1), [SHA-256 checksum](https://github.com/berkkarabacak/nodedesk/releases/download/v1.8.0-preview.1/SHA256SUMS.txt) and [exact source](https://github.com/berkkarabacak/nodedesk/tree/v1.8.0-preview.1).
+## Start
 
-[Linux x64 and Apple silicon downloads](https://berkkarabacak.github.io/nodedesk/#downloads) are the older 1.3.0 release. They use the private network workflow. The new personal and one-time support screens are available in the Windows preview.
+1. **On the PC** run `NodeDesk-Setup-x64.exe`, open NodeDesk and choose **Sign in with Google**. Your browser opens. Pick your account there.
+2. **On the phone** install the NodeDesk app, tap **Sign in with Google** and pick the same account.
+3. Your PC is in the list on the phone. Tap it, and its screen appears.
 
-## Use voice control on Windows
+Do step 1 on every PC you want to reach. All your devices find each other by themselves, and every PC can control the others too.
 
-Open NodeDesk on the laptop you want to control and press **Ctrl+Alt+F9**. Wait for the greeting, say **“Computer list windows”**, then **“Computer switch one”**. Say **“Computer help”** for other commands or **“Stop listening”** to turn the mic off.
+Both files are on the [release page](https://github.com/berkkarabacak/nodedesk/releases). This is a preview and not signed yet, so Windows and Android ask whether you trust it. Compare the checksum on the release page. NodeDesk needs Windows 10 (64-bit, version 2004) or later on the PC and Android 9 or later on the phone.
 
-The installer includes [Vosk](https://alphacephei.com/vosk/) for offline English commands and short notes. It uses your default microphone and Windows speech playback. No separate speech app, sign-in or API key is required. For voice control over RDP, enable microphone redirection and open NodeDesk inside the remote Windows session. [Commands, privacy and remote setup](docs/voice.md) · [Test results and limits](docs/testing.md).
+On the PC, NodeDesk installs new versions by itself while nobody uses it. On the phone, open the new file and install it over the old app.
 
-## Use Windows Remote Desktop
+## On the phone
 
-Choose this option to use your local microphone and clipboard without installing another app or driver. Windows handles sign-in and the remote session. You need a trusted LAN or an existing private connection to the other PC.
+| You want to | Touch | Touchpad |
+| --- | --- | --- |
+| Click | Tap it | Move the pointer with one finger, then tap |
+| Right-click | Press and hold | Tap with two fingers |
+| Scroll | Drag with one finger | Drag with two fingers |
+| Move a window, select text | Tap and drag at once | Tap and drag at once |
+| Zoom | Pinch, then move with two fingers | Pinch, the picture follows the pointer |
 
-1. On the remote PC, turn on **Settings → System → Remote Desktop**. Windows Pro, Enterprise, Education and Server can host. Windows Home can connect as a client. Use an account allowed to sign in remotely.
-2. On the local PC, open **Windows Remote Desktop** on NodeDesk’s first screen. Enter a PC name or private IPv4 address. You can also select an online PC from your existing Tailscale account. **Remember this PC** saves the direct address locally.
-3. Choose **Use my microphone**, **Share clipboard** or both, then **Open Remote Desktop**. Confirm the destination and the selected resources in Windows. Check any certificate warning before signing in. Windows policies can block resource sharing.
-4. Choose the redirected microphone in the remote call app. Windows clipboard sharing can include files and existing contents. Clear anything sensitive first. Close the Remote Desktop window to disconnect.
+The round button opens the toolbar: keyboard, touch or touchpad, the screens of the PC, quality, sound, paste, help and **Leave**. Text you copy on one device can be pasted on the other.
 
-The remote screen may lock. For someone who needs to watch and approve your help, use [Internet support](#help-a-friend). Keep port 3389 closed on your router. See [RDP troubleshooting](docs/networking.md#windows-remote-desktop) or [Microsoft’s host setup guide](https://learn.microsoft.com/en-us/windows-server/remote/remote-desktop-services/remotepc/remote-desktop-allow-access).
+## Reach your laptop while you are away
 
-## Reach your own laptop with My computers
+- Leave it plugged in and signed in to Windows. NodeDesk starts with Windows and keeps running next to the clock.
+- NodeDesk keeps the laptop awake while it is plugged in. If it would sleep when you close the lid, NodeDesk shows a button that changes this.
+- After a restart, somebody has to sign in to Windows once. NodeDesk cannot use the lock screen or answer permission questions of Windows.
+- Try it once before you leave: close the lid and connect over mobile data.
 
-1. Install NodeDesk on both Windows PCs. Choose **Install Tailscale & sign in** and use the same personal account on both. NodeDesk downloads the network component with your approval if needed.
-2. On the laptop you want to control, choose **Allow access → Enable hosting** and approve Windows setup.
-3. On the other PC, select **Pair**. Enter the four digits on the laptop, choose **Approve pairing** and close the Moonlight confirmation.
-4. Select **Connect**. On future visits, open **My computers** and choose **Connect** again.
+If something does not work, see [Connections](docs/networking.md).
 
-Keep the laptop awake and online with an active display. Before travelling, [check the lid and restart behavior on your own hardware](docs/testing.md). This mode uses [Tailscale](https://tailscale.com/terms) for sign-in and private networking. You can use **Advanced LAN** without an account on a trusted network.
+## Remove access
 
-**Removing access** — Select **Revoke all pairings on this PC** on the host. This also removes LAN pairings. If you already managed Sunshine yourself, revoke the clients in its dashboard. Closing NodeDesk or signing out of Tailscale leaves Sunshine pairings intact. Sunshine and Tailscale are uninstalled separately.
+Open NodeDesk on any of your PCs or on the phone. **Remove** in the menu of a device signs it out and ends its connection. The switch **Allow connections to this PC** under **Settings** turns everything off at once.
 
-### Optional sharing during a Moonlight stream
+Whoever gets into your Google account can add a device and control your PCs. Protect the account with two-step verification. More about this in [Security](docs/security.md).
 
-For an existing **My computers** stream, you can share text without an audio driver. To use the built-in Windows microphone redirection instead, disconnect and choose [Windows Remote Desktop](#use-windows-remote-desktop).
+## More tools on the PC
 
-1. Connect to your saved PC. Switch back to NodeDesk on your local PC. Select **Sync text both ways**, **Send my microphone** or both, then **Start sharing**.
-2. In NodeDesk on the remote desktop, choose your local PC and **Review request**. Compare the six digits on both screens. If they match, check the box and choose **Allow**.
-3. Use **Stop sharing** on either PC when you finish. Disconnecting also stops sharing. Requests expire in two minutes and sessions last up to four hours.
-
-**Clipboard** syncs newly copied plain text up to 60 KiB in either direction. Files and images stay local. Text you copy can include passwords. Stop sharing before copying anything private.
-
-**Send my microphone** inside a Moonlight stream is for PCs that already have a compatible VB-CABLE endpoint. It sends your local default mic to **CABLE Output** on the remote PC. This is separate from Windows RDP.
-
-See the [two-PC test guide](docs/testing.md#clipboard-and-microphone-checks) before relying on a remote call.
-
-## Help a friend
-
-Choose **Internet support** on both PCs. Your friend creates a one-time code and shares it privately. Enter it, compare the six digits on a separate call, then let your friend choose what to share. **Stop sharing** ends the session. **Ctrl + Shift + F11** revokes control.
-
-Each new session needs approval. The default test relay is temporary and can go offline. [Run your own relay](deploy/relay/README.md) or read the [one-time support guide](docs/internet-support.md). This mode works without Tailscale sign-in on either PC.
+- **[Voice control](docs/voice.md)** lets you open programs, switch windows and take notes with a headset. It works without the internet.
+- **Windows Remote Desktop** starts the program that belongs to Windows, with your microphone and clipboard if you like.
 
 ## Repository
 
 | Path | Purpose |
 | --- | --- |
-| [apps/desktop](apps/desktop/) | React interface, Rust and Tauri application, tests |
-| [installer/windows](installer/windows/) | One-file Windows installer and packaging instructions |
-| [services/relay](services/relay/) | Python relay and protocol tests for one-time support |
-| [deploy/relay](deploy/relay/) | Optional Linux service setup and operations |
-| [website](website/) | Public setup guide and downloads on GitHub Pages |
-| [docs](docs/README.md) | Architecture, security, development, tests and releases |
-| [.github/workflows](.github/workflows/) | Builds, integration checks, deployment and packaging |
+| [`crates/`](crates/) | The engine: link, screen, controls, sound, shared by all apps |
+| [`apps/desktop/`](apps/desktop/) | The Windows app |
+| [`apps/android/`](apps/android/) | The Android app |
+| [`installer/windows/`](installer/windows/) | Builds the setup file |
+| [`website/`](website/) | The download page |
+| [`docs/`](docs/) | Documentation. Start with [one app on each device](docs/one-app.md) |
+| [`services/relay/`](services/relay/), [`deploy/relay/`](deploy/relay/) | Support server of version 1. Version 2 does not use it |
 
-`main` contains the current source, site and tests. Release tags pin the source for published downloads. Use the [development guide](docs/development.md) to build locally and the [testing guide](docs/testing.md) to see what the preview covers.
-
-## Contributing and security
-
-Read [CONTRIBUTING.md](CONTRIBUTING.md) and the [code of conduct](CODE_OF_CONDUCT.md). [Report bugs](https://github.com/berkkarabacak/nodedesk/issues/new/choose) without including private identifiers, PINs or access codes. Follow [SECURITY.md](SECURITY.md) for private vulnerability reports.
-
-The optional Advanced LAN agent can access files, commands and power controls. Its authenticated traffic lacks transport encryption. Keep it on a trusted private network and protect the separate agent code. See the [security model](docs/security.md).
-
-## License
-
-NodeDesk is licensed under [GPL-3.0-only](LICENSE). It uses [Sunshine](https://github.com/SunshineStream/Sunshine) and [Moonlight](https://moonlight-stream.org/). See [third-party notices](THIRD_PARTY_NOTICES.md) and [upstream sources](installer/windows/SOURCES.txt).
+Changes are welcome, see [CONTRIBUTING.md](CONTRIBUTING.md). NodeDesk is licensed under [GPL-3.0](LICENSE), with [one additional permission](LICENSE-EXCEPTION.md) for the sign-in libraries of Google in the phone app. The licences of the software inside it are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

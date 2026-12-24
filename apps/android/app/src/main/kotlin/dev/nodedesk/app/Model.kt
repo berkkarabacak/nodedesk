@@ -1,0 +1,290 @@
+package dev.nodedesk.app
+
+import android.view.Surface
+import androidx.activity.result.ActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.annotation.StringRes
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+
+enum class Page { Home, Remote, About }
+
+/** How long the time to the PC and back may be, in milliseconds. */
+enum class Speed(val below: Int) { Good(150), Slow(400), VerySlow(Int.MAX_VALUE) }
+
+/** The largest picture this phone can use, and how many a second. */
+class Glass(val edge: Int, val fps: Int)
+
+/** The connection to one PC. */
+class Remote(val id: String, val name: String) {
+    var link by mutableStateOf(LinkState.Connecting)
+    var why by mutableStateOf<Why?>(null)
+    var screen by mutableStateOf(ScreenState.Shown)
+    var displays by mutableStateOf(emptyList<Display>())
+    var display by mutableLongStateOf(0)
+    var speed by mutableStateOf(Speed.Good)
+    var picture by mutableStateOf<Event.Picture?>(null)
+
+    /** The person sees the PC and can use it. */
+    val usable get() = link == LinkState.Connected && screen == ScreenState.Shown && picture != null
+
+    // These change too often for the pages. The view that shows them asks to be told.
+    var cursor = Event.Cursor(0, 0, false)
+    var shape: Shape? = null
+    var changed = {}
+
+    /** The first event of this connection has come. What comes before belongs to the one before. */
+    var begun = false
+
+    /** Counts the measurements. */
+    var heard by mutableIntStateOf(0)
+        private set
+    private val times = ArrayDeque<Int>()
+
+    fun measured(ms: Int) {
+        heard++
+        times.addLast(ms)
+        if (times.size > 5) times.removeFirst()
+        // One slow answer does not make a slow connection.
+        val usual = times.sorted()[times.size / 2]
+        speed = if (times.size < 3) Speed.Good else Speed.entries.find { usual < it.below } ?: Speed.VerySlow
+    }
+
+    fun forgetTimes() {
+        times.clear()
+        speed = Speed.Good
+    }
+}
+
+/** What the person wants to change about another device: its name, or that it is there at all. */
+class Wish(val device: Device, val remove: Boolean) {
+    /** There is no answer yet. */
+    var busy by mutableStateOf(false)
+    var problem by mutableStateOf<Problem?>(null)
+}
+
+/** What the pages show and what the person can do there. Everything happens on the main thread. */
+class Model(
+    private val engine: Engine,
+    private val google: SignIn,
+    val choices: Choices,
+    private val glass: () -> Glass,
+    /** Puts text on the phone's clipboard. */
+    private val copy: (String) -> Unit,
+) {
+    var page by mutableStateOf(Page.Home)
+        private set
+    var account by mutableStateOf(
+        event(engine.account()) as? Event.Account ?: Event.Account(AccountState.Out, null, null, "", emptyList()),
+    )
+        private set
+    var remote by mutableStateOf<Remote?>(null)
+        private set
+
+    /** The question about another device that is open. */
+    var wish by mutableStateOf<Wish?>(null)
+
+    /** The sheet of Google that waits to be opened. */
+    var sheet by mutableStateOf<IntentSenderRequest?>(null)
+        private set
+
+    /** Counts how often the person signed in or did not want to any more. Only the last time counts. */
+    private var turn = 0
+
+    /** Somebody sees the app. */
+    private var seen = false
+    private var looking = false
+
+    /** This phone has a network. The engine only notices after some seconds that a connection is gone. */
+    var online by mutableStateOf(true)
+        private set
+
+    /** A short sentence that disappears by itself. */
+    @get:StringRes
+    var notice by mutableStateOf<Int?>(null)
+
+    fun open(page: Page) {
+        this.page = page
+        look()
+    }
+
+    /** Google reads the list more often while somebody looks at it. */
+    private fun look() {
+        val yes = seen && page == Page.Home && account.state == AccountState.In
+        if (yes != looking) engine.look(yes)
+        looking = yes
+    }
+
+    fun signIn() {
+        val mine = ++turn
+        account = account.copy(state = AccountState.Opening, problem = null)
+        if (online) google.ask { if (mine == turn) answer(it) } else answer(Answer.Refused(Problem.NoInternet))
+    }
+
+    /** The person does not want to wait any more. */
+    fun stopSigningIn() {
+        turn++
+        account = account.copy(state = AccountState.Out)
+        engine.signOut()
+    }
+
+    fun sheetOpens() {
+        sheet = null
+    }
+
+    /** The sheet of Google is closed. In the meantime Android may have stopped the app and started it again. */
+    fun sheetClosed(result: ActivityResult) = answer(google.read(result))
+
+    private fun answer(answer: Answer) {
+        when (answer) {
+            Answer.Allowed -> engine.signIn()
+            is Answer.Ask -> sheet = answer.sheet
+            is Answer.Refused -> {
+                // Without a network nothing else can be said for sure.
+                val why = if (online || answer.problem == Problem.Cancelled) answer.problem else Problem.NoInternet
+                account = account.copy(state = AccountState.Out, problem = why)
+            }
+        }
+    }
+
+    fun signOut() = engine.signOut()
+
+    fun rename(name: String) = wish { engine.rename(it, name.trim()) }
+
+    fun remove() = wish(engine::remove)
+
+    private fun wish(tell: (String) -> Unit) {
+        val wish = wish ?: return
+        wish.busy = true
+        wish.problem = null
+        tell(wish.device.id)
+    }
+
+    fun connect(id: String) {
+        // The one that is on the screen may be gone from the list.
+        val name = account.devices.find { it.id == id }?.name ?: remote?.takeIf { it.id == id }?.name ?: return
+        val glass = glass()
+        val before = remote?.takeIf { it.id == id && it.displays.size > 1 }
+        remote = Remote(id, name)
+        notice = null
+        open(Page.Remote)
+        engine.connect(id, glass.edge, glass.edge, glass.fps, choices.sound)
+        if (choices.quality != Quality.Auto) engine.send(Say.quality(choices.quality))
+        if (before != null) engine.send(Say.display(before.display))
+    }
+
+    fun leave() {
+        if (remote == null) return
+        remote = null
+        notice = null
+        engine.disconnect()
+        open(Page.Home)
+    }
+
+    fun send(input: Input) = engine.send(input.json())
+
+    fun quality(level: Quality) {
+        choices.quality(level)
+        engine.send(Say.quality(level))
+    }
+
+    fun sound(on: Boolean) {
+        choices.sound(on)
+        engine.send(Say.sound(on))
+    }
+
+    fun show(display: Display) = engine.send(Say.display(display.id))
+
+    /** Returns false if the text is too long for the PC. */
+    fun giveClipboard(text: String): Boolean {
+        val bytes = text.toByteArray()
+        // Reading the bytes again replaces half characters, which cannot be sent.
+        return (bytes.size <= MAX_CLIPBOARD).also { fits -> if (fits) engine.send(Say.clipboard(String(bytes))) }
+    }
+
+    /** Nobody sees the app any more. */
+    fun away() {
+        seen = false
+        look()
+        if (remote != null) engine.send(Say.pause(true))
+    }
+
+    /** The person is there. In the meantime Android may have stopped the app, which costs the connection. */
+    fun back() {
+        seen = true
+        look()
+        val remote = remote ?: return
+        when {
+            remote.link == LinkState.Connected -> engine.send(Say.pause(false))
+            remote.why in listOf(null, Why.Unreachable, Why.NoInternet) -> connect(remote.id)
+        }
+    }
+
+    fun surface(surface: Surface?) = engine.surface(surface)
+
+    fun network(there: Boolean) {
+        online = there
+        if (there && account.state == AccountState.Out && account.problem == Problem.NoInternet) account = account.copy(problem = null)
+    }
+
+    fun on(event: Event) {
+        when (event) {
+            is Event.Account -> {
+                val ended = event.state == AccountState.Out && account.state != AccountState.Out
+                account = event
+                if (ended) {
+                    wish = null
+                    leave()
+                    open(Page.Home)
+                } else look()
+            }
+            is Event.Changed -> wish?.takeIf { it.busy && it.device.id == event.id }?.let {
+                it.busy = false
+                it.problem = event.problem
+                if (event.problem == null) wish = null
+            }
+            else -> remote?.let { on(it, event) }
+        }
+    }
+
+    private fun on(remote: Remote, event: Event) {
+        if (event is Event.Link && event.state == LinkState.Connecting) remote.begun = true
+        if (!remote.begun) return
+        when (event) {
+            is Event.Link -> {
+                remote.link = event.state
+                // A phone without a network cannot know whether the PC would answer.
+                remote.why = if (event.why == Why.Unreachable && !online) Why.NoInternet else event.why
+                remote.forgetTimes()
+                if (event.why == Why.Closed) leave()
+            }
+            is Event.Stats -> remote.measured(event.ms)
+            is Event.Displays -> {
+                remote.displays = event.displays
+                remote.display = event.display
+                remote.changed()
+            }
+            is Event.Picture -> {
+                remote.picture = event
+                remote.changed()
+            }
+            is Event.Screen -> remote.screen = event.state
+            is Event.Cursor -> {
+                remote.cursor = event
+                remote.changed()
+            }
+            is Event.CursorShape -> {
+                remote.shape = event.shape
+                remote.changed()
+            }
+            is Event.Clipboard -> {
+                copy(event.text)
+                if (choices.firstTime("clipboard")) notice = R.string.notice_copied
+            }
+            else -> {}
+        }
+    }
+}

@@ -96,7 +96,7 @@ namespace NodeDeskVoice
         {
             return windowClass == "#32770" || windowClass == "ConsoleWindowClass" ||
                 windowClass == "CASCADIA_HOSTING_WINDOW_CLASS" || windowClass == "Credential Dialog Xaml Host" ||
-                Regex.IsMatch(process, @"\A(cmd|conhost|powershell|pwsh|powershell_ise|WindowsTerminal|OpenConsole|mintty|wsl|regedit|Taskmgr|mmc|CredentialUIBroker|consent|LogonUI|SecurityHealthSystray|SecHealthUI|keepass.*|1password|bitwarden|mstsc|msrdc|moonlight)\z", MatchOptions);
+                Regex.IsMatch(process, @"\A(cmd|conhost|powershell|pwsh|powershell_ise|WindowsTerminal|OpenConsole|mintty|wsl|regedit|Taskmgr|mmc|CredentialUIBroker|consent|LogonUI|SecurityHealthSystray|SecHealthUI|keepass.*|1password|bitwarden|mstsc|msrdc)\z", MatchOptions);
         }
 
         private static Window Inspect(IntPtr hwnd)

@@ -1,0 +1,328 @@
+package dev.nodedesk.app
+
+import android.content.Context
+import android.content.IntentSender
+import android.content.SharedPreferences
+import android.view.Surface
+import androidx.activity.result.ActivityResult
+import androidx.activity.result.IntentSenderRequest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+private class FakeEngine(private val account: String) : Engine {
+    val calls = mutableListOf<String>()
+    override fun start(context: Context, folder: String, deviceName: String, machine: String, tokens: Tokens, google: String?) {}
+    override fun listen(listener: Listener?) {}
+    override fun account() = account
+    override fun signIn() = call("signIn")
+    override fun signOut() = call("signOut")
+    override fun look(yes: Boolean) = call("look $yes")
+    override fun rename(id: String, name: String) = call("rename $id $name")
+    override fun remove(id: String) = call("remove $id")
+    override fun connect(id: String, width: Int, height: Int, fps: Int, sound: Boolean) =
+        call("connect $id $width $height $fps $sound")
+    override fun surface(surface: Surface?) {}
+    override fun send(message: String) = call(message)
+    override fun disconnect() = call("disconnect")
+    override fun networkChanged(other: Boolean) {}
+    private fun call(what: String) { calls += what }
+}
+
+private class FakeGoogle : SignIn {
+    /** The one who waits for an answer. */
+    var waits: ((Answer) -> Unit)? = null
+    lateinit var closed: Answer
+    override fun ask(answer: (Answer) -> Unit) { waits = answer }
+    override fun read(result: ActivityResult) = closed
+    override fun token(email: String?, refused: String?) = null
+}
+
+private class FakePreferences : SharedPreferences, SharedPreferences.Editor {
+    val map = mutableMapOf<String, Any?>()
+    override fun getAll() = map
+    override fun getString(key: String, default: String?) = map[key] as String? ?: default
+    override fun getStringSet(key: String, default: Set<String>?) = default
+    override fun getInt(key: String, default: Int) = default
+    override fun getLong(key: String, default: Long) = default
+    override fun getFloat(key: String, default: Float) = map[key] as Float? ?: default
+    override fun getBoolean(key: String, default: Boolean) = map[key] as Boolean? ?: default
+    override fun contains(key: String) = key in map
+    override fun edit() = this
+    override fun registerOnSharedPreferenceChangeListener(l: SharedPreferences.OnSharedPreferenceChangeListener?) {}
+    override fun unregisterOnSharedPreferenceChangeListener(l: SharedPreferences.OnSharedPreferenceChangeListener?) {}
+    override fun putString(key: String, value: String?) = apply { map[key] = value }
+    override fun putStringSet(key: String, values: Set<String>?) = this
+    override fun putInt(key: String, value: Int) = this
+    override fun putLong(key: String, value: Long) = this
+    override fun putFloat(key: String, value: Float) = apply { map[key] = value }
+    override fun putBoolean(key: String, value: Boolean) = apply { map[key] = value }
+    override fun remove(key: String) = apply { map.remove(key) }
+    override fun clear() = apply { map.clear() }
+    override fun commit() = true
+    override fun apply() {}
+}
+
+class ModelTest {
+    private val office = Device("a", "Office", true, null, Here.No)
+    private val signedIn = Event.Account(AccountState.In, "ann@example.com", null, "Phone", listOf(office))
+    private val signedOut = Event.Account(AccountState.Out, null, null, "Phone", emptyList())
+
+    private val engine = FakeEngine(
+        """{"e":"account","state":"in","email":"ann@example.com","problem":null,"name":"Phone",""" +
+            """"devices":[{"id":"a","name":"Office","platform":"windows","used":null,"here":"no"}]}""",
+    )
+    private val google = FakeGoogle()
+    private val saved = FakePreferences()
+    private val copied = mutableListOf<String>()
+    private val model = Model(engine, google, Choices(saved), { Glass(2712, 120) }, copied::add)
+    private fun link(state: LinkState, why: Why? = null) = model.on(Event.Link(state, why))
+
+    @Test
+    fun whatTheEngineRemembersIsThereAtOnce() = assertEquals(signedIn, model.account)
+
+    @Test
+    fun signingInAsksThePersonOnce() {
+        model.on(signedOut)
+        engine.calls.clear()
+        model.signIn()
+        assertEquals(AccountState.Opening, model.account.state)
+        val sender = IntentSender::class.java.getDeclaredConstructor().apply { isAccessible = true }.newInstance()
+        val sheet = IntentSenderRequest.Builder(sender).build()
+        google.waits!!(Answer.Ask(sheet))
+        assertSame(sheet, model.sheet)
+        model.sheetOpens()
+        assertNull("a turned phone must not open it again", model.sheet)
+        google.closed = Answer.Allowed
+        assertEquals("nothing is allowed yet", emptyList<String>(), engine.calls)
+        model.sheetClosed(ActivityResult(-1, null))
+        assertEquals(listOf("signIn"), engine.calls)
+        model.on(signedIn)
+        assertEquals(signedIn, model.account)
+    }
+
+    @Test
+    fun theReasonForNotBeingSignedInIsShown() {
+        model.on(signedOut)
+        for (answer in listOf(Answer.Refused(Problem.Cancelled), Answer.Refused(Problem.Failed))) {
+            model.signIn()
+            assertNull("a new try has no problem yet", model.account.problem)
+            google.waits!!(answer)
+            assertEquals(signedOut.copy(problem = answer.problem), model.account)
+        }
+        // The network got lost while the sheet was open.
+        model.network(false)
+        google.waits!!(Answer.Refused(Problem.Cancelled))
+        assertEquals(Problem.Cancelled, model.account.problem)
+        google.waits!!(Answer.Refused(Problem.Failed))
+        assertEquals(signedOut.copy(problem = Problem.NoInternet), model.account)
+    }
+
+    @Test
+    fun whoDoesNotWantToWaitIsNotSignedInLater() {
+        model.on(signedOut)
+        model.signIn()
+        model.stopSigningIn()
+        engine.calls.clear()
+        google.waits!!(Answer.Allowed)
+        assertEquals(signedOut, model.account)
+        assertEquals(emptyList<String>(), engine.calls)
+    }
+
+    @Test
+    fun withoutANetworkGoogleIsNotAsked() {
+        model.on(signedOut)
+        model.network(false)
+        model.signIn()
+        assertNull(google.waits)
+        assertEquals(Problem.NoInternet, model.account.problem)
+        model.network(true)
+        assertNull("it is not true any more", model.account.problem)
+    }
+
+    @Test
+    fun whoIsSignedOutDoesNotSeeThePcAnyMore() {
+        model.connect("a")
+        model.wish = Wish(office, true)
+        engine.calls.clear()
+        model.on(signedOut.copy(problem = Problem.Removed))
+        assertEquals(Page.Home, model.page)
+        assertNull(model.remote)
+        assertNull(model.wish)
+        assertEquals(listOf("disconnect"), engine.calls)
+        assertEquals(Problem.Removed, model.account.problem)
+    }
+
+    @Test
+    fun theListIsOnlyReadMoreOftenWhileSomebodySeesIt() {
+        val looks = listOf<Pair<String, () -> Unit>>(
+            "true" to { model.back() }, "" to { model.on(signedIn) }, "false" to { model.open(Page.About) }, "true" to { model.open(Page.Home) },
+            "false" to { model.connect("a") }, "" to { model.away() }, "" to { model.back() }, "true" to { model.leave() },
+            "false" to { model.on(signedOut) }, "" to { model.away() }, "" to { model.on(signedIn) }, "true" to { model.back() },
+        )
+        for ((n, look) in looks.withIndex()) {
+            engine.calls.clear()
+            look.second()
+            assertEquals("step $n", look.first, engine.calls.filter { it.startsWith("look") }.joinToString { it.substringAfter(' ') })
+        }
+    }
+
+    @Test
+    fun aChangeWaitsForItsAnswer() {
+        val wish = Wish(office, false)
+        model.wish = wish
+        model.rename(" Home ")
+        assertEquals("rename a Home", engine.calls.last())
+        model.on(Event.Changed("b", null))
+        assertTrue("that was the answer to something else", wish.busy)
+        model.on(Event.Changed("a", Problem.Failed))
+        assertFalse(wish.busy)
+        assertEquals(Problem.Failed, wish.problem)
+        model.rename("Home")
+        assertNull("a new try has no problem yet", wish.problem)
+        model.on(Event.Changed("a", null))
+        assertNull(model.wish)
+        model.wish = Wish(office, true)
+        model.remove()
+        assertEquals("remove a", engine.calls.last())
+    }
+
+    @Test
+    fun aPhoneIsAlwaysTheSameMachine() = assertEquals("fb8e20fc2e4c3f24", machine("a", "b"))
+
+    @Test
+    fun theNumbersOfGoogleMeanSomething() {
+        assertEquals(Answer.Refused(Problem.Cancelled), refused(16))
+        assertEquals(Answer.Refused(Problem.NoInternet), refused(7))
+        assertEquals(Answer.Refused(Problem.NoServices), refused(17))
+        assertEquals("a wrong key, for example", Answer.Refused(Problem.Unavailable), refused(10))
+        assertEquals(Answer.Refused(Problem.Failed), refused(8))
+    }
+
+    @Test
+    fun theLastWordsOfTheOldConnectionDoNotCloseTheNewOne() {
+        model.connect("a")
+        link(LinkState.Connecting)
+        link(LinkState.Connected)
+        model.leave()
+        model.connect("a")
+        link(LinkState.Ended, Why.Closed)
+        assertEquals(Page.Remote, model.page)
+        link(LinkState.Connecting)
+        link(LinkState.Ended, Why.Removed)
+        assertEquals(Why.Removed, model.remote?.why)
+        assertEquals(Page.Remote, model.page)
+    }
+
+    @Test
+    fun leavingGoesBackToTheList() {
+        model.connect("a")
+        link(LinkState.Connecting)
+        link(LinkState.Ended, Why.Closed)
+        assertEquals(Page.Home, model.page)
+        assertNull(model.remote)
+    }
+
+    @Test
+    fun choicesAreKeptAndToldToTheNextPc() {
+        model.quality(Quality.Saver)
+        model.sound(false)
+        engine.calls.clear()
+        Model(engine, google, Choices(saved), { Glass(100, 60) }, {}).connect("a")
+        assertEquals("connect a 100 100 60 false", engine.calls[0])
+        assertTrue(engine.calls[1].contains("saver"))
+    }
+
+    @Test
+    fun copiedTextArrivesAndIsExplainedOnce() {
+        model.connect("a")
+        link(LinkState.Connecting)
+        model.on(Event.Clipboard("one"))
+        assertEquals(R.string.notice_copied, model.notice)
+        model.notice = null
+        model.on(Event.Clipboard("two"))
+        assertNull(model.notice)
+        assertEquals(listOf("one", "two"), copied)
+    }
+
+    @Test
+    fun textThatIsTooLongIsNotSent() {
+        assertTrue(model.giveClipboard("ş".repeat(MAX_CLIPBOARD / 2)))
+        engine.calls.clear()
+        assertFalse(model.giveClipboard("ş".repeat(MAX_CLIPBOARD / 2 + 1)))
+        assertEquals(emptyList<String>(), engine.calls)
+    }
+
+    @Test
+    fun onlyAConnectionThatStaysSlowIsCalledSlow() {
+        val remote = Remote("a", "Office")
+        for (ms in listOf(40, 900, 40, 50, 30)) remote.measured(ms)
+        assertEquals(Speed.Good, remote.speed)
+        repeat(3) { remote.measured(300) }
+        assertEquals(Speed.Slow, remote.speed)
+        repeat(5) { remote.measured(Int.MAX_VALUE) }
+        assertEquals(Speed.VerySlow, remote.speed)
+        remote.forgetTimes()
+        assertEquals(Speed.Good, remote.speed)
+    }
+
+    @Test
+    fun thePageSaysWhyThePcCannotBeUsed() {
+        model.connect("a")
+        val remote = model.remote!!
+        link(LinkState.Connecting)
+        link(LinkState.Connected)
+        assertEquals("there is no picture yet", R.string.connecting, sentence(remote))
+        assertFalse(remote.usable)
+        model.on(Event.Picture(1920, 1080))
+        assertTrue(remote.usable)
+        for ((state, words) in listOf(ScreenState.Locked to R.string.locked, ScreenState.Off to R.string.no_screen)) {
+            model.on(Event.Screen(state))
+            assertEquals(words, sentence(remote))
+            assertFalse(remote.usable)
+        }
+        model.on(Event.Screen(ScreenState.Shown))
+        link(LinkState.Reconnecting)
+        assertEquals(R.string.reconnecting, sentence(remote))
+        assertFalse(remote.usable)
+        link(LinkState.Connected)
+        assertTrue("the last picture is still there", remote.usable)
+    }
+
+    @Test
+    fun aPhoneWithoutANetworkDoesNotBlameThePc() {
+        for ((online, why) in listOf(true to Why.Unreachable, false to Why.NoInternet)) {
+            model.network(online)
+            model.connect("a")
+            link(LinkState.Connecting)
+            link(LinkState.Ended, Why.Unreachable)
+            assertEquals(why, model.remote?.why)
+        }
+    }
+
+    @Test
+    fun whoComesBackSeesTheSameScreenAgain() {
+        model.connect("a")
+        link(LinkState.Connecting)
+        link(LinkState.Connected)
+        model.on(Event.Displays(listOf(Display(1, "One", 1920, 1080), Display(2, "Two", 1920, 1080)), 2))
+        engine.calls.clear()
+        model.away()
+        model.back()
+        assertEquals(listOf(Say.pause(true), Say.pause(false)), engine.calls)
+        // Android has stopped the app for a while.
+        link(LinkState.Reconnecting)
+        link(LinkState.Ended, Why.NoInternet)
+        engine.calls.clear()
+        model.back()
+        assertEquals(listOf("connect a 2712 2712 120 true", Say.display(2)), engine.calls)
+        link(LinkState.Connecting)
+        link(LinkState.Ended, Why.Removed)
+        engine.calls.clear()
+        model.back()
+        assertEquals("the person has to do something first", emptyList<String>(), engine.calls)
+    }
+}

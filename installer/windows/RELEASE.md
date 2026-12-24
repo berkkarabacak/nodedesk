@@ -1,53 +1,41 @@
-Download **NodeDesk-Setup-x64.exe** on your local Windows x64 computer. This is an unsigned preview.
+NodeDesk 2 is one app on your PC and one app on your phone. Open both, sign in with the same Google account, connected. There is no code to type, no other program and nothing to set up on your router.
 
-### New in 1.8 · Hands-free voice control
+> **This is a test release.** NodeDesk is not published at Google yet, so only invited Google accounts can sign in, and each device has to sign in again after seven days. If Google says that it has not verified the app, choose **Continue**.
 
-Install this one EXE on the Windows laptop you want to control. Set your headset as the default microphone and playback device. On **My computers**, press **Ctrl+Alt+F9** or choose **Start voice control**. Wait for the spoken greeting, then try **“Computer help”**, **“Computer list windows”** and **“Computer switch one”**. Say **“Stop listening”** to release the mic. Pause keeps it on for resume.
+### Get started
 
-- English commands and short notes use the included Vosk model. No API key, cloud speech service or extra voice software is needed. Windows provides speech playback.
-- Hear selected text or find supported navigation controls. Confirm a choice with “Computer confirm”. App accessibility support varies. This preview understands fixed commands, with no screen vision or general-purpose task planning.
-- For a remote PC, first connect with RDP microphone redirection and audio playback on your computer. Run NodeDesk **inside the remote Windows session** and start voice there.
-- Use headphones. Others nearby can speak commands. Documents may be synced by Windows if you save a note. Live microphone and two-PC tests are still needed.
+1. **On the PC**, run `NodeDesk-Setup-x64.exe`, open NodeDesk and choose **Sign in with Google**.
+2. **On the phone**, open `NodeDesk-Android.apk` to install NodeDesk, tap **Sign in with Google** and pick the same account.
 
-### Windows Remote Desktop
+Your PC is in the list on the phone. Tap it, and its screen appears. Do the same on every other PC: all your devices find each other by themselves.
 
-Use your microphone and clipboard with the built-in Windows client. This mode needs no NodeDesk installation on the remote PC, no audio driver and no extra network software on a reachable private network.
+You need Windows 10 (64-bit, version 2004) or later and Android 9 or later. The setup is not signed yet. If Windows warns, choose **More info → Run anyway**. Android asks once whether you allow the installation. `SHA256SUMS.txt` has the checksums of both files.
 
-1. On the remote PC, enable **Settings → System → Remote Desktop** if needed. Windows Pro, Enterprise, Education and Server can host. Windows Home can connect as a client. Use an account authorized for Remote Desktop.
-2. On the first screen of NodeDesk, open **Windows Remote Desktop**. Enter the computer name or private IPv4 address, or choose an online PC from your existing Tailscale account. Use a trusted network. Never forward port 3389 on your router.
-3. Choose **Use my microphone** and/or **Share clipboard**. Select **Open Remote Desktop**. Verify the destination in Windows, approve only the requested resources and sign in. Windows policies can restrict sharing. The clipboard can include existing contents and files.
-4. Windows controls this session and may lock the physical screen. Close the Remote Desktop window to disconnect. RDP and screen sharing are separate connections.
+### New in version 2
 
-This version has not yet been tested on two physical PCs with a live call.
+- All devices that are signed in with your Google account see each other. The list of them is in a hidden folder of your own account. NodeDesk sees only this folder and your e-mail address there. There is no server of NodeDesk.
+- Everything is in NodeDesk itself: the picture, sound, pointer, keyboard and clipboard. Connections are encrypted and go straight from device to device where the networks allow it.
+- It works at home and from anywhere else, also over mobile data.
+- NodeDesk starts with Windows and stays next to the clock. Its icon changes and a message appears when a device connects or is added, so nobody watches you without your knowing.
+- The switch **Allow connections to this PC** stops everything at once. **Remove** signs one device out.
+- NodeDesk on the PC updates itself from now on, when nobody is using it. On the phone you install a new version yourself.
+- Voice control and Windows Remote Desktop are still there, in the settings.
 
-### My computers with screen streaming
+### Coming from version 1
 
-Install the same EXE on both PCs for this mode.
+- Run the setup over the old version. It closes NodeDesk, replaces it and opens it again.
+- Sign in on all your devices. Version 2 connects in a new way and does not know the devices of version 1.
+- **Remove the streaming service of version 1.** If you had set it up, it stays and keeps running after the update. Devices that you connected with version 1 can still see and control the PC through it, and NodeDesk 2 neither shows nor stops them. Remove it and the private network under **Windows Settings → Apps → Installed apps**. The [notes of version 1.8](https://github.com/berkkarabacak/nodedesk/releases/tag/v1.8.0-preview.1) name both.
+- Helping someone who uses another account, the file and terminal tools for the local network, and sending your microphone to a stream are gone. Windows Remote Desktop still brings your microphone along.
 
-1. Open NodeDesk and choose **Install Tailscale & sign in**. Approve Windows setup and sign in through your browser. Use the same personal Tailscale account on both PCs. NodeDesk uses the official vendor download for this optional component and verifies its checksum. Internet access is required. [Tailscale terms](https://tailscale.com/terms) apply.
-2. On the computer you want to control, choose **Allow access → Enable hosting** and approve Sunshine setup. This service remains installed and paired clients can reconnect even if you close NodeDesk.
-3. On your other computer select **Pair**. Enter the four digits on the host and press **Approve pairing**. Close the Moonlight result dialog, then choose **Connect**. Next time just choose **Connect**.
-4. Keep the host powered, online and awake with an active display. For a closed lid, configure Windows lid power options and check the laptop settings in NodeDesk. Some machines require a virtual display driver. Test before leaving home.
+### What it cannot do yet
 
-Your list shows Windows devices on your Tailscale account, including PCs still needing host setup. A saved entry remembers a successful pairing. It cannot override host revocation. Use **Revoke all pairings on this PC** to remove all Sunshine clients including LAN clients. With an existing Sunshine account, use its local dashboard. Signing out of Tailscale or removing NodeDesk does not revoke Sunshine certificates. Uninstall Sunshine and Tailscale separately in Windows if no longer needed.
+- Use the lock screen, answer permission questions of Windows, or control programs that run as administrator. After a restart, somebody has to sign in to Windows once.
+- Let two devices connect at the same time. The new one takes over.
+- Send the microphone of the phone to the PC.
 
-This preview still needs physical testing across two laptops, including closed-lid display and reconnect after reboot. NodeDesk is open source. The Tailscale account and network are an external service.
+### Not tested yet
 
-### Optional sharing in a Moonlight stream
+Signing in with a real Google account works on a PC. Connecting was tried between two copies on one PC and with a simulated phone, not yet with a real phone, two separate PCs or mobile data. A later version of the phone app gets a permanent key. You then have to remove this one and install the new one.
 
-For the existing **My computers** stream, **Sync text both ways** works without a driver. Use **Start sharing**, open NodeDesk on the remote desktop, choose the requesting PC and **Review request**. Compare the six digits on both computers before allowing. Only newly copied plain text (up to 60 KiB) is shared. The stream can send audio to an existing VB-CABLE endpoint. For microphone access without that device, choose **Windows Remote Desktop** before connecting.
-
-### Help someone over the internet
-
-1. Open **Internet support** on both computers. No VPN, port forwarding, hosted desktop service or agent password is required. The default relay is experimental and can go offline. Both people can use the same self-hosted HTTPS relay under **Relay settings**.
-2. The person getting help chooses **Create one-time code**. Send the code privately to a trusted helper who enters it and selects **Connect**. Invitations expire after five minutes.
-3. Compare the six digits on a separate call. Only if they match, choose **Share view only** or **Allow remote control** and select what to share. Control requires one active monitor, the entire screen and a Windows confirmation. The helper can open apps and change files as you.
-4. Use **Stop sharing** to disconnect or **Ctrl+Shift+F11** to revoke control. Sessions are limited to one hour. Each new session needs fresh consent.
-
-Internet support requires an awake, signed-in PC with a working display. No audio, login screen, elevated prompts or unattended internet access. The encrypted protocol has not had an independent security review. Physical two-PC testing is still needed. The relay handles connection metadata and traffic volume.
-
-### Advanced LAN
-
-The same installer includes Moonlight 6.2.0, Sunshine v2026.914.233613 and WebView2. Installing the separate Sunshine service is optional for private-network hosting. Sunshine pairing persists. Keep the optional agent access code private. Agent file and terminal data lack transport encryption and must stay on a trusted network. Uninstalling NodeDesk leaves Sunshine installed. Revoke paired clients in Sunshine and remove it from Windows Installed apps when no longer needed.
-
-[Setup guide](https://berkkarabacak.github.io/nodedesk/#setup) · [Relay package](https://github.com/berkkarabacak/nodedesk/releases/tag/relay-preview-1) · [Sunshine source](https://github.com/SunshineStream/Sunshine/tree/v2026.914.233613) · [Moonlight source](https://github.com/moonlight-stream/moonlight-qt/tree/v6.2.0)
+Please try it once before you rely on it far from home. [Connections](https://github.com/berkkarabacak/nodedesk/blob/v2.0.0-preview.2/docs/networking.md) helps if something does not work.

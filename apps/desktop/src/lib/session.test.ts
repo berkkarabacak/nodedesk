@@ -1,0 +1,145 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { pretend, usual, type Args } from '../dev/pretend'
+import type { Display, RemoteEvent, ToHost } from './remote'
+import { beginning, follow, open, type News } from './session'
+
+const screen: Display = { id: 1, name: 'Screen 1', width: 1920, height: 1200, primary: true }
+const welcome: RemoteEvent = { e: 'message', message: { t: 'welcome', displays: [screen], display: 1 } }
+const connecting: RemoteEvent = { e: 'link', state: 'connecting' }
+
+describe('What happened', () => {
+  it('leads to what the page shows', () => {
+    let view = follow(beginning, { e: 'link', state: 'connected' })
+    view = follow(view, welcome)
+    expect(view).toMatchObject({ link: { state: 'connected' }, displays: [screen], display: 1, seen: false })
+    view = follow(view, { e: 'seen' })
+    view = follow(view, { e: 'message', message: { t: 'screen', state: 'locked' } })
+    expect(view).toMatchObject({ seen: true, screen: 'locked' })
+    view = follow(view, { e: 'message', message: { t: 'displays', displays: [screen, { ...screen, id: 2 }], display: 2 } })
+    expect(view.displays).toHaveLength(2)
+    expect(view.display).toBe(2)
+    expect(follow(view, { e: 'link', state: 'ended', why: 'off' }).link).toMatchObject({ state: 'ended', why: 'off' })
+  })
+
+  it('may be something that a newer version knows', () => {
+    expect(follow(beginning, { e: 'stats' } as never)).toBe(beginning)
+    expect(follow(beginning, { e: 'message', message: { t: 'clipboard' } } as never)).toBe(beginning)
+  })
+})
+
+describe('A connection', () => {
+  let resize: () => void
+  let told: News[]
+  let sent: ToHost[]
+  let other: Args
+  let pc: ReturnType<typeof pretend>
+  let room: HTMLElement
+
+  const enlarge = (width: number, height: number) => {
+    room.getBoundingClientRect = () => ({ width, height, left: 0, top: 0 }) as DOMRect
+  }
+  function begin() {
+    const element = <K extends keyof HTMLElementTagNameMap>(name: K) => document.createElement(name)
+    const parts = { room, frame: element('div'), canvas: element('canvas'), field: element('textarea'), arrow: element('img') }
+    return open('office', parts, () => false, news => told.push(news))
+  }
+
+  beforeEach(() => {
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(tell: () => void) { resize = tell }
+      observe() {}
+      disconnect() {}
+    })
+    room = document.createElement('main')
+    enlarge(1000, 800)
+    told = []
+    sent = []
+    pc = pretend(usual, args => {
+      other = args
+      return { take: message => sent.push(message), shown() {}, stop() {} }
+    })
+  })
+  const connected = () => vi.waitFor(() => expect(pc.calls.map(([name]) => name)).toContain('computer_connect'))
+
+  it('asks for pictures that fit into the window', async () => {
+    begin()
+    await connected()
+    expect(other).toMatchObject({ id: 'office', width: 1000, height: 800, fps: 60, sound: true })
+  })
+
+  it('does not listen to the last word of an earlier one', async () => {
+    begin()
+    await connected()
+    other.events.onmessage({ e: 'link', state: 'ended', why: 'closed' })
+    expect(told).toEqual([])
+    other.events.onmessage(connecting)
+    other.events.onmessage(welcome)
+    expect(told).toEqual([connecting, welcome])
+  })
+
+  it('tells what is wrong when it cannot even begin', async () => {
+    pc.answers.computer_connect = () => { throw 'This PC cannot connect to itself. Choose another PC.' }
+    begin()
+    await vi.waitFor(() => expect(told).toEqual([{ e: 'failed', sentence: 'This PC cannot connect to itself. Choose another PC.' }]))
+  })
+
+  it('asks for other pictures when the window has kept a new size for a moment', async () => {
+    begin()
+    await connected()
+    other.events.onmessage(connecting)
+    other.events.onmessage(welcome)
+    vi.useFakeTimers()
+    enlarge(1500, 900)
+    resize()
+    await vi.advanceTimersByTimeAsync(300)
+    enlarge(1600, 1100)
+    resize()
+    await vi.advanceTimersByTimeAsync(300)
+    expect(sent).toEqual([])
+    await vi.advanceTimersByTimeAsync(200)
+    expect(sent).toEqual([{ t: 'size', width: 1600, height: 1100 }])
+    // In a window that is only wider, the picture would be the same.
+    enlarge(1900, 1000)
+    resize()
+    await vi.advanceTimersByTimeAsync(500)
+    expect(sent).toHaveLength(1)
+  })
+
+  it('asks again when another screen needs the size that the one before did not', async () => {
+    begin()
+    await connected()
+    const small = { ...screen, width: 800, height: 600 }
+    const both = [small, { ...screen, id: 2 }]
+    other.events.onmessage(connecting)
+    other.events.onmessage({ e: 'message', message: { t: 'welcome', displays: both, display: 1 } })
+    vi.useFakeTimers()
+    enlarge(1900, 1100)
+    resize()
+    await vi.advanceTimersByTimeAsync(500)
+    expect(sent).toEqual([])
+    other.events.onmessage({ e: 'message', message: { t: 'displays', displays: both, display: 2 } })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(sent).toEqual([{ t: 'size', width: 1900, height: 1100 }])
+    other.events.onmessage({ e: 'message', message: { t: 'displays', displays: both, display: 2 } })
+    await vi.advanceTimersByTimeAsync(500)
+    expect(sent).toHaveLength(1)
+  })
+
+  it('turns the sound off and on', async () => {
+    const session = begin()
+    await connected()
+    session.sound(false)
+    session.sound(true)
+    await vi.waitFor(() => expect(sent).toEqual([{ t: 'sound', on: false }, { t: 'sound', on: true }]))
+  })
+
+  it('is over when the person leaves', async () => {
+    const session = begin()
+    await connected()
+    session.close()
+    other.events.onmessage(connecting)
+    other.media.onmessage(new Uint8Array([4]).buffer)
+    expect(told).toEqual([])
+    await vi.waitFor(() => expect(pc.calls.at(-1)?.[0]).toBe('computer_disconnect'))
+  })
+})

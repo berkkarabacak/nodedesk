@@ -1,46 +1,20 @@
-# Upstream & Licensing
+# Included software
 
-NodeDesk exists because of open-source upstream work. This document tracks how
-upstream projects are used and what their licenses require. The machine-facing
-list of attributions lives in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
+NodeDesk contains libraries that other people wrote. Every build collects their names, licences and copyright lines in a list that is part of the setup file and of the phone app. [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) names the most important ones and what no list can collect by itself, such as voice control. People find all of this under **Licences** in the settings of the PC app and under **About NodeDesk → Included software** on the phone. They do not appear anywhere else in the apps.
 
-## Upstream components
+## Before adding a library
 
-| Project | Role in NodeDesk | License (verify each release) |
-|---|---|---|
-| [Sunshine](https://github.com/LizardByte/Sunshine) | Managed host: gamestream-compatible capture/encode/stream server | GPL-3.0 |
-| [Moonlight](https://github.com/moonlight-stream) | Client protocol implementation for desktop sessions | GPL-3.0 |
-| Sunshine/Moonlight dependencies (ffmpeg, NVENC/AMF/QSV wrappers, opus, etc.) | Inherited via upstream builds | Mixed (LGPL/GPL/BSD/MIT — see their notices) |
-| [Vosk API](https://github.com/alphacep/vosk-api) and [US English model](https://alphacephei.com/vosk/models) | Offline commands and short notes on Windows | Apache-2.0. See the [runtime notices](../THIRD_PARTY_NOTICES.md#offline-voice-control) |
-| [snow](https://github.com/mcginty/snow) | Noise sessions for microphone and clipboard sharing | MIT or Apache-2.0 |
-| [VB-CABLE](https://vb-audio.com/Cable/) | Optional virtual microphone on the receiving PC, installed separately | [VB-Audio terms](https://vb-audio.com/Services/licensing.htm) |
-| Virtual display drivers (platform-specific) | Headless display creation | Per-driver; documented before shipping |
+- Its licence must fit GPL-3.0-only: MIT, Apache-2.0, BSD, ISC, Zlib, MPL-2.0 and GPL-3.0-or-later are fine. Ask in an issue about any other. The libraries of Google that sign a phone in are the only exception.
+- It must work without a separate installation, account or service for the person who uses NodeDesk.
+- It must not show its own name, windows or notifications.
 
-## Obligations checklist (re-run before every release)
+## Before every release
 
-- [ ] Attribution: upstream named in README, website footer, THIRD_PARTY_NOTICES
-- [ ] Source distribution: NodeDesk source is public under GPL-3.0 (this repo)
-- [ ] Modifications: any downstream patch is isolated in a clearly marked
-      directory/branch, documented here, and proposed upstream
-- [ ] Binary redistribution: GPL-3.0 notices + source offer shipped with installers
-- [ ] License compatibility: all bundled components compatible with GPL-3.0
-- [ ] Trademark/name: NodeDesk does not use “Sunshine”/“Moonlight” in its
-      product name; references are descriptive, with no implied endorsement
+- [ ] `LIBRARIES.txt` in the setup file and **Included software** in the phone app list every library, and THIRD_PARTY_NOTICES.md names everything that did not come from a package manager
+- [ ] The setup file and the phone app contain the notices and the GPL-3.0 text
+- [ ] The source of this exact version is public, and the release links to it
+- [ ] `cargo audit` and `npm audit` report nothing that must be fixed
 
-## Policy
+## History
 
-1. Prefer contributing generally useful fixes **upstream** over maintaining
-   downstream patches.
-2. Keep upstream modifications easy to identify and synchronize
-   (`streaming/*/patches/` with one commit per logical change, mirrored as
-   upstream PRs).
-3. Do not violate upstream licenses. When in doubt, stop and ask in
-   Discussions before shipping.
-4. Upgrade upstream components on a regular cadence; upstream compatibility
-   is a design goal, not an afterthought.
-
-## Credit
-
-NodeDesk prominently credits Sunshine (LizardByte) and Moonlight (Moonlight
-project contributors). NodeDesk did not create the underlying streaming
-technology and does not claim to.
+Version 1 shipped or downloaded separate streaming and network programs. Version 2 does not contain any of them ([ADR 0002](adr/0002-own-engine.md)).

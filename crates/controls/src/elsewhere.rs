@@ -1,0 +1,116 @@
+//! Stands in for everything on platforms other than Windows.
+
+pub mod awake {
+    #[derive(Default)]
+    pub struct Awake {}
+
+    impl Awake {
+        pub fn new() -> Self {
+            Self {}
+        }
+
+        pub fn set(&self, _wanted: bool, _session: bool) {}
+    }
+}
+
+pub mod clipboard {
+    #[derive(Default)]
+    pub struct Watch {}
+
+    impl Watch {
+        pub fn new() -> Self {
+            Self {}
+        }
+
+        pub fn changed(&mut self) -> Option<String> {
+            None
+        }
+
+        pub fn set(&mut self, _text: &str) -> Result<(), String> {
+            Err("not supported here".into())
+        }
+    }
+}
+
+pub mod controls {
+    use nodedesk_wire::Input;
+
+    pub struct Controls {}
+
+    impl Controls {
+        pub fn new(_display: u32) -> Self {
+            Self {}
+        }
+
+        pub fn show(&mut self, _display: u32) {}
+
+        pub fn apply(&mut self, _input: &Input) {}
+
+        pub fn write(&mut self, _text: &str, _go_on: &dyn Fn() -> bool) {}
+
+        pub fn release(&mut self) {}
+    }
+}
+
+pub mod cursor {
+    use nodedesk_wire::ToViewer;
+
+    pub struct Watch {}
+
+    impl Watch {
+        pub fn new(_display: u32) -> Self {
+            Self {}
+        }
+
+        pub fn show(&mut self, _display: u32) {}
+
+        pub fn look(&mut self) -> Vec<ToViewer> {
+            vec![]
+        }
+    }
+}
+
+pub mod desk {
+    pub fn locked() -> bool {
+        false
+    }
+
+    pub fn lid_closed() -> Option<bool> {
+        None
+    }
+
+    pub fn plugged_in() -> bool {
+        true
+    }
+
+    pub fn lid_sleeps() -> bool {
+        false
+    }
+
+    pub fn stay_on_with_lid_closed() -> Result<(), String> {
+        Err("not supported here".into())
+    }
+}
+
+pub mod sound {
+    use nodedesk_wire::{SoundFormat, SoundPacket};
+    use std::time::Duration;
+
+    pub struct Sound {
+        _here: std::marker::PhantomData<*const ()>,
+    }
+
+    impl Sound {
+        pub fn open() -> Result<Self, String> {
+            Err("not supported here".into())
+        }
+
+        pub fn format(&self) -> SoundFormat {
+            SoundFormat { rate: 48_000, channels: 2, config: String::new() }
+        }
+
+        pub fn next(&mut self, _wait: Duration) -> Result<Option<SoundPacket>, String> {
+            Ok(None)
+        }
+    }
+}

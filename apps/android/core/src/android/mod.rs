@@ -1,0 +1,319 @@
+//! Everything that works only on a phone: the methods of
+//! `dev.nodedesk.app.Core`, the decoders and the loudspeaker.
+
+mod codec;
+mod picture;
+mod sound;
+mod speaker;
+mod tokens;
+
+use crate::app::{hold, App, Outside};
+use crate::events;
+use crate::log::say;
+use crate::video::{self, Tell};
+use codec::Window;
+use jni::objects::{Global, JObject, JString, JValue};
+use jni::sys::jint;
+use jni::{jni_sig, jni_str, Env, EnvUnowned, JavaVM, Outcome};
+use nodedesk_account::Google;
+use nodedesk_link::Net;
+use nodedesk_viewer::{Stage, Viewer, Want};
+use nodedesk_wire::{parse, Picture, SoundFormat, SoundPacket, ToHost};
+use picture::PictureDecoder;
+use std::path::PathBuf;
+use std::sync::mpsc::{channel, sync_channel, Receiver, Sender};
+use std::sync::{Arc, LazyLock, Mutex, OnceLock};
+use std::time::{Duration, Instant};
+use tokens::Services;
+
+/// More important than drawing the app, and more important than anything but the phone's own sound.
+const PICTURE_PRIORITY: i32 = -8;
+const SOUND_PRIORITY: i32 = -16;
+/// Longer than any decoder needs to stop. Android waits meanwhile.
+const LET_GO: Duration = Duration::from_secs(3);
+/// No phone has a smaller screen, and some decoders cannot show smaller pictures.
+const SMALLEST: i32 = 640;
+
+type Listener = Global<JObject<'static>>;
+
+static APP: OnceLock<&'static App> = OnceLock::new();
+static VIEWER: OnceLock<Viewer> = OnceLock::new();
+static EVENTS: OnceLock<Sender<events::Order<Listener>>> = OnceLock::new();
+
+static VIDEO: LazyLock<Sender<video::Order<Window>>> =
+    LazyLock::new(|| worker("nodedesk-video", PICTURE_PRIORITY, |orders| video::run::<PictureDecoder>(&orders, tell)));
+static SOUND: LazyLock<Sender<sound::Order>> =
+    LazyLock::new(|| worker("nodedesk-sound", SOUND_PRIORITY, |orders| sound::run(&orders)));
+
+/// Starts a thread that works on orders as long as the app runs.
+fn worker<T: Send + 'static>(name: &str, priority: i32, work: impl FnOnce(Receiver<T>) + Send + 'static) -> Sender<T> {
+    let (sender, orders) = channel();
+    let started = std::thread::Builder::new().name(name.into()).spawn(move || {
+        // SAFETY: this changes nothing but the thread itself.
+        unsafe { libc::setpriority(libc::PRIO_PROCESS, libc::gettid() as libc::id_t, priority) };
+        work(orders);
+    });
+    if started.is_err() {
+        say("Android starts no more threads");
+    }
+    sender
+}
+
+/// Tells the PC what became of a picture.
+fn tell(news: Tell) {
+    match (VIEWER.get(), news) {
+        (Some(viewer), Tell::Shown(id)) => viewer.shown(id),
+        (Some(viewer), Tell::NeedKey) => viewer.send(ToHost::NeedKey),
+        (None, _) => {}
+    }
+}
+
+struct Phone;
+
+impl Stage for Phone {
+    fn event(&self, json: String) {
+        if events::is_link(&json) {
+            say(&json);
+        }
+        if events::is_end(&json) {
+            VIDEO.send(video::Order::Stop).ok();
+            SOUND.send(sound::Order::Stop).ok();
+        }
+        if let Some(events) = EVENTS.get() {
+            events.send(events::Order::Event(json)).ok();
+        }
+    }
+
+    fn restart(&self) {
+        VIDEO.send(video::Order::Restart).ok();
+    }
+
+    fn picture(&self, picture: Picture) {
+        VIDEO.send(video::Order::Picture(picture, Instant::now())).ok();
+    }
+
+    fn sound_format(&self, format: SoundFormat) {
+        SOUND.send(sound::Order::Format(format)).ok();
+    }
+
+    fn sound(&self, packet: SoundPacket) {
+        SOUND.send(sound::Order::Packet(packet, Instant::now())).ok();
+    }
+}
+
+/// Does what the app asks for. Whatever goes wrong, the app never gets an exception.
+fn call<'l, T: Default>(mut env: EnvUnowned<'l>, work: impl FnOnce(&mut Env<'l>) -> jni::errors::Result<T>) -> T {
+    let result = env.with_env(|env| {
+        let result = work(env);
+        if result.is_err() {
+            env.exception_clear();
+        }
+        result
+    });
+    match result.into_outcome() {
+        Outcome::Ok(value) => value,
+        Outcome::Err(_) | Outcome::Panic(_) => {
+            say("A call of the app was not understood");
+            T::default()
+        }
+    }
+}
+
+/// Does something with the running app. Before `start` nothing happens.
+fn with_app<'l, T: Default>(env: EnvUnowned<'l>, work: impl FnOnce(&App, &mut Env<'l>) -> jni::errors::Result<T>) -> T {
+    match APP.get() {
+        Some(app) => call(env, |env| work(app, env)),
+        None => T::default(),
+    }
+}
+
+fn events(env: &Env) -> jni::errors::Result<&'static Sender<events::Order<Listener>>> {
+    let vm = env.get_java_vm()?;
+    Ok(EVENTS.get_or_init(|| {
+        worker("nodedesk-events", 0, |orders| events::run(&orders, move |listener, json| pass_on(&vm, listener, json)))
+    }))
+}
+
+fn pass_on(vm: &JavaVM, listener: &Listener, json: &str) {
+    let done = vm.attach_current_thread(|env| {
+        let json = env.new_string(json)?;
+        env.call_method(listener, jni_str!("onEvent"), jni_sig!("(Ljava/lang/String;)V"), &[JValue::Object(&json)])
+            .map(drop)
+    });
+    if done.is_err() {
+        say("The app failed to take an event");
+    }
+}
+
+/// Gives the network code the app's context, which it needs to find the phone's name servers.
+fn introduce(env: &mut Env, context: &JObject) -> jni::errors::Result<()> {
+    let of_app = env
+        .call_method(context, jni_str!("getApplicationContext"), jni_sig!("()Landroid/content/Context;"), &[])?
+        .l()?;
+    let context = env.new_global_ref(if of_app.is_null() { context } else { &of_app })?;
+    let vm = env.get_java_vm()?.get_raw();
+    // SAFETY: both stay valid as long as the app runs, because the reference is never given back.
+    unsafe { iroh::dns::install_android_jni_context(vm.cast(), context.into_raw().cast()) };
+    Ok(())
+}
+
+#[no_mangle]
+extern "system" fn Java_dev_nodedesk_app_Core_start<'l>(
+    env: EnvUnowned<'l>,
+    _: JObject<'l>,
+    context: JObject<'l>,
+    folder: JString<'l>,
+    device_name: JString<'l>,
+    machine: JString<'l>,
+    tokens: JObject<'l>,
+    google: JString<'l>,
+) {
+    static INTRODUCED: Mutex<bool> = Mutex::new(false);
+    call(env, |env| {
+        let mut introduced = hold(&INTRODUCED);
+        if APP.get().is_some() {
+            return Ok(());
+        }
+        let outside = Outside {
+            folder: PathBuf::from(folder.try_to_string(env)?),
+            name: device_name.try_to_string(env)?,
+            machine: machine.try_to_string(env)?,
+            google: if google.is_null() { Google::real() } else { Google::at(&google.try_to_string(env)?) },
+            tokens: Arc::new(Services::new(env, &tokens)?),
+            net: Net::Public,
+            stage: Arc::new(Phone),
+        };
+        events(env)?;
+        if !*introduced {
+            introduce(env, &context)?;
+            *introduced = true;
+        }
+        match App::start(outside) {
+            Ok(app) => {
+                app.when_open(|_, viewer| drop(VIEWER.set(viewer.clone())));
+                APP.set(app).ok();
+            }
+            Err(_) => say("Android starts no more threads"),
+        }
+        Ok(())
+    });
+}
+
+#[no_mangle]
+extern "system" fn Java_dev_nodedesk_app_Core_listen<'l>(env: EnvUnowned<'l>, _: JObject<'l>, listener: JObject<'l>) {
+    call(env, |env| {
+        let listener = if listener.is_null() { None } else { Some(env.new_global_ref(&listener)?) };
+        events(env)?.send(events::Order::Listen(listener)).ok();
+        Ok(())
+    });
+}
+
+#[no_mangle]
+extern "system" fn Java_dev_nodedesk_app_Core_account<'l>(env: EnvUnowned<'l>, _: JObject<'l>) -> JString<'l> {
+    call(env, |env| env.new_string(APP.get().map_or("{}".into(), |app| app.account())))
+}
+
+#[no_mangle]
+extern "system" fn Java_dev_nodedesk_app_Core_signIn<'l>(env: EnvUnowned<'l>, _: JObject<'l>) {
+    with_app(env, |app, _| {
+        app.sign_in();
+        Ok(())
+    });
+}
+
+#[no_mangle]
+extern "system" fn Java_dev_nodedesk_app_Core_signOut<'l>(env: EnvUnowned<'l>, _: JObject<'l>) {
+    with_app(env, |app, _| {
+        app.sign_out();
+        Ok(())
+    });
+}
+
+/// Android fills only 8 bits of the register with a truth value, and Rust would look at more for a `bool`.
+#[no_mangle]
+extern "system" fn Java_dev_nodedesk_app_Core_look<'l>(env: EnvUnowned<'l>, _: JObject<'l>, yes: u8) {
+    with_app(env, |app, _| {
+        app.look(yes != 0);
+        Ok(())
+    });
+}
+
+#[no_mangle]
+extern "system" fn Java_dev_nodedesk_app_Core_rename<'l>(
+    env: EnvUnowned<'l>,
+    _: JObject<'l>,
+    id: JString<'l>,
+    name: JString<'l>,
+) {
+    with_app(env, |app, env| {
+        app.rename(id.try_to_string(env)?, name.try_to_string(env)?);
+        Ok(())
+    });
+}
+
+#[no_mangle]
+extern "system" fn Java_dev_nodedesk_app_Core_remove<'l>(env: EnvUnowned<'l>, _: JObject<'l>, id: JString<'l>) {
+    with_app(env, |app, env| {
+        app.remove(id.try_to_string(env)?);
+        Ok(())
+    });
+}
+
+/// `sound` is a truth value, see `look`.
+#[no_mangle]
+extern "system" fn Java_dev_nodedesk_app_Core_connect<'l>(
+    env: EnvUnowned<'l>,
+    _: JObject<'l>,
+    id: JString<'l>,
+    width: jint,
+    height: jint,
+    fps: jint,
+    sound: u8,
+) {
+    with_app(env, |app, env| {
+        let [width, height] = [width, height].map(|edge| edge.max(SMALLEST) as u32);
+        let want = Want { width, height, fps: fps.max(1) as u32, sound: sound != 0 };
+        app.connect(id.try_to_string(env)?, want);
+        Ok(())
+    });
+}
+
+/// Without a surface this returns only when the one before is no longer used.
+#[no_mangle]
+extern "system" fn Java_dev_nodedesk_app_Core_surface<'l>(env: EnvUnowned<'l>, _: JObject<'l>, surface: JObject<'l>) {
+    // SAFETY: Android passes a surface or null, together with the values of this thread.
+    let window = call(env, |env| Ok(unsafe { Window::new(env.get_raw().cast(), surface.as_raw().cast()) }));
+    let (done, gone) = sync_channel(1);
+    let none = window.is_none();
+    VIDEO.send(video::Order::Surface(window, done)).ok();
+    if none && gone.recv_timeout(LET_GO).is_err() {
+        say("The video decoder does not let go of the surface");
+    }
+}
+
+#[no_mangle]
+extern "system" fn Java_dev_nodedesk_app_Core_send<'l>(env: EnvUnowned<'l>, _: JObject<'l>, message: JString<'l>) {
+    with_app(env, |app, env| {
+        match parse::<ToHost>(message.try_to_string(env)?.as_bytes()) {
+            Some(message) => app.send(message),
+            None => say("A message of the app was not understood"),
+        }
+        Ok(())
+    });
+}
+
+#[no_mangle]
+extern "system" fn Java_dev_nodedesk_app_Core_disconnect<'l>(env: EnvUnowned<'l>, _: JObject<'l>) {
+    with_app(env, |app, _| {
+        app.disconnect();
+        Ok(())
+    });
+}
+
+#[no_mangle]
+extern "system" fn Java_dev_nodedesk_app_Core_networkChanged<'l>(env: EnvUnowned<'l>, _: JObject<'l>, other: u8) {
+    with_app(env, |app, _| {
+        app.network_changed(other != 0);
+        Ok(())
+    });
+}

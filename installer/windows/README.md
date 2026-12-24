@@ -1,36 +1,34 @@
-# One-file Windows setup
+# The Windows setup file
 
-[Download the Windows x64 preview](https://github.com/berkkarabacak/nodedesk/releases/tag/v1.8.0-preview.1) or follow these instructions to build it.
+`NodeDesk-Setup-x64.exe` installs NodeDesk for one person, without administrator rights. It contains everything NodeDesk needs, including voice control. Only a PC without the browser runtime of Windows, which Windows 11 always has, downloads that one part from Microsoft.
 
-## Build from a clean checkout
+## Build it
 
-Use Windows x64, PowerShell 7, Node.js 24 and the [desktop build prerequisites](../../docs/development.md). Run from the repository root.
+You need 64-bit Windows, a Git checkout and the [tools for the PC app](../../docs/development.md). From the root of the repository:
 
 ```powershell
-Push-Location apps/desktop
-npm ci
-Pop-Location
+Push-Location apps/desktop; npm ci; Pop-Location
 ./installer/windows/build.ps1
 ```
 
-[build.ps1](build.ps1) downloads and checks the pinned Sunshine installer and portable Moonlight archive, stages the licenses and source references, and builds an NSIS installer with the WebView2 offline runtime. The output is `installer/windows/dist/NodeDesk-Setup-x64.exe`. The output directory also contains `SHA256SUMS.txt`, `VERSION.txt` and `RELEASE.md`. Build again from a clean checkout to avoid stale payloads.
+The result is in `installer/windows/dist`: the setup file, its checksum, its version and the release notes.
 
-A bare Tauri build omits the packaged host and controller. Use the script for distribution. The `-SmokeTest` switch installs software and is restricted to disposable GitHub-hosted Windows runners.
+| File | Purpose |
+| --- | --- |
+| [`build.ps1`](build.ps1) | Collects everything, builds the setup file and checks it |
+| [`voice.ps1`](voice.ps1) | Downloads the speech parts, compares their checksums and compiles the voice helper. With `-SelfTest` it also tries it, without a sound |
+| [`bundle.json`](bundle.json), [`hooks.nsh`](hooks.nsh), [`english.nsh`](english.nsh), [`side.bmp`](side.bmp) | What the setup does, says and shows |
+| [`SOURCES.txt`](SOURCES.txt), [`Voice-Apache-2.0.txt`](Voice-Apache-2.0.txt) | Come with the setup, together with the licences of all libraries |
+| [`RELEASE.md`](RELEASE.md) | Release notes for the PC and the phone |
 
-[voice.ps1](voice.ps1) stages the hash-verified Vosk runtime and English model, then compiles the helper with the Windows .NET Framework compiler. No Python or model download is required at runtime. To test just the helper on a Windows build machine with a desktop speech voice, use a new output directory.
+`build.ps1 -SmokeTest` also installs NodeDesk, starts, updates and removes it. It refuses to do that anywhere but on a build server of GitHub.
 
-```powershell
-./installer/windows/voice.ps1 -Destination "$env:TEMP/NodeDeskVoiceTest" -SelfTest
-```
+## What an update does
 
-## First use
+NodeDesk fetches newer versions by itself and runs this setup without a window as soon as nobody uses NodeDesk ([how](../../docs/adr/0004-automatic-updates.md)). [`sign-update.sh`](sign-update.sh) signs the setup file for that. You can also run a newer setup file by hand.
 
-For [offline voice control](../../docs/voice.md), open **My computers** and press **Ctrl+Alt+F9**. No streaming setup or sign-in is required.
+The setup closes NodeDesk, which says goodbye to a connected device, and replaces it. The folder `payload` is emptied first, so nothing of an older version stays. If NodeDesk was running, it starts again by itself. So you can update a PC from afar: the picture stops for a moment and comes back.
 
-Choose [Windows Remote Desktop](../../README.md#use-windows-remote-desktop) for built-in microphone and clipboard sharing. This uses the local Windows RDP client. The remote PC needs Remote Desktop enabled and private network reachability. Neither PC needs a separate driver or network component for direct connections.
+Devices and settings stay, unless a person removes NodeDesk and chooses to delete them too. The setup adds no rule to the Windows firewall. NodeDesk needs none, because all its connections start from the inside.
 
-For My computers streaming, personal sign-in requires internet access. With approval, NodeDesk downloads the Tailscale MSI from the vendor, verifies its checksum and opens the account page. The Sunshine service is installed only after the user enables hosting. Windows may ask for administrator approval. Existing Sunshine installations can require PIN approval in their own dashboard.
-
-Remove trusted clients on the host before retiring a PC. Removing NodeDesk leaves Sunshine and Tailscale installed. Uninstall them separately in Windows if no longer needed.
-
-See the [source manifest](SOURCES.txt), [preview release notes](RELEASE.md) and [release checklist](../../docs/releases.md).
+See [releasing a version](../../docs/releases.md) for the steps around it.

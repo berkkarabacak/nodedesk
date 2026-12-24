@@ -1,0 +1,129 @@
+//! The threads for pointer, keyboard, clipboard and sound.
+
+use crate::desk::{Desk, Sound};
+use crate::Log;
+use nodedesk_wire::{Input, SoundFormat, SoundPacket, ToViewer};
+use std::collections::VecDeque;
+use std::sync::mpsc::{Receiver, RecvTimeoutError};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+use tokio::sync::mpsc::{Sender, UnboundedSender};
+
+#[derive(Debug)]
+pub enum Touch {
+    Input(Input),
+    Display(u32),
+    Paste(String),
+}
+
+/// When more than this waits, of several moves in a row only the last one is made. Otherwise a program that
+/// makes Windows slow would leave the pointer further and further behind the finger.
+const MANY: usize = 100;
+
+impl Touch {
+    fn is_move(&self) -> bool {
+        matches!(self, Touch::Input(Input::Move { .. }))
+    }
+}
+
+/// Runs until the session is `over`, then lets go of every key. What still
+/// waits at that moment is dropped: a device that was just removed must not
+/// go on typing.
+pub fn hands(
+    desk: Arc<dyn Desk>,
+    display: u32,
+    touches: Receiver<Touch>,
+    say: UnboundedSender<ToViewer>,
+    over: impl Fn() -> bool,
+) {
+    let mut hands = desk.hands(display);
+    let mut looked = Instant::now();
+    let mut waiting = VecDeque::new();
+    while !over() {
+        waiting.extend(touches.try_iter());
+        let next = match waiting.pop_front() {
+            Some(touch) => Ok(touch),
+            None => touches.recv_timeout(Duration::from_millis(10)),
+        };
+        match next {
+            Ok(touch) if waiting.len() > MANY && touch.is_move() && waiting[0].is_move() => {}
+            Ok(Touch::Input(Input::Text { text })) => hands.write(&text, &|| !over()),
+            Ok(Touch::Input(input)) => hands.apply(&input),
+            Ok(Touch::Display(id)) => hands.show(id),
+            Ok(Touch::Paste(text)) => hands.paste(&text),
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => break,
+        }
+        if looked.elapsed() >= Duration::from_millis(10) {
+            looked = Instant::now();
+            for news in hands.look() {
+                say.send(news).ok();
+            }
+        }
+    }
+    hands.release();
+}
+
+#[derive(Debug)]
+pub enum Noise {
+    /// Everything after this has this format.
+    Format(SoundFormat),
+    Packet(SoundPacket),
+}
+
+const AWHILE: Duration = Duration::from_secs(2);
+
+/// Runs until the sender of `switch` is dropped. Sound starts and stops with its values.
+pub fn sound(desk: Arc<dyn Desk>, log: Log, switch: Receiver<bool>, out: Sender<Noise>) {
+    let mut on = false;
+    let mut source: Option<Box<dyn Sound>> = None;
+    let mut opened = Instant::now();
+    let mut pause = Duration::ZERO;
+    let mut complained = false;
+    loop {
+        // Without a source there is nothing to do but wait for the next try.
+        let wait = match (&source, on) {
+            (_, false) => Duration::from_secs(3600),
+            (None, true) => pause,
+            (Some(_), true) => Duration::ZERO,
+        };
+        match switch.recv_timeout(wait) {
+            Ok(wanted) => on = wanted,
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => return,
+        }
+        if !on {
+            source = None;
+            continue;
+        }
+        let playing = match source.take() {
+            Some(playing) => Ok(playing),
+            None => {
+                opened = Instant::now();
+                desk.sound().inspect(|new| {
+                    out.blocking_send(Noise::Format(new.format())).ok();
+                })
+            }
+        };
+        let packet = playing.and_then(|mut playing| {
+            let packet = playing.next(Duration::from_millis(100))?;
+            source = Some(playing);
+            Ok(packet)
+        });
+        match packet {
+            Ok(Some(packet)) => {
+                if out.blocking_send(Noise::Packet(packet)).is_err() {
+                    return;
+                }
+            }
+            Ok(None) => {}
+            Err(error) => {
+                // The sound went to another loudspeaker, for example. Where there is none, asking often is useless.
+                pause = if opened.elapsed() > AWHILE { Duration::ZERO } else { AWHILE };
+                if !std::mem::replace(&mut complained, true) {
+                    log.say(&format!("Sound stopped: {error}"));
+                }
+            }
+        }
+    }
+}

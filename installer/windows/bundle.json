@@ -2,8 +2,17 @@
   "bundle": {
     "resources": ["payload/"],
     "windows": {
-      "webviewInstallMode": { "type": "offlineInstaller", "silent": true },
-      "nsis": { "compression": "zlib", "installMode": "currentUser" }
+      "allowDowngrades": false,
+      "webviewInstallMode": { "type": "embedBootstrapper", "silent": true },
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["English"],
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico",
+        "sidebarImage": "../../../installer/windows/side.bmp",
+        "customLanguageFiles": { "English": "../../../installer/windows/english.nsh" },
+        "installerHooks": "../../../installer/windows/hooks.nsh"
+      }
     }
   }
 }

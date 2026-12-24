@@ -1,53 +1,47 @@
 name: Bug report
-description: Something isn't working
+description: Something does not work
 labels: [bug]
 body:
   - type: markdown
     attributes:
       value: |
-        Use this form for ordinary bugs. Report security issues privately using SECURITY.md.
-        Remove device names, network addresses, PINs, account details and private screen content.
+        Report security problems privately, see SECURITY.md.
+        Leave out e-mail addresses, names of devices, internet addresses and pictures of private content.
   - type: input
     id: version
     attributes:
       label: NodeDesk version
-      placeholder: e.g. 1.8.0-preview.1
+      description: On the PC under Settings, on the phone under About.
+      placeholder: for example 2.0.0-preview.2
     validations:
       required: true
   - type: dropdown
-    id: platform
+    id: where
     attributes:
-      label: Platform
+      label: Where does it happen?
       options:
-        - Windows
-        - Linux
-        - macOS
+        - On the PC that is controlled
+        - On the phone
+        - On the PC that controls another one
+        - Installation
+        - Voice control
     validations:
       required: true
-  - type: dropdown
-    id: connection
-    attributes:
-      label: Connection mode
-      options:
-        - My computers
-        - Internet support
-        - Advanced LAN
-        - Installer or other
   - type: textarea
     id: what-happened
     attributes:
       label: What happened?
-      description: What did you do, what did you expect, what happened instead?
+      description: What did you do, what did you expect, what happened instead? Copy the text that NodeDesk showed.
     validations:
       required: true
   - type: textarea
-    id: hardware
+    id: devices
     attributes:
-      label: Hardware (host and client)
-      placeholder: e.g. Host — RTX 4070, Windows 11 23H2; Client — Intel i7 laptop
+      label: Your devices and networks
+      placeholder: for example Windows 11 laptop with Intel graphics, lid closed, at home on Wi-Fi. Pixel 9 with Android 16 on mobile data.
   - type: textarea
-    id: diagnostics
+    id: log
     attributes:
-      label: Diagnostic report
-      description: Include only relevant information after checking it for private data.
+      label: Log file
+      description: On the PC, press Win+R and open %LOCALAPPDATA%\dev.nodedesk.app\logs\nodedesk.log. It contains no e-mail addresses, typed text or device names. Read it before you paste it.
       render: text

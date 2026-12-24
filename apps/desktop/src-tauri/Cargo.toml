@@ -1,47 +1,55 @@
 [package]
 name = "nodedesk"
-version = "1.8.0-preview.1"
-description = "NodeDesk — one-click remote computing built on Sunshine + Moonlight"
+version = "2.0.0-preview.2"
+description = "NodeDesk"
 authors = ["NodeDesk contributors"]
 edition = "2021"
 license = "GPL-3.0-only"
+publish = false
+
+[features]
+# Also signs in to the pretended Google of crates/account, for trying NodeDesk out. Never part of a published version.
+pretend = ["nodedesk-account/pretend"]
 
 [build-dependencies]
+serde_json = "1"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
+blake2 = "0.11"
+data-encoding = "2.11"
+nodedesk-account = { path = "../../../crates/account" }
+nodedesk-controls = { path = "../../../crates/controls" }
+nodedesk-host = { path = "../../../crates/host" }
+nodedesk-link = { path = "../../../crates/link" }
+nodedesk-viewer = { path = "../../../crates/viewer" }
+nodedesk-wire = { path = "../../../crates/wire" }
+reqwest = { version = "0.13", default-features = false }
+ring = "0.17"
+semver = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "io-util", "sync"] }
-axum = "0.7"
-sysinfo = "0.32"
-keyring = "3"
-base64 = "0.22"
-rand = "0.8"
-hmac = "0.12"
-sha2 = "0.10"
-snow = "0.10"
-mac_address = "1"
-dirs = "5"
-
-[target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging", "Win32_Graphics_Gdi", "Win32_System_Power", "Win32_System_DataExchange", "Win32_System_Memory"] }
-winreg = "0.52"
-keyring = { version = "3", features = ["windows-native"] }
-
-[target.'cfg(target_os = "macos")'.dependencies]
-keyring = { version = "3", features = ["apple-native"] }
-
-# Secret Service (GNOME Keyring / KWallet) over libdbus. The sync backend is
-# deliberate: the async one blocks on a runtime internally, which would panic
-# when called from an async Tauri command.
-[target.'cfg(target_os = "linux")'.dependencies]
-keyring = { version = "3", features = ["sync-secret-service", "crypto-rust"] }
+tauri = { version = "2", features = ["tray-icon"] }
+time = { version = "0.3", features = ["local-offset"] }
+tokio = { version = "1", features = ["macros", "net", "sync", "time"] }
+webview2-com = "0.39"
+windows = { version = "0.62", features = ["Data_Xml_Dom", "Foundation", "UI_Notifications"] }
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security_Credentials",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Com",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+winreg = "0.56"
 
 [dev-dependencies]
-tower = { version = "0.5", features = ["util"] }
+nodedesk-account = { path = "../../../crates/account", features = ["pretend"] }
+tokio = { version = "1", features = ["io-util", "rt-multi-thread"] }
 
 [profile.release]
 panic = "abort"

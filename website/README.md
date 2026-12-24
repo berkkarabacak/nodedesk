@@ -1,9 +1,17 @@
 # NodeDesk website
 
-The public site lives at https://berkkarabacak.github.io/nodedesk/. Pages deploys the contents of `dist` on pushes to `main` that touch `website/`.
+The public site is at https://berkkarabacak.github.io/nodedesk/. Every push to `main` that touches `website/` publishes the contents of `dist`.
 
-Run `npm ci`, `npm run dev` and `npm run build` in this directory. The site uses React, TypeScript, Tailwind's base styles, Lucide and Vite. Asset URLs must work under the project subdirectory.
+Run `npm ci`, `npm run dev` and `npm run build` in this folder. The site uses React, TypeScript, Tailwind's base styles, Lucide and Vite. Addresses of pictures and scripts must work below `/nodedesk/`.
 
-The Windows preview has a pinned release URL in `src/pages/Home.tsx` because the stable GitHub release points to an older installer. Verify installer and checksum filenames on GitHub before changing the URL. Keep the root README in sync. Linux and macOS link separately to the most recent release for those systems.
+**Publish the release first, then this site.** `version` in [`src/pages/Home.tsx`](src/pages/Home.tsx) decides which files the page offers. If that release does not exist yet, every download link is broken.
 
-The setup guide opens Windows RDP by default. Use `?mode=voice#setup` for hands-free commands and `?mode=mine#setup` for the Tailscale and Moonlight path. Test the mobile menu, installer links, app tour, FAQs and the role switch. The Share with a friend button copies `?help=1#setup` on the public site. It shares public setup instructions only. The screenshots are taken from the desktop app's browser preview with simulated devices.
+| Address | What it opens |
+| --- | --- |
+| `/#setup` | Connect from the phone |
+| `/?mode=pc#setup` | Connect from another PC |
+| `/?mode=voice#setup` | Voice control |
+
+Check the menu on a phone-sized window, the download links, the three guides and the questions. The texts follow [the wording rules](../docs/one-app.md#rules): no name of another product except Windows, Android and Google.
+
+`public/relay.json` is for people who still use version 1.8. Version 2 does not read it. `public/share.png` is the picture that messengers show for the link.

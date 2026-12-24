@@ -1,0 +1,6 @@
+package dev.nodedesk.app
+
+import android.content.Context
+
+@Suppress("UNUSED_PARAMETER") // The debug build needs it.
+fun engine(context: Context): Engine? = Core.takeIf { it.ready }

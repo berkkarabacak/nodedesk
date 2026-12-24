@@ -1,0 +1,161 @@
+import { fit, place, type Size } from './geometry'
+import { hands } from './hands'
+import { read } from './media'
+import { Pictures } from './pictures'
+import { Pointer } from './pointer'
+import { otherPc, sentence, type Display, type Link, type RemoteEvent, type ScreenState, type ToHost } from './remote'
+import { Sound } from './sound'
+
+/** The window must keep its size for so long before the other PC is asked for pictures of that size. */
+const SETTLE = 400
+
+/** The parts of the page that a connection works with. */
+export type Parts = {
+  /** The room for the picture. */
+  room: HTMLElement
+  /** Exactly as large as the picture. */
+  frame: HTMLElement
+  canvas: HTMLCanvasElement
+  /** Lies over the picture and takes what the person does. */
+  field: HTMLTextAreaElement
+  /** The pointer, for when it moves by itself. */
+  arrow: HTMLImageElement
+}
+
+export type News = RemoteEvent | { e: 'seen' } | { e: 'failed'; sentence: string }
+
+/** What the page needs to know about the connection. */
+export type View = {
+  link: Link
+  screen: ScreenState
+  displays: Display[]
+  display: number
+  /** There is a picture. */
+  seen: boolean
+  /** The connection could not even begin. */
+  failed: string | null
+}
+
+export const beginning: View = {
+  link: { state: 'connecting' }, screen: 'shown', displays: [], display: 0, seen: false, failed: null,
+}
+
+export function follow(view: View, news: News): View {
+  switch (news.e) {
+    case 'link':
+      return { ...view, link: news }
+    case 'seen':
+      return { ...view, seen: true }
+    case 'failed':
+      return { ...view, failed: news.sentence }
+    case 'message':
+      if ('displays' in news.message) return { ...view, displays: news.message.displays, display: news.message.display }
+      return news.message.t === 'screen' ? { ...view, screen: news.message.state } : view
+    default:
+      return view
+  }
+}
+
+/** The size of an element in pixels of the screen. */
+function pixels(element: HTMLElement): Size {
+  const { width, height } = element.getBoundingClientRect()
+  return { width: Math.round(width * devicePixelRatio), height: Math.round(height * devicePixelRatio) }
+}
+
+/**
+ * Connects to a PC, shows it and passes on what the person does. `whole` tells
+ * if even the Windows key belongs to the other PC.
+ */
+export function open(id: string, parts: Parts, whole: () => boolean, tell: (news: News) => void) {
+  const { room, frame, canvas, field, arrow } = parts
+  const send = (message: ToHost) => void otherPc.send(message).catch(() => {})
+  const sound = new Sound()
+  const pointer = new Pointer(field, arrow)
+  const pictures = new Pictures(canvas, {
+    shown: picture => void otherPc.shown(picture).catch(() => {}),
+    needKey: () => send({ t: 'needKey' }),
+    resized() {
+      layout()
+      tell({ e: 'seen' })
+    },
+  })
+
+  let display: Display | undefined
+  let begun = false
+  let over = false
+  let area = pixels(room)
+  let asked = area
+
+  function layout() {
+    if (!canvas.width) return
+    const at = place(canvas, area)
+    for (const side of ['left', 'top', 'width', 'height'] as const) frame.style[side] = `${at[side] / devicePixelRatio}px`
+    if (display) pointer.look(null, at.width / display.width)
+  }
+
+  /** Asks for another size, but only if the pictures would really change. */
+  function ask() {
+    const wanted = (size: Size) => JSON.stringify(display ? fit(display, size) : size)
+    if (wanted(area) === wanted(asked)) return
+    asked = area
+    send({ t: 'size', ...area })
+  }
+
+  let settling = 0
+  const observer = new ResizeObserver(() => {
+    area = pixels(room)
+    layout()
+    clearTimeout(settling)
+    settling = window.setTimeout(ask, SETTLE)
+  })
+  // This box also changes when the window moves to a screen with another scaling.
+  observer.observe(room, { box: 'device-pixel-content-box' })
+
+  const letGo = hands(field, () => frame.getBoundingClientRect(), input => {
+    if (input.k === 'move') pointer.sent(input)
+    send({ t: 'input', event: input })
+  }, whole)
+
+  function onEvent(event: RemoteEvent) {
+    // The last word of an earlier connection can still arrive here.
+    begun ||= event.e === 'link' && event.state === 'connecting'
+    if (over || !begun) return
+    if (event.e !== 'message') return tell(event)
+    const { message } = event
+    if (message.t === 'cursor') return pointer.moved(message)
+    if (message.t === 'cursorShape') return pointer.look(message, display ? frame.clientWidth * devicePixelRatio / display.width : 1)
+    if ('displays' in message) {
+      display = message.displays.find(one => one.id === message.display)
+      ask()
+    }
+    tell(event)
+  }
+
+  function onMedia(record: ArrayBuffer) {
+    const media = over ? null : read(record)
+    if (media?.kind === 'picture') pictures.take(media)
+    else if (media?.kind === 'sound') sound.packet(media)
+    else if (media?.kind === 'format') sound.format(media.format)
+    else if (media?.kind === 'restart') pictures.restart()
+  }
+
+  otherPc.connect(id, { ...area, fps: 60, sound: true }, onEvent, onMedia)
+    .catch(error => over || tell({ e: 'failed', sentence: sentence(error) }))
+
+  return {
+    send,
+    sound(on: boolean) {
+      if (!on) sound.close()
+      send({ t: 'sound', on })
+    },
+    close() {
+      over = true
+      letGo()
+      observer.disconnect()
+      clearTimeout(settling)
+      pictures.close()
+      sound.close()
+      void otherPc.disconnect().catch(() => {})
+    },
+  }
+}

@@ -1,0 +1,100 @@
+// The sentences of docs/one-app.md, so that the phone and the PC say the same.
+
+import type { Account, Device, Link, ScreenState, Why } from './remote'
+
+const DAY = 86_400_000
+const SIGN_IN = 'Sign in with the same Google account on all your devices. They find each other by themselves.'
+
+/** A title and what belongs below it. */
+export type Notice = [title: string, text: string]
+
+/** What the page for signing in says. */
+export function signingIn({ state, problem }: Account): Notice {
+  if (state === 'opening') return ['Continue in your browser', 'Choose your Google account there.']
+  switch (problem) {
+    case null:
+      return ['See and control your PCs from anywhere', SIGN_IN]
+    case 'noInternet':
+      return ['This PC has no internet connection', 'Sign in as soon as it is back.']
+    case 'cancelled':
+      return ['You are not signed in yet', SIGN_IN]
+    case 'ended':
+      return ['Google asks you to sign in again', SIGN_IN]
+    case 'removed':
+      return ['This PC was removed from your devices', 'Sign in to add it again.']
+    case 'unavailable':
+      return ['This copy of NodeDesk cannot sign in', 'Install the newest one.']
+    case 'full':
+      return ['Your Google account has no space left', 'Free some up there and try again.']
+    default:
+      return ['Signing in did not work', 'Try again in a moment.']
+  }
+}
+
+export const nobody: Notice = [
+  'No other devices yet', 'Install NodeDesk on your phone or on another PC and sign in there with the same account.',
+]
+
+export const removing = (name: string): Notice =>
+  [`Remove ${name}?`, `NodeDesk is signed out there. ${name} cannot connect until somebody signs in there again.`]
+
+/** What the list says about a device. */
+export function whereabouts({ here, used }: Device, connected: boolean): string {
+  if (connected) return 'Connected now'
+  switch (here) {
+    case 'yes':
+      return 'Online'
+    case 'off':
+      return 'Connections are turned off there'
+    case 'no':
+      return 'Offline'
+    default:
+      return lastUsed(used)
+  }
+}
+
+/** What went wrong. Null if the person left. */
+function ended(why: Why, pc: string): string | null {
+  switch (why) {
+    case 'closed':
+      return null
+    case 'noInternet':
+      return 'This PC has no internet connection.'
+    case 'removed':
+      return `${pc} does not know this PC. Check that both are signed in with the same Google account.`
+    case 'oldVersion':
+      return 'NodeDesk is older on one of the two devices. Update it on both.'
+    case 'off':
+      return `Connections are turned off on ${pc}. Turn them on in NodeDesk there.`
+    case 'replaced':
+      return `Another device is connected to ${pc} now.`
+    case 'endedThere':
+      return `The connection was ended on ${pc}.`
+    default:
+      return `${pc} does not answer. Check that it is on, connected to the internet and that NodeDesk is open there.`
+  }
+}
+
+/** What to say over the picture of another PC. Null while there is nothing to say. */
+export function news(link: Link, screen: ScreenState, seen: boolean, pc: string): string | null {
+  if (link.state === 'ended') return ended(link.why, pc)
+  if (link.state === 'reconnecting') return 'The connection was lost. Trying again…'
+  if (link.state === 'connected') {
+    if (screen === 'locked') return `${pc} is locked or Windows asks for permission. Only someone at the PC can continue here.`
+    if (screen === 'off') return `${pc} has no screen to show right now. Trying again…`
+    if (seen) return null
+  }
+  return `Connecting to ${pc}…`
+}
+
+/** `seconds` since 1970, as the native half counts. */
+export function lastUsed(seconds: number | null, now = Date.now()): string {
+  if (seconds === null) return 'Not used yet'
+  const used = seconds * 1000
+  const midnight = (time: number) => new Date(time).setHours(0, 0, 0, 0)
+  const days = Math.round((midnight(now) - midnight(used)) / DAY)
+  if (days <= 0) return 'Used today'
+  if (days === 1) return 'Used yesterday'
+  if (days < 30) return `Used ${days} days ago`
+  return `Used on ${new Date(used).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`
+}

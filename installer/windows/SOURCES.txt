@@ -1,22 +1,27 @@
-NodeDesk is free software under GPL version 3. See the included LICENSE.
-You can obtain the corresponding source and build instructions free of charge.
+NodeDesk is free software under the GNU General Public License, version 3.
+The text is in LICENSE. The source is free of charge for everybody.
 
-Sunshine host, unmodified Windows x64 MSI, v2026.914.233613 (GPL-3.0)
-https://github.com/SunshineStream/Sunshine/tree/v2026.914.233613
-https://github.com/SunshineStream/Sunshine/releases/tag/v2026.914.233613
+Other software in this setup, with its licences:  THIRD_PARTY_NOTICES.md
+All libraries inside NodeDesk, with their texts:   LIBRARIES.txt
+Their source is at https://crates.io and https://www.npmjs.com under the names
+and versions in LIBRARIES.txt. NodeDesk does not change them.
 
-Moonlight Qt, unmodified portable Windows x64 client, v6.2.0 (GPL-3.0)
-https://github.com/moonlight-stream/moonlight-qt/tree/v6.2.0
-https://github.com/moonlight-stream/moonlight-qt/releases/tag/v6.2.0
+Voice control
+  Vosk 0.3.45 for Windows x64, unchanged, Apache-2.0
+  https://pypi.org/project/vosk/0.3.45/#files
+  https://github.com/alphacep/vosk-api/tree/v0.3.45
+  It contains Kaldi and OpenFst (Apache-2.0), OpenBLAS and CLAPACK (BSD-3-Clause):
+  https://github.com/alphacep/kaldi  https://github.com/alphacep/openfst
+  https://github.com/OpenMathLib/OpenBLAS  https://github.com/alphacep/clapack
+  English speech model vosk-model-small-en-us-0.15, unchanged, Apache-2.0
+  https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip
+  The licence is in Voice/Voice-Apache-2.0.txt
 
-Clone the linked repositories with git clone --recursive at the listed tags.
-See THIRD_PARTY_NOTICES.md for credits. Microsoft Edge WebView2 Runtime
-is distributed separately within Setup under Microsoft's license terms.
-https://developer.microsoft.com/microsoft-edge/webview2/
+Browser runtime
+  The setup file contains a small program by Microsoft. It adds the WebView2
+  Runtime if Windows does not have it, under the licence of Microsoft.
+  https://developer.microsoft.com/microsoft-edge/webview2/
+  NodeDesk itself contains the loader of this runtime (BSD-3-Clause):
+  https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.3650.58
 
-Offline voice helper, Vosk 0.3.45 Windows AMD64 DLLs (Apache-2.0)
-https://pypi.org/project/vosk/0.3.45/#files
-https://github.com/alphacep/vosk-api/tree/v0.3.45
-US English small model 0.15, Copyright 2020 Alpha Cephei Inc (Apache-2.0)
-https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip
-See Voice/Voice-Apache-2.0.txt, the model README and THIRD_PARTY_NOTICES.md.
+The source of NodeDesk that this setup was built from:

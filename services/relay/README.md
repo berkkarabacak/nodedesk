@@ -1,6 +1,6 @@
 # One-time support relay
 
-This Python service forwards messages between participants in Internet support. My computers uses a separate private connection. See the [security model](../../docs/security.md) and [operating limits](../../docs/internet-support.md).
+This Python service forwards messages between participants in Internet support. My computers uses a separate private connection. See the [security model](../../docs/security.md) and [operating limits](https://github.com/berkkarabacak/nodedesk/blob/v1.8.0-preview.1/docs/internet-support.md).
 
 ## Local checks
 
@@ -18,4 +18,4 @@ From another terminal, run `curl -fsS http://127.0.0.1:8787/v1/health`. Stop the
 
 ## Deployment
 
-The optional [Debian and Ubuntu deployment](../../deploy/relay/README.md) uses a separate outbound connector. Both participants must use the same trusted relay. Check the [browser and relay workflow](../../.github/workflows/support-check.yml) before changing the public directory.
+The optional [Debian and Ubuntu deployment](../../deploy/relay/README.md) uses a separate outbound connector. Both participants must use the same trusted relay. Only version 1 of NodeDesk uses this server.

@@ -1,0 +1,41 @@
+[package]
+name = "nodedesk-phone"
+version = "2.0.0"
+description = "The Rust half of the NodeDesk phone app"
+authors = ["NodeDesk contributors"]
+edition = "2021"
+license = "GPL-3.0-only"
+publish = false
+
+[lib]
+name = "nodedesk"
+crate-type = ["cdylib"]
+
+[dependencies]
+data-encoding = "2"
+nodedesk-account = { path = "../../../crates/account" }
+nodedesk-link = { path = "../../../crates/link" }
+nodedesk-viewer = { path = "../../../crates/viewer" }
+nodedesk-wire = { path = "../../../crates/wire" }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "time"] }
+
+[dev-dependencies]
+nodedesk-account = { path = "../../../crates/account", features = ["pretend"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+iroh = { version = "1.7", default-features = false }
+jni = "0.22"
+libc = "0.2"
+ndk-sys = { version = "0.6", features = ["audio", "media"] }
+
+[profile.release]
+panic = "abort"
+codegen-units = 1
+lto = true
+opt-level = 3
+strip = true
+
+# The original reads the truth values of Android wrongly on arm64. The end of jni-sys/src/lib.rs explains it.
+[patch.crates-io]
+jni-sys = { path = "jni-sys" }

@@ -1,0 +1,34 @@
+[package]
+name = "nodedesk-account"
+version = "2.0.0"
+description = "Which NodeDesk devices belong to one person"
+authors = ["NodeDesk contributors"]
+edition = "2021"
+license = "GPL-3.0-only"
+publish = false
+
+[features]
+# A pretended Google for tests and trying out. Never part of a published version.
+pretend = []
+
+[dependencies]
+data-encoding = "2.11"
+form_urlencoded = "1.2"
+nodedesk-wire = { path = "../wire" }
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
+ring = "0.17"
+rustls = { version = "0.23", default-features = false, features = ["logging", "ring", "std", "tls12"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt", "sync", "time"] }
+
+# Windows knows which certificates to trust, also those of virus scanners that look into connections.
+[target.'cfg(windows)'.dependencies]
+rustls-platform-verifier = "0.7"
+
+[target.'cfg(not(windows))'.dependencies]
+webpki-roots = "1"
+
+[dev-dependencies]
+nodedesk-account = { path = ".", features = ["pretend"] }
+tokio = { version = "1", features = ["rt-multi-thread"] }

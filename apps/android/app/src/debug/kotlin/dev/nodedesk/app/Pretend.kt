@@ -1,0 +1,302 @@
+package dev.nodedesk.app
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.os.Handler
+import android.os.HandlerThread
+import android.util.Log
+import android.view.Surface
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.util.Base64
+import kotlin.math.roundToInt
+
+/** The real engine, unless it is missing or a file asks for the pretended one. See README.md. */
+fun engine(context: Context): Engine? {
+    val pretend = !Core.ready || File(context.filesDir, "pretend").exists()
+    return if (pretend) Pretend.also { it.begin() } else Core
+}
+
+/**
+ * An account and PCs that are not there, for trying the pages without the
+ * engine. A PC shows a window with a text field and a pointer that follow the
+ * fingers. Every message goes to the log, and [Orders] decides what happens.
+ */
+object Pretend : Engine {
+    private const val WIDTH = 2880
+    private const val HEIGHT = 1800
+    private const val DISPLAYS = """[{"id":1,"name":"Built-in screen","width":2880,"height":1800,"primary":true},""" +
+        """{"id":2,"name":"Second screen","width":1920,"height":1080,"primary":false}]"""
+
+    private val thread = Handler(HandlerThread("pretend").apply { start() }.looper)
+    private var listener: Listener? = null
+
+    // Only the thread touches these, except for the first answer to account().
+    private var state = "out"
+    private var problem: String? = null
+    private var called = ""
+    private var devices = listOf<Device>()
+
+    /** How the next request for another name or for removing a device ends: ok, failed, noInternet or never. */
+    var next = "ok"
+
+    private var surface: Surface? = null
+    private var connected = false
+
+    /** The time to the PC and back. */
+    var ms = 24
+
+    private var x = WIDTH / 2f
+    private var y = HEIGHT / 2f
+    private var down = false
+    private var window = Point(700f, 420f)
+    private var scrolled = Point(0f, 0f)
+    private var text = StringBuilder()
+    private var frame = 0
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    fun begin() = thread.post(::draw)
+
+    override fun start(context: Context, folder: String, deviceName: String, machine: String, tokens: Tokens, google: String?) {
+        log("start $deviceName $machine $google")
+        called = deviceName
+    }
+    override fun listen(listener: Listener?) { this.listener = listener }
+    override fun look(yes: Boolean) = log("look $yes")
+    override fun networkChanged(other: Boolean) = log("networkChanged $other")
+
+    override fun account(): String {
+        val list = devices.map {
+            JSONObject().put("id", it.id).put("name", it.name).put("platform", if (it.pc) "windows" else "android")
+                .put("used", it.used ?: JSONObject.NULL).put("here", it.here?.name?.lowercase() ?: JSONObject.NULL)
+        }
+        return JSONObject().put("e", "account").put("state", state).put("email", if (state == "in") "ann@example.com" else JSONObject.NULL)
+            .put("problem", problem ?: JSONObject.NULL).put("name", called).put("devices", JSONArray(list)).toString()
+    }
+
+    /** One of the scenes in README.md. */
+    fun play(scene: String) = thread.post {
+        val now = System.currentTimeMillis() / 1000
+        fun pc(id: Int, name: String, here: Here?, ago: Long?) = Device("$id", name, true, ago?.let { now - it }, here)
+        val phones = listOf(Device("8", "Ann's old phone", false, null, null), Device("9", "Tablet in the kitchen", false, null, null))
+        val office = pc(1, "Office", Here.Yes, 240)
+        val many = listOf(
+            office, pc(2, "Laptop", Here.Off, 7_300), pc(3, "Living room", Here.No, 95_000), pc(4, "Workshop", Here.Yes, null),
+            pc(5, "Kids", null, 2_000_000), pc(6, "Old laptop", Here.No, 40_000_000),
+        )
+        when (scene) {
+            "none" -> enter(listOf())
+            "later" -> enter(listOf()).also { after(4000) { enter(listOf(office.copy(used = null))) } }
+            "phones" -> enter(phones)
+            "one" -> enter(listOf(office))
+            "some" -> enter(many.take(3) + phones.take(1))
+            "many" -> enter(many + phones)
+            "long" -> enter(listOf(
+                pc(1, "The very old computer of grandmother in the living room next to the window", Here.Off, 7_300),
+                pc(2, "DESKTOP-9F3K2LQ7ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789", Here.Yes, null),
+                Device("8", "The phone of grandmother that nobody has found again since the last summer", false, null, null),
+            ))
+            "checking" -> enter(many.map { it.copy(here = null) })
+            "offline" -> enter(many.take(3), "noInternet")
+            "out", "opening" -> leave(scene, null)
+            else -> leave("out", scene)
+        }
+    }
+
+    private fun enter(devices: List<Device>, problem: String? = null) {
+        this.devices = devices
+        leave("in", problem)
+    }
+
+    private fun leave(state: String, problem: String?) {
+        this.state = state
+        this.problem = problem
+        if (state != "in") devices = listOf()
+        raw(account())
+    }
+
+    override fun signIn() {
+        log("signIn")
+        thread.post { leave("opening", null) }
+        after(1500) { if (state == "opening") play("some") }
+    }
+
+    override fun signOut() {
+        log("signOut")
+        play("out")
+    }
+
+    override fun rename(id: String, name: String) = change(id) { all ->
+        all.map { if (it.id == id) it.copy(name = name.ifEmpty { "Its own name" }) else it }
+    }
+
+    override fun remove(id: String) = change(id) { all -> all.filter { it.id != id } }
+
+    private fun change(id: String, how: (List<Device>) -> List<Device>) {
+        log("change $id")
+        after(1200) {
+            if (next == "ok") enter(how(devices))
+            if (next != "never") say("changed", "id" to id, "problem" to if (next == "ok") JSONObject.NULL else next)
+        }
+    }
+
+    override fun connect(id: String, width: Int, height: Int, fps: Int, sound: Boolean) {
+        log("connect $width $height $fps $sound")
+        disconnect()
+        say("link", "state" to "connecting")
+        after(1200) {
+            connected = true
+            say("link", "state" to "connected")
+            message("""{"t":"welcome","version":1,"name":"Office","displays":$DISPLAYS,"display":1}""")
+            message("""{"t":"picture","width":1920,"height":1200}""")
+            message("""{"t":"screen","state":"shown"}""")
+            message(pointer())
+            follow()
+            stats()
+        }
+    }
+
+    override fun disconnect() {
+        thread.removeCallbacksAndMessages(this)
+        if (connected) say("link", "state" to "ended", "why" to "closed")
+        connected = false
+    }
+
+    override fun surface(surface: Surface?) {
+        synchronized(paint) { this.surface = surface }
+    }
+
+    override fun send(message: String) {
+        log(message)
+        val said = JSONObject(message)
+        thread.post {
+            when (said.getString("t")) {
+                "display" -> {
+                    val one = said.getInt("id") == 1
+                    message("""{"t":"displays","displays":$DISPLAYS,"display":${if (one) 1 else 2}}""")
+                    message(if (one) """{"t":"picture","width":1920,"height":1200}""" else """{"t":"picture","width":1920,"height":1080}""")
+                }
+                "input" -> input(said.getJSONObject("event"))
+            }
+        }
+    }
+
+    private fun input(it: JSONObject) {
+        val before = Point(x, y)
+        when (it.getString("k")) {
+            "move" -> {
+                x = it.getInt("x") * WIDTH / EDGE.toFloat()
+                y = it.getInt("y") * HEIGHT / EDGE.toFloat()
+            }
+            "nudge" -> {
+                x = (x + it.getInt("dx")).coerceIn(0f, WIDTH - 1f)
+                y = (y + it.getInt("dy")).coerceIn(0f, HEIGHT - 1f)
+            }
+            "button" -> down = it.getBoolean("down")
+            "wheel" -> scrolled += Point(it.getInt("dx").toFloat(), it.getInt("dy").toFloat())
+            "text" -> text.append(it.getString("text"))
+            "key" -> if (it.getBoolean("down")) when (it.getInt("vk")) {
+                Vk.BACKSPACE -> if (text.isNotEmpty()) text.setLength(text.offsetByCodePoints(text.length, -1))
+                Vk.ENTER -> text.append('\n')
+                Vk.SPACE -> text.append(' ')
+            }
+            "release" -> down = false
+        }
+        if (down && Point(x, y) != before) window += Point(x, y) - before
+        if (Point(x, y) != before) follow()
+    }
+
+    private fun follow() = message("""{"t":"cursor","x":${(x * EDGE / WIDTH).roundToInt()},"y":${(y * EDGE / HEIGHT).roundToInt()},"shown":true}""")
+
+    private fun stats() {
+        if (connected) say("stats", "fps" to 30, "ms" to ms, "direct" to true, "kbps" to 6000)
+        after(1000, ::stats)
+    }
+
+    /** A white arrow with a black edge. */
+    private fun pointer(): String {
+        val side = 48
+        val rgba = ByteArray(side * side * 4)
+        for (row in 0 until 40) for (column in 0..row * 2 / 3) {
+            if (row > 30 && column > 40 - row) continue
+            val edge = column < 3 || column > row * 2 / 3 - 3 || row > 27 && column > 36 - row
+            val at = (row * side + column) * 4
+            val light = (if (edge) 0 else 255).toByte()
+            rgba[at] = light
+            rgba[at + 1] = light
+            rgba[at + 2] = light
+            rgba[at + 3] = -1
+        }
+        return """{"t":"cursorShape","width":$side,"height":$side,"hotX":0,"hotY":0,"rgba":"${Base64.getEncoder().encodeToString(rgba)}"}"""
+    }
+
+    private fun draw() {
+        thread.postDelayed(::draw, 40)
+        if (!connected) return
+        synchronized(paint) {
+            // The faster way would still draw when the surface is already gone, and the virtual phone crashes then.
+            val canvas = runCatching { surface?.takeIf { it.isValid }?.lockCanvas(null) }.getOrNull() ?: return
+            try {
+                canvas.scale(canvas.width / WIDTH.toFloat(), canvas.height / HEIGHT.toFloat())
+                desktop(canvas)
+            } finally {
+                runCatching { surface?.unlockCanvasAndPost(canvas) }
+            }
+        }
+    }
+
+    private fun desktop(canvas: Canvas) {
+        frame++
+        canvas.drawColor(Color.rgb(24, 58, 96))
+        paint.textSize = 40f
+        for (column in 0 until WIDTH step 240) for (line in 0 until HEIGHT step 240) {
+            box(canvas, column + 8f, line + 8f, 224f, 224f, Color.rgb(30, 68, 110))
+            paint.color = Color.rgb(140, 170, 205)
+            canvas.drawText("${'A' + column / 240}${line / 240 + 1}", column + 24f, line + 60f, paint)
+        }
+        box(canvas, 0f, HEIGHT - 80f, WIDTH.toFloat(), 80f, Color.rgb(20, 24, 32))
+        box(canvas, (frame * 12 % WIDTH).toFloat(), HEIGHT - 12f, 160f, 12f, Color.rgb(110, 231, 183))
+        box(canvas, window.x, window.y, 1400f, 900f, Color.rgb(250, 250, 250))
+        box(canvas, window.x, window.y, 1400f, 70f, if (down) Color.rgb(90, 130, 220) else Color.rgb(215, 220, 230))
+        paint.color = Color.BLACK
+        canvas.drawText("Untitled  ${scrolled.x.toInt()} ${scrolled.y.toInt()}", window.x + 24f, window.y + 48f, paint)
+        paint.textSize = 52f
+        text.lines().takeLast(11).forEachIndexed { n, line -> canvas.drawText(line, window.x + 40f, window.y + 150f + n * 70, paint) }
+    }
+
+    private fun box(canvas: Canvas, left: Float, top: Float, width: Float, height: Float, color: Int) {
+        paint.color = color
+        canvas.drawRect(left, top, left + width, top + height, paint)
+    }
+
+    private fun after(milliseconds: Long, work: () -> Unit) = thread.postDelayed({ work() }, this, milliseconds).let {}
+
+    private fun say(event: String, vararg fields: Pair<String, Any>) =
+        raw(JSONObject().put("e", event).apply { fields.forEach { (name, value) -> put(name, value) } }.toString())
+
+    private fun message(json: String) = raw("""{"e":"message","message":$json}""")
+
+    fun raw(json: String) {
+        listener?.onEvent(json)
+    }
+
+    private fun log(what: String) {
+        Log.i("Pretend", what)
+    }
+}
+
+/** Only for `adb shell`, see README.md. */
+class Orders : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        intent.getStringExtra("scene")?.let(Pretend::play)
+        intent.getStringExtra("next")?.let { Pretend.next = it }
+        intent.getStringExtra("person")?.let { File(context.filesDir, "person").writeText(it) }
+        intent.getStringExtra("event")?.let(Pretend::raw)
+        intent.getStringExtra("ms")?.let { Pretend.ms = it.toInt() }
+    }
+}

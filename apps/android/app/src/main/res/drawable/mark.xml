@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- website/public/mark.svg -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="40dp"
+    android:height="40dp"
+    android:viewportWidth="40"
+    android:viewportHeight="40">
+    <path
+        android:fillColor="#103d31"
+        android:pathData="M11,0h18a11,11 0,0 1,11 11v18a11,11 0,0 1,-11 11h-18a11,11 0,0 1,-11 -11v-18a11,11 0,0 1,11 -11z" />
+    <path
+        android:pathData="M11,29V11l18,18V11"
+        android:strokeWidth="4.4"
+        android:strokeColor="#a2fbc1"
+        android:strokeLineJoin="round" />
+    <path
+        android:fillColor="#fafff7"
+        android:pathData="M7.7,29a3.3,3.3 0,1 0,6.6 0a3.3,3.3 0,1 0,-6.6 0M25.7,11a3.3,3.3 0,1 0,6.6 0a3.3,3.3 0,1 0,-6.6 0" />
+</vector>

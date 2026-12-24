@@ -1,13 +1,16 @@
-# Build the optional offline voice feature into the same per-user Windows setup.
+# Puts voice control together: the helper from apps/desktop/voice, the speech
+# library and the English speech model.
 [CmdletBinding()]
 param([Parameter(Mandatory)][string]$Destination, [switch]$SelfTest)
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $root = (Resolve-Path "$PSScriptRoot/../..").Path
 $work = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString()))
+Add-Type -AssemblyName System.IO.Compression.FileSystem
 function Expand-VerifiedVoiceInput([string]$Url, [string]$Name, [string]$Digest) {
     $zip = "$work/$Name.zip"
-    Invoke-WebRequest -Uri $Url -OutFile $zip -MaximumRetryCount 3 -RetryIntervalSec 5
+    curl.exe --fail --location --silent --show-error --retry 3 --output $zip $Url
+    if ($LASTEXITCODE -ne 0) { throw "Could not download $Url" }
     if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $Digest) { throw "Unexpected SHA256 for $Name" }
     [IO.Compression.ZipFile]::ExtractToDirectory($zip, "$work/$Name")
 }
@@ -26,8 +29,20 @@ try {
         if (!$file) { throw "Missing Windows framework assembly $asm" }
         "/reference:$($file.FullName)"
     }
-    $sources = (Get-ChildItem "$root/apps/desktop/voice/*.cs").FullName
-    & "$fx/csc.exe" /nologo /platform:x64 /target:exe /optimize+ /codepage:65001 "/out:$dest/NodeDesk.Voice.exe" /r:System.Web.Extensions.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll @refs @sources
+    # What the task manager and the properties of the file say.
+    $version = (Get-Content "$root/apps/desktop/package.json" -Raw | ConvertFrom-Json).version
+    $names = Join-Path $work 'Names.cs' # the compiler does not find it if the path has both kinds of slashes
+    @"
+using System.Reflection;
+[assembly: AssemblyTitle("NodeDesk voice control")]
+[assembly: AssemblyProduct("NodeDesk")]
+[assembly: AssemblyCompany("NodeDesk")]
+[assembly: AssemblyCopyright("NodeDesk contributors, GPL-3.0")]
+[assembly: AssemblyVersion("$($version.Split('-')[0])")]
+[assembly: AssemblyInformationalVersion("$version")]
+"@ | Set-Content -LiteralPath $names -Encoding ascii
+    $sources = @((Get-ChildItem "$root/apps/desktop/voice/*.cs").FullName) + $names
+    & "$fx/csc.exe" /nologo /platform:x64 /target:exe /optimize+ /codepage:65001 "/out:$dest/NodeDesk.Voice.exe" "/win32icon:$root/apps/desktop/src-tauri/icons/icon.ico" /r:System.Web.Extensions.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll @refs @sources
     if ($LASTEXITCODE -ne 0) { throw 'Voice helper compilation failed.' }
     if ($SelfTest) {
         Push-Location $dest

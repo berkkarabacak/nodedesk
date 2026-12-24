@@ -1,0 +1,438 @@
+//! Pointer and keyboard.
+
+use crate::awake::wake;
+use crate::desk::{input_desktop, SCREEN_SAVER};
+use crate::win::{RealPixels, Screen};
+use nodedesk_wire::{Button, Input};
+use std::collections::BTreeSet;
+use std::time::{Duration, Instant};
+use windows::Win32::Foundation::{LPARAM, POINT, WPARAM};
+use windows::Win32::UI::Input::KeyboardAndMouse::*;
+use windows::Win32::UI::WindowsAndMessaging::*;
+
+/// Acts for the person holding the viewer. Lets go of everything when dropped.
+pub struct Controls {
+    screen: Screen,
+    keys: BTreeSet<u16>,
+    buttons: BTreeSet<Button>,
+    /// Something was let go, but Windows did not take it.
+    owes: bool,
+    click: Option<Click>,
+    /// How often the pointer moved since the last click.
+    moves: u32,
+}
+
+/// The first half of what may become a double click.
+#[derive(Clone, Copy)]
+struct Click {
+    button: Button,
+    at: (i32, i32),
+    time: Instant,
+}
+
+impl Controls {
+    /// Pointer positions refer to this screen. The ids are those of `nodedesk-screen`.
+    pub fn new(display: u32) -> Self {
+        let (keys, buttons) = (BTreeSet::new(), BTreeSet::new());
+        Self { screen: Screen::new(display), keys, buttons, owes: false, click: None, moves: 0 }
+    }
+
+    pub fn show(&mut self, display: u32) {
+        self.screen = Screen::new(display);
+    }
+
+    pub fn apply(&mut self, input: &Input) {
+        let _pixels = RealPixels::here();
+        if self.owes {
+            self.release();
+        }
+        match input {
+            Input::Move { x, y } => {
+                if let Some(area) = self.screen.area() {
+                    self.go(area.pixel(*x, *y));
+                }
+            }
+            Input::Nudge { dx, dy } => {
+                if let (Some(area), Some((x, y))) = (self.screen.area(), pointer()) {
+                    self.go(area.nearest((x.saturating_add(*dx), y.saturating_add(*dy))));
+                }
+            }
+            // Without the screen that is shown, the pointer is somewhere else. Letting go still counts.
+            Input::Button { down: true, .. } | Input::Wheel { .. } if self.screen.area().is_none() => {}
+            Input::Button { button, down } => self.button(*button, *down),
+            Input::Wheel { dx, dy } => wheel(*dx, *dy),
+            Input::Key { vk, down } => self.key(*vk, *down),
+            Input::Text { text } => write(text, &|| true),
+            Input::Release => self.release(),
+            Input::Unknown => {}
+        }
+    }
+
+    /// Types a text. A long one ends early when `go_on` says no.
+    pub fn write(&mut self, text: &str, go_on: &dyn Fn() -> bool) {
+        let _pixels = RealPixels::here();
+        if self.owes {
+            self.release();
+        }
+        write(text, go_on);
+    }
+
+    pub fn release(&mut self) {
+        // While the lock screen is showing, Windows takes nothing. Then the next call tries again.
+        self.owes = !send(&ups(&self.keys, &self.buttons));
+        if !self.owes {
+            self.keys.clear();
+            self.buttons.clear();
+        }
+    }
+
+    fn go(&mut self, pixel: (i32, i32)) {
+        self.moves = self.moves.saturating_add(1);
+        jump(pixel);
+    }
+
+    fn button(&mut self, button: Button, down: bool) {
+        let side = Side::of(button);
+        if down {
+            self.aim(button);
+        } else if !self.buttons.contains(&button) && !is_down(side.key) {
+            return;
+        }
+        let taken = send(&[side.event(down)]);
+        self.owes |= !note(&mut self.buttons, button, down, taken);
+    }
+
+    /// Windows sees a double click only if both clicks hit almost the same pixel. A finger does not, so the
+    /// second of two quick clicks goes where the first one was.
+    fn aim(&mut self, button: Button) {
+        let (Some(area), Some(here)) = (self.screen.area(), pointer()) else { return };
+        // Slower than this, two taps are usually meant for two places that are close together.
+        // SAFETY: reads a setting.
+        let quick = Duration::from_millis(unsafe { GetDoubleClickTime() }.min(300).into());
+        let mut click = Click { button, at: here, time: Instant::now() };
+        if let Some(last) = self.click.filter(|c| c.button == button && c.time.elapsed() < quick) {
+            if same_place(last.at, here, area.width.min(area.height), self.moves) {
+                click.at = last.at;
+                jump(last.at);
+            }
+        }
+        (self.click, self.moves) = (Some(click), 0);
+    }
+
+    fn key(&mut self, vk: u16, down: bool) {
+        // Mouse buttons, text and numbers without a key are no keys.
+        if matches!(vk, 0..=2 | 4..=7 | 0xe7 | 0xff..) {
+            return;
+        }
+        if !down && !self.keys.contains(&vk) && !is_down(VIRTUAL_KEY(vk)) {
+            return;
+        }
+        let taken = send(&[press(vk, down)]);
+        self.owes |= !note(&mut self.keys, vk, down, taken);
+    }
+}
+
+impl Drop for Controls {
+    fn drop(&mut self) {
+        self.release();
+    }
+}
+
+/// Keeps the list of what is held. False if this one still has to be let go.
+fn note<T: Ord>(held: &mut BTreeSet<T>, one: T, down: bool, taken: bool) -> bool {
+    if taken && down {
+        held.insert(one);
+    } else if taken {
+        held.remove(&one);
+    }
+    taken || down
+}
+
+/// What lets go of all of these.
+fn ups(keys: &BTreeSet<u16>, buttons: &BTreeSet<Button>) -> Vec<INPUT> {
+    // The buttons first, so that a drag with Ctrl still ends as a copy.
+    let mut events: Vec<_> = buttons.iter().map(|button| Side::of(*button).event(false)).collect();
+    // Alt or the Windows key alone would open a menu. A key without a meaning in between prevents that.
+    if keys.iter().any(|vk| matches!(vk, 0x12 | 0xa4 | 0xa5 | 0x5b | 0x5c)) {
+        events.extend([press(0xe8, true), press(0xe8, false)]);
+    }
+    events.extend(keys.iter().map(|vk| press(*vk, false)));
+    events
+}
+
+/// Whether two quick clicks were meant for the same place. `edge` is the shorter side of the screen.
+fn same_place(first: (i32, i32), second: (i32, i32), edge: i32, moves: u32) -> bool {
+    // A finger comes down once and misses by a millimetre or two. A mouse gets there in many small steps,
+    // and then a place a little further away is meant.
+    let slack = if moves <= 1 { edge / 40 } else { edge / 200 };
+    first.0.abs_diff(second.0).max(first.1.abs_diff(second.1)) <= slack.unsigned_abs()
+}
+
+/// One of the real buttons of a mouse.
+struct Side {
+    key: VIRTUAL_KEY,
+    down: MOUSE_EVENT_FLAGS,
+    up: MOUSE_EVENT_FLAGS,
+}
+
+impl Side {
+    /// The button that does what the person expects. For left-handed people the right one is the main button.
+    fn of(button: Button) -> Self {
+        // SAFETY: reads a setting.
+        let swapped = unsafe { GetSystemMetrics(SM_SWAPBUTTON) } != 0;
+        let (key, down, up) = match (button, swapped) {
+            (Button::Middle, _) => (VK_MBUTTON, MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP),
+            (Button::Left, false) | (Button::Right, true) => (VK_LBUTTON, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP),
+            (Button::Right, false) | (Button::Left, true) => (VK_RBUTTON, MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP),
+        };
+        Self { key, down, up }
+    }
+
+    fn event(&self, down: bool) -> INPUT {
+        mouse(if down { self.down } else { self.up }, 0, 0, 0)
+    }
+}
+
+/// Moves the pointer by one pixel and back.
+pub(crate) fn touch() {
+    let _pixels = RealPixels::here();
+    if let Some((x, y)) = pointer() {
+        // SAFETY: reads a setting.
+        let first = unsafe { GetSystemMetrics(SM_XVIRTUALSCREEN) };
+        jump((if x > first { x - 1 } else { x + 1 }, y));
+        jump((x, y));
+    }
+}
+
+pub(crate) fn tap_shift() {
+    send(&[press(VK_SHIFT.0, true), press(VK_SHIFT.0, false)]);
+}
+
+fn pointer() -> Option<(i32, i32)> {
+    let mut at = POINT::default();
+    // SAFETY: fills in the point.
+    unsafe { GetCursorPos(&mut at) }.ok()?;
+    Some((at.x, at.y))
+}
+
+fn is_down(key: VIRTUAL_KEY) -> bool {
+    // SAFETY: only reads the state of a key.
+    unsafe { GetAsyncKeyState(key.0.into()) < 0 }
+}
+
+/// Puts the pointer on this pixel. Needs [`RealPixels`].
+fn jump((x, y): (i32, i32)) {
+    // SAFETY: reads where all displays together begin and end.
+    let [left, top, width, height] = [SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN]
+        .map(|what| unsafe { GetSystemMetrics(what) });
+    let how = MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK;
+    send(&[mouse(how, step(x, left, width), step(y, top, height), 0)]);
+}
+
+/// Windows divides all displays together into 65536 steps. The middle of the pixel is safe from its rounding.
+fn step(at: i32, first: i32, size: i32) -> i32 {
+    let step = ((i64::from(at) - i64::from(first)) * 65_536 + 32_768) / i64::from(size.max(1));
+    step.clamp(0, 65_535) as i32
+}
+
+fn wheel(dx: i32, dy: i32) {
+    let turns = [(MOUSEEVENTF_HWHEEL, dx), (MOUSEEVENTF_WHEEL, dy)];
+    // Programs receive 16 bits of it.
+    let turn = |(how, by): (_, i32)| mouse(how, 0, 0, by.clamp(i16::MIN.into(), i16::MAX.into()));
+    send(&turns.into_iter().filter(|(_, by)| *by != 0).map(turn).collect::<Vec<_>>());
+}
+
+fn mouse(how: MOUSE_EVENT_FLAGS, dx: i32, dy: i32, data: i32) -> INPUT {
+    let mi = MOUSEINPUT { dx, dy, mouseData: data.cast_unsigned(), dwFlags: how, time: 0, dwExtraInfo: 0 };
+    INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi } }
+}
+
+fn keyboard(vk: VIRTUAL_KEY, scan: u16, how: KEYBD_EVENT_FLAGS, down: bool) -> INPUT {
+    let how = if down { how } else { how | KEYEVENTF_KEYUP };
+    let ki = KEYBDINPUT { wVk: vk, wScan: scan, dwFlags: how, time: 0, dwExtraInfo: 0 };
+    INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki } }
+}
+
+/// A key as a real keyboard would send it.
+fn press(vk: u16, down: bool) -> INPUT {
+    let (scan, extended) = scan_code(vk);
+    keyboard(VIRTUAL_KEY(vk), scan, if extended { KEYEVENTF_EXTENDEDKEY } else { KEYBD_EVENT_FLAGS(0) }, down)
+}
+
+/// Where the key is on the keyboard. Games and terminals look at this.
+fn scan_code(vk: u16) -> (u16, bool) {
+    // SAFETY: only looks things up. The program in front may use another keyboard layout than this one.
+    let code = unsafe {
+        let front = GetKeyboardLayout(GetWindowThreadProcessId(GetForegroundWindow(), None));
+        let layout = if front.is_invalid() { GetKeyboardLayout(0) } else { front };
+        MapVirtualKeyExW(vk.into(), MAPVK_VK_TO_VSC_EX, Some(layout))
+    };
+    match VIRTUAL_KEY(vk) {
+        // Windows names the keys of the number block that do the same, or something else entirely.
+        VK_PAUSE => (0x45, false),
+        VK_NUMLOCK => (0x45, true),
+        VK_CANCEL => (0x46, true),
+        VK_SNAPSHOT => (0x37, true),
+        VK_INSERT | VK_DELETE | VK_HOME | VK_END | VK_PRIOR | VK_NEXT | VK_LEFT | VK_RIGHT | VK_UP | VK_DOWN => {
+            ((code & 0xff) as u16, true)
+        }
+        _ => ((code & 0xff) as u16, code >> 8 == 0xe0),
+    }
+}
+
+/// Types the text whatever keyboard layout is active.
+fn write(text: &str, go_on: &dyn Fn() -> bool) {
+    let mut events = vec![];
+    let mut typed = 0;
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '\r' | '\n' => {
+                if c == '\r' {
+                    chars.next_if_eq(&'\n');
+                }
+                events.extend([press(VK_RETURN.0, true), press(VK_RETURN.0, false)]);
+            }
+            '\t' => events.extend([press(VK_TAB.0, true), press(VK_TAB.0, false)]),
+            c if c.is_control() => {}
+            c => {
+                // Both halves of a character like 👋 go down before the first one comes up.
+                let mut units = [0; 2];
+                for down in [true, false] {
+                    events.extend(
+                        c.encode_utf16(&mut units)
+                            .iter()
+                            .map(|u| keyboard(VIRTUAL_KEY(0), *u, KEYEVENTF_UNICODE, down)),
+                    );
+                }
+            }
+        }
+        if events.len() >= 200 {
+            if !go_on() {
+                return;
+            }
+            send(&events);
+            typed += events.len() / 2;
+            if typed > 2000 {
+                catch_up(events.len() / 2, go_on);
+            }
+            events.clear();
+        }
+    }
+    if go_on() {
+        send(&events);
+    }
+}
+
+/// Waits until the program in front took this many more characters or has none left, because Windows throws
+/// input away once a program is 10,000 events behind.
+fn catch_up(characters: usize, go_on: &dyn Fn() -> bool) {
+    let mut front = GUITHREADINFO { cbSize: size_of::<GUITHREADINFO>() as u32, ..Default::default() };
+    // SAFETY: the size says how much may be written.
+    if unsafe { GetGUIThreadInfo(0, &mut front) }.is_err() {
+        return;
+    }
+    let window = if front.hwndFocus.is_invalid() { front.hwndActive } else { front.hwndFocus };
+    // A program answers when it asks for its next event, so with every answer it took one. A character is up to
+    // five of them: down, up, the character itself and what games read.
+    for _ in 0..characters * 5 {
+        // SAFETY: this message does nothing, and a program that hangs is not waited for.
+        let answer =
+            unsafe { SendMessageTimeoutW(window, WM_NULL, WPARAM(0), LPARAM(0), SMTO_ABORTIFHUNG, 2000, None) };
+        if answer.0 == 0 || !go_on() {
+            return;
+        }
+    }
+}
+
+/// False if Windows did not take all of it.
+fn send(events: &[INPUT]) -> bool {
+    // SAFETY: the size is that of one event.
+    let taken = events.is_empty() || unsafe { SendInput(events, size_of::<INPUT>() as i32) } as usize == events.len();
+    if !taken && input_desktop().as_deref() == Some(SCREEN_SAVER) {
+        wake();
+    }
+    taken
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_pixel_is_hit_exactly_on_any_arrangement() {
+        for (first, size) in [(0, 2880), (0, 1), (-1920, 4480), (-15360, 23040), (0, 32767)] {
+            for at in first..first + size {
+                // The arithmetic Windows does with the steps.
+                assert_eq!(
+                    first + ((i64::from(step(at, first, size)) * i64::from(size)) >> 16) as i32,
+                    at,
+                    "{first} {size}"
+                );
+            }
+        }
+        assert_eq!(step(i32::MIN, 0, 100), 0);
+        assert_eq!(step(i32::MAX, -5, 100), 65_535);
+        assert_eq!(step(7, 0, 0), 65_535);
+    }
+
+    #[test]
+    fn two_taps_of_a_finger_count_as_the_same_place_but_two_targets_of_a_mouse_do_not() {
+        assert!(same_place((500, 500), (540, 465), 1800, 1));
+        assert!(!same_place((500, 500), (546, 500), 1800, 1));
+        assert!(same_place((500, 500), (505, 495), 1080, 9));
+        assert!(!same_place((500, 500), (500, 520), 1080, 9));
+        assert!(!same_place((i32::MIN, 0), (i32::MAX, 0), 1080, 1));
+    }
+
+    #[test]
+    fn what_windows_did_not_take_changes_nothing() {
+        let mut held = BTreeSet::new();
+        // Nothing goes down on the lock screen, so later nothing has to come up.
+        assert!(note(&mut held, VK_A.0, true, false) && held.is_empty());
+        assert!(note(&mut held, VK_A.0, true, true) && held.contains(&VK_A.0));
+        assert!(!note(&mut held, VK_A.0, false, false) && held.contains(&VK_A.0));
+        assert!(note(&mut held, VK_A.0, false, true) && held.is_empty());
+    }
+
+    #[test]
+    fn letting_go_ends_a_drag_first_and_opens_no_menu() {
+        // Every key and whether it goes down. A button of the mouse counts as key 0.
+        let events = |keys: &[VIRTUAL_KEY], buttons: &[Button]| -> Vec<(u16, bool)> {
+            let all = ups(&keys.iter().map(|vk| vk.0).collect(), &buttons.iter().copied().collect());
+            let what = |event: &INPUT| {
+                if event.r#type != INPUT_KEYBOARD {
+                    return (0, false);
+                }
+                // SAFETY: the type says that this is a key.
+                let key = unsafe { event.Anonymous.ki };
+                (key.wVk.0, !key.dwFlags.contains(KEYEVENTF_KEYUP))
+            };
+            all.iter().map(what).collect()
+        };
+        assert_eq!(events(&[VK_CONTROL], &[Button::Left]), [(0, false), (VK_CONTROL.0, false)]);
+        assert_eq!(events(&[VK_SHIFT, VK_A], &[]), [(VK_SHIFT.0, false), (VK_A.0, false)]);
+        for menu in [VK_MENU, VK_LMENU, VK_RMENU, VK_LWIN, VK_RWIN] {
+            assert_eq!(events(&[menu], &[]), [(0xe8, true), (0xe8, false), (menu.0, false)]);
+        }
+    }
+
+    #[test]
+    fn keys_have_the_codes_of_a_real_keyboard() {
+        let cases = [
+            (VK_RETURN, 0x1c, false), (VK_ESCAPE, 0x01, false), (VK_SPACE, 0x39, false), (VK_F1, 0x3b, false),
+            (VK_F12, 0x58, false), (VK_LSHIFT, 0x2a, false), (VK_RSHIFT, 0x36, false), (VK_LCONTROL, 0x1d, false),
+            (VK_RCONTROL, 0x1d, true), (VK_LMENU, 0x38, false), (VK_RMENU, 0x38, true), (VK_LWIN, 0x5b, true),
+            (VK_RWIN, 0x5c, true), (VK_APPS, 0x5d, true), (VK_LEFT, 0x4b, true), (VK_UP, 0x48, true),
+            (VK_RIGHT, 0x4d, true), (VK_DOWN, 0x50, true), (VK_INSERT, 0x52, true), (VK_DELETE, 0x53, true),
+            (VK_HOME, 0x47, true), (VK_END, 0x4f, true), (VK_PRIOR, 0x49, true), (VK_NEXT, 0x51, true),
+            (VK_NUMPAD0, 0x52, false), (VK_NUMPAD5, 0x4c, false), (VK_MULTIPLY, 0x37, false), (VK_DIVIDE, 0x35, true),
+            (VK_NUMLOCK, 0x45, true), (VK_PAUSE, 0x45, false), (VK_SNAPSHOT, 0x37, true), (VK_SCROLL, 0x46, false),
+            (VK_CAPITAL, 0x3a, false), (VK_SHIFT, 0x2a, false), (VK_CONTROL, 0x1d, false), (VK_MENU, 0x38, false),
+            (VK_1, 0x02, false), (VK_BACK, 0x0e, false), (VK_TAB, 0x0f, false),
+        ];
+        for (vk, scan, extended) in cases {
+            assert_eq!(scan_code(vk.0), (scan, extended), "{vk:?}");
+        }
+    }
+}

@@ -4,14 +4,35 @@
 
 :root {
   color-scheme: dark;
+  scrollbar-color: #3f3f46 transparent;
+}
+
+* {
+  scrollbar-width: thin;
 }
 
 body {
-  @apply bg-zinc-950 text-zinc-100;
-  font-family:
-    'Segoe UI',
-    system-ui,
-    -apple-system,
-    sans-serif;
-  user-select: none;
+  @apply cursor-default select-none bg-ground text-sm text-ink;
+  font-family: 'Segoe UI', system-ui, sans-serif;
+}
+
+:focus-visible {
+  outline: 2px solid theme('colors.accent.DEFAULT');
+  outline-offset: 2px;
+}
+
+/* They take the focus so that a screen reader begins there. Nobody can press them. */
+[tabindex='-1']:focus-visible {
+  outline: none;
+}
+
+dialog::backdrop {
+  background: rgb(0 0 0 / 0.6);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
 }

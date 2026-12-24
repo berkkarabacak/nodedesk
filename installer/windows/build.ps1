@@ -1,82 +1,99 @@
-# Run in PowerShell 7 on x64 Windows after npm ci in apps/desktop.
+# Builds the Windows setup file. Run it on 64-bit Windows in a Git checkout,
+# after npm ci in apps/desktop.
+#
+# -SmokeTest also installs NodeDesk, starts, updates and removes it. Only the
+# build servers of GitHub may do that, because they are thrown away afterwards.
 [CmdletBinding()]
 param([switch] $SmokeTest)
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
-if (!$IsWindows -or [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture -ne 'X64') {
-    throw 'Build the x64 installer on x64 Windows.'
+if ([Environment]::OSVersion.Platform -ne 'Win32NT' -or $env:PROCESSOR_ARCHITECTURE -ne 'AMD64') {
+    throw 'Build the setup file on 64-bit Windows.'
 }
 if ($SmokeTest -and ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted')) {
-    throw 'Installation tests require a disposable GitHub-hosted Windows runner.'
+    throw 'The installation test only runs on a build server of GitHub.'
 }
 $root = (Resolve-Path "$PSScriptRoot/../..").Path
 $app = "$root/apps/desktop"
 $tauri = "$app/src-tauri"
 $stage = "$tauri/payload"
 $out = "$PSScriptRoot/dist"
-$hostDigest = '1d7fed8beecd5889dc7ff14cf9f42d6d38f37c3066c13c6c2a5f4e91847e0ccf'
-$clientDigest = '6f91d268b41ed5ca8066d9d7578dc403b8db190991ff48f00b1700465f8f7ebf'
-function Save-VerifiedAsset([string]$Url, [string]$Destination, [string]$Digest) {
-    Invoke-WebRequest -Uri $Url -OutFile $Destination -MaximumRetryCount 3 -RetryIntervalSec 5
-    if ((Get-FileHash -LiteralPath $Destination -Algorithm SHA256).Hash -ne $Digest) {
-        throw "Digest mismatch for $Url"
+$setup = "$out/NodeDesk-Setup-x64.exe"
+
+function Test-Installation {
+    $target = "$env:LOCALAPPDATA/NodeDesk"
+    $log = "$env:LOCALAPPDATA/dev.nodedesk.app/logs/nodedesk.log"
+    $run = 'HKCU:/Software/Microsoft/Windows/CurrentVersion/Run'
+    function Install {
+        # -Wait would also wait for NodeDesk, which keeps running.
+        $process = Start-Process -FilePath $setup -ArgumentList '/S' -PassThru
+        $null = $process.Handle
+        if (!$process.WaitForExit(300000) -or $process.ExitCode -ne 0) { throw 'The setup did not finish.' }
     }
+    function Wait-Until([string] $What, [scriptblock] $Test) {
+        for ($i = 0; $i -lt 60; $i++) { if (& $Test) { return }; Start-Sleep -Seconds 1 }
+        throw "This did not happen within a minute: $What"
+    }
+    if (Test-Path -LiteralPath $target) { throw 'NodeDesk is already installed here.' }
+
+    Install
+    foreach ($file in @('nodedesk.exe', 'payload/LICENSE', 'payload/THIRD_PARTY_NOTICES.md', 'payload/LIBRARIES.txt', 'payload/SOURCES.txt',
+        'payload/Voice/NodeDesk.Voice.exe', 'payload/Voice/libvosk.dll', 'payload/Voice/model/am/final.mdl', 'payload/Voice/Voice-Apache-2.0.txt')) {
+        if (!(Test-Path -LiteralPath "$target/$file" -PathType Leaf)) { throw "$file is missing after the installation." }
+    }
+    Push-Location "$target/payload/Voice"
+    try { & ./NodeDesk.Voice.exe --self-test } finally { Pop-Location }
+    if ($LASTEXITCODE -ne 0) { throw 'Voice control does not work after the installation.' }
+
+    $first = Start-Process -FilePath "$target/nodedesk.exe" -PassThru
+    Wait-Until 'NodeDesk is online' { (Test-Path -LiteralPath $log) -and (Select-String -LiteralPath $log -Pattern '  Online$' -Quiet) }
+    if ($first.HasExited) { throw 'NodeDesk ended by itself.' }
+    if (Get-Process -Name 'NodeDesk.Voice' -ErrorAction SilentlyContinue) { throw 'Voice control must wait until a person starts it.' }
+    if ((Get-ItemProperty $run).NodeDesk -ne "`"$((Get-Item "$target/nodedesk.exe").FullName)`" --background") { throw 'NodeDesk would not start with Windows.' }
+    if (!(Start-Process -FilePath "$target/nodedesk.exe" -PassThru).WaitForExit(20000)) { throw 'NodeDesk runs twice.' }
+
+    # An update closes NodeDesk, removes the files of older versions and opens it again.
+    $null = New-Item -ItemType Directory -Path "$target/payload/Old"
+    Copy-Item -LiteralPath "$env:SystemRoot/System32/PING.EXE" -Destination "$target/payload/Old"
+    $helper = Start-Process -FilePath "$target/payload/Old/PING.EXE" -ArgumentList '-n 600 127.0.0.1' -PassThru -WindowStyle Hidden
+    Install
+    if (!$first.HasExited -or !$helper.HasExited) { throw 'The update did not close NodeDesk.' }
+    if (Test-Path -LiteralPath "$target/payload/Old") { throw 'The update left files of the older version.' }
+    Wait-Until 'NodeDesk is back after the update' { Get-Process -Name nodedesk -ErrorAction SilentlyContinue }
+
+    Start-Process -FilePath "$target/uninstall.exe" -ArgumentList '/S /DELETEAPPDATA'
+    Wait-Until 'NodeDesk is removed' { !(Test-Path -LiteralPath $target) -and !(Test-Path -LiteralPath (Split-Path (Split-Path $log))) }
+    if ((Get-Item $run).GetValue('NodeDesk')) { throw 'NodeDesk would still start with Windows.' }
+    Write-Host 'Installed, started, updated and removed NodeDesk.'
 }
-if (Test-Path -LiteralPath $stage) { throw "Build from a clean checkout. Staging directory already exists at $stage" }
-$work = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString()))
+
+$version = (Get-Content "$app/package.json" -Raw | ConvertFrom-Json).version
+if ($version -ne (Get-Content "$tauri/tauri.conf.json" -Raw | ConvertFrom-Json).version) { throw 'package.json and tauri.conf.json have different versions.' }
+# With CARGO_TARGET_DIR the new file is somewhere else. An older one here must not be taken for it.
+$built = "$tauri/target/release/bundle/nsis/NodeDesk_${version}_x64-setup.exe"
+if (Test-Path -LiteralPath $built) { Remove-Item -LiteralPath $built -Force }
+$commit = git -C $root rev-parse HEAD
+if ($LASTEXITCODE -ne 0) { throw 'Build from a Git checkout.' }
+if (Test-Path -LiteralPath $stage) { throw "Another build runs or was interrupted. Delete this folder first: $stage" }
 $null = New-Item -ItemType Directory -Path $stage
 $null = New-Item -ItemType Directory -Path $out -Force
-Save-VerifiedAsset 'https://github.com/SunshineStream/Sunshine/releases/download/v2026.914.233613/Sunshine-Windows-AMD64-installer.msi' "$stage/Sunshine.msi" $hostDigest
-Save-VerifiedAsset 'https://github.com/moonlight-stream/moonlight-qt/releases/download/v6.2.0/MoonlightPortable-x64-6.2.0.zip' "$work/Moonlight.zip" $clientDigest
-Expand-Archive -LiteralPath "$work/Moonlight.zip" -DestinationPath "$work/client"
-$client = @(Get-ChildItem -LiteralPath "$work/client" -Recurse -File -Filter Moonlight.exe)
-if ($client.Count -ne 1) { throw 'Expected exactly one x64 controller executable.' }
-Copy-Item -LiteralPath $client[0].Directory.FullName -Destination "$stage/Moonlight" -Recurse
-& "$PSScriptRoot/voice.ps1" -Destination "$stage/Voice"
-Copy-Item -LiteralPath "$root/LICENSE","$root/THIRD_PARTY_NOTICES.md","$PSScriptRoot/SOURCES.txt" -Destination $stage
-$commit = git -C $root rev-parse HEAD
-if ($LASTEXITCODE -ne 0) { throw 'Expected a Git checkout' }
-Add-Content -LiteralPath "$stage/SOURCES.txt" -Value "NodeDesk source for this build https://github.com/berkkarabacak/nodedesk/tree/$commit"
-Push-Location $app
 try {
-    npm.cmd run tauri build -- --bundles nsis --config "$PSScriptRoot/bundle.json"
-    if ($LASTEXITCODE -ne 0) { throw 'Tauri build failed.' }
-} finally { Pop-Location }
-$setups = @(Get-ChildItem -LiteralPath "$tauri/target/release/bundle/nsis" -File -Filter '*x64*setup.exe')
-if ($setups.Count -ne 1) { throw 'Expected a single Windows x64 setup file.' }
-$setup = "$out/NodeDesk-Setup-x64.exe"
-Copy-Item -LiteralPath $setups[0].FullName -Destination $setup -Force
-if ((Get-Item -LiteralPath $setup).Length -lt 150MB) { throw 'Offline Windows runtime or streaming payload missing.' }
-if ($SmokeTest) {
-    $target = Join-Path $env:LOCALAPPDATA 'NodeDesk'
-    if (Test-Path -LiteralPath $target) { throw 'Test machine already has NodeDesk.' }
-    $install = Start-Process -FilePath $setup -ArgumentList '/S' -PassThru -Wait -WindowStyle Hidden
-    if ($install.ExitCode -ne 0) { throw "Setup failed with $($install.ExitCode)" }
-    foreach ($path in @('nodedesk.exe','payload/Sunshine.msi','payload/Moonlight/Moonlight.exe','payload/SOURCES.txt','payload/LICENSE',
-        'payload/Voice/NodeDesk.Voice.exe','payload/Voice/libvosk.dll','payload/Voice/model/am/final.mdl','payload/Voice/Voice-Apache-2.0.txt')) {
-        if (!(Test-Path -LiteralPath "$target/$path" -PathType Leaf)) { throw "Missing $path after installation" }
-    }
-    if ((Get-FileHash -LiteralPath "$target/payload/Sunshine.msi").Hash -ne $hostDigest) { throw 'Embedded MSI mismatch' }
-    if (Test-Path -LiteralPath "$env:ProgramFiles/Sunshine/sunshine.exe") { throw 'Host installed before consent.' }
-    Push-Location "$target/payload/Voice"
-    try {
-        & "$target/payload/Voice/NodeDesk.Voice.exe" --self-test
-        if ($LASTEXITCODE -ne 0) { throw 'Installed offline voice self-test failed' }
-    } finally { Pop-Location }
-    $ui = Start-Process -FilePath "$target/nodedesk.exe" -PassThru -WindowStyle Hidden
-    Start-Sleep -Seconds 7
-    if ($ui.HasExited) { throw "App quit at startup with $($ui.ExitCode)" }
-    if (Get-Process -Name 'NodeDesk.Voice' -ErrorAction SilentlyContinue) { throw 'Voice started before consent.' }
-    Stop-Process -Id $ui.Id
-    $msi = Start-Process -FilePath "$env:SystemRoot\System32\msiexec.exe" -ArgumentList ('/i "' + $target + '\payload\Sunshine.msi" /qn /norestart') -PassThru -Wait -WindowStyle Hidden
-    if ($msi.ExitCode -notin 0,3010) { throw "Host MSI failed with $($msi.ExitCode)" }
-    if (!(Test-Path -LiteralPath "$env:ProgramFiles/Sunshine/sunshine.exe")) { throw 'Host executable missing.' }
-    Get-Service -Name SunshineService
-    Write-Host 'Verified clean install, launch, controller files, host opt-in boundary and host MSI.'
-}
-$version = (Get-Content "$app/package.json" -Raw | ConvertFrom-Json).version
-if ($version -ne (Get-Content "$tauri/tauri.conf.json" -Raw | ConvertFrom-Json).version) { throw 'Inconsistent package version' }
+    & "$PSScriptRoot/voice.ps1" -Destination "$stage/Voice"
+    Copy-Item -LiteralPath "$root/LICENSE", "$root/LICENSE-EXCEPTION.md", "$root/THIRD_PARTY_NOTICES.md", "$PSScriptRoot/SOURCES.txt" -Destination $stage
+    Add-Content -LiteralPath "$stage/SOURCES.txt" -Encoding ascii -Value "https://github.com/berkkarabacak/nodedesk/tree/$commit"
+    node "$root/installer/licences.mjs" windows "$stage/LIBRARIES.txt"
+    if ($LASTEXITCODE -ne 0) { throw 'The licences of the libraries could not be collected.' }
+    Push-Location $app
+    try { npm.cmd run tauri build -- --bundles nsis --config "$PSScriptRoot/bundle.json" } finally { Pop-Location }
+    if ($LASTEXITCODE -ne 0) { throw 'The build failed.' }
+} finally { Remove-Item -LiteralPath $stage -Recurse -Force }
+Copy-Item -LiteralPath $built -Destination $setup -Force
+
+# Smaller means that voice control is missing, larger that something came along that does not belong there.
+$size = (Get-Item -LiteralPath $setup).Length
+if ($size -lt 40MB -or $size -gt 60MB) { throw "The setup file has an unexpected size of $size bytes." }
+if ($SmokeTest) { Test-Installation }
+
 $version | Set-Content -LiteralPath "$out/VERSION.txt" -Encoding ascii
-$hash = (Get-FileHash -LiteralPath $setup).Hash.ToLowerInvariant()
-"$hash  NodeDesk-Setup-x64.exe" | Set-Content -LiteralPath "$out/SHA256SUMS.txt" -Encoding ascii
+"$((Get-FileHash -LiteralPath $setup).Hash.ToLowerInvariant())  NodeDesk-Setup-x64.exe" | Set-Content -LiteralPath "$out/SHA256SUMS.txt" -Encoding ascii
 Copy-Item -LiteralPath "$PSScriptRoot/RELEASE.md" -Destination $out -Force

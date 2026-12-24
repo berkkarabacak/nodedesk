@@ -1,24 +1,23 @@
-## What & why
+## What and why
 
-<!-- One paragraph. Link the issue or Discussion. -->
+<!-- One paragraph. Link the issue or discussion. -->
 
 ## How
 
-<!-- Key implementation notes. Link an ADR if this changes architecture. -->
+<!-- What a reviewer should know. Link a decision in docs/adr/ if the structure changes. -->
 
-## Testing
+## Tested
 
-<!-- What did you run? Which hardware? Check all that apply: -->
+<!-- What did you run, on which devices? -->
 
-- [ ] `npm run build` passes in `apps/desktop`
-- [ ] `cargo clippy` / `cargo test` pass for `src-tauri`
-- [ ] Tested on real hardware: <!-- e.g. NVIDIA RTX 4070 host, Intel client -->
-- [ ] Upgrade path from previous release verified (if touching installer)
+- [ ] The checks for the parts I changed pass ([docs/development.md](https://github.com/berkkarabacak/nodedesk/blob/main/docs/development.md))
+- [ ] Tried on a real PC or phone: <!-- for example Windows 11 laptop with Intel graphics, Pixel 9 -->
+- [ ] A device that was added with the previous version still connects (if `crates/link` or `crates/wire` changed)
 
 ## Checklist
 
-- [ ] Keeps `main` buildable
-- [ ] UI copy passes the jargon test (no Sunshine/Moonlight/codec/ports terms in normal UI)
-- [ ] Security impact considered (see docs/security.md)
-- [ ] If it touches upstream components: followed docs/upstream.md (patch isolated + proposed upstream)
-- [ ] Docs updated if behavior changed
+- [ ] People still install NodeDesk and nothing else, and read no other product's name ([the rules](https://github.com/berkkarabacak/nodedesk/blob/main/docs/one-app.md#rules))
+- [ ] Texts are short and plain, and an error says what to do next
+- [ ] Security was considered ([docs/security.md](https://github.com/berkkarabacak/nodedesk/blob/main/docs/security.md))
+- [ ] New libraries follow [docs/upstream.md](https://github.com/berkkarabacak/nodedesk/blob/main/docs/upstream.md)
+- [ ] Documentation matches the change

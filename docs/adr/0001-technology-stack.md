@@ -1,6 +1,6 @@
 # ADR 0001: Desktop technology stack
 
-- Status: Accepted
+- Status: Accepted, partly replaced by [ADR 0002](0002-own-engine.md)
 - Date: 2026-08-30
 
 ## Context

@@ -1,0 +1,727 @@
+//! Everything the window asks for: this PC with the devices of its account, and the
+//! connection to another PC. Both use one link with one permanent key.
+
+use crate::home::Home;
+use crate::signin::{sentence, Membership};
+use crate::vault::{Vault, KEY};
+use crate::{autostart, key, log, toast, tray, window};
+use nodedesk_account::{Problem, Safe, State as Signed, Status as Account};
+use nodedesk_controls::{clipboard, desk};
+use nodedesk_host::desk::ThisPc;
+use nodedesk_host::{Host, Log};
+use nodedesk_link::{id_of, Link, Net};
+use nodedesk_viewer::{Other, Overview, Stage, Viewer, Want};
+use nodedesk_wire::{Picture, SoundFormat, SoundPacket, ToHost, MAX_CLIPBOARD};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::io::ErrorKind;
+use std::path::Path;
+use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::time::{Duration, Instant};
+use tauri::ipc::{Channel, InvokeResponseBody};
+use tauri::{AppHandle, Emitter, Manager, State};
+use tokio::time::{sleep, timeout};
+
+const STARTING: &str = "NodeDesk is still starting. Try again in a moment.";
+const STARTUP: &str =
+    "Windows did not accept this. Check that the disk is not full, or look for startup apps in the Windows settings.";
+
+/// A device that comes back this soon does not need to be announced again.
+const SHORT_BREAK: Duration = Duration::from_secs(60);
+
+type Answer<T = ()> = Result<T, String>;
+type ToPage = Channel<InvokeResponseBody>;
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Status {
+    #[serde(flatten)]
+    pub host: nodedesk_host::Status,
+    pub account: Account,
+    /// The other devices of the account.
+    pub devices: Vec<Other>,
+    pub keep_awake: bool,
+    pub start_with_windows: bool,
+    pub lid_sleeps: bool,
+}
+
+impl Status {
+    /// The name of the device that is connected now.
+    pub fn guest(&self) -> Option<&str> {
+        let id = self.host.connected.as_ref()?;
+        let other = self.devices.iter().find(|other| other.device.id == *id);
+        Some(other.map_or("A device", |other| &other.device.name))
+    }
+}
+
+/// The goodbye to a device takes a moment, but it can do nothing here any more.
+fn settled(mut host: nodedesk_host::Status, account: &Account) -> nodedesk_host::Status {
+    if !host.access || account.state != Signed::In {
+        host.connected = None;
+    }
+    host
+}
+
+struct Engine {
+    link: Link,
+    host: Host,
+    viewer: Viewer,
+}
+
+/// The two ways into the page that shows another PC.
+struct Page {
+    events: ToPage,
+    media: ToPage,
+}
+
+pub struct Remote {
+    pub home: Home,
+    app: AppHandle,
+    /// Empty until the key of this PC is found.
+    member: OnceLock<Membership>,
+    /// Empty until the network could be opened.
+    engine: OnceLock<Engine>,
+    /// Somebody can see the list of devices at the moment.
+    looking: Mutex<bool>,
+    /// A new status of the host, or nothing if something else changed.
+    news: Sender<Option<nodedesk_host::Status>>,
+    page: Mutex<Option<Page>>,
+    /// Where text goes that was copied on the other PC.
+    copied: Mutex<Option<Sender<String>>>,
+    /// Knows after a short break of the connection what was copied meanwhile.
+    seen: Arc<Mutex<Option<clipboard::Watch>>>,
+}
+
+/// A panic in one place must not take the whole app down with it.
+fn hold<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Starts everything that also runs without the window.
+pub fn start(app: &AppHandle, home: Home) {
+    let (news, inbox) = channel();
+    app.manage(Remote {
+        home,
+        app: app.clone(),
+        member: OnceLock::new(),
+        engine: OnceLock::new(),
+        looking: Mutex::new(false),
+        news,
+        page: Mutex::new(None),
+        copied: Mutex::new(None),
+        seen: Arc::default(),
+    });
+    let (teller, opener) = (app.clone(), app.clone());
+    std::thread::Builder::new().name("news".into()).spawn(move || tell(&teller, inbox)).ok();
+    tauri::async_runtime::spawn(async move { opener.state::<Remote>().open().await });
+}
+
+/// Passes on every change, in order, to the window, the icon and the person.
+fn tell(app: &AppHandle, inbox: Receiver<Option<nodedesk_host::Status>>) {
+    let remote = app.state::<Remote>();
+    let mut visits = Visits::default();
+    let (mut pause, mut signing_in, mut told) = (Duration::MAX, false, None);
+    loop {
+        let news = match inbox.recv_timeout(pause) {
+            Ok(news) => news,
+            // The taskbar did not take the icon.
+            Err(RecvTimeoutError::Timeout) => None,
+            Err(RecvTimeoutError::Disconnected) => return,
+        };
+        let (Some(member), Some(status)) = (remote.member.get(), remote.status(news)) else { continue };
+        let begins = visits.begins(status.host.connected.as_deref(), Instant::now());
+        if let Some(guest) = status.guest().filter(|_| begins) {
+            let title = format!("{guest} connected to this PC");
+            toast::show(app, &title, "It can see and control this PC until it leaves.");
+        }
+        for device in member.account.newcomers() {
+            let title = format!("{} was added to your devices", device.name);
+            toast::show(app, &title, newcomer(status.host.access));
+        }
+        let problem = status.account.problem;
+        // The person is still in the browser. Whoever said no there knows how it went.
+        let done = status.account.state == Signed::In || problem.is_some_and(|problem| problem != Problem::Cancelled);
+        if signing_in && done {
+            window::open(app);
+        }
+        // The window is usually closed, and the person finds out when they are far away.
+        let out = problem.filter(|problem| matches!(problem, Problem::Ended | Problem::Removed));
+        if let Some(problem) = out.filter(|_| out != told) {
+            toast::show(app, "Your devices cannot connect to this PC any more", &sentence(problem));
+        }
+        told = out;
+        signing_in = status.account.state == Signed::Opening;
+        pause = if tray::show(app, &status) { Duration::MAX } else { Duration::from_secs(5) };
+        app.emit("remote-changed", &status).ok();
+    }
+}
+
+/// Whoever gets into the account of the person can control this PC, so they have to hear of it.
+fn newcomer(access: bool) -> &'static str {
+    if access {
+        "It can control this PC now. If this was not you, remove it in NodeDesk and secure your Google account."
+    } else {
+        "If this was not you, remove it in NodeDesk and secure your Google account."
+    }
+}
+
+/// Remembers who was here, so that a short break is not announced as a new visit.
+#[derive(Default)]
+struct Visits {
+    now: Option<String>,
+    left: Option<(String, Instant)>,
+}
+
+impl Visits {
+    fn begins(&mut self, connected: Option<&str>, at: Instant) -> bool {
+        if self.now.as_deref() == connected {
+            return false;
+        }
+        if let Some(before) = std::mem::replace(&mut self.now, connected.map(Into::into)) {
+            self.left = Some((before, at));
+        }
+        let back = self.left.as_ref().is_some_and(|(id, left)| {
+            Some(id.as_str()) == connected && at.saturating_duration_since(*left) < SHORT_BREAK
+        });
+        connected.is_some() && !back
+    }
+}
+
+/// What the host keeps in its file. The window shows it until the host runs.
+#[derive(Deserialize)]
+#[serde(default)]
+struct Kept {
+    access: bool,
+    awake: bool,
+}
+
+impl Default for Kept {
+    fn default() -> Self {
+        Self { access: true, awake: true }
+    }
+}
+
+/// If the file cannot be read, connections that the person turned off would be on.
+fn choices_can_be_read(folder: &Path) -> Answer {
+    match std::fs::read(folder.join("devices.json")) {
+        Err(error) if error.kind() != ErrorKind::NotFound => Err(error.to_string()),
+        _ => Ok(()),
+    }
+}
+
+impl Remote {
+    /// Tries until the network can be opened. The window shows what is saved meanwhile.
+    async fn open(&self) {
+        let mut pause = Duration::from_secs(1);
+        let link = loop {
+            match self.link().await {
+                Ok(link) => break link,
+                Err(error) => log::say(&format!("Not ready yet: {error}")),
+            }
+            // Only once, and not for a problem that is gone after some seconds.
+            if pause == Duration::from_secs(8) {
+                let text = "It tries again by itself. If that does not help, check that the disk is not full and restart this PC.";
+                toast::show(&self.app, "NodeDesk could not start completely", text);
+            }
+            sleep(pause).await;
+            pause = (pause * 2).min(Duration::from_secs(60));
+        };
+        // Without the key of this PC there is no link either.
+        let Some(Membership { account, .. }) = self.member.get() else { return };
+        let viewer = Viewer::open(link.clone(), account.clone(), Arc::new(Screen(self.app.clone())));
+        let news = self.news.clone();
+        let changed = move |status| {
+            news.send(Some(status)).ok();
+        };
+        let (desk, log) = (Arc::new(ThisPc::new()), Log::new(log::say));
+        let host = Host::start(link.clone(), &self.home.data, account.clone(), desk, log, changed);
+        host.keep_awake(host.keeps_awake());
+        // The window may have been open for a while.
+        let looking = hold(&self.looking);
+        viewer.watched(*looking);
+        self.engine.set(Engine { link, host, viewer }).ok();
+        self.refresh();
+    }
+
+    async fn link(&self) -> Answer<Link> {
+        let vault = Vault(KEY.into());
+        let safe: Option<&dyn Safe> = if self.home.test { None } else { Some(&vault) };
+        let key = key::find(safe, &self.home.data.join("key")).map_err(|error| error.to_string())?;
+        // The account needs no network, so the window has it at once.
+        self.member.get_or_init(|| {
+            let member = Membership::open(&self.home, id_of(&key));
+            let (mut changes, news) = (member.account.changes(), self.news.clone());
+            tokio::spawn(async move { while changes.changed().await.is_ok() && news.send(None).is_ok() {} });
+            member
+        });
+        self.refresh();
+        choices_can_be_read(&self.home.data)?;
+        Link::open(&key, Net::Public).await
+    }
+
+    fn member(&self) -> Answer<&Membership> {
+        self.member.get().ok_or_else(|| STARTING.into())
+    }
+
+    fn engine(&self) -> Answer<&Engine> {
+        self.engine.get().ok_or_else(|| STARTING.into())
+    }
+
+    /// `None` until the key of this PC is found.
+    fn status(&self, host: Option<nodedesk_host::Status>) -> Option<Status> {
+        let account = &self.member.get()?.account;
+        let (host, overview, keep_awake) = match self.engine.get() {
+            Some(Engine { host: running, viewer, .. }) => {
+                (host.unwrap_or_else(|| running.status()), viewer.overview(), running.keeps_awake())
+            }
+            None => {
+                let file = std::fs::read(self.home.data.join("devices.json")).unwrap_or_default();
+                let kept: Kept = serde_json::from_slice(&file).unwrap_or_default();
+                // Nobody knows yet whether there is a connection to the internet.
+                let host =
+                    nodedesk_host::Status { name: account.name(), access: kept.access, online: true, connected: None };
+                (host, Overview::of(account), kept.awake)
+            }
+        };
+        Some(Status {
+            host: settled(host, &overview.account),
+            account: overview.account,
+            devices: overview.devices,
+            keep_awake,
+            start_with_windows: autostart::is_on(&self.home),
+            lid_sleeps: desk::lid_sleeps(),
+        })
+    }
+
+    /// Something changed that the host does not know about.
+    pub fn refresh(&self) {
+        self.news.send(None).ok();
+    }
+
+    /// Somebody is connected in either direction or just signing in, so NodeDesk must not end now.
+    pub fn in_use(&self) -> bool {
+        let signing_in = self.member.get().is_some_and(|member| member.account.status().state == Signed::Opening);
+        let connected = self.engine.get().is_some_and(|engine| {
+            engine.host.status().connected.is_some() || engine.viewer.connected_or_trying()
+        });
+        signing_in || connected
+    }
+
+    fn look(&self, yes: bool) {
+        let mut looking = hold(&self.looking);
+        *looking = yes;
+        if let Some(engine) = self.engine.get() {
+            engine.viewer.watched(yes);
+        }
+    }
+
+    /// Nobody looks at the window any more. Devices stay connected to this PC.
+    pub fn leave(&self) {
+        self.look(false);
+        if let Some(engine) = self.engine.get() {
+            engine.viewer.disconnect();
+        }
+    }
+
+    /// Shows the change at once and not only after the goodbye to a device.
+    async fn allow(&self, host: &Host, on: bool) {
+        tokio::join!(host.allow(on), async { self.refresh() });
+    }
+
+    pub fn switch_access(&self) {
+        let app = self.app.clone();
+        tauri::async_runtime::spawn(async move {
+            let remote = app.state::<Self>();
+            if let Some(engine) = remote.engine.get() {
+                remote.allow(&engine.host, !engine.host.status().access).await;
+            }
+            // The click has already changed the check mark, whether it worked or not.
+            remote.refresh();
+        });
+    }
+
+    /// Ends all connections within three seconds. The other sides learn why.
+    pub async fn goodbye(&self) {
+        let Some(Engine { link, host, viewer }) = self.engine.get() else { return };
+        viewer.disconnect();
+        timeout(Duration::from_millis(1500), host.stop()).await.ok();
+        timeout(Duration::from_millis(1000), link.close()).await.ok();
+    }
+
+    /// Does what this side has to do by itself when something happens on the other one.
+    fn notice(&self, event: &str) {
+        match Notice::of(event) {
+            Notice::Connected => {
+                let Some(engine) = self.engine.get() else { return };
+                let (sender, inbox) = channel();
+                *hold(&self.copied) = Some(sender);
+                let (viewer, seen) = (engine.viewer.clone(), self.seen.clone());
+                std::thread::Builder::new().name("clipboard".into()).spawn(move || share(&viewer, inbox, &seen)).ok();
+                self.refresh();
+            }
+            Notice::Copied(text) => {
+                if let Some(copied) = &*hold(&self.copied) {
+                    copied.send(text).ok();
+                }
+            }
+            Notice::Lost => *hold(&self.copied) = None,
+            Notice::Devices => self.refresh(),
+            Notice::Nothing => {}
+        }
+    }
+}
+
+/// Keeps the clipboards of both PCs the same until the connection is gone.
+fn share(viewer: &Viewer, copied_there: Receiver<String>, seen: &Mutex<Option<clipboard::Watch>>) {
+    let mut clipboard = hold(seen).take().unwrap_or_default();
+    loop {
+        match copied_there.recv_timeout(Duration::from_millis(50)) {
+            // The person sees at once whether it worked, and can simply copy again.
+            Ok(text) => _ = clipboard.set(&text),
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => {
+                *hold(seen) = Some(clipboard);
+                return;
+            }
+        }
+        // Half of a long text would look like all of it.
+        if let Some(text) = clipboard.changed().filter(|text| text.len() <= MAX_CLIPBOARD) {
+            viewer.send(ToHost::Clipboard { text });
+        }
+    }
+}
+
+#[derive(Debug, PartialEq)]
+enum Notice {
+    Connected,
+    Copied(String),
+    Lost,
+    /// Something in the list of devices is different.
+    Devices,
+    Nothing,
+}
+
+impl Notice {
+    fn of(event: &str) -> Self {
+        let event: Value = serde_json::from_str(event).unwrap_or_default();
+        let message = &event["message"];
+        match (event["e"].as_str(), event["state"].as_str(), message["t"].as_str()) {
+            (Some("account"), ..) => Self::Devices,
+            (Some("link"), Some("connected"), _) => Self::Connected,
+            (Some("link"), ..) => Self::Lost,
+            (_, _, Some("clipboard")) => Self::Copied(message["text"].as_str().unwrap_or_default().into()),
+            _ => Self::Nothing,
+        }
+    }
+}
+
+/// Hands on what comes from the other PC to the page that shows it.
+struct Screen(AppHandle);
+
+impl Screen {
+    fn media(&self, kind: u8, record: &[u8]) {
+        if let Some(page) = &*hold(&self.0.state::<Remote>().page) {
+            page.media.send(InvokeResponseBody::Raw([&[kind], record].concat())).ok();
+        }
+    }
+}
+
+/// The page knows how long a record is.
+fn without_length(record: &[u8]) -> &[u8] {
+    record.get(4..).unwrap_or_default()
+}
+
+impl Stage for Screen {
+    fn event(&self, json: String) {
+        let remote = self.0.state::<Remote>();
+        remote.notice(&json);
+        let page = hold(&remote.page);
+        if let Some(page) = &*page {
+            page.events.send(InvokeResponseBody::Json(json)).ok();
+        }
+    }
+
+    fn picture(&self, picture: Picture) {
+        self.media(1, without_length(&picture.to_bytes()));
+    }
+
+    fn sound(&self, packet: SoundPacket) {
+        self.media(2, without_length(&packet.to_bytes()));
+    }
+
+    fn sound_format(&self, format: SoundFormat) {
+        self.media(3, &serde_json::to_vec(&format).unwrap_or_default());
+    }
+
+    fn restart(&self) {
+        self.media(4, &[]);
+    }
+}
+
+#[tauri::command]
+pub async fn remote_status(remote: State<'_, Remote>) -> Answer<Status> {
+    // The key of this PC is found within milliseconds, unless something is wrong.
+    for _ in 0..100 {
+        if let Some(status) = remote.status(None) {
+            return Ok(status);
+        }
+        sleep(Duration::from_millis(30)).await;
+    }
+    Err(STARTING.into())
+}
+
+#[tauri::command]
+pub fn remote_looking(remote: State<'_, Remote>, yes: bool) {
+    remote.look(yes);
+}
+
+#[tauri::command]
+pub async fn account_sign_in(remote: State<'_, Remote>) -> Answer {
+    remote.member()?.sign_in();
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn account_cancel(remote: State<'_, Remote>) -> Answer {
+    remote.member()?.account.cancel();
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn account_sign_out(remote: State<'_, Remote>) -> Answer {
+    remote.member()?.account.sign_out();
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn device_rename(remote: State<'_, Remote>, id: String, name: String) -> Answer {
+    remote.member()?.account.rename(&id, &name).await.map_err(sentence)
+}
+
+#[tauri::command]
+pub async fn device_remove(remote: State<'_, Remote>, id: String) -> Answer {
+    remote.member()?.account.remove(&id).await.map_err(sentence)
+}
+
+#[tauri::command]
+pub async fn remote_access(remote: State<'_, Remote>, on: bool) -> Answer {
+    remote.allow(&remote.engine()?.host, on).await;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn remote_end(remote: State<'_, Remote>) -> Answer {
+    remote.engine()?.host.end_session().await;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn remote_settings(remote: State<'_, Remote>, keep_awake: bool, start_with_windows: bool) -> Answer {
+    remote.engine()?.host.keep_awake(keep_awake);
+    let mut result = Ok(());
+    if autostart::is_on(&remote.home) != start_with_windows {
+        result = autostart::set(&remote.home, start_with_windows);
+    }
+    remote.refresh();
+    result.map_err(|error| {
+        log::say(&format!("Starting with Windows could not be changed: {error}"));
+        STARTUP.into()
+    })
+}
+
+#[tauri::command]
+pub async fn remote_lid(remote: State<'_, Remote>) -> Answer {
+    let result = desk::stay_on_with_lid_closed();
+    remote.refresh();
+    result
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)] // This is how the page passes them.
+pub async fn computer_connect(
+    remote: State<'_, Remote>,
+    id: String,
+    width: u32,
+    height: u32,
+    fps: u32,
+    sound: bool,
+    events: ToPage,
+    media: ToPage,
+) -> Answer {
+    let viewer = &remote.engine()?.viewer;
+    // The last words of an old connection belong to its own page.
+    viewer.disconnect();
+    for _ in 0..100 {
+        if !viewer.connected_or_trying() {
+            break;
+        }
+        sleep(Duration::from_millis(25)).await;
+    }
+    // What was copied before the person connected stays here.
+    hold(&remote.seen).take();
+    *hold(&remote.page) = Some(Page { events, media });
+    viewer.connect(&id, Want { width, height, fps, sound });
+    Ok(())
+}
+
+// The next three are quick enough for the main thread. That saves every key and
+// every picture a detour. The page waits for one message before it sends the next.
+
+#[tauri::command]
+pub fn computer_send(remote: State<'_, Remote>, message: ToHost) -> Answer {
+    remote.engine()?.viewer.send(message);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn computer_shown(remote: State<'_, Remote>, id: u32) -> Answer {
+    remote.engine()?.viewer.shown(id);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn computer_disconnect(remote: State<'_, Remote>) -> Answer {
+    remote.engine()?.viewer.disconnect();
+    Ok(())
+}
+
+#[cfg(test)]
+pub mod tests {
+    use super::*;
+    use nodedesk_account::Device;
+    use nodedesk_viewer::{Event, Here, State as Is, Why};
+    use nodedesk_wire::ToViewer;
+    use serde_json::json;
+
+    /// A phone is connected and one other PC is on the list.
+    pub fn status() -> Status {
+        let other = |id: &str, name: &str, platform: &str, used, here| Other {
+            device: Device { id: id.into(), name: name.into(), platform: platform.into(), used },
+            here,
+        };
+        Status {
+            host: nodedesk_host::Status {
+                name: "Desk".into(),
+                access: true,
+                online: true,
+                connected: Some("b".into()),
+            },
+            account: Account { state: Signed::In, email: Some("ann@example.com".into()), problem: None },
+            devices: vec![
+                other("c", "Laptop", "windows", Some(3), Some(Here::Yes)),
+                other("b", "My phone", "android", None, None),
+            ],
+            keep_awake: true,
+            start_with_windows: false,
+            lid_sleeps: true,
+        }
+    }
+
+    #[test]
+    fn the_status_has_the_agreed_form() {
+        assert_eq!(
+            serde_json::to_value(status()).unwrap(),
+            json!({
+                "name": "Desk", "access": true, "online": true,
+                "account": { "state": "in", "email": "ann@example.com", "problem": null },
+                "devices": [
+                    { "id": "c", "name": "Laptop", "platform": "windows", "used": 3, "here": "yes" },
+                    { "id": "b", "name": "My phone", "platform": "android", "used": null, "here": null },
+                ],
+                "connected": "b",
+                "keepAwake": true, "startWithWindows": false, "lidSleeps": true,
+            })
+        );
+    }
+
+    #[test]
+    fn the_connected_device_has_a_name_even_after_it_was_removed() {
+        let mut now = status();
+        assert_eq!(now.guest(), Some("My phone"));
+        now.devices.clear();
+        assert_eq!(now.guest(), Some("A device"));
+        now.host.connected = None;
+        assert_eq!(now.guest(), None);
+    }
+
+    #[test]
+    fn nobody_is_connected_while_connections_are_off_or_this_pc_is_signed_out() {
+        let Status { mut host, mut account, .. } = status();
+        assert!(settled(host.clone(), &account).connected.is_some());
+        account.state = Signed::Out;
+        assert_eq!(settled(host.clone(), &account).connected, None);
+        account.state = Signed::In;
+        host.access = false;
+        assert_eq!(settled(host, &account).connected, None);
+    }
+
+    #[test]
+    fn records_for_the_page_come_without_their_length() {
+        let picture = Picture { id: 0x0102_0304, key: true, at: 5, data: vec![0, 0, 0, 1, 0x67] };
+        let record = picture.to_bytes();
+        assert_eq!(without_length(&record), [1, 2, 3, 4, 1, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 0, 1, 0x67]);
+        let record = SoundPacket { at: 6, data: vec![9] }.to_bytes();
+        assert_eq!(without_length(&record), [0, 0, 0, 0, 0, 0, 0, 6, 9]);
+        assert!(without_length(&[1, 2]).is_empty());
+    }
+
+    #[test]
+    fn a_visit_is_announced_once() {
+        let (mut visits, start) = (Visits::default(), Instant::now());
+        let at = |seconds| start + Duration::from_secs(seconds);
+        assert!(!visits.begins(None, at(0)));
+        assert!(visits.begins(Some("a"), at(1)));
+        assert!(!visits.begins(Some("a"), at(2)));
+        assert!(!visits.begins(None, at(100)));
+        assert!(!visits.begins(Some("a"), at(110)), "a short break");
+        assert!(visits.begins(Some("b"), at(120)), "somebody else");
+        assert!(!visits.begins(None, at(130)));
+        assert!(visits.begins(Some("b"), at(190)), "a new visit");
+    }
+
+    #[test]
+    fn events_are_understood() {
+        let of = |event: Event| Notice::of(&serde_json::to_string(&event).unwrap());
+        assert_eq!(of(Event::Link { state: Is::Connecting, why: None }), Notice::Lost);
+        assert_eq!(of(Event::Link { state: Is::Connected, why: None }), Notice::Connected);
+        assert_eq!(of(Event::Link { state: Is::Reconnecting, why: None }), Notice::Lost);
+        assert_eq!(of(Event::Link { state: Is::Ended, why: Some(Why::Off) }), Notice::Lost);
+        let text = "connected \"ended\" \u{1F642}".to_string();
+        assert_eq!(of(Event::Message { message: ToViewer::Clipboard { text: text.clone() } }), Notice::Copied(text));
+        assert_eq!(of(Event::Stats { fps: 60, ms: 5, direct: true, kbps: 900 }), Notice::Nothing);
+        let account = Account { state: Signed::Out, email: None, problem: None };
+        assert_eq!(of(Event::Account(Overview { account, name: "Desk".into(), devices: vec![] })), Notice::Devices);
+        assert_eq!(Notice::of("damaged"), Notice::Nothing);
+    }
+
+    #[test]
+    fn every_problem_is_a_finished_sentence() {
+        for text in [STARTING, STARTUP, newcomer(true), newcomer(false)] {
+            assert!(text.ends_with('.') && text.starts_with(char::is_uppercase), "{text}");
+        }
+    }
+
+    #[test]
+    fn the_file_of_the_host_is_understood() {
+        let kept = |file: &str| serde_json::from_str::<Kept>(file).unwrap();
+        assert!(kept("{}").access && kept("{}").awake);
+        let full = kept(r#"{"access":false,"awake":false}"#);
+        assert!(!full.access && !full.awake);
+    }
+
+    #[test]
+    fn choices_that_cannot_be_read_are_waited_for() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let folder = std::env::temp_dir().join(format!("nodedesk-choices-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        assert_eq!(choices_can_be_read(&folder), Ok(()), "the first start");
+        let file = folder.join("devices.json");
+        std::fs::write(&file, "{}").unwrap();
+        let other = std::fs::OpenOptions::new().read(true).share_mode(0).open(&file).unwrap();
+        assert!(choices_can_be_read(&folder).is_err(), "another program holds the file");
+        drop(other);
+        assert_eq!(choices_can_be_read(&folder), Ok(()));
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+}

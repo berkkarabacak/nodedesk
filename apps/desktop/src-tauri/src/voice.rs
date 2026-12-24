@@ -17,6 +17,7 @@ impl Status {
 #[cfg(windows)]
 static SESSION: session::Controller = session::Controller::new();
 
+/// Not async, so that a stop right after it cannot overtake it.
 #[tauri::command]
 pub fn voice_start() -> Result<(), String> {
     #[cfg(windows)]
@@ -26,7 +27,18 @@ pub fn voice_start() -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn voice_stop() -> Result<(), String> {
+pub async fn voice_stop() -> Result<(), String> {
+    // The driver of the microphone may take its time. The window must not wait for it.
+    tauri::async_runtime::spawn_blocking(stop).await.map_err(|error| error.to_string())?
+}
+
+/// Whether it listens, or is just starting or stopping.
+pub fn active() -> bool {
+    !matches!(voice_status().phase, "idle" | "error")
+}
+
+/// Returns when the microphone is closed.
+pub fn stop() -> Result<(), String> {
     #[cfg(windows)]
     { SESSION.stop() }
     #[cfg(not(windows))]
@@ -46,10 +58,11 @@ mod session {
     use super::Status;
     use std::io::{BufRead, Read};
     use std::sync::atomic::{AtomicBool, Ordering};
-    use std::sync::{Arc, Mutex};
+    use std::sync::{Arc, Mutex, MutexGuard, TryLockError};
     use std::thread::{self, JoinHandle};
 
     pub(super) const FAILED: &str = "Voice control stopped unexpectedly. Start again to retry.";
+    const STOPPING: &str = "Voice control is still stopping. Try again in a moment.";
 
     pub(super) struct State {
         cancelled: AtomicBool,
@@ -80,11 +93,20 @@ mod session {
             Self(Mutex::new(None))
         }
 
+        /// `None` while a stop waits for the microphone. The window must not wait with it.
+        fn slot(&self) -> Option<MutexGuard<'_, Option<Worker>>> {
+            match self.0.try_lock() {
+                Ok(slot) => Some(slot),
+                Err(TryLockError::Poisoned(e)) => Some(e.into_inner()),
+                Err(TryLockError::WouldBlock) => None,
+            }
+        }
+
         pub(super) fn start(
             &self,
             listen: impl FnOnce(&State) -> Result<(), String> + Send + 'static,
         ) -> Result<(), String> {
-            let mut slot = self.0.lock().map_err(|_| FAILED)?;
+            let mut slot = self.slot().ok_or(STOPPING)?;
             if slot.as_ref().is_some_and(|w| !w.thread.is_finished()) {
                 return Err("Voice control is already running.".into());
             }
@@ -105,7 +127,7 @@ mod session {
         }
 
         pub(super) fn status(&self) -> Status {
-            let slot = self.0.lock().unwrap_or_else(|e| e.into_inner());
+            let Some(slot) = self.slot() else { return Status { phase: "error", message: STOPPING.into() } };
             match slot.as_ref() {
                 None => Status::new("idle"),
                 Some(w) => w.state.status.lock().unwrap_or_else(|e| e.into_inner()).clone(),
@@ -175,13 +197,36 @@ mod session {
             controller.start(|_| Ok(())).unwrap();
             controller.stop().unwrap();
         }
+
+        #[test]
+        fn a_microphone_that_hangs_holds_up_only_the_stop() {
+            let controller = Arc::new(Controller::new());
+            let (tell, stopping) = std::sync::mpsc::channel();
+            let (release, hangs) = std::sync::mpsc::channel::<()>();
+            controller.start(move |state| {
+                while !state.cancelled() {
+                    thread::park_timeout(std::time::Duration::from_millis(2));
+                }
+                tell.send(()).unwrap();
+                hangs.recv_timeout(std::time::Duration::from_secs(5)).ok();
+                Ok(())
+            }).unwrap();
+            let other = controller.clone();
+            let stop = thread::spawn(move || other.stop());
+            stopping.recv().unwrap();
+            assert_eq!(controller.status().message, STOPPING);
+            assert_eq!(controller.start(|_| Ok(())), Err(STOPPING.into()));
+            drop(release);
+            stop.join().unwrap().unwrap();
+            assert_eq!(controller.status().phase, "idle");
+        }
     }
 }
 
 #[cfg(windows)]
 mod win {
     use super::{session::{event, State, FAILED}, Status};
-    use crate::sharing::audio::Capture;
+    use crate::microphone::Capture;
     use std::io::{BufReader, Write};
     use std::os::windows::process::CommandExt;
     use std::process::{Child, Command, Stdio};

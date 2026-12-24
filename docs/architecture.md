@@ -1,42 +1,48 @@
 # Architecture
 
-The [desktop app](../apps/desktop/) combines a React and TypeScript interface with a Rust core in Tauri 2. [App.tsx](../apps/desktop/src/App.tsx) selects the initial screen. A Windows installation opens the personal screen with Windows Remote Desktop and My computers. The browser development build uses a mock backend for the LAN interface.
+NodeDesk is one app per device. The PC app can be controlled and can control other PCs. The phone app controls PCs. The rules and the contracts between the parts are in [one-app.md](one-app.md). This page shows how a connection runs through the code.
 
-## Voice control in a Windows session
+## Signing in
 
-[Voice.tsx](../apps/desktop/src/Voice.tsx) requests start, stop and status. The [Rust worker](../apps/desktop/src-tauri/src/voice.rs) holds the global stop shortcut and captures 16 kHz mono PCM16 with WinMM. It pipes 20 ms frames to a per-session [Windows helper](../apps/desktop/voice/) in the installed payload. Only fixed phase names come back. The helper uses the bundled Vosk grammar, an independent dictation recognizer, Windows speech synthesis and UI Automation. Recognition is gated during spoken feedback. Confirmed notes go to Documents. The helper exits when its input pipe closes.
+1. The person allows it once: on the PC in the browser, on the phone on a sheet of Android. [`Account`](../crates/account/src/lib.rs) then has a pass for one hidden folder in the Google Drive of the person.
+2. The folder has one empty file for each device. Its properties are the entry: id, name, kind of device. `Account` writes the entry of this device and reads all others.
+3. Every device reads the list again now and then, and more often while somebody looks at it. The last list is saved in `account.json`.
 
-This feature runs in the current interactive Windows session. With native RDP redirection, the remote instance receives headset audio as a Windows recording device. There is no new remote command endpoint.
+Nothing about a connection goes through Google. The list only says which ids belong to the same person.
 
-## Four connection paths
+## A connection
 
-| Mode | Sign-in and discovery | Approval | Session |
-| --- | --- | --- | --- |
-| Windows Remote Desktop | Direct name, private IPv4 or selected account device | Windows checks the login and resource requests | The Windows Remote Desktop client owns the session |
-| My computers | Tailscale lists eligible Windows peers on the same personal account | The host approves a four-digit PIN once per pairing | Moonlight connects to Sunshine over the private network |
-| Internet support | An invitation joins two clients through a relay | Both compare a verification number, then the host grants one session | Screen sharing runs in the web view with optional Windows input |
-| Advanced LAN | UDP discovery, saved hosts and manual addresses | Desktop pairing and optional agent authorization are separate | Sunshine and Moonlight handle video. The optional agent handles management actions. |
+```text
+phone                                               PC
+-----                                               --
+Viewer::connect ── permanent id of the PC ────────► Host: is this device in the list of the account?
+        ◄────────────── welcome: name, screens ──── serve
+                                                    ├─ pictures thread: Pacer says "now"
+decoder ◄───────────── one H.264 picture ────────── │   Screen::next reads and encodes the newest content
+        ── ack ───────────────────────────────────► │   Pacer learns how fast the link is
+touch, keys ── input ─────────────────────────────► ├─ hands thread: Controls, pointer shape, clipboard
+speaker ◄───────────── AAC packets ──────────────── └─ sound thread
+```
 
-### Windows Remote Desktop
+- **The newest picture always wins.** The PC reads its screen only when the link has room, so nothing waits in a queue. [`Pacer`](../crates/wire/src/pacer.rs) measures what gets through and sets the bitrate.
+- **A still screen costs nothing.** After the last change the picture is sent a few more times, each sharper, and then not at all.
+- **The viewer draws the pointer.** Its position and shape are separate small messages, so it moves smoothly even when pictures are slow.
+- **A lost connection comes back by itself** for one minute. Clicks and keys from that time are dropped, because they were meant for a screen that is gone.
 
-[RemoteDesktop.tsx](../apps/desktop/src/RemoteDesktop.tsx) submits a direct address or a Tailscale device ID and two explicit resource choices to [rdp.rs](../apps/desktop/src-tauri/src/rdp.rs). Direct names resolve to a private IPv4 address before writing the temporary profile. The other route refreshes the same-account device list. Both launch the Windows system client with a generated profile containing the resolved IP, never a password. Windows handles sign-in, redirection and disconnection. This path does not install components, start a host service or depend on a Moonlight pairing.
+## Threads and blocking
 
-### My computers
+The link runs in an async runtime. Everything that talks to Windows about the screen, input and sound runs on ordinary threads, one each per connection, and talks to the runtime through channels. They end when their channel closes. `Host` waits for them before the next device gets in, so that no key stays pressed.
 
-[Personal.tsx](../apps/desktop/src/Personal.tsx) calls [personal.rs](../apps/desktop/src-tauri/src/personal.rs) with a device ID. The Rust side refreshes the account and finds the eligible online peer before a connection. NodeDesk remembers a successful pairing using both device IDs and the remote private address. The host checks a single pending request against eligible peers when NodeDesk manages PIN approval.
+## The PC app
 
-[Sunshine](../apps/desktop/src-tauri/src/sunshine.rs) runs as a separate Windows service. [Moonlight](../apps/desktop/src-tauri/src/moonlight.rs) runs as a separate controller process. The host trusts its paired client certificates. The saved device entry alone cannot authorize control. [Display recovery](../apps/desktop/src-tauri/src/headless.rs) can activate an installed virtual display if the host has no active screen.
+[`apps/desktop/src-tauri`](../apps/desktop/src-tauri/) is a Tauri 2 app. `remote.rs` connects the window's commands with `crates/account`, `crates/host` and `crates/viewer`, which share one `Link` and one key. `signin.rs` opens the browser for signing in. The window in [`apps/desktop/src`](../apps/desktop/src/) is React. It shows another PC with the video decoder of the browser runtime that belongs to Windows.
 
-[Sharing.tsx](../apps/desktop/src/Sharing.tsx) handles the separate approval for text and microphone sharing. The [session manager](../apps/desktop/src-tauri/src/sharing/mod.rs) checks the selected Tailscale peer, saved pairing and Moonlight process on the controller and the local Sunshine streaming status on the host. The [encrypted transport](../apps/desktop/src-tauri/src/sharing/wire.rs) carries plain text in both directions and 16 kHz mono PCM from controller to host. Windows clipboard and audio handles stay on one worker thread per PC. The bounded queues close on cancellation or loss of the peer. See [session limits and permissions](security.md#clipboard-and-microphone-sharing).
+Voice control is separate: [`voice.rs`](../apps/desktop/src-tauri/src/voice.rs) runs the helper in [`apps/desktop/voice`](../apps/desktop/voice/).
 
-### Internet support
+## The phone app
 
-The [support interface](../apps/desktop/src/support/) handles the invitation, verification, capture and session lifetime. The [relay](../services/relay/relay.py) forwards messages between the participants. The [Windows bridge](../apps/desktop/src-tauri/src/assistance.rs) handles approved input. This path does not require the personal pairing or agent code. See [Internet support](internet-support.md) for session limits and deployment.
+[`apps/android/core`](../apps/android/core/) is the native half: `crates/account` and `crates/viewer`, the phone's video decoder writing straight to the display surface, and sound. [`apps/android/app`](../apps/android/app/) is the Kotlin half: pages, touch, keyboard, and asking Android for the pass to the account.
 
-### Advanced LAN
+## Testing without devices
 
-[Discovery](../apps/desktop/src-tauri/src/discovery.rs) locates nearby computers. The [agent](../apps/desktop/src-tauri/src/agent.rs) and [client](../apps/desktop/src-tauri/src/client.rs) handle optional management functions, including metrics, file transfer, power and terminal requests. Enabling personal access alone does not start the LAN agent. Existing LAN settings remain independent.
-
-## Boundaries
-
-Read the [security model](security.md) before changing any access decision. The [networking guide](networking.md) describes reachability and pairing. [ADR 0001](adr/0001-technology-stack.md) covers the original platform choice. See the [upstream policy](upstream.md) before modifying a bundled component.
+[`crates/host/tests/whole.rs`](../crates/host/tests/whole.rs) runs real viewers against a real host with a pretended PC, all signed in to a pretended Google. [`crates/host/examples`](../crates/host/examples/) has a PC and a viewer without windows. See [testing.md](testing.md).

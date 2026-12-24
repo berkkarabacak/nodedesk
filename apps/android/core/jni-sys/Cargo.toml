@@ -1,0 +1,15 @@
+[package]
+name = "jni-sys"
+version = "0.4.1"
+description = "Rust definitions corresponding to jni.h, with a repair by NodeDesk"
+authors = ["Steven Fackler <sfackler@gmail.com>", "Robert Bragg <robert@sixbynine.org>"]
+repository = "https://github.com/jni-rs/jni-sys"
+license = "MIT OR Apache-2.0"
+edition = "2021"
+publish = false
+
+[lib]
+name = "jni_sys"
+
+[dependencies]
+jni-sys-macros = "0.4.1"

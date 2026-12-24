@@ -1,0 +1,565 @@
+//! What a NodeDesk viewer does, the same on the phone and on the PC: it knows
+//! which PCs of the account are there, connects to one, comes back after a
+//! lost connection and reports what happens as JSON events.
+//!
+//! The platform supplies a [`Stage`] that shows pictures and plays sound.
+
+mod overview;
+
+pub use overview::{Here, Other, Overview};
+
+use nodedesk_account::Account;
+use nodedesk_link::{ConnectError, Link, Reader, Session, Writer};
+use nodedesk_wire::{
+    frame, parse, End, Pace, Picture, Quality, SoundFormat, SoundPacket, ToHost, ToViewer, PICTURES,
+    SOUND, VERSION,
+};
+use overview::Watch;
+use serde::Serialize;
+use std::collections::VecDeque;
+use std::future::Future;
+use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
+use tokio::sync::mpsc;
+use tokio::task::{JoinHandle, JoinSet};
+use tokio::time::{interval, sleep, timeout, MissedTickBehavior};
+
+/// How long to look for a PC that was never reached.
+const FIRST_TRY: Duration = Duration::from_secs(20);
+/// How long to look for a PC after a lost connection.
+const COME_BACK: Duration = Duration::from_secs(60);
+/// A PC takes up to eight seconds to find out about a device that signed in just now.
+const ANSWER: Duration = Duration::from_secs(10);
+/// How long one try to connect may take.
+const TRY: Duration = Duration::from_secs(12);
+/// Tries that got no answer wait longer and longer before they knock again,
+/// so another one starts beside them.
+const NEXT_TRY: Duration = Duration::from_secs(3);
+/// After so many seconds in which the PC said nothing, a new connection is
+/// made. An old one can stay blocked for much longer than the network was gone.
+const DEAD: u32 = 4;
+
+/// Shows what arrives. Every method is called from network threads and must return quickly.
+pub trait Stage: Send + Sync + 'static {
+    /// An [`Event`] as JSON.
+    fn event(&self, json: String);
+    /// The pictures start again with a key picture.
+    fn restart(&self);
+    /// Answer with [`Viewer::shown`] once the picture is on the screen.
+    fn picture(&self, picture: Picture);
+    /// Comes before the first packet and again whenever the format changes.
+    fn sound_format(&self, format: SoundFormat);
+    fn sound(&self, packet: SoundPacket);
+}
+
+/// What the screen of this viewer can use.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Want {
+    /// The largest picture, in pixels.
+    pub width: u32,
+    pub height: u32,
+    pub fps: u32,
+    pub sound: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum State {
+    Connecting,
+    Connected,
+    Reconnecting,
+    Ended,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Why {
+    /// The person left.
+    Closed,
+    Unreachable,
+    NoInternet,
+    /// The PC does not know this device.
+    Removed,
+    OldVersion,
+    Off,
+    Replaced,
+    EndedThere,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "e", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Event {
+    /// Comes at the beginning and after every change.
+    Account(Overview),
+    Link {
+        state: State,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        why: Option<Why>,
+    },
+    Message { message: ToViewer },
+    /// Once a second while connected. `ms` is the time to the PC and back.
+    Stats { fps: u32, ms: u32, direct: bool, kbps: u32 },
+}
+
+enum Order {
+    Say(ToHost),
+    Leave,
+}
+
+struct Running {
+    orders: mpsc::UnboundedSender<Order>,
+    task: JoinHandle<()>,
+}
+
+struct Inner {
+    begun: Instant,
+    link: Link,
+    account: Account,
+    watch: Watch,
+    stage: Arc<dyn Stage>,
+    running: Mutex<Option<Running>>,
+    pictures: Mutex<Pictures>,
+    shown: AtomicU32,
+    received: AtomicU32,
+}
+
+/// The pictures of this connection.
+#[derive(Default)]
+struct Pictures {
+    newest: u32,
+    shown: u32,
+    /// How fast those came in that were not shown yet.
+    paces: VecDeque<(u32, Pace)>,
+}
+
+/// Cheap to clone. All methods except the async ones return at once.
+#[derive(Clone)]
+pub struct Viewer(Arc<Inner>);
+
+/// A panic in one place must not take the whole app down with it.
+fn hold<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl Viewer {
+    /// Must be called inside the runtime, and works for as long as that runs.
+    pub fn open(link: Link, account: Account, stage: Arc<dyn Stage>) -> Self {
+        let viewer = Self(Arc::new(Inner {
+            begun: Instant::now(),
+            link,
+            account,
+            watch: Watch::default(),
+            stage,
+            running: Mutex::new(None),
+            pictures: Mutex::default(),
+            shown: AtomicU32::new(0),
+            received: AtomicU32::new(0),
+        }));
+        tokio::spawn(viewer.clone().report());
+        tokio::spawn(viewer.clone().ask());
+        viewer
+    }
+
+    /// Somebody looks at the list of devices, or does not any more.
+    pub fn watched(&self, yes: bool) {
+        self.0.account.watched(yes);
+        self.0.watch.look(yes);
+    }
+
+    /// Leaves the current PC, if any, and connects to this one. Must be called inside the runtime.
+    pub fn connect(&self, id: &str, want: Want) {
+        let mut running = hold(&self.0.running);
+        let before = running.take();
+        let (orders, inbox) = mpsc::unbounded_channel();
+        let run = Run {
+            viewer: self.clone(),
+            id: id.to_string(),
+            wish: Wish { want, quality: Quality::Auto, display: None, paused: false },
+            inbox,
+        };
+        let task = tokio::spawn(async move {
+            // The old connection says its last word before the new one says its first.
+            if let Some(Running { orders, mut task }) = before {
+                orders.send(Order::Leave).ok();
+                if timeout(Duration::from_secs(2), &mut task).await.is_err() {
+                    task.abort();
+                }
+            }
+            run.go().await;
+        });
+        *running = Some(Running { orders, task });
+    }
+
+    /// Sends a message to the PC. Without a connection only settings are remembered.
+    pub fn send(&self, mut message: ToHost) {
+        if let ToHost::Input { at, .. } = &mut message {
+            // Zero would mean that the time is not known.
+            *at = (self.0.begun.elapsed().as_millis() as u32).max(1);
+        }
+        if let Some(running) = &*hold(&self.0.running) {
+            running.orders.send(Order::Say(message)).ok();
+        }
+    }
+
+    /// The picture with this id is on the screen, and so is everything before it.
+    pub fn shown(&self, id: u32) {
+        let mut sum = Pace::default();
+        {
+            let mut pictures = hold(&self.0.pictures);
+            // A late one from the connection before.
+            if id > pictures.newest {
+                return;
+            }
+            pictures.shown = pictures.shown.max(id);
+            while let Some((_, pace)) = pictures.paces.pop_front_if(|(n, _)| *n <= id) {
+                sum = sum.and(pace);
+            }
+        }
+        self.0.shown.fetch_add(1, Relaxed);
+        self.send(ToHost::Ack { id, bytes: sum.bytes, micros: sum.time.as_micros() as u32 });
+    }
+
+    fn arrived(&self, id: u32, pace: Pace) {
+        let mut pictures = hold(&self.0.pictures);
+        pictures.newest = id;
+        pictures.paces.push_back((id, pace));
+    }
+
+    pub fn disconnect(&self) {
+        if let Some(running) = &*hold(&self.0.running) {
+            running.orders.send(Order::Leave).ok();
+        }
+    }
+
+    pub fn connected_or_trying(&self) -> bool {
+        hold(&self.0.running).as_ref().is_some_and(|r| !r.task.is_finished())
+    }
+
+    /// This device is on another network now or has one again. If `other` is false, something is different about the
+    /// one it had, for example its address. Windows needs none of this, the link sees it there by itself.
+    pub async fn network_changed(&self, other: bool) {
+        if other {
+            self.0.link.renew().await;
+        } else {
+            self.0.link.network_changed().await;
+        }
+        self.0.account.refresh();
+        self.0.watch.again();
+    }
+
+    fn tell(&self, event: Event) {
+        // These types always serialize.
+        self.0.stage.event(serde_json::to_string(&event).unwrap_or_default());
+    }
+}
+
+/// What the person chose. It stays the same when the connection comes back.
+struct Wish {
+    want: Want,
+    quality: Quality,
+    display: Option<u32>,
+    paused: bool,
+}
+
+impl Wish {
+    fn note(&mut self, message: &ToHost) {
+        match message {
+            ToHost::Size { width, height } => (self.want.width, self.want.height) = (*width, *height),
+            ToHost::Sound { on } => self.want.sound = *on,
+            ToHost::Quality { level } => self.quality = *level,
+            ToHost::Display { id } => self.display = Some(*id),
+            ToHost::Pause { on } => self.paused = *on,
+            _ => {}
+        }
+    }
+
+    fn hello(&self, account: &Account, again: bool) -> ToHost {
+        ToHost::Hello {
+            version: VERSION,
+            name: account.name(),
+            platform: account.me().platform.clone(),
+            width: self.want.width,
+            height: self.want.height,
+            fps: self.want.fps,
+            sound: self.want.sound,
+            again,
+        }
+    }
+
+    /// What a new connection must be told on top of the greeting.
+    fn rest(&self) -> Vec<ToHost> {
+        let mut out = vec![];
+        if self.quality != Quality::Auto {
+            out.push(ToHost::Quality { level: self.quality });
+        }
+        if let Some(id) = self.display {
+            out.push(ToHost::Display { id });
+        }
+        if self.paused {
+            out.push(ToHost::Pause { on: true });
+        }
+        out
+    }
+}
+
+struct Run {
+    viewer: Viewer,
+    id: String,
+    wish: Wish,
+    inbox: mpsc::UnboundedReceiver<Order>,
+}
+
+enum Outcome {
+    Final(Why),
+    /// Worth another try. The reason counts if nothing helps.
+    Again(Why),
+}
+
+/// Stops a helper task when the connection it belongs to is over.
+struct Helper(JoinHandle<()>);
+
+impl Drop for Helper {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
+impl Run {
+    async fn go(mut self) {
+        self.state(State::Connecting, None);
+        let mut since = Instant::now();
+        let mut again = false;
+        let mut pause = Duration::from_millis(300);
+        let why = loop {
+            if !self.viewer.signed_in() {
+                break Why::Closed;
+            }
+            let mut connected = false;
+            let outcome = self.once(again, &mut connected).await;
+            if connected {
+                since = Instant::now();
+                again = true;
+                pause = Duration::from_millis(300);
+            }
+            let patience = if again { COME_BACK } else { FIRST_TRY };
+            match outcome {
+                Outcome::Final(why) => break why,
+                Outcome::Again(why) if since.elapsed() >= patience => break why,
+                Outcome::Again(_) => {}
+            }
+            if again {
+                self.state(State::Reconnecting, None);
+            }
+            if self.unless_left(sleep(pause)).await.is_none() {
+                break Why::Closed;
+            }
+            pause = (pause * 2).min(Duration::from_secs(4));
+        };
+        self.state(State::Ended, Some(why));
+        if why == Why::Removed {
+            // Perhaps this device itself was removed.
+            self.viewer.0.account.refresh();
+        }
+    }
+
+    fn state(&self, state: State, why: Option<Why>) {
+        self.viewer.tell(Event::Link { state, why });
+        self.viewer.0.watch.connected((state == State::Connected).then_some(self.id.as_str()));
+    }
+
+    /// Waits for `future`. `None` if the person left in the meantime. Clicks
+    /// and keys are dropped here: they were meant for a screen that is gone.
+    async fn unless_left<T>(&mut self, future: impl Future<Output = T>) -> Option<T> {
+        tokio::pin!(future);
+        loop {
+            tokio::select! {
+                value = &mut future => return Some(value),
+                order = self.inbox.recv() => match order {
+                    Some(Order::Say(message)) => self.wish.note(&message),
+                    Some(Order::Leave) | None => return None,
+                },
+            }
+        }
+    }
+
+    /// One connection from beginning to end. `again` if the person did not ask for it just now.
+    async fn once(&mut self, again: bool, connected: &mut bool) -> Outcome {
+        let search = search(self.viewer.0.link.clone(), self.id.clone());
+        let found = self.unless_left(timeout(TRY, search)).await;
+        let (session, mut out, mut inn) = match found {
+            None => return Outcome::Final(Why::Closed),
+            Some(Ok(Ok(parts))) => parts,
+            Some(Ok(Err(ConnectError::Refused(why)))) => return outcome(Some(why)),
+            Some(Ok(Err(ConnectError::NoInternet))) => return Outcome::Again(Why::NoInternet),
+            Some(Ok(Err(ConnectError::Unreachable)) | Err(_)) => return Outcome::Again(Why::Unreachable),
+        };
+        let hello = frame(&self.wish.hello(&self.viewer.0.account, again));
+        let first = self
+            .unless_left(async {
+                out.send(&hello).await.ok();
+                timeout(ANSWER, inn.next()).await
+            })
+            .await;
+        let welcome = match first {
+            None => {
+                session.end(End::Closed);
+                return Outcome::Final(Why::Closed);
+            }
+            Some(Ok(Ok(record))) => parse::<ToViewer>(&record),
+            Some(Ok(Err(_))) => return ended(&session).await,
+            Some(Err(_)) => None,
+        };
+        let Some(message @ ToViewer::Welcome { .. }) = welcome else {
+            session.end(End::Closed);
+            return Outcome::Again(Why::Unreachable);
+        };
+        *connected = true;
+        *hold(&self.viewer.0.pictures) = Pictures::default();
+        let (viewer, id) = (self.viewer.clone(), self.id.clone());
+        // Saving takes a moment that the first picture should not wait for.
+        tokio::task::spawn_blocking(move || viewer.0.account.used(&id));
+        self.viewer.0.stage.restart();
+        self.state(State::Connected, None);
+        self.viewer.tell(Event::Message { message });
+        for message in self.wish.rest() {
+            out.send(&frame(&message)).await.ok();
+        }
+        let _media = Helper(tokio::spawn(media(self.viewer.clone(), session.clone())));
+        self.talk(&session, &mut out, &mut inn).await
+    }
+
+    async fn talk(&mut self, session: &Session, out: &mut Writer, inn: &mut Reader) -> Outcome {
+        let mut second = interval(Duration::from_secs(1));
+        second.set_missed_tick_behavior(MissedTickBehavior::Delay);
+        second.tick().await;
+        self.viewer.0.shown.store(0, Relaxed);
+        self.viewer.0.received.store(0, Relaxed);
+        let mut measured = Instant::now();
+        // The seconds in which the PC said nothing.
+        let (mut heard, mut quiet) = (session.heard(), 0);
+        loop {
+            tokio::select! {
+                order = self.inbox.recv() => match order {
+                    Some(Order::Say(message)) => {
+                        self.wish.note(&message);
+                        if out.send(&frame(&message)).await.is_err() {
+                            return ended(session).await;
+                        }
+                    }
+                    Some(Order::Leave) | None => {
+                        session.end(End::Closed);
+                        return Outcome::Final(Why::Closed);
+                    }
+                },
+                record = inn.next() => match record {
+                    Ok(record) => match parse::<ToViewer>(&record) {
+                        Some(ToViewer::Alive | ToViewer::Unknown) | None => {}
+                        Some(message) => self.viewer.tell(Event::Message { message }),
+                    },
+                    Err(_) => return ended(session).await,
+                },
+                _ = second.tick() => {
+                    let seconds = measured.elapsed().as_secs_f64().max(0.1);
+                    measured = Instant::now();
+                    let per_second = |count: &AtomicU32| f64::from(count.swap(0, Relaxed)) / seconds;
+                    let way = session.way();
+                    self.viewer.tell(Event::Stats {
+                        fps: per_second(&self.viewer.0.shown).round() as u32,
+                        ms: way.trip.as_millis() as u32,
+                        direct: way.direct,
+                        kbps: (per_second(&self.viewer.0.received) * 8.0 / 1000.0).round() as u32,
+                    });
+                    let before = std::mem::replace(&mut heard, session.heard());
+                    quiet = if heard == before && !self.wish.paused { quiet + 1 } else { 0 };
+                    if quiet >= DEAD {
+                        session.end(End::Closed);
+                        return Outcome::Again(Why::Unreachable);
+                    }
+                    if !self.wish.paused {
+                        // The PC says something back.
+                        let id = hold(&self.viewer.0.pictures).shown;
+                        out.send(&frame(&ToHost::Ack { id, bytes: 0, micros: 0 })).await.ok();
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Looks for a PC. While a try gets no answer, another one starts beside it.
+async fn search(link: Link, id: String) -> Result<(Session, Writer, Reader), ConnectError> {
+    let mut tries = JoinSet::new();
+    let mut next = interval(NEXT_TRY);
+    loop {
+        tokio::select! {
+            _ = next.tick() => {
+                let (link, id) = (link.clone(), id.clone());
+                tries.spawn(async move { link.connect(&id).await });
+            }
+            Some(result) = tries.join_next() => match result {
+                Ok(Ok(found)) => return Ok(found),
+                Ok(Err(why @ ConnectError::Refused(_))) => return Err(why),
+                Ok(Err(why)) if tries.is_empty() => return Err(why),
+                _ => {}
+            }
+        }
+    }
+}
+
+/// Reads why the other side ended the connection.
+async fn ended(session: &Session) -> Outcome {
+    // A stream breaks a moment before the reason is known.
+    let reason = timeout(Duration::from_secs(15), session.ended()).await.unwrap_or(None);
+    session.end(End::Closed);
+    outcome(reason)
+}
+
+fn outcome(reason: Option<End>) -> Outcome {
+    match reason {
+        Some(End::Removed) => Outcome::Final(Why::Removed),
+        Some(End::OldVersion) => Outcome::Final(Why::OldVersion),
+        Some(End::Off) => Outcome::Final(Why::Off),
+        Some(End::Replaced) => Outcome::Final(Why::Replaced),
+        Some(End::EndedThere) => Outcome::Final(Why::EndedThere),
+        // NodeDesk or the PC restarts, or the network is gone.
+        Some(End::Closing | End::Closed) | None => Outcome::Again(Why::Unreachable),
+    }
+}
+
+/// Passes on pictures and sound until the connection ends.
+async fn media(viewer: Viewer, session: Session) {
+    let mut readers: Vec<Helper> = vec![];
+    while let Ok((kind, reader)) = session.next_stream().await {
+        readers.retain(|r| !r.0.is_finished());
+        readers.push(Helper(tokio::spawn(listen(viewer.clone(), kind, reader))));
+    }
+}
+
+async fn listen(viewer: Viewer, kind: u8, mut reader: Reader) {
+    let stage = &viewer.0.stage;
+    if kind == SOUND {
+        match reader.next().await.ok().and_then(|record| parse(&record)) {
+            Some(format) => stage.sound_format(format),
+            None => return,
+        }
+    }
+    while let Ok((record, pace)) = reader.measured().await {
+        viewer.0.received.fetch_add(record.len() as u32, Relaxed);
+        match kind {
+            PICTURES => match Picture::from_body(&record) {
+                Some(picture) => {
+                    viewer.arrived(picture.id, pace);
+                    stage.picture(picture);
+                }
+                None => return,
+            },
+            SOUND => match SoundPacket::from_body(&record) {
+                Some(packet) => stage.sound(packet),
+                None => return,
+            },
+            // A newer PC may send more. It is read and dropped so that nothing blocks.
+            _ => {}
+        }
+    }
+}

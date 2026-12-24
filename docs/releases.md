@@ -1,24 +1,82 @@
-# Release checklist
+# Releasing a version
 
-## Source and distribution
+A release has three files. Their names never change, because the website and people's bookmarks point to them:
 
-- `main` is the current development tree. The website deploys from `website/` on this branch.
-- `preview/windows-setup` is the Windows integration branch. Run the full packaging and service checks there before promoting changes to `main`.
-- Use [release tags](https://github.com/berkkarabacak/nodedesk/releases) to identify the exact source that produced a published download. The current [Windows preview](https://github.com/berkkarabacak/nodedesk/releases/tag/v1.8.0-preview.1) is separate from the older [1.3.0 packages](https://github.com/berkkarabacak/nodedesk/releases/tag/v1.3.0). GitHub’s latest stable download can point to that older version.
-- Ship installers and archives as GitHub Release assets. Keep generated payloads, local service state and credentials out of Git.
+- `NodeDesk-Setup-x64.exe` for Windows
+- `NodeDesk-Android.apk` for Android
+- `SHA256SUMS.txt` with the checksums of both
 
-## Windows preview
+Every new version goes to the GitHub releases, with both apps and a description, because people install it from there. Both apps are released together with the same version. They can talk to older versions as long as the names of the connections in [`crates/link`](../crates/link/src/lib.rs) stay the same. If a change breaks that, raise the number at the end of the name. People then read that one of their devices is too old.
 
-1. Set a new preview version in `apps/desktop/package.json`, the npm lockfile, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and the Cargo lockfile. The format is `1.8.0-preview.2`, for example. Never reuse a published tag.
-2. Review [upstream sources and licenses](upstream.md), the [installer inputs](../installer/windows/SOURCES.txt), [third-party notices](../THIRD_PARTY_NOTICES.md) and [release notes](../installer/windows/RELEASE.md). Keep matching component hashes in the package script, Rust code and integration workflow.
-3. Check [CI](../.github/workflows/ci.yml), [Windows packaging](../.github/workflows/windows-preview.yml) and [Windows integration](../.github/workflows/personal-check.yml). Exercise [the two-PC checklist](testing.md#two-pc-check) before promoting a build for daily use.
-4. Check the installed voice helper self-test, including synthesized commands, spoken stop, and a short note. Record real headset and RDP results separately.
-5. To publish from a reviewed commit on `main`, open **Actions → Windows setup preview → Run workflow** and enable **Publish a new GitHub prerelease from main**. The default run only produces an artifact. Publication creates a prerelease with the EXE and its checksum.
-6. Download both files, verify their SHA-256 values, then update [the site](../website/src/pages/Home.tsx), [README](../README.md), [support guide](internet-support.md) and the tag and digest in the [public verification workflow](../.github/workflows/check-download.yml). Keep the recorded results for previous versions identifiable.
-7. After Pages deploys, run **Verify published Windows download**. Confirm that the public EXE, guide paths, checksum and relay health pass. If a link is broken, restore the previous working links and matching verification values. Keep published release history intact.
+## The project at Google
 
-## Other workflows
+People sign in with Google, and that works only because NodeDesk is registered there. The project is in the Google account of the owner and costs nothing. If it is deleted or blocked, nobody can sign in any more. This is how it is made in the [Google Cloud console](https://console.cloud.google.com/):
 
-The [version tag workflow](../.github/workflows/release.yml) accepts numeric release tags such as `v1.5.0`. It checks the package version and creates a draft for review. Review signing, platform coverage and upgrade behavior before publishing it. A prerelease tag does not trigger the stable release workflow.
+1. Create a project and turn on the **Google Drive API** in it.
+2. Under **Google Auth Platform**, choose the audience **External**, the name NodeDesk, and an e-mail address for questions. Everybody who signs in can see this address.
+3. Under **Data Access**, add only `https://www.googleapis.com/auth/drive.appdata`. Google counts it as not sensitive, so the permission needs no review.
+4. Under **Branding**, enter a home page, a privacy policy and the domain of both. [Google demands them](https://support.google.com/cloud/answer/15549049) before everybody may sign in, and it wants a proof that the domain is yours. Until this is done, leave the project in **Testing** and add your own address as a test user.
+   - Try the website first: `https://berkkarabacak.github.io/nodedesk/`, `https://berkkarabacak.github.io/nodedesk/privacy.html` ([its text](../website/public/privacy.html)) and `berkkarabacak.github.io`. Both pages go online after a release (step 7 below).
+   - For the proof, add the home page in [Search Console](https://search.google.com/search-console) with the same account, choose the HTML tag, and put this tag into `website/index.html`. Then let Google verify the branding. Before that, people see the address of the website in place of the name.
+   - At least one other project was refused because of its address at `github.io`. If that happens, both pages need a domain of your own. Do not make it the address of GitHub Pages: GitHub would redirect the old one, and version 1.8 refuses a redirect when it reads `relay.json`.
+5. Under **Audience**, publish the app. As long as it says **Testing**, Google ends every sign-in after seven days and lets in only the people from a list.
+6. Under **Clients**, make one for a **Desktop app** and download its file as `apps/desktop/src-tauri/google/client.json`. Git ignores it. For the build servers, put the same text into the secret `GOOGLE_CLIENT` of the repository.
+7. Under **Clients**, make one for **Android** with the package `dev.nodedesk.app` and the SHA-1 fingerprint of the key that signs the phone app. A phone app signed with another key cannot sign in. Nothing of this client goes into the app.
 
-The [relay workflow](../.github/workflows/relay.yml) has its own artifact and explicit publish option. The [operator guide](../deploy/relay/README.md) explains how to change the public relay independently of the desktop release.
+Both clients must be in the same project, because the list of devices belongs to the project. A new project would start with an empty list for everybody.
+
+## The key for updates
+
+NodeDesk on Windows updates itself ([why and how](adr/0004-automatic-updates.md)). It runs only setup files that were signed with one key. Its public half is [`update.pub`](../apps/desktop/src-tauri/update.pub). The private half and its password are the secrets `NODEDESK_UPDATE_KEY` and `NODEDESK_UPDATE_KEY_PASSWORD` on GitHub.
+
+- Keep a second copy of both outside GitHub, and never put them in Git. If the key is lost, every PC needs one installation by hand.
+- Whoever has the key can run programs on every PC with NodeDesk. So put both secrets into the environment `updates` (**Settings → Environments**), allow only the branch `main` there, and delete them from the secrets of the repository. Otherwise a build of any branch could read them.
+
+## The key for the phone app
+
+Android installs an update only if it is signed with the same key as the version before. Test builds use the debug key of the PC that built them. For publishing, the owner makes a key once, in Git Bash:
+
+```bash
+keytool -genkeypair -keystore nodedesk.jks -alias nodedesk -keyalg RSA -keysize 4096 -validity 10000
+base64 -w0 nodedesk.jks                       # the text for the secret ANDROID_KEY
+keytool -list -v -keystore nodedesk.jks       # shows the SHA-1 fingerprint that Google needs, see above
+```
+
+The alias has to be `nodedesk`, and the file and the key have the same password. It goes into the secret `ANDROID_KEY_PASSWORD`. Both are secrets of the repository and not of the environment `updates`, because only the last step of publishing may use that one. Keep two copies of the file and the password outside GitHub, and never put them in Git. If the key is lost, everybody has to remove the app and install it again.
+
+## Still to decide before everybody can use version 2
+
+- **The key for the phone app.** There is none yet, see above.
+- **Registration of the phone app.** During 2027, Android will refuse apps from outside the store unless their maker [has registered](https://developer.android.com/developer-verification) the app and its key. People can still allow others in the developer settings of their phone, after a wait of one day. A free registration without an identity check covers up to 50 phones, a full one costs 25 dollars. It needs the permanent key, so that comes first.
+- **A certificate for the Windows setup file.** Without it, Windows warns before the installation.
+
+## Steps
+
+1. **Set the version** in these places, for example `2.0.0-preview.2`. Never use a published one again.
+
+   | File | Field |
+   | --- | --- |
+   | `apps/desktop/package.json` and its lock file | `version` |
+   | `apps/desktop/src-tauri/Cargo.toml` and its lock file | `version` |
+   | `apps/desktop/src-tauri/tauri.conf.json` | `version` |
+   | `apps/android/app/build.gradle.kts` | `versionName`, and a higher `versionCode` |
+
+2. **Write the release notes** in [`installer/windows/RELEASE.md`](../installer/windows/RELEASE.md). Say what changed for people, not in the code.
+3. **Go through** [included software](upstream.md) and [testing](testing.md). The checks with real devices count. A green automatic check does not replace them.
+4. **Commit.** The setup file contains the number of the commit it was built from.
+5. **Build and publish.** On GitHub open **Actions → Build NodeDesk → Run workflow** on `main` and tick **Publish**. This creates a prerelease with the three files and then tells the installed copies about it. They update themselves within some hours, so do step 3 before this one. Without the tick, the files are only kept with the run. If publishing stops half way, choose **Re-run failed jobs**.
+6. **Try the published files** on a PC and a phone that had the previous version. Both must still be signed in and connect.
+7. **Update the website last.** Change `version` in [`website/src/pages/Home.tsx`](../website/src/pages/Home.tsx) and push to `main`. The website is only replaced if that version is published. If you pushed the change earlier, run **Deploy website to GitHub Pages** again after publishing. Then run **Check the public download** on GitHub.
+
+If something is wrong with a version, stop the installed copies from taking it first. In Git Bash:
+
+```bash
+echo '{"version":"0.0.0","platforms":{}}' > latest.json
+gh release upload updates latest.json --clobber
+```
+
+PCs that have fetched the setup file already forget it then. Deleting `latest.json` is not enough for that. Next, put the old version back on the website. Do not delete or replace a published release. PCs that have installed the wrong version only take a higher one, so publish that soon.
+
+## The old support server
+
+Version 1.8 can still use the support server in [`services/relay`](../services/relay/) and [`deploy/relay`](../deploy/relay/). It has its own workflow. Version 2 does not need it. It can go when nobody uses version 1 any more.

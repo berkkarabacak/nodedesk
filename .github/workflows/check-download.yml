@@ -1,40 +1,41 @@
-name: Verify published Windows download
+name: Check the public download
 on:
   workflow_dispatch:
   push:
-    branches: [main, preview/windows-setup]
-    paths: ['.github/workflows/check-download.yml','installer/check-download.mjs']
+    branches: [main]
+    paths: ['.github/workflows/check-download.yml', 'installer/check-download.mjs']
 permissions:
   contents: read
 jobs:
   published:
     runs-on: ubuntu-latest
     timeout-minutes: 6
-    env:
-      TEST_TAG: v1.8.0-preview.1
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Read the version on the website
+        run: |
+          version=$(sed -n "s/^const version = '\(.*\)'.*/\1/p" website/src/pages/Home.tsx)
+          test -n "$version"
+          echo "TEST_TAG=v$version" >> "$GITHUB_ENV"
       - uses: actions/setup-node@v4
         with:
           node-version: 24
       - run: npm install --ignore-scripts --no-save --no-audit --no-fund playwright@1.56.1
-      - name: Test connection and voice guides on the public site
+      - name: Check the guides and links on the public website
         run: |
           for attempt in {1..10}; do
             if node installer/check-download.mjs; then exit 0; fi
             sleep 12
           done
           exit 1
-      - name: Validate the public files without running them
+      - name: Check the public files without running them
         run: |
           prefix="https://github.com/berkkarabacak/nodedesk/releases/download/$TEST_TAG"
-          curl --retry 3 -fsSLO "$prefix/SHA256SUMS.txt"
-          curl --retry 3 -fsSLO "$prefix/NodeDesk-Setup-x64.exe"
+          for file in SHA256SUMS.txt NodeDesk-Setup-x64.exe NodeDesk-Android.apk; do
+            curl --retry 3 -fsSLO "$prefix/$file"
+          done
           sha256sum --check SHA256SUMS.txt
-          echo "b9dd576a57e442db2ff1b56f48ffd09417a1d11cafd124beb8a376d3886ad791  NodeDesk-Setup-x64.exe" | sha256sum -c -
-          sha256sum NodeDesk-Setup-x64.exe
-          file NodeDesk-Setup-x64.exe
-          curl -fsS https://berkkarabacak.github.io/nodedesk/relay.json | jq -er '.url | select(startswith("https://"))' > relay-address
-          curl --retry 4 --retry-all-errors --max-time 12 -fsS "$(cat relay-address)/v1/health" | grep 'NodeDesk relay v1'
+          test "$(wc -l < SHA256SUMS.txt)" = 2
+          file NodeDesk-Setup-x64.exe NodeDesk-Android.apk

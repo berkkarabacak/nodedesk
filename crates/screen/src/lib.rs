@@ -1,0 +1,121 @@
+//! Reads a Windows screen and encodes it with the PC's video hardware.
+//!
+//! The types exist on every platform. Opening a screen works on Windows only.
+//!
+//! The way of a picture: Windows hands over the composed screen (`capture`),
+//! the graphics card shrinks and converts it and says what changed (`paint`),
+//! `motion` finds out how far a page was scrolled, `budget` decides how finely
+//! the picture is encoded, and `encode` does that.
+
+// Only Windows needs these, but their tests run everywhere.
+#[cfg(any(windows, test))]
+#[cfg_attr(not(windows), allow(dead_code))]
+mod budget;
+#[cfg(any(windows, test))]
+#[cfg_attr(not(windows), allow(dead_code))]
+mod header;
+#[cfg(any(windows, test))]
+#[cfg_attr(not(windows), allow(dead_code))]
+mod motion;
+#[cfg_attr(not(windows), path = "elsewhere.rs")]
+mod pc;
+
+use nodedesk_wire::Display;
+use std::marker::PhantomData;
+use std::time::Duration;
+
+/// One encoded picture.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Encoded {
+    /// A decoder can start with this picture.
+    pub key: bool,
+    /// [`now`] at the moment the screen was read.
+    pub at: u64,
+    /// H.264 in Annex B form, already through [`nodedesk_wire::h264::show_at_once`].
+    pub data: Vec<u8>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ScreenError {
+    /// Windows shows its lock or permission screen.
+    Locked,
+    /// This screen does not exist or is switched off.
+    Off,
+    /// The screen changed its size, colours or graphics card. Open it again.
+    Changed,
+    /// For the log only.
+    Failed(String),
+}
+
+/// Every screen, the main one first. The id is the number in Windows' `\\.\DISPLAYn`.
+pub fn displays() -> Vec<Display> {
+    pc::displays()
+}
+
+/// Microseconds on a clock that never jumps.
+pub fn now() -> u64 {
+    pc::now()
+}
+
+/// An open screen. It stays on the thread that opened it.
+pub struct Screen {
+    screen: pc::Screen,
+    _here: PhantomData<*const ()>,
+}
+
+/// For the checks of this crate only.
+#[doc(hidden)]
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Checks {
+    /// Use only this way to encode: 0 the video hardware of the screen's graphics
+    /// card, 1 any other video hardware, 2 the encoder of Windows.
+    pub way: Option<usize>,
+    /// Do as if Windows could not say what changed.
+    pub find_changes: bool,
+}
+
+impl Screen {
+    /// `limit` is the largest picture to produce. Its shape is always that of the screen.
+    pub fn open(display: u32, limit: (u32, u32), fps: u32, bitrate: u32) -> Result<Self, ScreenError> {
+        Self::open_checked(display, limit, fps, bitrate, Checks::default())
+    }
+
+    #[doc(hidden)]
+    pub fn open_checked(
+        display: u32,
+        limit: (u32, u32),
+        fps: u32,
+        bitrate: u32,
+        checks: Checks,
+    ) -> Result<Self, ScreenError> {
+        let screen = pc::Screen::open(display, limit, fps, bitrate, checks)?;
+        Ok(Self { screen, _here: PhantomData })
+    }
+
+    /// The size of the pictures.
+    pub fn size(&self) -> (u32, u32) {
+        self.screen.size()
+    }
+
+    /// The newest picture. `None` if the screen did not change within `wait`.
+    pub fn next(&mut self, wait: Duration) -> Result<Option<Encoded>, ScreenError> {
+        self.screen.next(wait)
+    }
+
+    /// Makes [`Screen::next`] return the newest picture at once, even if nothing
+    /// changed. With `key` it is a key picture. Without it the encoder
+    /// sharpens what it sent before. A tiny picture then means that nothing is
+    /// left to sharpen.
+    pub fn refresh(&mut self, key: bool) {
+        self.screen.refresh(key);
+    }
+
+    pub fn set_bitrate(&mut self, bits_per_second: u32) {
+        self.screen.set_bitrate(bits_per_second);
+    }
+
+    /// For the log, for example `hardware, 2880x1800 to 1920x1200, HDR`.
+    pub fn describe(&self) -> String {
+        self.screen.describe()
+    }
+}

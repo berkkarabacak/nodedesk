@@ -1,0 +1,223 @@
+# NodeDesk 2: one app on each device
+
+Decided on 23 December 2026. The owner's rules come before every other choice:
+
+> A person installs NodeDesk on the PCs and on the phone, opens it and signs in with the same Google account everywhere. All devices of the account see each other, and every PC among them can be seen and controlled from the others. Nothing else is installed, no other product's name is ever shown, and nobody ever reads or types a code.
+
+This page is the contract between the parts. Change it in the same commit as the code.
+
+## Parts
+
+| Folder | What it is |
+| --- | --- |
+| `crates/wire` | Messages, picture records, H.264 header repair, speed control. No I/O. |
+| `crates/account` | Whose devices belong together: signing in with Google and the list of devices. |
+| `crates/link` | Connects devices by their ids. Encrypted, direct where possible. |
+| `crates/viewer` | What a viewer does on every platform: which PCs answer, connecting, coming back, events. |
+| `crates/host` | Lets the devices of the account in, one session at a time. |
+| `crates/screen` | Windows: reads a screen and encodes it with the PC's video hardware. |
+| `crates/controls` | Windows: pointer, keyboard, cursor, sound, clipboard, staying awake. |
+| `apps/desktop` | The PC app: window, tray, settings, and a viewer for other PCs. |
+| `apps/android/core` | The phone app's Rust half: `crates/viewer` plus video decoder and sound. |
+| `apps/android/app` | The phone app's Kotlin half: screens, touch, keyboard. |
+
+There is no Cargo workspace. Every folder builds on its own with path dependencies. `crates/host/tests/whole.rs` connects a real viewer to a real host around a pretended PC, both signed in to a pretended Google, and shows how everything fits together.
+
+## Words
+
+The **host** is the PC being controlled. The **viewer** is the phone or PC that controls it. A PC is both. The **account** is the Google account that a device is signed in to. The **list** holds one **entry** for each device of the account. These words are for code and documents. The apps say "this PC", "your phone" and so on.
+
+## Rules
+
+- **No product names except NodeDesk, Windows, Android and Google** in anything a person can read: windows, messages, errors, notifications, file dialogs, the installer, the task manager, log files. Library names appear only in the licence files.
+- **No codes.** Nothing to read out, to type or to compare on another device, also not as a way out when something fails.
+- Plain, short sentences. Say what happened and what to do next. No jargon: not "endpoint", "relay", "codec", "session", "host", "pair", "peer".
+- Never show a raw system error. Write a sentence and put the detail in the log file. Logs never contain e-mail addresses, tokens, keys, typed text, clipboard text or names of devices.
+- The release build aborts on a panic. Nothing that depends on the outside world may use `unwrap`, `expect`, indexing that can fail, or arithmetic that can overflow.
+
+## Signing in
+
+There is no server of NodeDesk. The list of devices is in the Google account of the person, in the hidden folder that Google Drive keeps for each app. NodeDesk asks for one permission only, `https://www.googleapis.com/auth/drive.appdata`. With it NodeDesk sees this folder and the e-mail address, and nothing else of the account. Google counts the permission as harmless, so no review is needed.
+
+- **The list.** One empty file for each device. Its `properties` are the entry: `id` (the public key of the device), `name` (what the device calls itself), `called` (a name that a person gave it, if any), `platform` (`windows` or `android`), `version`, `machine`. A property has at most 124 bytes together with its key. A name is cut after 64 bytes. `machine` is a short hash that stays the same when NodeDesk is installed again. One request returns the whole list. Each device writes its own entry. Others only write `called` and delete.
+- **Signing in** removes older entries of the same machine and writes the own entry.
+- **Signing out** deletes the own entry and what lets this device into the account. It never takes back the permission at Google, because that would sign out all other devices too.
+- **Removing** a device deletes its entry. A device whose entry is gone signs itself out as soon as it notices. Only a successful answer counts: the list without the entry, and then "not found" for the file itself. No answer changes nothing.
+- **On a PC** the person signs in with their browser. NodeDesk listens on `127.0.0.1` with a random port, opens the page of Google, and gets the answer back there (PKCE with S256, and a random `state`). The refresh token is in the credential store of Windows. When Google does not accept it any more, the PC is signed out and lets nobody in.
+- **On a phone** Android does the asking. The app gets a token for an hour from the services of Google on the phone and asks again when it needs a new one. Nothing is stored.
+- **Looking again.** Every device reads the list at the start, after its network came back, every 15 seconds while somebody looks at it, and every five minutes otherwise. The last list is saved, so everything also works while Google cannot be reached.
+- **New devices.** Every PC shows a message of Windows when a device was added to the account, because this device can control the PC from now on.
+
+**Who gets in.** The PC checks the id of the device before it reads anything from it.
+
+1. An id in the list gets in at once. The PC looks at Google again in the background, and ends the connection if the device is gone from the list.
+2. For any other id the PC looks at Google, up to three times within eight seconds, because the entry of a device that signed in just now may not be there yet. All who wait share one request, and there is at most one in three seconds. Then the device gets in or is refused with `removed`.
+3. If Google cannot be reached, the saved list counts.
+4. A PC that is signed out, or where connections are turned off, lets nobody in.
+
+Whoever gets into the Google account of the person can add a device and control the PCs. This is the price of having no codes. `docs/security.md` says so and recommends two-step verification.
+
+## Link
+
+- Each installation makes one permanent Ed25519 key. Its public half is the device's id. Connections are QUIC with TLS 1.3 between these keys. They go directly between the devices when the networks allow it. Otherwise a public forwarding server passes on data it cannot read.
+- **Connecting.** `nodedesk/session/1`. The viewer connects to the PC's id. One viewer at a time: a new one takes over.
+- **Asking whether a PC is there.** `nodedesk/here/1`. The viewer connects, sends nothing and waits for the end of the connection. The reason is the answer: `closed` means that the PC can be controlled now, `off` that connections are turned off, `removed` that the PC does not know this device. No answer within six seconds means that the PC is not there. Viewers ask only while the list can be seen, every 30 seconds. A PC that is suddenly silent is asked once more at once, because perhaps only the way there was slow to open.
+  - An answer also carries the text `answer`. A connection that merely breaks off ends with the code of `closed` too, and must not count as an answer.
+  - `closing` is no answer either: the PC has too many unknown devices at its door, and the viewer asks again after a second.
+  - The PC looks at Google only for an unknown id, and then for at most four seconds, because the viewer waits for six.
+  - A PC of the list that answers `removed` is on, but has not heard of this device yet. The viewer shows nothing about it and asks again after five seconds.
+- **Ending.** The reason travels as the close code of the connection, see `End` in `crates/wire`.
+- **Another network.** A phone starts its end of the link afresh when Android reports another default network, because the library cannot see on Android what has changed. If only something about the same network is different, for example the address, connections stay open.
+- **Leaving the account.** A device that is signed out or removed ends its connection to another PC at once.
+- Pictures use one reliable stream. The PC reads the screen only when `Pacer` says that the link has room, so the newest picture always wins and nothing queues. The viewer answers every picture with `ack`, including those it dropped. The answer also says how fast the picture came in, which is what the PC sets the sending speed by.
+
+## Contract: `crates/screen` and `crates/controls`
+
+The public functions, types and their comments in these two crates are the contract. `crates/host/src/desk.rs` uses all of them.
+
+- Capture with Windows.Graphics.Capture for a monitor, `CreateFreeThreaded`, no border, no cursor in the picture. This is the method that keeps working with a closed lid, at about 20 pictures per second. Desktop duplication does not.
+- Encode with a Media Foundation H.264 encoder on the graphics adapter that owns the monitor. Fall back to another hardware encoder, then to the Windows software encoder.
+- Every call to `Screen::next` that returns a picture returns the encoding of the newest screen content: one in, one out, with no picture held back. It returns nothing while the screen does not change.
+- Pointer positions are 0 to 65535 across the shown display, in physical pixels, for any display arrangement and scaling.
+- Clipboard text that a program marks as private (password managers) is never read. Text set by a viewer is not echoed back to it.
+
+## Contract: phone app
+
+`dev.nodedesk.app.Core` is a Kotlin `object` with these native methods, implemented in `apps/android/core` as library `nodedesk`. Every method returns at once and may be called from any thread unless noted.
+
+```kotlin
+external fun start(                                                           // once, first, from Application.onCreate
+    context: Context, folder: String, deviceName: String,
+    machine: String,                                                          // stays the same when the app is installed again
+    tokens: Tokens, google: String?)                                          // google: the address of a pretended Google in test versions
+external fun listen(listener: Listener?)                                      // fun interface Listener { fun onEvent(json: String) }, called on other threads
+external fun account(): String                                                // what the event account says, for the start
+external fun signIn()                                                         // the person has allowed it, so Tokens has a token now
+external fun signOut()
+external fun look(yes: Boolean)                                               // the list can be seen at the moment
+external fun rename(id: String, name: String)                                 // answers with the event changed. An empty name brings back the device's own
+external fun remove(id: String)                                               // answers with the event changed
+external fun connect(id: String, width: Int, height: Int, fps: Int, sound: Boolean)
+external fun surface(surface: Surface?)                                       // null: returns only when the old one is no longer used
+external fun send(message: String)                                            // a wire ToHost message as JSON
+external fun disconnect()
+external fun networkChanged(other: Boolean)                                   // the default network of Android is another one now or came back. false: something about it is different
+```
+
+```kotlin
+/** Called on a thread that may wait. */
+fun interface Tokens {
+    /**
+     * A token for the account with this address, or for the one that was chosen last while the address is not known.
+     * `refused` is a token that Google does not accept any more and that must not come again.
+     * Returns "" if only the person can help, by signing in again, and null if there is none at the moment.
+     */
+    fun token(email: String?, refused: String?): String?
+}
+```
+
+`width` and `height` are the largest picture this phone can use. Pass the longer edge of the screen twice, so that zooming in stays sharp. The picture always has the shape of the PC's screen.
+
+Events are JSON objects with the field `e`:
+
+| Event | Fields |
+| --- | --- |
+| `account` | `state`: `out`, `opening`, `in`; `email` or null; `problem`: null, `noInternet`, `cancelled`, `ended`, `removed`, `unavailable` (this copy of NodeDesk cannot sign in), `full` (the account has no space left), `failed`; `name`: what the others call this device; `devices`: the others, last used first: `id`, `name`, `platform`, `used` (unix seconds or null), `here`: `yes`, `off`, `no` or null while it is not known. Comes after `listen`, after every change, and when an attempt to sign in ends, also if everything is as it was before |
+| `changed` | the answer to `rename` and `remove`: `id`, `problem`: null, or one of those above. The app has sentences for `noInternet` and `full`, everything else is `failed` |
+| `link` | `state`: `connecting`, `connected`, `reconnecting`, `ended`; for `ended` also `why`: `closed`, `unreachable`, `noInternet`, `removed`, `oldVersion`, `off`, `replaced`, `endedThere` |
+| `message` | `message`: a wire `ToViewer` message: `welcome`, `picture`, `displays`, `screen`, `cursor`, `cursorShape`, `clipboard` |
+| `stats` | once a second: `fps`, `ms` (time to the PC and back), `direct`, `kbps` |
+
+A connection that was lost is tried again for 60 seconds. The last picture stays on the surface. `ack` and `needKey` are sent by the core, everything else by the app. `again` in `hello` and `at` in `input` are filled in by `crates/viewer`. The exact JSON of all messages is in `crates/wire/src/lib.rs`: tag `t` for messages, `k` for input, camelCase names.
+
+## Contract: PC window
+
+Tauri commands, all async. Errors are finished sentences for the person.
+
+```ts
+type Remote = {
+  name: string                                             // what the others call this PC
+  access: boolean; online: boolean
+  account: {
+    state: 'out' | 'opening' | 'in'; email: string | null
+    problem: null | 'noInternet' | 'cancelled' | 'ended' | 'removed' | 'unavailable' | 'full' | 'failed'
+  }
+  devices: {                                               // the other devices of the account, last used first
+    id: string; name: string; platform: 'windows' | 'android'; used: number | null
+    here: 'yes' | 'off' | 'no' | null                      // only for PCs. null while it is not known
+  }[]
+  connected: string | null                                 // the id of the device that controls this PC now
+  keepAwake: boolean; startWithWindows: boolean
+  lidSleeps: boolean                                       // plugged in, closing the lid still puts this PC to sleep
+}
+remote_status(): Remote                                    // also sent as the event "remote-changed" with a Remote
+remote_looking({ yes })                                    // the list can be seen at the moment
+account_sign_in()                                          // opens the page of Google in the browser. While it is open: shows it again
+account_cancel()                                           // stops waiting for the browser: `out` without a problem
+account_sign_out()
+device_rename({ id, name })                                // an empty name brings back the device's own
+device_remove({ id })
+remote_access({ on })                                      // allow connections to this PC
+remote_end()                                               // end the running connection to this PC
+remote_settings({ keepAwake, startWithWindows })
+remote_lid()                                               // keep working with the lid closed while plugged in
+computer_connect({ id, width, height, fps, sound, events, media })   // events: Channel<the same JSON events link, message and stats as on the phone>, media: Channel<ArrayBuffer>
+computer_send({ message })                                 // a wire ToHost message as an object
+computer_shown({ id })                                     // the picture with this id is on the screen, or was dropped
+computer_disconnect()
+type Update = { state: 'none' | 'ready' | 'installing' | 'failed'; version: string }   // a newer version, see docs/adr/0004
+update_status(): Update                                    // also sent as the event "update-changed" with an Update
+update_install()                                           // closes NodeDesk, so it only answers if it did not work
+```
+
+`media` carries one record per message. Byte 0 is 1 for a picture, 2 for sound, 3 for a sound format and 4 for "start over, a key picture follows". A picture continues with its wire record (4 bytes id, 1 byte key, 8 bytes time, then H.264 in Annex B form), a sound packet with its own (8 bytes time, then AAC), a sound format with JSON.
+
+## What people see
+
+Both apps use these sentences, so that phone and PC say the same. `{pc}` is the name of the PC. The phone says "this phone", the PC app "this PC".
+
+| When | Sentence |
+| --- | --- |
+| signed out | Sign in with the same Google account on all your devices. They find each other by themselves. |
+| the button | Sign in with Google |
+| `opening`, PC | Continue in your browser. Choose your Google account there. |
+| `opening`, phone | Signing in… |
+| `problem: noInternet` | This phone has no internet connection. |
+| `problem: cancelled` | You are not signed in yet. |
+| `problem: ended` | Google asks you to sign in again. |
+| `problem: removed` | This phone was removed from your devices. Sign in to add it again. |
+| `problem: unavailable` | This copy of NodeDesk cannot sign in. Install the newest one. |
+| `problem: noServices`, phone | The services of Google are missing on this phone or too old. NodeDesk needs them to sign in. |
+| `problem: full` | Your Google account has no space left. Free some up there and try again. |
+| `problem: failed` | Signing in did not work. Try again in a moment. |
+| `changed: failed` | That did not work. Try again in a moment. |
+| `here: yes` | Online |
+| `here: off` | Connections are turned off there |
+| `here: no` | Offline |
+| no other device | PC: No other devices yet. Install NodeDesk on your phone or on another PC and sign in there with the same account. Phone: No PC yet. Install NodeDesk on your PC and sign in there with the same account. |
+| before removing | Remove {name}? NodeDesk is signed out there. {name} cannot connect until somebody signs in there again. |
+| a new device, message of Windows | {name} was added to your devices. It can control this PC now. If this was not you, remove it in NodeDesk and secure your Google account. |
+| `connecting` | Connecting to {pc}… |
+| `reconnecting` | The connection was lost. Trying again… |
+| `ended: closed` | (nothing, back to the list) |
+| `ended: unreachable` | {pc} does not answer. Check that it is on, connected to the internet and that NodeDesk is open there. |
+| `ended: noInternet` | This phone has no internet connection. |
+| `ended: removed` | {pc} does not know this phone. Check that both are signed in with the same Google account. |
+| `ended: oldVersion` | NodeDesk is older on one of the two devices. Update it on both. |
+| `ended: off` | Connections are turned off on {pc}. Turn them on in NodeDesk there. |
+| `ended: replaced` | Another device is connected to {pc} now. |
+| `ended: endedThere` | The connection was ended on {pc}. |
+| `screen: locked` | {pc} is locked or Windows asks for permission. Only someone at the PC can continue here. |
+| `screen: off` | {pc} has no screen to show right now. Trying again… |
+
+When Android itself reports no network, the phone says "This phone has no internet connection." in place of the sentences for `connecting`, `reconnecting` and `unreachable`. It cannot know then whether the PC would answer.
+
+**Look.** Dark on both devices. Background `#09090b`, cards `#18181b`, lines `#27272a`, text `#fafafa`, quiet text `#a1a1aa`, one accent `#6ee7b7` with `#022c22` on it, warnings `#fcd34d`, errors `#fca5a5`. Corners 16. The PC uses Segoe UI, the phone its own font. The button for signing in follows the rules of Google and looks the same on both: white `#ffffff`, edge `#747775`, text `#1f1f1f`, the coloured letter in front of the text.
+
+**The PC app** has one main page. Signed out, it shows the button for signing in and one sentence. Signed in, it shows two things. First this PC: its name, whether the others can connect to it, and which device is connected now, with a button to end that. Then one list with the other devices of the account: name, whether it is there, and for PCs the button Connect. Each has a menu with Rename and Remove. The e-mail address of the account is on the page, signing out is in the settings. Settings hold the switches. Two extra tools stay because nothing needs to be installed for them: voice control, and opening Windows Remote Desktop. Closing the window leaves NodeDesk running next to the clock, because the phone could not connect otherwise. Removed in version 2: the account and private network, the separate streaming programs, internet support with its relay, the local network tools, and microphone forwarding.
+
+**The phone app** shows the same button first. Signed in, it has the list with the PCs, where a tap connects, and below them the other phones. Next to it there are the remote screen and a page about NodeDesk with the account and signing out.
+
+## Trying it without a second device
+
+`crates/host/examples/pc.rs` is a PC without a window. It can pretend its screen, pointer and sound, and takes commands over a local port. `crates/host/examples/look.rs` is a viewer without a window that saves what it sees. Their first lines explain how to use them. Both sign in to the pretended Google of `crates/account/examples/google.rs`, which runs on this PC and knows as many accounts as needed. The PC app uses it with `NODEDESK_HOME=<folder>` and `NODEDESK_GOOGLE=http://127.0.0.1:<port>`: it signs in without opening a browser. The phone app uses it when it was built with `-Pgoogle=http://10.0.2.2:<port>`. Published versions know only the real one.

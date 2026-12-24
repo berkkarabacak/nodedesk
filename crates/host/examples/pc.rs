@@ -1,0 +1,379 @@
+//! A PC for trying out viewers, without the NodeDesk window.
+//!
+//!     cargo run --example pc -- <folder> --google <address> --person <e-mail address> [--real] [--port 5599]
+//!
+//! It signs in as this person at the pretended Google at this address, which is
+//! `crates/account/examples/google.rs`. A viewer of the same person finds it there.
+//! It pretends to have two screens that play test videos with a 10 by 10 grid,
+//! a pointer that goes where the viewer puts it, and a beeping sound. The videos
+//! are made with ffmpeg when they are first needed. With `--real` it shows and
+//! controls this very PC instead.
+//!
+//! `folder` keeps the PC's key, its settings and the last list of devices, so
+//! that it is the same PC after a restart. Commands go to a local port, for
+//! example `curl 127.0.0.1:5599/status`:
+//!
+//! - `id`, `status`, and `log`: everything that happened since the last `log`
+//! - `off`, `on`, `end`, `quit`, and `out`: signs out. After a restart it signs in again
+//! - only when pretending: `inputs` (what the viewer did since the last call),
+//!   `lock`, `unlock`, `still`, `busy`, `unplug`, `plug`, `copy/<text>`, `hide`,
+//!   `show` (the pointer), `slow/<milliseconds>` (each picture takes this long)
+
+mod shared;
+
+use nodedesk_host::desk::{Desk, Hands, Screen, Sound, ThisPc};
+use nodedesk_host::{Host, Log};
+use nodedesk_screen::{Encoded, ScreenError};
+use nodedesk_wire::{fit, h264, Display, Input, SoundFormat, SoundPacket, ToViewer};
+use shared::{enter, take, Fallible};
+use std::io::{BufRead, BufReader, Write};
+use std::net::TcpListener;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+#[derive(Default)]
+struct Pretend {
+    folder: PathBuf,
+    locked: bool,
+    still: bool,
+    unplugged: bool,
+    hidden: bool,
+    slow: u64,
+    inputs: Vec<String>,
+    copied: Option<String>,
+}
+
+type Shared = Arc<Mutex<Pretend>>;
+
+struct PretendDesk(Shared);
+
+fn tool(args: &[&str], out: &Path) -> Fallible<Vec<u8>> {
+    if !out.exists() {
+        let part = out.with_extension("part");
+        let done = Command::new("ffmpeg").args(["-v", "error", "-y"]).args(args).arg(&part).status()?;
+        if !done.success() {
+            return Err("ffmpeg could not make a test file".into());
+        }
+        std::fs::rename(part, out)?;
+    }
+    Ok(std::fs::read(out)?)
+}
+
+/// Ten seconds of video, one entry per picture. A key picture every second.
+fn video(folder: &Path, id: u32, (w, h): (u32, u32)) -> Fallible<Vec<Vec<u8>>> {
+    let pattern = if id == 1 { "testsrc2" } else { "smptehdbars" };
+    let source = format!("{pattern}=size={w}x{h}:rate=30,drawgrid=w=iw/10:h=ih/10:t=2:c=white");
+    let out = folder.join(format!("screen{id}-{w}x{h}.h264"));
+    let args = [
+        "-f", "lavfi", "-i", &source, "-t", "10", "-c:v", "libx264", "-preset", "veryfast", "-tune", "zerolatency",
+        "-pix_fmt", "yuv420p", "-g", "30", "-b:v", "8M", "-colorspace", "bt709", "-color_primaries", "bt709",
+        "-color_trc", "bt709", "-color_range", "tv", "-x264-params", "aud=1:slices=1:repeat-headers=1", "-f", "h264",
+    ];
+    let mut pictures: Vec<Vec<u8>> = vec![];
+    for unit in h264::units(&tool(&args, &out)?) {
+        if unit[0] & 0x1f == 9 {
+            pictures.push(vec![]);
+        } else if let Some(last) = pictures.last_mut() {
+            last.extend_from_slice(&[0, 0, 0, 1]);
+            last.extend_from_slice(unit);
+        }
+    }
+    Ok(pictures.into_iter().map(h264::show_at_once).collect())
+}
+
+impl Desk for PretendDesk {
+    fn displays(&self) -> Vec<Display> {
+        let one = |id, name: &str, width, height| Display { id, name: name.into(), width, height, primary: id == 1 };
+        let mut all = vec![one(1, "Built-in screen", 2880, 1800)];
+        if !self.0.lock().unwrap().unplugged {
+            all.push(one(2, "Second screen", 1920, 1080));
+        }
+        all
+    }
+
+    fn screen(&self, id: u32, limit: (u32, u32), fps: u32, bitrate: u32) -> Result<Box<dyn Screen>, ScreenError> {
+        let shown = self.displays().into_iter().find(|d| d.id == id).ok_or(ScreenError::Off)?;
+        let size = fit((shown.width, shown.height), limit);
+        let folder = self.0.lock().unwrap().folder.clone();
+        let pictures = video(&folder, id, size).map_err(|e| ScreenError::Failed(e.to_string()))?;
+        println!("screen {id} at {size:?}, {fps} per second, {bitrate} bits per second");
+        Ok(Box::new(PretendScreen {
+            pc: self.0.clone(), size, pictures, at: 0, last: Instant::now(), key: true, again: true,
+        }))
+    }
+
+    fn hands(&self, _: u32) -> Box<dyn Hands> {
+        Box::new(PretendHands { pc: self.0.clone(), place: (32768, 32768), told: None, shaped: false })
+    }
+
+    fn sound(&self) -> Result<Box<dyn Sound>, String> {
+        let folder = self.0.lock().unwrap().folder.clone();
+        let args = [
+            "-f", "lavfi", "-i", "sine=frequency=440:beep_factor=4:sample_rate=48000", "-t", "10", "-ac", "2",
+            "-c:a", "aac", "-b:a", "128k", "-f", "adts",
+        ];
+        let bytes = tool(&args, &folder.join("sound.aac")).map_err(|e| e.to_string())?;
+        let mut frames = vec![];
+        let mut rest = &bytes[..];
+        while rest.len() > 7 {
+            let len = (usize::from(rest[3] & 3) << 11) | (usize::from(rest[4]) << 3) | usize::from(rest[5] >> 5);
+            let (frame, after) = rest.split_at_checked(len.max(7)).ok_or("the test sound is damaged")?;
+            frames.push(frame[7..].to_vec());
+            rest = after;
+        }
+        Ok(Box::new(PretendSound { frames, sent: 0, begun: Instant::now() }))
+    }
+
+    fn locked(&self) -> bool {
+        self.0.lock().unwrap().locked
+    }
+
+    fn awake(&self, wanted: bool, session: bool) {
+        println!("stay awake: wanted {wanted}, connected {session}");
+    }
+}
+
+struct PretendScreen {
+    pc: Shared,
+    size: (u32, u32),
+    pictures: Vec<Vec<u8>>,
+    at: usize,
+    last: Instant,
+    key: bool,
+    again: bool,
+}
+
+impl Screen for PretendScreen {
+    fn size(&self) -> (u32, u32) {
+        self.size
+    }
+
+    fn next(&mut self, wait: Duration) -> Result<Option<Encoded>, ScreenError> {
+        let (locked, still, slow) = {
+            let pc = self.pc.lock().unwrap();
+            (pc.locked, pc.still, pc.slow)
+        };
+        if locked {
+            return Err(ScreenError::Locked);
+        }
+        let due = (self.last + Duration::from_millis(slow.max(33))).saturating_duration_since(Instant::now());
+        if !self.again && (still || due > wait) {
+            std::thread::sleep(wait);
+            return Ok(None);
+        }
+        if !self.again {
+            std::thread::sleep(due);
+        }
+        (self.last, self.again) = (Instant::now(), false);
+        let count = self.pictures.len().max(1);
+        self.at = (self.at + 1) % count;
+        if std::mem::take(&mut self.key) {
+            while !self.pictures.get(self.at).is_none_or(|p| h264::is_key(p)) {
+                self.at = (self.at + 1) % count;
+            }
+        }
+        let data = self.pictures.get(self.at).cloned().unwrap_or_default();
+        Ok(Some(Encoded { key: h264::is_key(&data), at: nodedesk_screen::now(), data }))
+    }
+
+    fn refresh(&mut self, key: bool) {
+        self.again = true;
+        self.key |= key;
+    }
+
+    fn set_bitrate(&mut self, bits_per_second: u32) {
+        println!("bitrate {bits_per_second}");
+    }
+
+    fn describe(&self) -> String {
+        format!("pretended, {}x{}", self.size.0, self.size.1)
+    }
+}
+
+struct PretendHands {
+    pc: Shared,
+    place: (u16, u16),
+    told: Option<(u16, u16, bool)>,
+    shaped: bool,
+}
+
+/// A white arrow with a black edge, 24 by 24.
+fn arrow() -> Vec<u8> {
+    let mut rgba = vec![];
+    for y in 0..24i32 {
+        for x in 0..24i32 {
+            let inside = |x: i32, y: i32| x >= 0 && y >= 0 && x <= y && (y <= 16 && x + y <= 24);
+            let edge = [(-1, 0), (1, 0), (0, -1), (0, 1)].iter().any(|(dx, dy)| !inside(x + dx, y + dy));
+            rgba.extend_from_slice(match (inside(x, y), edge) {
+                (false, _) => &[0, 0, 0, 0],
+                (true, true) => &[0, 0, 0, 255],
+                (true, false) => &[255, 255, 255, 255],
+            });
+        }
+    }
+    rgba
+}
+
+fn base64(data: &[u8]) -> String {
+    const LETTERS: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::new();
+    for part in data.chunks(3) {
+        let n = part.iter().fold(0u32, |n, b| n << 8 | u32::from(*b)) << (8 * (3 - part.len()));
+        for i in 0..4 {
+            let letter = LETTERS[(n >> (18 - 6 * i)) as usize & 63] as char;
+            out.push(if i <= part.len() { letter } else { '=' });
+        }
+    }
+    out
+}
+
+impl Hands for PretendHands {
+    fn show(&mut self, display: u32) {
+        self.pc.lock().unwrap().inputs.push(format!("now on screen {display}"));
+        self.told = None;
+    }
+
+    fn apply(&mut self, input: &Input) {
+        match input {
+            Input::Move { x, y } => self.place = (*x, *y),
+            Input::Nudge { dx, dy } => {
+                let step = |at: u16, by: i32, size: i32| (i32::from(at) + by * 65535 / size).clamp(0, 65535) as u16;
+                self.place = (step(self.place.0, *dx, 2880), step(self.place.1, *dy, 1800));
+            }
+            _ => {}
+        }
+        let line = serde_json::to_string(input).unwrap_or_default();
+        self.pc.lock().unwrap().inputs.push(line);
+    }
+
+    fn write(&mut self, text: &str, _: &dyn Fn() -> bool) {
+        self.apply(&Input::Text { text: text.into() });
+    }
+
+    fn paste(&mut self, text: &str) {
+        self.pc.lock().unwrap().inputs.push(format!("pasted {text:?}"));
+    }
+
+    fn look(&mut self) -> Vec<ToViewer> {
+        let mut news = vec![];
+        let (copied, hidden) = {
+            let mut pc = self.pc.lock().unwrap();
+            (pc.copied.take(), pc.hidden)
+        };
+        if !std::mem::replace(&mut self.shaped, true) {
+            let rgba = base64(&arrow());
+            news.push(ToViewer::CursorShape { width: 24, height: 24, hot_x: 0, hot_y: 0, rgba });
+        }
+        let now = (self.place.0, self.place.1, !hidden);
+        if self.told.replace(now) != Some(now) {
+            news.push(ToViewer::Cursor { x: now.0, y: now.1, shown: now.2 });
+        }
+        news.extend(copied.map(|text| ToViewer::Clipboard { text }));
+        news
+    }
+
+    fn release(&mut self) {
+        self.pc.lock().unwrap().inputs.push("everything released".into());
+    }
+}
+
+struct PretendSound {
+    frames: Vec<Vec<u8>>,
+    sent: usize,
+    begun: Instant,
+}
+
+impl Sound for PretendSound {
+    fn format(&self) -> SoundFormat {
+        // AAC-LC, 48 kHz, stereo.
+        SoundFormat { rate: 48_000, channels: 2, config: base64(&[0x11, 0x90]) }
+    }
+
+    fn next(&mut self, wait: Duration) -> Result<Option<SoundPacket>, String> {
+        let due = self.begun + Duration::from_micros(self.sent as u64 * 21_333);
+        let time = due.saturating_duration_since(Instant::now());
+        std::thread::sleep(time.min(wait));
+        if time > wait || self.frames.is_empty() {
+            return Ok(None);
+        }
+        self.sent += 1;
+        let data = self.frames[self.sent % self.frames.len()].clone();
+        Ok(Some(SoundPacket { at: nodedesk_screen::now(), data }))
+    }
+}
+
+#[tokio::main]
+async fn main() -> Fallible<()> {
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    let folder = PathBuf::from(args.first().ok_or("give a folder")?);
+    let real = args.iter().any(|a| a == "--real");
+    let port = take(&mut args, "--port").map_or(Ok(5599), |port| port.parse())?;
+    let (link, account) = enter(&mut args, &folder, if real { "This PC" } else { "Test PC" }, "windows").await?;
+    let shared = Shared::default();
+    shared.lock().unwrap().folder = folder.clone();
+    let desk: Arc<dyn Desk> = if real { Arc::new(ThisPc::new()) } else { Arc::new(PretendDesk(shared.clone())) };
+    let lines = Arc::new(Mutex::new(vec![]));
+    let begun = Instant::now();
+    let log = Log::new({
+        let lines = lines.clone();
+        move |line| {
+            println!("{line}");
+            lines.lock().unwrap().push(format!("{:.1} {line}", begun.elapsed().as_secs_f32()));
+        }
+    });
+    let host = Host::start(link.clone(), &folder, account.clone(), desk, log, |_| {});
+    let port = TcpListener::bind(("127.0.0.1", port))?;
+    println!("ready, id {}", link.id());
+    let (ask, mut asked) = tokio::sync::mpsc::unbounded_channel();
+    std::thread::spawn(move || {
+        for stream in port.incoming().flatten() {
+            let mut line = String::new();
+            if BufReader::new(&stream).read_line(&mut line).is_ok() {
+                let path = line.split(' ').nth(1).unwrap_or("/").trim_start_matches('/').to_string();
+                ask.send((path, stream)).ok();
+            }
+        }
+    });
+    while let Some((path, mut stream)) = asked.recv().await {
+        let (command, text) = path.split_once('/').unwrap_or((&path, ""));
+        let mut answer = String::from("done");
+        match command {
+            "id" => answer = link.id(),
+            "status" => {
+                let mut status = serde_json::to_value(host.status())?;
+                status["account"] = serde_json::to_value(account.status())?;
+                status["devices"] = serde_json::to_value(account.devices())?;
+                answer = serde_json::to_string_pretty(&status)?;
+            }
+            "log" => answer = std::mem::take(&mut *lines.lock().unwrap()).join("\n"),
+            "off" => host.allow(false).await,
+            "on" => host.allow(true).await,
+            "end" => host.end_session().await,
+            "out" => account.sign_out(),
+            "quit" => {
+                host.stop().await;
+                link.close().await;
+            }
+            "inputs" => answer = std::mem::take(&mut shared.lock().unwrap().inputs).join("\n"),
+            "lock" => shared.lock().unwrap().locked = true,
+            "unlock" => shared.lock().unwrap().locked = false,
+            "still" => shared.lock().unwrap().still = true,
+            "busy" => shared.lock().unwrap().still = false,
+            "unplug" => shared.lock().unwrap().unplugged = true,
+            "plug" => shared.lock().unwrap().unplugged = false,
+            "hide" => shared.lock().unwrap().hidden = true,
+            "show" => shared.lock().unwrap().hidden = false,
+            "slow" => shared.lock().unwrap().slow = text.parse().unwrap_or(0),
+            "copy" => shared.lock().unwrap().copied = Some(text.replace("%20", " ")),
+            _ => answer = "unknown command".into(),
+        }
+        let head = format!("HTTP/1.0 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: {}\r\n\r\n", answer.len() + 1);
+        writeln!(stream, "{head}{answer}").ok();
+        if command == "quit" {
+            break;
+        }
+    }
+    Ok(())
+}

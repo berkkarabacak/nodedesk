@@ -1,55 +1,42 @@
+// Opens the public website on a phone-sized and a PC-sized page and checks the
+// guides and every download link. TEST_TAG is the release the page must offer.
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
-const base = 'https://berkkarabacak.github.io/nodedesk/'
-const download = 'https://github.com/berkkarabacak/nodedesk/releases/download/' + process.env.TEST_TAG + '/NodeDesk-Setup-x64.exe'
-const browser = await chromium.launch({channel:'chrome'})
+
+const base = process.env.SITE ?? 'https://berkkarabacak.github.io/nodedesk/'
+const release = `https://github.com/berkkarabacak/nodedesk/releases/download/${process.env.TEST_TAG}/`
+const files = ['NodeDesk-Setup-x64.exe', 'NodeDesk-Android.apk', 'SHA256SUMS.txt'].map(name => release + name)
+const guides = [
+  ['', 'From my phone', 'Sign in on the phone'],
+  ['?mode=pc', 'From another PC', 'Install NodeDesk on both PCs'],
+  ['?mode=voice', 'By voice', 'Set up your headset'],
+]
+
+const browser = await chromium.launch({ channel: 'chrome' })
 try {
-  for (const width of [390,1366]) {
-    const page = await browser.newPage({viewport:{width,height:850}})
+  for (const width of [390, 1366]) {
+    const page = await browser.newPage({ viewport: { width, height: 850 } })
     const errors = []
-    page.on('pageerror',e=>errors.push(e.message))
-    await page.goto(base + '?help=1#setup')
-    await page.getByRole('button',{name:'I need help'}).waitFor()
-    await page.getByText('Open Internet support',{exact:true}).waitFor()
-    const hrefs = await page.locator('a[href$=".exe"]').evaluateAll(a=>a.map(x=>x.href))
-    assert(hrefs.length >= 3 && hrefs.every(link=>link===download))
-    await page.getByRole('button',{name:'I’m helping'}).click()
-    await page.getByText('Enter their code',{exact:true}).waitFor()
-    await page.getByRole('button',{name:'My PCs'}).click()
-    await page.getByText('Pair once, then connect',{exact:true}).waitFor()
-    await page.getByText('Already on a private network?').click()
-    await page.getByRole('button',{name:'See private network setup'}).click()
-    await page.getByRole('button',{name:'Close tour'}).click()
-    assert(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth + 1))
-    await page.goto(base)
-    await page.getByText('Enable Remote Desktop',{exact:true}).waitFor()
-    assert.equal(await page.getByRole('button',{name:'Windows RDP'}).getAttribute('aria-pressed'), 'true')
-    await page.getByText('Choose what to share',{exact:true}).waitFor()
-    const direct = await page.locator('a[href$=".exe"]').evaluateAll(a=>a.map(x=>x.href))
-    assert(direct.length >= 3 && direct.every(link=>link===download))
-    assert(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth + 1))
-    await page.getByRole('button',{name:'My PCs'}).click()
-    await page.getByText('Sign in on both PCs',{exact:true}).waitFor()
-    const mine = await page.locator('a[href$=".exe"]').evaluateAll(a=>a.map(x=>x.href))
-    assert(mine.length >= 3 && mine.every(link=>link===download))
-    assert.equal(await page.getByRole('button',{name:'My PCs'}).getAttribute('aria-pressed'), 'true')
-    assert(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth + 1))
-    await page.getByText('Can I copy and paste between PCs?',{exact:true}).click()
-    await page.getByText('Sync text both ways',{exact:true}).waitFor()
-    await page.getByText('Can I use my microphone in a remote call?',{exact:true}).click()
-    await page.getByText('Use my microphone',{exact:true}).waitFor()
-    assert.equal(await page.locator('a[href*="vb-audio.com"]').count(),0)
-    await page.getByRole('button',{name:'Windows RDP'}).click()
-    await page.getByText('Enter the PC name',{exact:true}).waitFor()
-    assert(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth + 1))
-    await page.getByRole('button',{name:'Voice control'}).click()
-    await page.getByText('Start voice control',{exact:true}).waitFor()
-    assert.equal(await page.getByText('All voice commands').getAttribute('href'),'https://github.com/berkkarabacak/nodedesk/blob/main/docs/voice.md')
-    await page.goto(base + '?mode=voice#setup')
-    await page.getByText('Control Windows by voice',{exact:true}).waitFor()
-    assert.equal(await page.getByRole('button',{name:'Voice control'}).getAttribute('aria-pressed'), 'true')
-    assert(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth + 1))
-    assert.deepEqual(errors,[])
-    console.log('Voice controls, RDP default, personal mode, friend guide, helper steps, Windows links, private tour and page width verified at',width)
+    page.on('pageerror', e => errors.push(e.message))
+    for (const [query, button, step] of guides) {
+      await page.goto(`${base}${query}#setup`)
+      await page.getByText(step, { exact: true }).waitFor()
+      assert.equal(await page.getByRole('button', { name: button }).getAttribute('aria-pressed'), 'true')
+      assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${button} is too wide at ${width}`)
+    }
+    const links = await page.locator('a[href*="/releases/download/"]').evaluateAll(a => a.map(x => x.href))
+    for (const link of links) assert(files.includes(link), `Unexpected link ${link}`)
+    for (const file of files) assert(links.includes(file), `No link to ${file}`)
+    if (width === 390) {
+      await page.getByRole('button', { name: 'Open menu' }).click()
+      await page.getByRole('link', { name: 'FAQ' }).click()
+    }
+    await page.getByText('Can I close the lid?', { exact: true }).click()
+    await page.getByText('while the laptop is plugged in').waitFor()
+    assert.deepEqual(errors, [])
+    await page.close()
   }
-} finally { await browser.close() }
+} finally {
+  await browser.close()
+}
+console.log('The website offers', process.env.TEST_TAG)

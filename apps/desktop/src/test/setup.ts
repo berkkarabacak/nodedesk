@@ -1,6 +1,16 @@
 import '@testing-library/jest-dom/vitest'
 import { cleanup } from '@testing-library/react'
-import { afterEach } from 'vitest'
+import { afterEach, vi } from 'vitest'
+
+// What the browser of the tests cannot do.
+HTMLDialogElement.prototype.showModal = function () { this.open = true }
+HTMLDialogElement.prototype.close = function () { this.open = false }
+HTMLElement.prototype.setPointerCapture = () => {}
+HTMLCanvasElement.prototype.getContext = () => null
+vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
 
 // Each test renders into a fresh DOM.
-afterEach(() => cleanup())
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})

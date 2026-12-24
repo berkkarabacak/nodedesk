@@ -1,86 +1,73 @@
-import { useEffect, useState } from 'react'
-import { api, defaultSettings, type Computer, type Settings } from './lib/api'
-import Personal from './Personal'
-import Onboarding from './screens/Onboarding'
-import Dashboard from './screens/Dashboard'
-import DeviceDetail from './screens/DeviceDetail'
-import SettingsScreen from './screens/Settings'
-import Support from './support/Support'
-import Diagnostics from './screens/Diagnostics'
+import { useCallback, useEffect, useState } from 'react'
+import { thisPc, type Remote } from './lib/remote'
+import { useShowing } from './lib/showing'
+import Home from './pages/Home'
+import type { Pc } from './pages/home/Devices'
+import Licences from './pages/Licences'
+import RemoteDesktop from './pages/RemoteDesktop'
+import Settings from './pages/Settings'
+import Viewer from './pages/Viewer'
+import Voice from './pages/Voice'
 
-export type Screen =
-  | { name: 'dashboard' }
-  | { name: 'device'; computer: Computer }
-  | { name: 'settings' }
-  | { name: 'diagnostics' }
+/** Reaching the internet takes a moment after the start. Until then it is not missing. */
+const PATIENCE = 6000
+
+type Place = 'home' | 'settings' | 'voice' | 'desktop' | 'licences' | { pc: Pc }
 
 export default function App() {
-  const windows = '__TAURI_INTERNALS__' in window && /Windows/i.test(navigator.userAgent)
-  const [personal, setPersonal] = useState(windows)
-  const [internet, setInternet] = useState(false)
-  const [ready, setReady] = useState(false)
-  const [onboarded, setOnboarded] = useState(false)
-  const [settings, setSettings] = useState<Settings>(defaultSettings)
-  const [screen, setScreen] = useState<Screen>({ name: 'dashboard' })
+  const remote = useRemote()
+  const offline = useLasting(remote?.online === false, PATIENCE)
+  const showing = useShowing()
+  const [place, setPlace] = useState<Place>('home')
+  const home = useCallback(() => setPlace('home'), [])
+  const settings = () => setPlace('settings')
 
+  // Another PC and the settings of the account are gone with it. The main page says what happened.
+  const signedIn = remote?.account.state === 'in'
   useEffect(() => {
-    Promise.all([api.getAppInfo(), api.getSettings()])
-      .then(([info, s]) => {
-        setOnboarded(info.onboarded)
-        setSettings({ ...defaultSettings, ...s })
-      })
-      .finally(() => setReady(true))
-  }, [])
+    if (!signedIn) setPlace(place => (typeof place === 'object' || place === 'settings' ? 'home' : place))
+  }, [signedIn])
 
-  if (!ready) return <div className="min-h-screen bg-zinc-950" />
-
-  if (internet) return <Support onExit={() => setInternet(false)} />
-
-  if (personal) return <Personal onSupport={() => setInternet(true)} onAdvanced={() => {
-    void api.getSettings().then(s => setSettings({ ...defaultSettings, ...s }))
-    setPersonal(false)
-  }} />
-  const backHome = windows ? () => setPersonal(true) : undefined
-
-  if (!onboarded) {
-    return (
-      <Onboarding
-        onPersonal={backHome} onSupport={() => setInternet(true)}
-        onDone={(mode) => {
-          const next = { ...settings, mode }
-          setSettings(next)
-          setOnboarded(true)
-        }}
-      />
-    )
-  }
-
-  switch (screen.name) {
-    case 'device':
-      return <DeviceDetail computer={screen.computer} onBack={() => setScreen({ name: 'dashboard' })} />
+  switch (place) {
+    case 'home':
+      return <Home remote={remote} offline={offline} showing={showing} onSettings={settings} onOpen={pc => setPlace({ pc })} />
     case 'settings':
-      return (
-        <SettingsScreen
-          settings={settings}
-          onSave={(s) => {
-            setSettings(s)
-            void api.saveSettings(s)
-            setScreen({ name: 'dashboard' })
-          }}
-          onBack={() => setScreen({ name: 'dashboard' })}
-        />
-      )
-    case 'diagnostics':
-      return <Diagnostics onBack={() => setScreen({ name: 'dashboard' })} />
+      return <Settings remote={remote} onBack={home} onOpen={setPlace} />
+    case 'voice':
+      return <Voice onBack={settings} />
+    case 'desktop':
+      return <RemoteDesktop onBack={settings} />
+    case 'licences':
+      return <Licences onBack={settings} />
     default:
-      return (
-        <Dashboard
-          onPersonal={backHome} onSupport={() => setInternet(true)}
-          settings={settings}
-          onOpenDevice={(computer) => setScreen({ name: 'device', computer })}
-          onOpenSettings={() => setScreen({ name: 'settings' })}
-          onOpenDiagnostics={() => setScreen({ name: 'diagnostics' })}
-        />
-      )
+      return <Viewer pc={place.pc} showing={showing} onLeave={home} />
   }
+}
+
+/** The state of this PC. Null until it is known. */
+function useRemote(): Remote | null {
+  const [remote, setRemote] = useState<Remote | null>(null)
+  useEffect(() => {
+    let here = true
+    const tell = (next: Remote) => here && setRemote(next)
+    const listening = thisPc.onChange(tell)
+    void listening.then(thisPc.status).then(tell, () => {})
+    return () => {
+      here = false
+      void listening.then(stop => stop(), () => {})
+    }
+  }, [])
+  return remote
+}
+
+/** True as soon as something has been so for a while. */
+function useLasting(so: boolean, milliseconds: number): boolean {
+  const [lasting, setLasting] = useState(false)
+  useEffect(() => {
+    setLasting(false)
+    if (!so) return
+    const timer = setTimeout(setLasting, milliseconds, true)
+    return () => clearTimeout(timer)
+  }, [so, milliseconds])
+  return so && lasting
 }

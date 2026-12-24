@@ -1,0 +1,24 @@
+[package]
+name = "nodedesk-host"
+version = "2.0.0"
+description = "Lets the other devices of the account see and control this PC"
+authors = ["NodeDesk contributors"]
+edition = "2021"
+license = "GPL-3.0-only"
+publish = false
+
+[dependencies]
+nodedesk-account = { path = "../account" }
+nodedesk-controls = { path = "../controls" }
+nodedesk-link = { path = "../link" }
+nodedesk-screen = { path = "../screen" }
+nodedesk-wire = { path = "../wire" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
+
+[dev-dependencies]
+iroh = { version = "1.7", default-features = false }
+nodedesk-account = { path = "../account", features = ["pretend"] }
+nodedesk-viewer = { path = "../viewer" }
+tokio = { version = "1", features = ["rt-multi-thread"] }

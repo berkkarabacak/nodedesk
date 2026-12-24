@@ -1,0 +1,178 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- docs/one-app.md has the rules and the sentences that phone and PC share. -->
+<resources>
+    <string name="app_name" translatable="false">NodeDesk</string>
+
+    <string name="back">Back</string>
+    <string name="cancel">Cancel</string>
+    <string name="save">Save</string>
+    <string name="incomplete">This copy of NodeDesk does not fit this phone. Install NodeDesk again.</string>
+
+    <!-- Signing in -->
+    <string name="welcome">Control your PC from this phone</string>
+    <string name="sign_in_text">Sign in with the same Google account on all your devices. They find each other by themselves.</string>
+    <string name="sign_in">Sign in with Google</string>
+    <string name="sign_in_sees">NodeDesk sees only your e-mail address and its own list of your devices. Nothing else in your Google account.</string>
+    <string name="signing_in">Signing in…</string>
+    <string name="out_cancelled">You are not signed in yet.</string>
+    <string name="out_ended">Google asks you to sign in again.</string>
+    <string name="out_removed">This phone was removed from your devices. Sign in to add it again.</string>
+    <string name="out_unavailable">This copy of NodeDesk cannot sign in. Install the newest one.</string>
+    <string name="out_no_services">The services of Google are missing on this phone or too old. NodeDesk needs them to sign in.</string>
+    <string name="out_full">Your Google account has no space left. Free some up there and try again.</string>
+    <string name="out_failed">Signing in did not work. Try again in a moment.</string>
+    <string name="no_internet">This phone has no internet connection.</string>
+
+    <!-- The list. no_pc and no_pc_text are one sentence of docs/one-app.md, remove_title and remove_text too. -->
+    <string name="computers">Your PCs</string>
+    <string name="phones">Other phones</string>
+    <string name="no_pc">No PC yet.</string>
+    <string name="no_pc_text">Install NodeDesk on your PC and sign in there with the same account.</string>
+    <string name="no_pc_wait">Your PC then appears here by itself.</string>
+    <string name="here_yes">Online</string>
+    <string name="here_off">Connections are turned off there</string>
+    <string name="here_no">Offline</string>
+    <string name="here_unknown">Checking…</string>
+    <string name="used_now">Used just now</string>
+    <plurals name="used_minutes">
+        <item quantity="one">Used a minute ago</item>
+        <item quantity="other">Used %d minutes ago</item>
+    </plurals>
+    <plurals name="used_hours">
+        <item quantity="one">Used an hour ago</item>
+        <item quantity="other">Used %d hours ago</item>
+    </plurals>
+    <string name="used_yesterday">Used yesterday</string>
+    <string name="used_on">Used on %s</string>
+    <string name="used_never">Not used yet</string>
+    <string name="options">Options for %s</string>
+    <string name="rename">Rename</string>
+    <string name="rename_pc">Rename this PC</string>
+    <string name="rename_phone">Rename this phone</string>
+    <string name="rename_label">Name on all your devices</string>
+    <string name="rename_empty">Leave it empty for its own name.</string>
+    <string name="remove">Remove</string>
+    <string name="remove_title">Remove %s?</string>
+    <string name="remove_text">NodeDesk is signed out there. %s cannot connect until somebody signs in there again.</string>
+    <string name="failed">That did not work. Try again in a moment.</string>
+
+    <!-- The screen of the PC -->
+    <string name="screen_of">Screen of %s</string>
+    <string name="connecting">Connecting to %s…</string>
+    <string name="reconnecting">The connection was lost. Trying again…</string>
+    <string name="unreachable">%s does not answer. Check that it is on, connected to the internet and that NodeDesk is open there.</string>
+    <string name="removed">%s does not know this phone. Check that both are signed in with the same Google account.</string>
+    <string name="old_version">NodeDesk is older on one of the two devices. Update it on both.</string>
+    <string name="off">Connections are turned off on %s. Turn them on in NodeDesk there.</string>
+    <string name="replaced">Another device is connected to %s now.</string>
+    <string name="ended_there">The connection was ended on %s.</string>
+    <string name="locked">%s is locked or Windows asks for permission. Only someone at the PC can continue here.</string>
+    <string name="no_screen">%s has no screen to show right now. Trying again…</string>
+    <string name="try_again">Try again</string>
+    <string name="to_computers">Back to your PCs</string>
+    <string name="slow">Slow connection</string>
+    <string name="very_slow">Very slow connection</string>
+    <string name="notice_leave">Go back once more to leave.</string>
+    <string name="notice_copied">Copied on the PC. You can paste it on this phone.</string>
+    <string name="notice_nothing">There is no copied text on this phone.</string>
+    <string name="notice_too_long">The copied text is too long for the PC.</string>
+    <string name="notice_touch">Touch: tap where you want to click.</string>
+    <string name="notice_touchpad">Touchpad: move the pointer with one finger, then tap.</string>
+
+    <!-- The toolbar -->
+    <string name="toolbar_open">Open the toolbar</string>
+    <string name="keyboard">Keyboard</string>
+    <string name="touch">Touch</string>
+    <string name="touchpad">Touchpad</string>
+    <string name="screens">Screens</string>
+    <string name="screen_size">%1$d × %2$d</string>
+    <string name="quality">Quality</string>
+    <string name="quality_auto">Automatic</string>
+    <string name="quality_auto_text">Follows your connection</string>
+    <string name="quality_saver">Save data</string>
+    <string name="quality_saver_text">Less sharp, for mobile networks</string>
+    <string name="quality_sharp">Sharp</string>
+    <string name="quality_sharp_text">The best picture, for fast networks</string>
+    <string name="sound">Sound</string>
+    <string name="sound_on">Sound on</string>
+    <string name="sound_off">Sound off</string>
+    <string name="paste">Paste</string>
+    <string name="help">Help</string>
+    <string name="leave">Leave</string>
+
+    <!-- Help -->
+    <string name="help_touch">Your fingers on the picture</string>
+    <string name="help_touchpad">Your phone as a touchpad</string>
+    <string name="help_tap">Tap</string>
+    <string name="help_hold">Press and hold</string>
+    <string name="help_drag">Drag</string>
+    <string name="help_tap_drag">Tap, then drag at once</string>
+    <string name="help_two">Two fingers</string>
+    <string name="help_two_tap">Tap with two fingers</string>
+    <string name="help_two_drag">Drag with two fingers</string>
+    <string name="help_two_spread">Spread two fingers</string>
+    <string name="help_click">Click</string>
+    <string name="help_right_click">Right-click</string>
+    <string name="help_scroll">Scroll</string>
+    <string name="help_move">Move a window, select text</string>
+    <string name="help_pointer">Move the pointer</string>
+    <string name="help_zoom">Zoom and move the picture</string>
+    <string name="help_zoom_only">Zoom</string>
+    <string name="help_done">Got it</string>
+
+    <!-- Extra keys. The first text is on the key, the second one is read out. -->
+    <string name="key_esc">Esc</string>
+    <string name="key_esc_long">Escape</string>
+    <string name="key_tab">Tab</string>
+    <string name="key_ctrl">Ctrl</string>
+    <string name="key_ctrl_long">Control, held for the next key</string>
+    <string name="key_alt">Alt</string>
+    <string name="key_alt_long">Alt, held for the next key</string>
+    <string name="key_shift">Shift</string>
+    <string name="key_shift_long">Shift, held for the next key</string>
+    <string name="key_win">Win</string>
+    <string name="key_win_long">Windows key, held for the next key</string>
+    <string name="key_left">Arrow left</string>
+    <string name="key_up">Arrow up</string>
+    <string name="key_down">Arrow down</string>
+    <string name="key_right">Arrow right</string>
+    <string name="key_home">Home</string>
+    <string name="key_end">End</string>
+    <string name="key_page_up">PgUp</string>
+    <string name="key_page_up_long">Page up</string>
+    <string name="key_page_down">PgDn</string>
+    <string name="key_page_down_long">Page down</string>
+    <string name="key_delete">Del</string>
+    <string name="key_delete_long">Delete</string>
+    <string name="key_f">F%d</string>
+    <string name="key_copy">Ctrl+C</string>
+    <string name="key_copy_long">Copy</string>
+    <string name="key_paste">Ctrl+V</string>
+    <string name="key_paste_long">Paste what is copied on the PC</string>
+    <string name="key_undo">Ctrl+Z</string>
+    <string name="key_undo_long">Undo</string>
+    <string name="key_switch">Alt+Tab</string>
+    <string name="key_switch_long">Switch to the last window</string>
+    <string name="key_desktop">Win+D</string>
+    <string name="key_desktop_long">Show the desktop</string>
+
+    <!-- About -->
+    <string name="about">About NodeDesk</string>
+    <string name="about_version">Version %s</string>
+    <string name="about_text">See and control your Windows PC from your phone. Free and open source.</string>
+    <string name="account">Signed in with Google</string>
+    <string name="account_name">Your other devices call this phone %s.</string>
+    <string name="sign_out">Sign out</string>
+    <string name="sign_out_text">Only on this phone</string>
+    <string name="sign_out_title">Sign out on this phone?</string>
+    <string name="sign_out_question">It cannot connect to your PCs until you sign in again. Your other devices stay signed in.</string>
+    <string name="about_licence">Licence</string>
+    <string name="about_licence_text">GNU General Public License 3.0</string>
+    <string name="about_privacy">Privacy</string>
+    <string name="about_source">Source code</string>
+    <string name="about_outside">Opens in the browser</string>
+    <string name="about_included">Included software</string>
+    <string name="about_included_text">Licences of what NodeDesk is built with</string>
+    <string name="source" translatable="false">https://github.com/berkkarabacak/nodedesk</string>
+    <string name="privacy" translatable="false">https://berkkarabacak.github.io/nodedesk/privacy.html</string>
+</resources>

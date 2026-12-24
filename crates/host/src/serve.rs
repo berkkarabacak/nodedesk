@@ -1,0 +1,258 @@
+//! One connected device from its greeting to the end.
+
+use crate::desk::Desk;
+use crate::hands::{hands, sound, Noise, Touch};
+use crate::late::Late;
+use crate::show::{Order, Pulse, Show};
+use crate::Log;
+use nodedesk_link::{Reader, Session, Writer};
+use nodedesk_wire::{
+    frame, parse, Display, End, Input, Pace, ToHost, ToViewer, MAX_CLIPBOARD, PICTURES, SOUND, VERSION,
+};
+use std::sync::{mpsc as threads, Arc};
+use std::time::{Duration, Instant};
+use tokio::sync::mpsc::{self, UnboundedReceiver};
+use tokio::time::{interval, timeout};
+
+const GREETING: Duration = Duration::from_secs(10);
+/// When the pictures give no sign of life for this long, they hang. Opening a
+/// screen can take some seconds on a PC whose video hardware does not work.
+const HANGING: Duration = Duration::from_secs(20);
+
+/// What a viewer says first.
+pub struct Greeting {
+    size: (u32, u32),
+    fps: u32,
+    sound: bool,
+    /// It comes back by itself.
+    pub again: bool,
+}
+
+pub async fn greeting(inn: &mut Reader) -> Result<Greeting, End> {
+    let record = timeout(GREETING, inn.next()).await.ok().and_then(Result::ok);
+    match record.and_then(|record| parse(&record)) {
+        Some(ToHost::Hello { version: VERSION, width, height, fps, sound, again, .. }) => {
+            Ok(Greeting { size: (width, height), fps, sound, again })
+        }
+        Some(ToHost::Hello { .. }) => Err(End::OldVersion),
+        _ => Err(End::Closed),
+    }
+}
+
+/// Returns when the connection is over and every key is released.
+pub async fn serve(
+    desk: &Arc<dyn Desk>,
+    log: &Log,
+    name: &str,
+    session: &Session,
+    hello: Greeting,
+    (mut out, mut inn): (Writer, Reader),
+) {
+    let Greeting { size, fps, sound: loud, .. } = hello;
+    let mut displays = desk.displays();
+    let mut display = main_display(&displays);
+    let welcome = ToViewer::Welcome { version: VERSION, name: name.into(), displays: displays.clone(), display };
+    if out.send(&frame(&welcome)).await.is_err() {
+        return;
+    }
+
+    let (say, news) = mpsc::unbounded_channel();
+    let (pictures, picture_records) = mpsc::channel(2);
+    let (noise, noises) = mpsc::channel(16);
+    let (orders, order_box) = threads::channel();
+    let (touches, touch_box) = threads::channel();
+    let (switch, switch_box) = threads::channel();
+    switch.send(loud).ok();
+
+    let pulse = Pulse::default();
+    let show = Show {
+        desk: desk.clone(),
+        log: log.clone(),
+        orders: order_box,
+        say: say.clone(),
+        pictures,
+        display,
+        size,
+        fps,
+        way: Box::new({ let session = session.clone(); move || session.way() }),
+        pulse: pulse.clone(),
+    };
+    let vital = |part| Vital { part, session: session.clone(), log: log.clone() };
+    let started = [
+        thread("pictures", { let vital = vital("Pictures"); move || { let _vital = vital; show.run() } }),
+        thread("hands", {
+            let (desk, say, vital) = (desk.clone(), say.clone(), vital("Input"));
+            move || hands(desk, display, touch_box, say, || vital.session.over())
+        }),
+        thread("sound", { let (desk, log) = (desk.clone(), log.clone()); move || sound(desk, log, switch_box, noise) }),
+    ];
+    let writers = [
+        tokio::spawn(tell(out, news)),
+        tokio::spawn(send_pictures(session.clone(), picture_records)),
+        tokio::spawn(send_sound(session.clone(), noises)),
+    ];
+
+    let (mut wants_sound, mut paused) = (loud, false);
+    let mut look = interval(Duration::from_secs(2));
+    let mut second = interval(Duration::from_secs(1));
+    let mut heard = session.heard();
+    let mut late = Late::new(Instant::now());
+    loop {
+        let record = tokio::select! {
+            record = inn.next() => match record {
+                Ok(record) => record,
+                Err(_) => break,
+            },
+            _ = second.tick() => {
+                let before = std::mem::replace(&mut heard, session.heard());
+                if heard != before {
+                    say.send(ToViewer::Alive).ok();
+                }
+                if pulse.silent_for() > HANGING {
+                    log.say("The pictures hang");
+                    break;
+                }
+                continue;
+            }
+            _ = look.tick() => {
+                let now = desk.displays();
+                if now != displays {
+                    if !now.iter().any(|d| d.id == display) {
+                        display = main_display(&now);
+                        orders.send(Order::Display(display)).ok();
+                        touches.send(Touch::Display(display)).ok();
+                    }
+                    say.send(ToViewer::Displays { displays: now.clone(), display }).ok();
+                    displays = now;
+                }
+                continue;
+            }
+        };
+        // One that cannot be read is no reason to end everything.
+        let Some(message) = parse::<ToHost>(&record) else { continue };
+        let mut touch = None;
+        match message {
+            ToHost::Ack { id, bytes, micros } => {
+                let pace = Pace { bytes, time: Duration::from_micros(micros.into()) };
+                orders.send(Order::Ack(id, pace)).ok();
+            }
+            ToHost::NeedKey => drop(orders.send(Order::NeedKey)),
+            ToHost::Size { width, height } => drop(orders.send(Order::Size(width, height))),
+            ToHost::Quality { level } => drop(orders.send(Order::Quality(level))),
+            ToHost::Input { event, at } => {
+                touch = late.allows(&event, at, Instant::now()).then_some(Touch::Input(event));
+            }
+            ToHost::Clipboard { text } if text.len() <= MAX_CLIPBOARD => touch = Some(Touch::Paste(text)),
+            ToHost::Display { id } if displays.iter().any(|d| d.id == id) => {
+                display = id;
+                touch = Some(Touch::Display(id));
+                orders.send(Order::Display(id)).ok();
+                say.send(ToViewer::Displays { displays: displays.clone(), display }).ok();
+            }
+            ToHost::Pause { on } => {
+                paused = on;
+                if !on {
+                    // The clock of a phone stands still while it sleeps.
+                    late = Late::new(Instant::now());
+                }
+                // Nobody is there any more to let go of a key.
+                touch = on.then_some(Touch::Input(Input::Release));
+                orders.send(Order::Pause(on)).ok();
+                switch.send(wants_sound && !paused).ok();
+            }
+            ToHost::Sound { on } => {
+                wants_sound = on;
+                switch.send(wants_sound && !paused).ok();
+            }
+            ToHost::Hello { .. } | ToHost::Display { .. } | ToHost::Clipboard { .. } | ToHost::Unknown => {}
+        }
+        if let Some(touch) = touch {
+            touches.send(touch).ok();
+        }
+    }
+
+    // Without the connection nothing blocks the threads, and without their senders they stop.
+    session.end(End::Closed);
+    drop((orders, touches, switch));
+    for writer in writers {
+        writer.abort();
+    }
+    let gone = tokio::task::spawn_blocking(move || {
+        for handle in started.into_iter().flatten() {
+            handle.join().ok();
+        }
+    });
+    if timeout(Duration::from_secs(4), gone).await.is_err() {
+        log.say("A part of the last connection is still busy");
+    }
+}
+
+/// Belongs to a thread without which a session is useless. When the thread is
+/// over, even because of a crash, so is the session, and the viewer connects again.
+struct Vital {
+    part: &'static str,
+    session: Session,
+    log: Log,
+}
+
+impl Drop for Vital {
+    fn drop(&mut self) {
+        if !self.session.over() {
+            self.log.say(&format!("{} stopped", self.part));
+            self.session.end(End::Closed);
+        }
+    }
+}
+
+fn main_display(displays: &[Display]) -> u32 {
+    displays.iter().find(|d| d.primary).or(displays.first()).map_or(1, |d| d.id)
+}
+
+fn thread(name: &str, run: impl FnOnce() + Send + 'static) -> Option<std::thread::JoinHandle<()>> {
+    std::thread::Builder::new().name(format!("nodedesk-{name}")).spawn(run).ok()
+}
+
+async fn tell(mut out: Writer, mut news: UnboundedReceiver<ToViewer>) {
+    let mut batch = vec![];
+    while news.recv_many(&mut batch, 64).await > 0 {
+        // Only the newest pointer position counts.
+        let last = batch.iter().rposition(|m| matches!(m, ToViewer::Cursor { .. }));
+        for (n, message) in batch.drain(..).enumerate() {
+            let old = matches!(message, ToViewer::Cursor { .. }) && Some(n) != last;
+            if !old && out.send(&frame(&message)).await.is_err() {
+                return;
+            }
+        }
+    }
+}
+
+async fn send_pictures(session: Session, mut records: mpsc::Receiver<Vec<u8>>) {
+    let Ok(mut out) = session.open(PICTURES).await else { return };
+    while let Some(record) = records.recv().await {
+        if out.send(&record).await.is_err() {
+            return;
+        }
+    }
+}
+
+async fn send_sound(session: Session, mut noises: mpsc::Receiver<Noise>) {
+    let mut out: Option<Writer> = None;
+    while let Some(noise) = noises.recv().await {
+        let sent = match (noise, &mut out) {
+            (Noise::Format(format), out) => match session.open(SOUND).await {
+                Ok(mut new) => {
+                    let sent = new.send(&frame(&format)).await;
+                    *out = Some(new);
+                    sent
+                }
+                Err(gone) => Err(gone),
+            },
+            (Noise::Packet(packet), Some(out)) => out.send(&packet.to_bytes()).await,
+            (Noise::Packet(_), None) => Ok(()),
+        };
+        if sent.is_err() {
+            return;
+        }
+    }
+}
+

@@ -1,7 +1,7 @@
 //! Windows Remote Desktop is a separate connection path. Only an address and
 //! explicit per-connection resource requests are passed to the inbox client.
 //! Windows owns authentication, trust prompts, redirection and disconnection.
-use crate::{moonlight, personal, state::{random_code, AppState}};
+use crate::remote::Remote;
 use serde::Deserialize;
 use std::fs::OpenOptions;
 use std::io::Write;
@@ -9,12 +9,12 @@ use std::net::Ipv4Addr;
 use std::path::PathBuf;
 use std::process::Command;
 use std::time::Duration;
+use tauri::State;
 
 #[derive(Deserialize)]
 #[serde(tag = "kind", content = "value", rename_all = "lowercase")]
 pub enum Target {
     Direct(String),
-    Personal(String),
 }
 
 const INVALID: &str = "Enter a PC name or a private IPv4 address on your network. Do not include a port.";
@@ -85,7 +85,8 @@ struct Profile(PathBuf);
 impl Profile {
     fn create(ip: Ipv4Addr, mic: bool, clip: bool) -> Result<Self, String> {
         if !private(ip) { return Err(INVALID.into()); }
-        let path = std::env::temp_dir().join(format!("NodeDesk-{}.rdp", random_code(24)));
+        let random: String = nodedesk_link::new_key().iter().map(|byte| format!("{byte:02x}")).collect();
+        let path = std::env::temp_dir().join(format!("NodeDesk-{random}.rdp"));
         if !path.is_absolute() { return Err(TEMP.into()); }
         let mut file = OpenOptions::new().write(true).create_new(true).open(&path).map_err(|_| TEMP)?;
         let profile = Self(path);
@@ -119,26 +120,28 @@ fn mstsc() -> Result<Command, String> {
 }
 
 #[tauri::command]
-pub fn rdp_settings() -> Result<(), String> {
+pub async fn rdp_settings() -> Result<(), String> {
     // Only show Windows Settings. The user decides whether to enable hosting.
-    Command::new(system_root()?.join("explorer.exe"))
-        .arg("ms-settings:remotedesktop").spawn()
-        .map_err(|_| "Open Windows Settings → System → Remote Desktop.")?;
-    Ok(())
+    let shown = crate::window::browse("ms-settings:remotedesktop");
+    shown.then_some(()).ok_or_else(|| "Open Windows Settings → System → Remote Desktop.".into())
 }
 
 #[tauri::command]
-pub async fn rdp_connect(
-    state: tauri::State<'_, AppState>, target: Target, microphone: bool, clipboard: bool,
-) -> Result<(), String> {
+pub async fn rdp_remembered(remote: State<'_, Remote>) -> Result<Option<String>, String> {
+    Ok(remote.home.settings().last_pc)
+}
+
+/// Without a PC it forgets the one it remembered.
+#[tauri::command]
+pub async fn rdp_remember(remote: State<'_, Remote>, pc: Option<String>) -> Result<(), String> {
+    remote.home.change(|settings| settings.last_pc = pc).map_err(|_| "This could not be saved.".into())
+}
+
+#[tauri::command]
+pub async fn rdp_connect(target: Target, microphone: bool, clipboard: bool) -> Result<(), String> {
     let mut command = mstsc()?;
-    let ip = match target {
-        Target::Direct(input) => direct_address(&input).await?,
-        Target::Personal(id) => personal::rdp_address(&id).await?,
-    };
-    if moonlight::active_host(&state)?.is_some() || state.sharing.busy() {
-        return Err("Disconnect your current stream and stop sharing first.".into());
-    }
+    let Target::Direct(input) = target;
+    let ip = direct_address(&input).await?;
     let profile = Profile::create(ip, microphone, clipboard)?;
     // A watcher thread holds the file for the lifetime of the client. Never
     // wait on a desktop session on the UI thread or accept credentials here.
