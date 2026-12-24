@@ -98,7 +98,8 @@ fun RemotePage(model: Model, remote: Remote, choose: () -> Unit) {
         if (remote.link == LinkState.Connected) remote.speed = Speed.VerySlow
     }
     LaunchedEffect(model.notice) {
-        delay(3_000)
+        // These two are longer than the others.
+        delay(if (model.notice == R.string.notice_admin || model.notice == R.string.notice_admin_all) 7_000 else 3_000)
         model.notice = null
     }
     BackHandler {

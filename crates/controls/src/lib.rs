@@ -23,6 +23,8 @@ pub mod cursor;
 #[cfg(windows)]
 pub mod desk;
 #[cfg(windows)]
+mod front;
+#[cfg(windows)]
 mod hurry;
 #[cfg(windows)]
 pub mod sound;

@@ -2,6 +2,8 @@ import { videoCodec, videoHeader, type Picture } from './media'
 
 /** How often a key picture is asked for while nothing can be shown. */
 const ASK_AGAIN = 1000
+/** A decoder that holds pictures back for so long is stuck. Some never say so, and then the picture would stand still for good. */
+const STUCK = 2000
 
 type Tell = {
   /** This picture and all before it are on the screen or were dropped. */
@@ -20,6 +22,7 @@ export class Pictures {
   private last = 0
   private wantKey = true
   private asking = 0
+  private waiting = 0
   /** The decoder in use has shown a picture. */
   private works = false
   private hardware: HardwareAcceleration = 'prefer-hardware'
@@ -35,6 +38,7 @@ export class Pictures {
       if (key) this.prepare(data)
       this.decoder?.decode(new EncodedVideoChunk({ type: key ? 'key' : 'delta', timestamp: id, data }))
       this.wantKey = false
+      if (!this.waiting) this.wait(true)
     } catch {
       this.drop()
     }
@@ -45,6 +49,7 @@ export class Pictures {
     if (this.decoder && this.decoder.state !== 'closed') this.decoder.close()
     this.decoder = null
     this.wantKey = true
+    this.wait(false)
   }
 
   close() {
@@ -61,11 +66,7 @@ export class Pictures {
     this.works = false
     this.decoder = new VideoDecoder({
       output: picture => this.show(picture),
-      error: () => {
-        // Some PCs can only do this without their video hardware.
-        if (!this.works) this.hardware = 'no-preference'
-        this.drop()
-      },
+      error: () => this.fail(),
     })
     this.decoder.configure({
       codec: videoCodec(header),
@@ -83,7 +84,20 @@ export class Pictures {
     this.paper?.drawImage(picture, 0, 0)
     picture.close()
     this.works = true
+    this.wait(timestamp !== this.last)
     this.tell.shown(timestamp)
+  }
+
+  /** Watches the time until the next picture, if there is one to wait for. */
+  private wait(more: boolean) {
+    clearTimeout(this.waiting)
+    this.waiting = more ? window.setTimeout(() => this.fail(), STUCK) : 0
+  }
+
+  private fail() {
+    // Some PCs can only do this without their video hardware.
+    if (!this.works) this.hardware = 'no-preference'
+    this.drop()
   }
 
   private drop() {

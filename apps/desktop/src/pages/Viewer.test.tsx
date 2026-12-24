@@ -222,6 +222,21 @@ describe('Another PC', () => {
     ]))
   })
 
+  it('says why a click did not arrive, and says it again', async () => {
+    show()
+    await connect()
+    const sentence = /in this window, because its program runs as administrator/
+    const refuse = (all: boolean) => message({ t: 'admin', all })
+    await refuse(false)
+    expect(screen.getByText(sentence)).toBeVisible()
+    await act(() => new Promise(done => setTimeout(done, 6100)))
+    expect(screen.queryByText(sentence)).toBeNull()
+    await refuse(false)
+    expect(screen.getByText(sentence)).toBeVisible()
+    await refuse(true)
+    expect(screen.getByText(/Someone at the PC has to close it/)).toBeVisible()
+  }, 15_000)
+
   describe('and files', () => {
     const files = (more: Partial<Files> = {}) => act(async () => last().events.onmessage({
       e: 'files', job: 'send', state: 'moving', name: 'a.txt', nth: 1, count: 1, bytes: 1, size: 4, ...more,

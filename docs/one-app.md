@@ -93,6 +93,7 @@ The public functions, types and their comments in these two crates are the contr
 - Encode with a Media Foundation H.264 encoder on the graphics adapter that owns the monitor. Fall back to another hardware encoder, then to the Windows software encoder.
 - Every call to `Screen::next` that returns a picture returns the encoding of the newest screen content: one in, one out, with no picture held back. It returns nothing while the screen does not change.
 - Pointer positions are 0 to 65535 across the shown display, in physical pixels, for any display arrangement and scaling.
+- While a window of a program with more rights is in front, Windows throws away everything that NodeDesk sends to the mouse and the keyboard, wherever it should go, and reports success. Programs that run as administrator have more rights, and some of their windows cannot even be seen. So `Controls` looks before every input and then puts a tiny window of its own in front. After that only the windows of such programs stay out of reach, and the viewer hears about it (`admin`).
 - Clipboard text that a program marks as private (password managers) is never read. Text set by a viewer is not echoed back to it.
 
 ## Contract: phone app
@@ -155,7 +156,7 @@ Events are JSON objects with the field `e`:
 | `account` | `state`: `out`, `opening`, `in`; `email` or null; `problem`: null, `noInternet`, `cancelled`, `ended`, `removed`, `unavailable` (this copy of NodeDesk cannot sign in), `full` (the account has no space left), `failed`; `name`: what the others call this device; `devices`: the others, last used first: `id`, `name`, `platform`, `used` (unix seconds or null), `here`: `yes`, `off`, `no` or null while it is not known. Comes after `listen`, after every change, and when an attempt to sign in ends, also if everything is as it was before |
 | `changed` | the answer to `rename` and `remove`: `id`, `problem`: null, or one of those above. The app has sentences for `noInternet` and `full`, everything else is `failed` |
 | `link` | `state`: `connecting`, `connected`, `reconnecting`, `ended`; for `ended` also `why`: `closed`, `unreachable`, `noInternet`, `removed`, `oldVersion`, `off`, `replaced`, `endedThere` |
-| `message` | `message`: a wire `ToViewer` message: `welcome`, `picture`, `displays`, `screen`, `cursor`, `cursorShape`, `clipboard`, `files` |
+| `message` | `message`: a wire `ToViewer` message: `welcome`, `picture`, `displays`, `screen`, `cursor`, `cursorShape`, `clipboard`, `files`, `admin` |
 | `files` | what happens with files, several times a second while they move: `job`: `send` or `save`; `state`: `moving`, `done`, `failed`; `name` of the present file, or of the one that failed; `nth` of `count`; `bytes` of `size`, both for all files together; for `failed` also `why`: `cancelled`, `full`, `gone`, `changed`, `lost`, `failed` |
 | `stats` | once a second: `fps`, `ms` (time to the PC and back), `direct`, `kbps` |
 
@@ -244,6 +245,8 @@ Both apps use these sentences, so that phone and PC say the same. `{pc}` is the 
 | `ended: endedThere` | The connection was ended on {pc}. |
 | `screen: locked` | {pc} is locked or Windows asks for permission. Only someone at the PC can continue here. |
 | `screen: off` | {pc} has no screen to show right now. Trying again… |
+| `admin` | Windows does not let NodeDesk click or type in this window, because its program runs as administrator. Everything else works. |
+| `admin: all` | Windows does not let NodeDesk click or type while a program that runs as administrator is in front. Someone at the PC has to close it. |
 | an offer of files | {name}, {size}. For several: {count} files, {size}. With the buttons Save and Dismiss |
 | files held over the picture, PC | Let go to send the files to {pc}. |
 | a folder in it | Folders do not work yet. Pack them into a zip file first. |

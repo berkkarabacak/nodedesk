@@ -39,6 +39,15 @@ Write each result into the table below with the date, version, devices, network 
 
 ## Results
 
+### 24 December 2026, version 2.0.0-preview.4
+
+After an hour of use between real devices, clicks did not arrive any more while the picture went on. The log file named no error. The cause was found by trying it: while a window of a program with more rights is in front, Windows throws away every click, key and movement that a program with fewer rights sends, on the whole screen, and reports success.
+
+- **On the real desktop** of a laptop with Windows 11, a program with few rights stood for NodeDesk and an ordinary window for a program that runs as administrator. Without the change nothing arrived. With it, the first click arrived 0.1 to 0.3 seconds after the start, and typing worked too. This is a test now: `cargo test --test desktop -- --ignored` in `crates/controls`.
+- **The sentences** for a click that does not arrive were seen in the PC app's window with a pretended engine.
+
+Not tried yet: a real program that runs as administrator, such as the Task Manager, between two real devices. It is also not certain that this was the reason in that hour. The log file says so the next time it happens.
+
 ### 24 December 2026, version 2.0.0-preview.3
 
 Only files are new, so only files were tried, without real devices: a simulated phone with Android 16, a PC with a pretended screen and the pretended Google, all on one laptop.

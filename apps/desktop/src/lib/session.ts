@@ -47,11 +47,13 @@ export type View = {
   /** The files of the offer are on their way, so there is nothing to ask. */
   taken: boolean
   jobs: Partial<Record<Job, Files>>
+  /** What the person did last did not arrive. A new one each time that happens. */
+  admin: { all?: boolean } | null
 }
 
 export const beginning: View = {
   link: { state: 'connecting' }, screen: 'shown', displays: [], display: 0, seen: false, failed: null,
-  files: false, offer: null, taken: false, jobs: {},
+  files: false, offer: null, taken: false, jobs: {}, admin: null,
 }
 
 export function follow(view: View, news: News): View {
@@ -79,6 +81,7 @@ export function follow(view: View, news: News): View {
       const { message } = news
       if (message.t === 'files') return { ...view, taken: false, offer: message.files.length || message.folders ? message : null }
       if (message.t === 'screen') return { ...view, screen: message.state }
+      if (message.t === 'admin') return { ...view, admin: message }
       if (!('displays' in message)) return view
       const files = message.t === 'welcome' ? message.files === true : view.files
       return { ...view, displays: message.displays, display: message.display, files }

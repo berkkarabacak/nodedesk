@@ -111,6 +111,9 @@ sealed interface Event {
     data class Displays(val displays: List<Display>, val display: Long, val files: Boolean? = null) : Event
     data class Picture(val width: Int, val height: Int) : Event
     data class Screen(val state: ScreenState) : Event
+
+    /** A tap or a key was kept away by a program that runs as administrator. [all]: nothing arrives, wherever it goes. */
+    data class Admin(val all: Boolean) : Event
     data class Cursor(val x: Int, val y: Int, val shown: Boolean) : Event
     data class CursorShape(val shape: Shape) : Event
     data class Clipboard(val text: String) : Event
@@ -175,6 +178,7 @@ private fun message(it: JSONObject): Event? = when (it.getString("t")) {
     }
     "picture" -> Event.Picture(it.getInt("width"), it.getInt("height")).takeIf { p -> p.width > 0 && p.height > 0 }
     "screen" -> named<ScreenState>(it.getString("state"))?.let(Event::Screen)
+    "admin" -> Event.Admin(it.optBoolean("all"))
     "cursor" -> Event.Cursor(it.getInt("x"), it.getInt("y"), it.getBoolean("shown"))
     "cursorShape" -> shape(it)?.let(Event::CursorShape)
     "clipboard" -> Event.Clipboard(it.getString("text"))

@@ -232,6 +232,7 @@ class RemoteView(context: Context, private val model: Model, private val remote:
     override fun onDetachedFromWindow() {
         letGo()
         removeCallbacks(tick)
+        ticking = false
         super.onDetachedFromWindow()
     }
 

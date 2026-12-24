@@ -42,6 +42,15 @@ pub struct Window {
 impl Window {
     /// Opens the window in front of everything. Only one exists at a time.
     pub fn open(x: i32, y: i32, width: i32, height: i32) -> Self {
+        Self::make(x, y, width, height, true)
+    }
+
+    /// Without the guard, for checks with windows of two programs.
+    pub fn unguarded(x: i32, y: i32, width: i32, height: i32) -> Self {
+        Self::make(x, y, width, height, false)
+    }
+
+    fn make(x: i32, y: i32, width: i32, height: i32, guarded: bool) -> Self {
         static ALONE: Mutex<()> = Mutex::new(());
         let alone = hold(&ALONE);
         real_pixels();
@@ -102,7 +111,7 @@ impl Window {
         });
         let (id, handle, edit) = told.recv().unwrap();
         FRONT.store(handle, SeqCst);
-        let guard = std::thread::spawn(move || unsafe {
+        let guard = guarded.then(|| std::thread::spawn(move || unsafe {
             real_pixels();
             let hooks = [
                 SetWindowsHookExW(WH_KEYBOARD_LL, Some(guard_keys), None, 0).unwrap(),
@@ -113,8 +122,9 @@ impl Window {
             for hook in hooks {
                 UnhookWindowsHookEx(hook).unwrap();
             }
-        });
-        let threads = vec![(id, window), (told.recv().unwrap().0, guard)];
+        }));
+        let mut threads = vec![(id, window)];
+        threads.extend(guard.map(|guard| (told.recv().unwrap().0, guard)));
         clear();
         Self { handle, edit, threads, pointer, _alone: alone }
     }

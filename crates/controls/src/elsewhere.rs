@@ -35,7 +35,7 @@ pub mod clipboard {
 }
 
 pub mod controls {
-    use nodedesk_wire::Input;
+    use nodedesk_wire::{Input, ToViewer};
 
     pub struct Controls {}
 
@@ -45,6 +45,14 @@ pub mod controls {
         }
 
         pub fn show(&mut self, _display: u32) {}
+
+        pub fn news(&mut self) -> Option<ToViewer> {
+            None
+        }
+
+        pub fn lines(&mut self) -> Vec<&'static str> {
+            vec![]
+        }
 
         pub fn apply(&mut self, _input: &Input) {}
 

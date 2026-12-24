@@ -354,6 +354,11 @@ class ModelTest {
             assertFalse(remote.usable)
         }
         model.on(Event.Screen(ScreenState.Shown))
+        for ((all, words) in listOf(false to R.string.notice_admin, true to R.string.notice_admin_all)) {
+            model.on(Event.Admin(all))
+            assertEquals(words, model.notice)
+            assertTrue("everything else works", remote.usable)
+        }
         link(LinkState.Reconnecting)
         assertEquals(R.string.reconnecting, sentence(remote))
         assertFalse(remote.usable)

@@ -50,6 +50,8 @@ pub trait Hands {
     fn look(&mut self) -> Vec<ToViewer>;
     /// The files and folders that were copied since the last call. Empty if something else was copied.
     fn copied(&mut self) -> Option<Vec<PathBuf>>;
+    /// New lines for the log file.
+    fn lines(&mut self) -> Vec<&'static str>;
     fn release(&mut self);
 }
 
@@ -183,6 +185,7 @@ impl Hands for PcHands {
 
     fn look(&mut self) -> Vec<ToViewer> {
         let mut news = self.cursor.look();
+        news.extend(self.controls.news());
         if let Some(copied) = self.clipboard.changed() {
             // What is newer counts, but not what was just being copied and so was in the way.
             self.waiting.take_if(|(_, since)| since.elapsed() > Duration::from_secs(1));
@@ -199,6 +202,10 @@ impl Hands for PcHands {
 
     fn copied(&mut self) -> Option<Vec<PathBuf>> {
         self.copied.take()
+    }
+
+    fn lines(&mut self) -> Vec<&'static str> {
+        self.controls.lines()
     }
 
     fn release(&mut self) {

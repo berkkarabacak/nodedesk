@@ -5,7 +5,7 @@ import { Button, Spinner } from '../components/parts'
 import { useFullScreen, type FullScreen } from '../lib/fullscreen'
 import type { Quality } from '../lib/remote'
 import { beginning, follow, open } from '../lib/session'
-import { news } from '../lib/words'
+import { news, refused } from '../lib/words'
 import { useFiles } from './Files'
 import type { Pc } from './home/Devices'
 
@@ -42,7 +42,7 @@ function Connection({ pc, showing, full, finger, whole, toggle, onLeave, onAgain
   const hinted = useRef(false)
   const message = useRef<HTMLParagraphElement>(null)
 
-  const { link, screen, displays, display, seen, failed } = view
+  const { link, screen, displays, display, seen, failed, admin } = view
   const text = failed ?? news(link, screen, seen, pc.name)
   const ended = failed !== null || link.state === 'ended'
   const why = link.state === 'ended' ? link.why : null
@@ -92,6 +92,9 @@ function Connection({ pc, showing, full, finger, whole, toggle, onLeave, onAgain
   useEffect(() => {
     setHint(full ? 'For the controls, move the pointer to the top edge or press Ctrl+Alt+Home.' : '')
   }, [full])
+  useEffect(() => {
+    if (admin) setHint(refused(admin.all))
+  }, [admin])
   useEffect(() => {
     const timer = setTimeout(setHint, 6000, '')
     return () => clearTimeout(timer)

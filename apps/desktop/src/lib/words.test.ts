@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import type { Account, Device, Files, Link, Problem, Trouble, Why } from './remote'
-import { amount, lastUsed, news, nobody, offered, progress, removing, signingIn, whereabouts, type Notice } from './words'
+import { amount, lastUsed, news, nobody, offered, progress, refused, removing, signingIn, whereabouts, type Notice } from './words'
 
 /** The table of sentences in the contract, as this PC says them. */
 const agreed = new Map(
@@ -60,6 +60,8 @@ describe('What the window says about a connection', () => {
     expect(news({ state: 'reconnecting' }, 'shown', true, 'Office')).toBe(agreed.get('reconnecting'))
     expect(news(connected, 'locked', true, 'Office')).toBe(agreed.get('screen: locked'))
     expect(news(connected, 'off', true, 'Office')).toBe(agreed.get('screen: off'))
+    expect(refused()).toBe(agreed.get('admin'))
+    expect(refused(true)).toBe(agreed.get('admin: all'))
   })
 
   it('says nothing while there is a picture or after the person left', () => {

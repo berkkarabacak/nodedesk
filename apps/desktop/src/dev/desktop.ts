@@ -119,6 +119,7 @@ export function desktop(state: string, want: Want & { events: Channel<RemoteEven
   function act(input: Input) {
     if (input.k === 'move') tell({ t: 'cursor', x: (scene.at.x = input.x), y: (scene.at.y = input.y), shown: true })
     if (input.k === 'button') scene.pressed = input.down
+    if (input.k === 'button' && input.down && state === 'admin') tell({ t: 'admin', all: false })
     if (input.k === 'text') scene.text += input.text
     if (input.k === 'key' && input.down) scene.text += input.vk === 32 ? ' ' : input.vk === 13 ? '\n' : ` [${input.vk}] `
   }

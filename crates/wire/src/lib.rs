@@ -117,6 +117,13 @@ pub enum ToViewer {
     Picture { width: u32, height: u32 },
     Displays { displays: Vec<Display>, display: u32 },
     Screen { state: ScreenState },
+    /// The person clicked or typed, but there is a program that runs as administrator, and Windows keeps input away
+    /// from those. Said at most once every few seconds.
+    Admin {
+        /// It is in front, and that keeps input away from the whole PC.
+        #[serde(default)]
+        all: bool,
+    },
     /// The pointer on the shown screen, 0 to 65535 in both directions.
     Cursor { x: u16, y: u16, shown: bool },
     /// The pointer's look: `width * height * 4` bytes of straight RGBA in base64.
@@ -452,6 +459,9 @@ mod tests {
         }
         let shown = ToViewer::Screen { state: ScreenState::Locked };
         assert_eq!(parse::<ToViewer>(body(&frame(&shown))), Some(shown));
+        let admin = ToViewer::Admin { all: true };
+        assert_eq!(body(&frame(&admin)), br#"{"t":"admin","all":true}"#);
+        assert_eq!(parse::<ToViewer>(body(&frame(&admin))), Some(admin));
     }
 
     #[test]

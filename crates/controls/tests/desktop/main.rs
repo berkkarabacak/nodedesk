@@ -14,9 +14,11 @@ use nodedesk_wire::{Button, Input, ToViewer};
 use std::path::Path;
 use std::time::{Duration, Instant};
 use window::{clear, raw_keys, seen, settle, wait, Window, SLOW};
-use windows::core::HSTRING;
-use windows::Win32::Foundation::POINT;
+use windows::core::{w, HSTRING, PWSTR};
+use windows::Win32::Foundation::{CloseHandle, LocalFree, HANDLE, HLOCAL, HWND, POINT};
 use windows::Win32::Graphics::Gdi::*;
+use windows::Win32::Security::Authorization::ConvertStringSidToSidW;
+use windows::Win32::Security::*;
 use windows::Win32::System::Threading::*;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -556,4 +558,125 @@ fn many_looks_cost_little_and_leave_nothing_behind() {
     let after = handles();
     println!("handles before {before:?}, after {after:?}");
     assert!(after.iter().zip(before).all(|(after, before)| *after <= before + 5));
+}
+
+/// The window of the program with more rights, for the one with few rights.
+const ABOVE: &str = "NODEDESK_TEST_ABOVE";
+
+/// To a program with few rights, this one is what a program that runs as administrator is to NodeDesk.
+#[test]
+#[ignore = "clicks in its own windows"]
+fn a_program_with_more_rights_in_front_does_not_stop_the_clicks() {
+    let _awake = begin();
+    let mut hand = Hand::new();
+    let (x, y) = (hand.width / 2 - 320, hand.height / 2 - 100);
+    let window = Window::unguarded(x, y, 300, 200);
+    let other = start_with_few_rights("few_rights_are_enough_to_click", &format!("{ABOVE}={}", window.handle));
+    let mut clicks = 0;
+    for round in 0..2 {
+        wait("the window of the other program", || unsafe { FindWindowW(w!("NodeDeskTest"), &HSTRING::from(format!("ready {round}"))) }.is_ok());
+        assert_eq!(under(x + 150, y + 100), window.hwnd());
+        hand.go(x + 150, y + 100);
+        hand.click();
+        clicks += 1;
+        wait("the window with more rights in front", || window.is_in_front());
+    }
+    let code = unsafe {
+        WaitForSingleObject(other, 60_000);
+        let mut code = 0;
+        GetExitCodeProcess(other, &mut code).unwrap();
+        CloseHandle(other).unwrap();
+        code
+    };
+    assert_eq!(code, 0, "the program with few rights is not content");
+    settle();
+    assert_eq!(seen(&[WM_LBUTTONDOWN, WM_LBUTTONDBLCLK]).len(), clicks, "only the clicks of this program arrived");
+    assert!(seen(KEYS).is_empty());
+}
+
+#[test]
+#[ignore = "belongs to the one before"]
+fn few_rights_are_enough_to_click() {
+    let Some(above) = std::env::var(ABOVE).ok().and_then(|handle| handle.parse::<isize>().ok()) else { return };
+    let above = HWND(above as _);
+    let mut hand = Hand::new();
+    let (x, y) = (hand.width / 2 + 20, hand.height / 2 - 100);
+    let window = Window::unguarded(x, y, 300, 200);
+    let ready = |round| {
+        unsafe { SetWindowTextW(window.hwnd(), &HSTRING::from(format!("ready {round}"))) }.unwrap();
+        wait("the window with more rights in front", || unsafe { GetForegroundWindow() } == above);
+        std::thread::sleep(Duration::from_millis(500));
+        clear();
+    };
+    ready(0);
+    // Windows says that it takes this, but nothing happens.
+    unsafe { SetCursorPos(x + 100, y + 100) }.unwrap_err();
+    assert_eq!(under(x + 150, y + 100), window.hwnd());
+    let begun = Instant::now();
+    hand.go(x + 150, y + 100);
+    println!("the way is free after {:?}", begun.elapsed());
+    assert_eq!(pointer(), (x + 150, y + 100));
+    hand.click();
+    wait("the click", || seen(BUTTONS).len() == 2);
+    wait("the own window in front", || window.is_in_front());
+    assert_eq!(hand.controls.news(), None, "nobody has to know");
+    assert_eq!(hand.controls.lines().len(), 1);
+    // The other window itself stays closed, and the person hears about it.
+    let (left, top) = (hand.width / 2 - 170, y + 100);
+    assert_eq!(under(left, top), above);
+    hand.go(left, top);
+    hand.click();
+    assert_eq!(pointer(), (left, top));
+    assert_eq!(hand.controls.news(), Some(ToViewer::Admin { all: false }));
+    assert!(window.is_in_front());
+
+    std::thread::sleep(Duration::from_secs(3));
+    ready(1);
+    hand.write("a");
+    assert_eq!(hand.controls.news(), Some(ToViewer::Admin { all: false }), "the text went nowhere");
+    assert!(!window.is_in_front() && unsafe { GetForegroundWindow() } != above);
+    hand.go(x + 150, y + 100);
+    hand.click();
+    wait("the own window in front again", || window.is_in_front());
+    hand.write("b");
+    wait("the letter", || seen(&[WM_CHAR]).iter().any(|m| m.1 == usize::from(b'b')));
+}
+
+fn under(x: i32, y: i32) -> HWND {
+    unsafe { GetAncestor(WindowFromPoint(POINT { x, y }), GA_ROOT) }
+}
+
+/// Runs one of these tests in a program of its own, which has fewer rights than this one.
+fn start_with_few_rights(test: &str, setting: &str) -> HANDLE {
+    let own = std::env::current_exe().unwrap();
+    let mut line: Vec<u16> =
+        format!("\"{}\" --ignored --exact {test} --nocapture", own.display()).encode_utf16().chain([0]).collect();
+    let mut settings: Vec<u16> = vec![];
+    for one in std::env::vars().map(|(name, value)| format!("{name}={value}")).chain([setting.into()]) {
+        settings.extend(one.encode_utf16().chain([0]));
+    }
+    settings.push(0);
+    unsafe {
+        let mut token = HANDLE::default();
+        OpenProcessToken(GetCurrentProcess(), TOKEN_ALL_ACCESS, &mut token).unwrap();
+        let mut few = HANDLE::default();
+        DuplicateTokenEx(token, TOKEN_ALL_ACCESS, None, SecurityImpersonation, TokenPrimary, &mut few).unwrap();
+        let mut sid = PSID::default();
+        ConvertStringSidToSidW(w!("S-1-16-4096"), &mut sid).unwrap();
+        let label = TOKEN_MANDATORY_LABEL { Label: SID_AND_ATTRIBUTES { Sid: sid, Attributes: 0x20 } };
+        let size = size_of_val(&label) as u32 + GetLengthSid(sid);
+        SetTokenInformation(few, TokenIntegrityLevel, (&raw const label).cast(), size).unwrap();
+        let start = STARTUPINFOW { cb: size_of::<STARTUPINFOW>() as u32, ..Default::default() };
+        let mut started = PROCESS_INFORMATION::default();
+        let (line, settings) = (Some(PWSTR(line.as_mut_ptr())), Some(settings.as_ptr().cast()));
+        CreateProcessAsUserW(
+            Some(few), None, line, None, None, true, CREATE_UNICODE_ENVIRONMENT, settings, None, &start, &mut started,
+        )
+        .unwrap();
+        CloseHandle(started.hThread).unwrap();
+        CloseHandle(few).unwrap();
+        CloseHandle(token).unwrap();
+        LocalFree(Some(HLOCAL(sid.0)));
+        started.hProcess
+    }
 }

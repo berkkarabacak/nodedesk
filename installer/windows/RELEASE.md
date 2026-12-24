@@ -11,15 +11,23 @@ Your PC is in the list on the phone. Tap it, and its screen appears. Do the same
 
 You need Windows 10 (64-bit, version 2004) or later and Android 9 or later. The setup is not signed yet. If Windows warns, choose **More info → Run anyway**. Android asks once whether you allow the installation. `SHA256SUMS.txt` has the checksums of both files.
 
-### New in this version: files
+### New in this version: clicks that keep working
+
+- **Clicks and keys could stop working while the picture went on.** That happened when a window of a program that runs as administrator, such as the Task Manager, was in front on the PC that you control. Windows then keeps away everything that NodeDesk sends, on the whole screen, and connecting again did not help. Now NodeDesk steps in front by itself, and everything next to the windows of such programs keeps working.
+- If you click or type in such a window, NodeDesk tells you why nothing happens.
+- If your device stops drawing new pictures without saying so, NodeDesk notices it within two seconds and goes on.
+
+The first one needs this version on the PC that you control, the other two on both devices.
+
+### New in 2.0.0-preview.3: files
 
 - **Send files to your PC.** On the phone, tap **Send files** in the toolbar and choose one or more. On another PC, drop them on the picture. They land in the Downloads folder of the PC that you control, and it shows a message.
 - **Get files from your PC.** Copy them there as usual, for example with Ctrl+C. A small bar with the name and size appears on your device. Press **Save**, and they are in your Downloads folder. Nothing is sent before that.
 - You see how far it is and can cancel. If something goes wrong, NodeDesk says what. The picture goes first, so you can keep working meanwhile.
 - Folders do not work yet. Pack them into a zip file first. Saving on the phone needs Android 10 or later.
-- Both devices need this version. With an older one everything else works as before, and the buttons for files are not there.
+- Both devices need 2.0.0-preview.3 or later. With an older one everything else works as before, and the buttons for files are not there.
 
-> **Coming from 2.0.0-preview.2 on the phone:** the phone app has a new permanent key, and Android does not install it over the old one. Remove NodeDesk from the phone once, install this version and sign in again. From now on, new versions install over the old one. The PC needs nothing like that.
+> **Coming from 2.0.0-preview.2 on the phone:** the phone app has a new permanent key, and Android does not install it over the old one. Remove NodeDesk from the phone once, install this version and sign in again. Since 2.0.0-preview.3, new versions install over the old one. The PC needs nothing like that.
 
 ### New in version 2
 
@@ -40,7 +48,7 @@ You need Windows 10 (64-bit, version 2004) or later and Android 9 or later. The 
 
 ### What it cannot do yet
 
-- Use the lock screen, answer permission questions of Windows, or control programs that run as administrator. After a restart, somebody has to sign in to Windows once.
+- Use the lock screen, answer permission questions of Windows, or click and type in programs that run as administrator. After a restart, somebody has to sign in to Windows once.
 - Let two devices connect at the same time. The new one takes over.
 - Send the microphone of the phone to the PC.
 
@@ -48,4 +56,4 @@ You need Windows 10 (64-bit, version 2004) or later and Android 9 or later. The 
 
 Signing in with Google, controlling a laptop from an Android phone and from another laptop, and sound work with real devices. Files were tried with a simulated phone and a pretended PC so far. Mobile data, Windows 10, older Android versions and several screens have not been tried yet.
 
-Please try it once before you rely on it far from home. [Connections](https://github.com/berkkarabacak/nodedesk/blob/v2.0.0-preview.3/docs/networking.md) helps if something does not work.
+Please try it once before you rely on it far from home. [Connections](https://github.com/berkkarabacak/nodedesk/blob/v2.0.0-preview.4/docs/networking.md) helps if something does not work.

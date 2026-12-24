@@ -92,7 +92,7 @@ pub async fn serve(
                     counter.send(files::Order::Copied(paths)).ok();
                 }
             };
-            move || hands(desk, display, touch_box, say, copied, || vital.session.over())
+            move || hands(desk, display, touch_box, say, &vital.log, copied, || vital.session.over())
         }),
         thread("sound", { let (desk, log) = (desk.clone(), log.clone()); move || sound(desk, log, switch_box, noise) }),
     ];

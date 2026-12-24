@@ -86,6 +86,8 @@ export type ToViewer =
   | { t: 'displays'; displays: Display[]; display: number }
   | ({ t: 'files' } & Offer)
   | { t: 'screen'; state: ScreenState }
+  /** A click or a key was kept away by a program that runs as administrator. `all`: nothing arrives, wherever it goes. */
+  | { t: 'admin'; all?: boolean }
   | { t: 'cursor'; x: number; y: number; shown: boolean }
   | ({ t: 'cursorShape' } & Shape)
 

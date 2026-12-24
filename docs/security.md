@@ -19,7 +19,7 @@ While a device is connected, the PC shows a notification and a different icon ne
 
 ## What a connected device can do
 
-Everything that you can do at the PC with your own account: open programs, read and change files, type. It cannot see or use the Windows lock screen, the sign-in screen or permission questions. It sees programs that run as administrator but cannot use them, because NodeDesk itself runs without administrator rights.
+Everything that you can do at the PC with your own account: open programs, read and change files, type. It cannot see or use the Windows lock screen, the sign-in screen or permission questions. It sees programs that run as administrator but cannot use them, because NodeDesk itself runs without administrator rights. Everything next to them stays usable.
 
 Plain text on the clipboard goes both ways while a device is connected. Text that a password manager marks as private is left out. Pictures on the clipboard stay where they are.
 

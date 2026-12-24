@@ -35,6 +35,7 @@ pub fn hands(
     display: u32,
     touches: Receiver<Touch>,
     say: UnboundedSender<ToViewer>,
+    log: &Log,
     copied: impl Fn(Vec<PathBuf>),
     over: impl Fn() -> bool,
 ) {
@@ -63,6 +64,9 @@ pub fn hands(
             }
             if let Some(paths) = hands.copied() {
                 copied(paths);
+            }
+            for line in hands.lines() {
+                log.say(line);
             }
         }
     }

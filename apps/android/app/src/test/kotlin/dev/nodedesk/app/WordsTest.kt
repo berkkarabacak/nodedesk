@@ -43,6 +43,8 @@ class WordsTest {
             for (state in listOf(LinkState.Connecting, LinkState.Reconnecting)) put(state.wire, says(sentence(remote.apply { link = state })))
             remote.link = LinkState.Connected
             for (state in listOf(ScreenState.Locked, ScreenState.Off)) put("screen: ${state.wire}", says(sentence(remote.apply { screen = state })))
+            put("admin", says(R.string.notice_admin))
+            put("admin: all", says(R.string.notice_admin_all))
             fun files(state: Going, why: Trouble? = null, count: Int = 1) = Job.entries.map {
                 says(words(Event.Files(it, state, "{name}", 7, count, 0, 0, why), "{pc}")).replace("7", "{nth}").replace("9", "{count}")
             }

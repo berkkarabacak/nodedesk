@@ -307,6 +307,7 @@ class Model(
                 remote.changed()
             }
             is Event.Screen -> remote.screen = event.state
+            is Event.Admin -> notice = if (event.all) R.string.notice_admin_all else R.string.notice_admin
             is Event.Cursor -> {
                 remote.cursor = event
                 remote.changed()

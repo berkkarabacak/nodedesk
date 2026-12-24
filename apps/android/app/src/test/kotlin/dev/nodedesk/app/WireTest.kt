@@ -56,6 +56,8 @@ class WireTest {
         assertEquals(displays, said("""{"t":"displays","displays":$one,"display":1}"""))
         assertEquals(Event.Picture(1920, 1200), said("""{"t":"picture","width":1920,"height":1200}"""))
         assertEquals(Event.Screen(ScreenState.Locked), said("""{"t":"screen","state":"locked"}"""))
+        assertEquals(Event.Admin(false), said("""{"t":"admin","all":false}"""))
+        assertEquals(Event.Admin(true), said("""{"t":"admin","all":true}"""))
         assertEquals(Event.Cursor(7, 9, true), said("""{"t":"cursor","x":7,"y":9,"shown":true}"""))
         assertEquals(Event.Clipboard("hi"), said("""{"t":"clipboard","text":"hi"}"""))
         val listed = listOf(Listed("a.txt", 5_000_000_000))

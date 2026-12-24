@@ -87,6 +87,11 @@ export function news(link: Link, screen: ScreenState, seen: boolean, pc: string)
   return `Connecting to ${pc}…`
 }
 
+/** Why a click or a key did not arrive. `all`: nothing arrives, wherever it goes. */
+export const refused = (all = false) => all
+  ? 'Windows does not let NodeDesk click or type while a program that runs as administrator is in front. Someone at the PC has to close it.'
+  : 'Windows does not let NodeDesk click or type in this window, because its program runs as administrator. Everything else works.'
+
 /** `seconds` since 1970, as the native half counts. */
 export function lastUsed(seconds: number | null, now = Date.now()): string {
   if (seconds === null) return 'Not used yet'

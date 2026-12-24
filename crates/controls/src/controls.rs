@@ -2,9 +2,10 @@
 
 use crate::awake::wake;
 use crate::desk::{input_desktop, SCREEN_SAVER};
+use crate::front::{above_at, Front, Way};
 use crate::win::{RealPixels, Screen};
-use nodedesk_wire::{Button, Input};
-use std::collections::BTreeSet;
+use nodedesk_wire::{Button, Input, ToViewer};
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{LPARAM, POINT, WPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
@@ -20,6 +21,39 @@ pub struct Controls {
     click: Option<Click>,
     /// How often the pointer moved since the last click.
     moves: u32,
+    front: Front,
+    report: Report,
+}
+
+/// What the person and the log file should know about input that does not arrive.
+#[derive(Default)]
+struct Report {
+    news: Option<ToViewer>,
+    told: Option<(bool, Instant)>,
+    lines: Vec<&'static str>,
+    /// When each line was written last.
+    written: BTreeMap<&'static str, Instant>,
+}
+
+/// So long nobody is told the same again.
+const TOLD: Duration = Duration::from_secs(3);
+const WRITTEN: Duration = Duration::from_secs(60);
+
+impl Report {
+    /// See [`ToViewer::Admin`].
+    fn admin(&mut self, all: bool) {
+        if self.told.is_none_or(|(what, at)| what != all || at.elapsed() >= TOLD) {
+            self.told = Some((all, Instant::now()));
+            self.news = Some(ToViewer::Admin { all });
+        }
+    }
+
+    fn write(&mut self, line: &'static str) {
+        if self.written.get(line).is_none_or(|at| at.elapsed() >= WRITTEN) {
+            self.written.insert(line, Instant::now());
+            self.lines.push(line);
+        }
+    }
 }
 
 /// The first half of what may become a double click.
@@ -34,7 +68,18 @@ impl Controls {
     /// Pointer positions refer to this screen. The ids are those of `nodedesk-screen`.
     pub fn new(display: u32) -> Self {
         let (keys, buttons) = (BTreeSet::new(), BTreeSet::new());
-        Self { screen: Screen::new(display), keys, buttons, owes: false, click: None, moves: 0 }
+        let (front, report) = (Front::default(), Report::default());
+        Self { screen: Screen::new(display), keys, buttons, owes: false, click: None, moves: 0, front, report }
+    }
+
+    /// What the person should know, if anything happened since the last call.
+    pub fn news(&mut self) -> Option<ToViewer> {
+        self.report.news.take()
+    }
+
+    /// New lines for the log file.
+    pub fn lines(&mut self) -> Vec<&'static str> {
+        std::mem::take(&mut self.report.lines)
     }
 
     pub fn show(&mut self, display: u32) {
@@ -45,6 +90,9 @@ impl Controls {
         let _pixels = RealPixels::here();
         if self.owes {
             self.release();
+        }
+        if !matches!(input, Input::Release | Input::Unknown) {
+            self.look_ahead(input);
         }
         match input {
             Input::Move { x, y } => {
@@ -58,7 +106,9 @@ impl Controls {
                 }
             }
             // Without the screen that is shown, the pointer is somewhere else. Letting go still counts.
-            Input::Button { down: true, .. } | Input::Wheel { .. } if self.screen.area().is_none() => {}
+            Input::Button { down: true, .. } | Input::Wheel { .. } if self.screen.area().is_none() => {
+                self.report.write("Nothing can be clicked, because the shown screen is gone");
+            }
             Input::Button { button, down } => self.button(*button, *down),
             Input::Wheel { dx, dy } => wheel(*dx, *dy),
             Input::Key { vk, down } => self.key(*vk, *down),
@@ -74,10 +124,37 @@ impl Controls {
         if self.owes {
             self.release();
         }
+        self.look_ahead(&Input::Text { text: String::new() });
         write(text, go_on);
     }
 
+    /// Makes sure that the input arrives. If a program with more rights is in the way, the person hears about it.
+    fn look_ahead(&mut self, input: &Input) {
+        match self.front.clear() {
+            Way::Free => {}
+            Way::Freed => self.report.write("A program with more rights was in front, so no input arrived. It does again"),
+            Way::Shut => {
+                self.report.write("A program with more rights is in front and keeps all input away");
+                return self.report.admin(true);
+            }
+        }
+        let lost = match input {
+            Input::Button { down: true, .. } | Input::Wheel { .. } => pointer().is_some_and(above_at),
+            Input::Key { vk, down: true } => writes(*vk, &self.keys) && self.front.is_empty(),
+            Input::Text { .. } => self.front.is_empty(),
+            _ => false,
+        };
+        if lost {
+            self.report.write("A program with more rights keeps input away from its window");
+            self.report.admin(false);
+        }
+    }
+
     pub fn release(&mut self) {
+        if !(self.keys.is_empty() && self.buttons.is_empty()) {
+            let _pixels = RealPixels::here();
+            self.front.clear();
+        }
         // While the lock screen is showing, Windows takes nothing. Then the next call tries again.
         self.owes = !send(&ups(&self.keys, &self.buttons));
         if !self.owes {
@@ -136,6 +213,12 @@ impl Drop for Controls {
     fn drop(&mut self) {
         self.release();
     }
+}
+
+/// A key that goes to the program in front, not one that Windows itself listens to or that only helps others.
+fn writes(vk: u16, held: &BTreeSet<u16>) -> bool {
+    let helps = |vk: &u16| matches!(vk, 0x10..=0x12 | 0x14 | 0x5b | 0x5c | 0x90 | 0x91 | 0xa0..=0xa5);
+    !helps(&vk) && !held.iter().any(|held| helps(held) && !matches!(held, 0x10 | 0x14 | 0xa0 | 0xa1))
 }
 
 /// Keeps the list of what is held. False if this one still has to be let go.
@@ -393,6 +476,36 @@ mod tests {
         assert!(note(&mut held, VK_A.0, true, true) && held.contains(&VK_A.0));
         assert!(!note(&mut held, VK_A.0, false, false) && held.contains(&VK_A.0));
         assert!(note(&mut held, VK_A.0, false, true) && held.is_empty());
+    }
+
+    #[test]
+    fn only_keys_for_the_program_in_front_are_missed_there() {
+        let held = |keys: &[VIRTUAL_KEY]| keys.iter().map(|vk| vk.0).collect();
+        for (vk, keys, wanted) in [
+            (VK_A, &[][..], true), (VK_RETURN, &[], true), (VK_A, &[VK_LSHIFT], true),
+            // The start menu, the list of windows and shortcuts work without a program in front.
+            (VK_LWIN, &[], false), (VK_TAB, &[VK_LMENU], false), (VK_ESCAPE, &[VK_LCONTROL, VK_LSHIFT], false),
+        ] {
+            assert_eq!(writes(vk.0, &held(keys)), wanted, "{vk:?} {keys:?}");
+        }
+    }
+
+    #[test]
+    fn the_same_is_not_said_again_and_again() {
+        let mut report = Report::default();
+        report.admin(false);
+        assert_eq!(report.news.take(), Some(ToViewer::Admin { all: false }));
+        report.admin(false);
+        assert_eq!(report.news.take(), None);
+        report.admin(true);
+        assert_eq!(report.news.take(), Some(ToViewer::Admin { all: true }));
+        report.told = Some((true, Instant::now() - TOLD));
+        report.admin(true);
+        assert!(report.news.is_some());
+        for line in ["one", "two", "one"] {
+            report.write(line);
+        }
+        assert_eq!(report.lines, ["one", "two"]);
     }
 
     #[test]

@@ -237,6 +237,10 @@ impl Hands for PretendHands {
         self.0.files.lock().unwrap().take()
     }
 
+    fn lines(&mut self) -> Vec<&'static str> {
+        vec![]
+    }
+
     fn release(&mut self) {
         self.0.released.fetch_add(1, SeqCst);
     }
