@@ -8,13 +8,14 @@ use nodedesk_host::desk::{Desk, Hands, Screen, Sound};
 use nodedesk_host::{Host, Log, Status};
 use nodedesk_link::{new_key, ConnectError, Link, Net, Reader, Session, Writer};
 use nodedesk_screen::{Encoded, ScreenError};
-use nodedesk_viewer::{Here, Stage, Viewer, Want};
+use nodedesk_viewer::{Here, Job, Stage, Viewer, Want};
+use nodedesk_wire::files::{Landing, Source, Target};
 use nodedesk_wire::{
-    frame, parse, Button, Display, End, Input, Picture, Quality, SoundFormat, SoundPacket, ToHost, ToViewer,
-    VERSION,
+    frame, parse, Button, Display, End, FileHead, FileInfo, Input, News, Picture, Quality, SoundFormat, SoundPacket,
+    ToHost, ToViewer, Trouble, FILES, VERSION,
 };
 use serde_json::Value;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::SeqCst};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -45,9 +46,76 @@ struct Pretend {
     applied: Mutex<Vec<Input>>,
     pasted: Mutex<Vec<String>>,
     copied: Mutex<Option<String>>,
+    /// Somebody copies these files on the PC. An empty list is something else.
+    files: Mutex<Option<Vec<PathBuf>>>,
+    downloads: Disk,
+    /// Every notice about files.
+    arrived: Mutex<Vec<Vec<String>>>,
     released: AtomicU32,
     awake: Mutex<Vec<(bool, bool)>>,
     opened: Mutex<Vec<Opened>>,
+}
+
+/// The Downloads folder of a device.
+#[derive(Clone, Default)]
+struct Disk(Arc<(Mutex<PathBuf>, AtomicBool, AtomicBool)>);
+
+impl Disk {
+    fn at(&self, folder: &Path) {
+        *self.0 .0.lock().unwrap() = folder.join("downloads");
+    }
+
+    /// Every write takes its time.
+    fn slow(&self, yes: bool) {
+        self.0 .1.store(yes, SeqCst);
+    }
+
+    /// No byte fits any more.
+    fn full(&self, yes: bool) {
+        self.0 .2.store(yes, SeqCst);
+    }
+
+    fn save(&self, name: &str, size: u64) -> std::io::Result<Box<dyn Target>> {
+        let landing = Box::new(Landing::begin(&self.0 .0.lock().unwrap(), name, size)?);
+        Ok(Box::new(Saving { landing, disk: self.clone() }))
+    }
+
+    fn read(&self, name: &str) -> Vec<u8> {
+        std::fs::read(self.0 .0.lock().unwrap().join(name)).unwrap_or_else(|error| panic!("{name}: {error}"))
+    }
+
+    fn names(&self) -> Vec<String> {
+        let Ok(entries) = std::fs::read_dir(&*self.0 .0.lock().unwrap()) else { return vec![] };
+        let mut names: Vec<_> = entries.map(|entry| entry.unwrap().file_name().into_string().unwrap()).collect();
+        names.sort();
+        names
+    }
+
+    /// Nothing is left of a file that did not arrive, a moment later.
+    async fn becomes(&self, names: &[&str]) {
+        until(&format!("only {names:?} in Downloads"), || (self.names() == names).then_some(())).await;
+    }
+}
+
+struct Saving {
+    landing: Box<Landing>,
+    disk: Disk,
+}
+
+impl Target for Saving {
+    fn write(&mut self, data: &[u8]) -> std::io::Result<()> {
+        if self.disk.0 .1.load(SeqCst) {
+            std::thread::sleep(Duration::from_millis(30));
+        }
+        if self.disk.0 .2.load(SeqCst) {
+            return Err(std::io::ErrorKind::StorageFull.into());
+        }
+        self.landing.write(data)
+    }
+
+    fn finish(self: Box<Self>) -> std::io::Result<String> {
+        self.landing.finish()
+    }
 }
 
 struct PretendDesk(Arc<Pretend>);
@@ -83,6 +151,14 @@ impl Desk for PretendDesk {
 
     fn awake(&self, wanted: bool, session: bool) {
         self.0.awake.lock().unwrap().push((wanted, session));
+    }
+
+    fn save(&self, name: &str, size: u64) -> std::io::Result<Box<dyn Target>> {
+        self.0.downloads.save(name, size)
+    }
+
+    fn arrived(&self, names: &[String]) {
+        self.0.arrived.lock().unwrap().push(names.into());
     }
 }
 
@@ -157,6 +233,10 @@ impl Hands for PretendHands {
         self.0.copied.lock().unwrap().take().map(|text| ToViewer::Clipboard { text }).into_iter().collect()
     }
 
+    fn copied(&mut self) -> Option<Vec<PathBuf>> {
+        self.0.files.lock().unwrap().take()
+    }
+
     fn release(&mut self) {
         self.0.released.fetch_add(1, SeqCst);
     }
@@ -184,7 +264,7 @@ enum Seen {
     Sound,
 }
 
-struct Collect(UnboundedSender<Seen>);
+struct Collect(UnboundedSender<Seen>, Disk);
 
 impl Stage for Collect {
     fn event(&self, json: String) {
@@ -205,6 +285,10 @@ impl Stage for Collect {
 
     fn sound(&self, _: SoundPacket) {
         self.0.send(Seen::Sound).ok();
+    }
+
+    fn save(&self, name: &str, size: u64) -> std::io::Result<Box<dyn Target>> {
+        self.1.save(name, size)
     }
 }
 
@@ -240,6 +324,7 @@ impl World {
     async fn pc(&self, key: &[u8; 32]) -> Pc {
         let pretend = Arc::new(Pretend::default());
         let link = Link::open(key, self.net.clone()).await.unwrap();
+        pretend.downloads.at(&self.folder.join(link.id()));
         let account = self.account(&link, "Laptop", "windows", ANN).await;
         let log = Log::new(|line| println!("PC: {line}"));
         let latest = Arc::new(Mutex::new(None));
@@ -258,8 +343,10 @@ impl World {
         let link = self.device().await;
         let account = self.account(&link, name, "android", person).await;
         let (tell, seen) = unbounded_channel();
-        let viewer = Viewer::open(link.clone(), account.clone(), Arc::new(Collect(tell)));
-        Phone { viewer, link, account, seen, answer: true }
+        let downloads = Disk::default();
+        downloads.at(&self.folder.join(link.id()));
+        let viewer = Viewer::open(link.clone(), account.clone(), Arc::new(Collect(tell, downloads.clone())));
+        Phone { viewer, link, account, seen, downloads, answer: true }
     }
 
     /// A PC and a phone that it knows.
@@ -320,6 +407,7 @@ struct Phone {
     link: Link,
     account: Account,
     seen: UnboundedReceiver<Seen>,
+    downloads: Disk,
     /// Tells the PC that every picture was shown.
     answer: bool,
 }
@@ -340,10 +428,16 @@ impl Phone {
 
     /// Says hello without the viewer around it. `again` as if a lost connection came back.
     async fn greet(&self, pc: &Pc, again: bool) -> Bare {
+        self.greet_as(pc, again, false).await
+    }
+
+    /// `files` as if it could send and save files.
+    async fn greet_as(&self, pc: &Pc, again: bool, files: bool) -> Bare {
         let (session, mut out, inn) = self.link.connect(&pc.link.id()).await.unwrap();
         let (name, platform) = ("Phone".into(), "android".into());
-        let hello =
-            ToHost::Hello { version: VERSION, name, platform, width: 1280, height: 1280, fps: 30, sound: false, again };
+        let hello = ToHost::Hello {
+            version: VERSION, name, platform, width: 1280, height: 1280, fps: 30, sound: false, again, files,
+        };
         out.send(&frame(&hello)).await.unwrap();
         Bare { session, out, inn }
     }
@@ -989,7 +1083,7 @@ async fn the_phone_leaves_a_connection_that_went_deaf() {
     let (session, out, inn) = deaf.accept().await.unwrap().knock().await.unwrap().welcome().await.unwrap();
     let mut pc = Bare { session, out, inn };
     assert!(matches!(pc.hear().await, ToHost::Hello { again: false, .. }));
-    pc.out.send(&frame(&ToViewer::Welcome { version: VERSION, name: "PC".into(), displays: vec![], display: 1 })).await.unwrap();
+    pc.out.send(&frame(&ToViewer::Welcome { version: VERSION, name: "PC".into(), displays: vec![], display: 1, files: false })).await.unwrap();
     phone.link("connected").await;
     let begun = Instant::now();
     phone.viewer.send(input(Input::Release));
@@ -1062,4 +1156,405 @@ async fn clicks_that_come_much_too_late_are_dropped() {
         click(left, true),
     ];
     until("all but the late ones", || (*pc.pretend.applied.lock().unwrap() == expected).then_some(())).await;
+}
+
+/// Bytes that show at once if a piece is missing, doubled or in the wrong place.
+fn content(seed: u32, size: usize) -> Vec<u8> {
+    let mut state = seed.wrapping_mul(2_654_435_761) | 1;
+    let mut out = Vec::with_capacity(size + 4);
+    while out.len() < size {
+        state ^= state << 13;
+        state ^= state >> 17;
+        state ^= state << 5;
+        out.extend_from_slice(&state.to_le_bytes());
+    }
+    out.truncate(size);
+    out
+}
+
+/// Files that somebody has on their device, in a folder of their own.
+fn files(world: &World, place: &str, all: &[(&str, &[u8])]) -> Vec<PathBuf> {
+    let folder = world.folder.join(place);
+    std::fs::create_dir_all(&folder).unwrap();
+    let write = |(name, data): &(&str, &[u8])| {
+        std::fs::write(folder.join(name), data).unwrap();
+        folder.join(name)
+    };
+    all.iter().map(write).collect()
+}
+
+fn sources(paths: &[PathBuf]) -> Vec<Source> {
+    paths.iter().map(|path| Source::at(path).unwrap()).collect()
+}
+
+impl Phone {
+    /// Waits until files are in this state and returns the event.
+    async fn files(&mut self, job: &str, state: &str) -> Value {
+        self.wait(&format!("{job} {state}"), |seen| match seen {
+            Seen::Event(e) if e["e"] == "files" && e["job"] == job && (state != "moving" || e["bytes"] != 0) => {
+                assert!(e["state"] == state || e["state"] == "moving", "{e}");
+                (e["state"] == state).then(|| e.clone())
+            }
+            _ => None,
+        })
+        .await
+    }
+
+    /// Somebody copies these files on the PC. Returns the offer that the phone gets.
+    async fn offered(&mut self, pc: &Pc, paths: &[PathBuf]) -> Value {
+        *pc.pretend.files.lock().unwrap() = Some(paths.into());
+        self.message("files").await
+    }
+
+    fn save(&self, offer: &Value) {
+        self.viewer.save(offer["offer"].as_u64().unwrap() as u32);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn files_from_the_phone_land_in_downloads_of_the_pc() {
+    let world = World::new().await;
+    let (pc, mut phone) = world.both().await;
+    pc.pretend.busy.store(true, SeqCst);
+    phone.connect(&pc);
+    assert_eq!(phone.message("welcome").await["files"], true);
+    let large = content(1, 2_000_001);
+    let paths = files(&world, "phone", &[("photo.jpg", &large), ("empty.txt", b""), ("Işık 漢字.txt", b"text")]);
+    phone.viewer.give(sources(&paths));
+    let mut all = sources(&paths[2..]);
+    // The same name once more, while the others are on their way.
+    all[0].name = "photo.jpg".into();
+    phone.viewer.give(all);
+    let done = phone.files("send", "done").await;
+    assert_eq!((&done["nth"], &done["count"]), (&4.into(), &4.into()));
+    assert_eq!((&done["bytes"], &done["size"]), (&2_000_009.into(), &2_000_009.into()));
+    assert_eq!(pc.pretend.downloads.names(), ["Işık 漢字.txt", "empty.txt", "photo (2).jpg", "photo.jpg"]);
+    assert!(pc.pretend.downloads.read("photo.jpg") == large, "another content");
+    assert_eq!(pc.pretend.downloads.read("photo (2).jpg"), b"text");
+    assert_eq!(pc.pretend.downloads.read("empty.txt"), b"");
+    let notices = until("a notice", || Some(pc.pretend.arrived.lock().unwrap().clone()).filter(|n| !n.is_empty())).await;
+    assert_eq!(notices, [["photo.jpg", "empty.txt", "Işık 漢字.txt", "photo (2).jpg"].map(String::from)], "one for all");
+    // The picture goes on all the time.
+    phone.picture().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn files_copied_on_the_pc_are_saved_on_the_phone_when_the_person_wants_them() {
+    let world = World::new().await;
+    let (pc, mut phone) = world.both().await;
+    phone.connect(&pc);
+    phone.picture().await;
+    let large = content(2, 3_000_001);
+    let mut paths = files(&world, "pc", &[("report.pdf", &large), ("notes.txt", b"notes")]);
+    std::fs::create_dir(world.folder.join("pc/folder")).unwrap();
+    paths.push(world.folder.join("pc/folder"));
+    let offer = phone.offered(&pc, &paths).await;
+    let expected = [("report.pdf", large.len()), ("notes.txt", 5)].map(|(name, size)| serde_json::json!({ "name": name, "size": size }));
+    assert_eq!(offer["files"], serde_json::json!(expected));
+    assert_eq!(offer["folders"], true);
+    // Nothing moves by itself.
+    let quiet = phone.listen(Duration::from_millis(700)).await;
+    assert!(!quiet.iter().any(|seen| matches!(seen, Seen::Event(e) if e["e"] == "files")));
+    assert!(phone.downloads.names().is_empty());
+
+    phone.downloads.slow(true);
+    phone.save(&offer);
+    phone.files("save", "moving").await;
+    // What was asked for arrives although something else is copied meanwhile.
+    let next = phone.offered(&pc, &[]).await;
+    assert_eq!(next["files"], serde_json::json!([]));
+    phone.downloads.slow(false);
+    let done = phone.files("save", "done").await;
+    assert_eq!((&done["name"], &done["count"]), (&"notes.txt".into(), &2.into()));
+    assert!(phone.downloads.read("report.pdf") == large, "another content");
+    assert_eq!(phone.downloads.names(), ["notes.txt", "report.pdf"]);
+    // The offer from before counts for nothing any more.
+    phone.save(&offer);
+    phone.save(&next);
+    let quiet = phone.listen(Duration::from_millis(500)).await;
+    assert!(!quiet.iter().any(|seen| matches!(seen, Seen::Event(e) if e["e"] == "files")));
+
+    // The same file once more gets another name.
+    let again = phone.offered(&pc, &paths[1..2]).await;
+    assert!(again["folders"].is_null());
+    phone.save(&again);
+    assert_eq!(phone.files("save", "done").await["name"], "notes (2).txt");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn cancelled_files_leave_nothing_and_the_next_one_works() {
+    let world = World::new().await;
+    let (pc, mut phone) = world.both().await;
+    phone.connect(&pc);
+    phone.picture().await;
+    let large = content(3, 30_000_000);
+    let paths = files(&world, "both", &[("large.bin", &large), ("small.txt", b"small")]);
+    pc.pretend.downloads.slow(true);
+    phone.viewer.give(sources(&paths));
+    phone.files("send", "moving").await;
+    assert!(pc.pretend.downloads.names()[0].ends_with(".part"));
+    phone.viewer.stop(Job::Send);
+    let failed = phone.files("send", "failed").await;
+    assert_eq!((&failed["why"], &failed["name"]), (&"cancelled".into(), &"large.bin".into()));
+    pc.pretend.downloads.becomes(&[]).await;
+
+    let offer = phone.offered(&pc, &paths).await;
+    phone.downloads.slow(true);
+    phone.save(&offer);
+    phone.files("save", "moving").await;
+    phone.viewer.stop(Job::Save);
+    assert_eq!(phone.files("save", "failed").await["why"], "cancelled");
+    phone.downloads.becomes(&[]).await;
+
+    // Both directions at the same time.
+    phone.viewer.give(sources(&paths[1..]));
+    let offer = phone.offered(&pc, &paths[1..]).await;
+    phone.save(&offer);
+    pc.pretend.downloads.becomes(&["small.txt"]).await;
+    phone.downloads.becomes(&["small.txt"]).await;
+    assert_eq!(pc.pretend.arrived.lock().unwrap().len(), 0, "the notice comes a moment later");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_lost_connection_leaves_nothing_and_is_told() {
+    let world = World::new().await;
+    let (pc, mut phone) = world.both().await;
+    phone.connect(&pc);
+    phone.picture().await;
+    let large = content(4, 30_000_000);
+    let paths = files(&world, "both", &[("small.txt", b"small"), ("large.bin", &large)]);
+    let offer = phone.offered(&pc, &paths).await;
+    pc.pretend.downloads.slow(true);
+    phone.downloads.slow(true);
+    phone.save(&offer);
+    phone.files("save", "moving").await;
+    phone.viewer.give(sources(&paths));
+    phone.wait("the second file", |seen| match seen {
+        Seen::Event(e) if e["job"] == "send" && e["nth"] == 2 && e["bytes"].as_u64() > Some(100_000) => Some(()),
+        _ => None,
+    })
+    .await;
+    // A crash on the PC ends the connection in the middle.
+    pc.pretend.crash.store(true, SeqCst);
+    pc.pretend.busy.store(true, SeqCst);
+    let lost = |job: &'static str| {
+        move |seen: &Seen| matches!(seen, Seen::Event(e) if e["job"] == job && e["state"] == "failed" && e["why"] == "lost" && e["name"] == "large.bin")
+    };
+    let back = |seen: &Seen| matches!(seen, Seen::Event(e) if e["e"] == "link" && e["state"] == "connected");
+    phone.all("both files lost and the connection again", &[&lost("send"), &lost("save"), &back]).await;
+    // What was complete before stays.
+    pc.pretend.downloads.becomes(&["small.txt"]).await;
+    phone.downloads.becomes(&["small.txt"]).await;
+    until("a notice", || (*pc.pretend.arrived.lock().unwrap() == [["small.txt".to_string()]]).then_some(())).await;
+    // The connection that came back can do files too.
+    phone.viewer.give(sources(&paths[..1]));
+    phone.files("send", "done").await;
+    assert_eq!(pc.pretend.downloads.read("small (2).txt"), b"small");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_person_hears_why_a_file_did_not_arrive() {
+    let world = World::new().await;
+    let (pc, mut phone) = world.both().await;
+    phone.connect(&pc);
+    phone.picture().await;
+    let paths = files(&world, "both", &[("a.bin", &content(5, 3_000_000)), ("b.txt", b"b")]);
+    pc.pretend.downloads.full(true);
+    phone.viewer.give(sources(&paths));
+    let failed = phone.files("send", "failed").await;
+    assert_eq!((&failed["why"], &failed["name"], &failed["count"]), (&"full".into(), &"a.bin".into(), &2.into()));
+    pc.pretend.downloads.becomes(&[]).await;
+    let offer = phone.offered(&pc, &paths).await;
+    phone.downloads.full(true);
+    phone.save(&offer);
+    assert_eq!(phone.files("save", "failed").await["why"], "full");
+    phone.downloads.becomes(&[]).await;
+
+    // The files change after they were chosen.
+    phone.downloads.full(false);
+    pc.pretend.downloads.full(false);
+    let chosen = sources(&paths);
+    std::fs::write(&paths[0], b"shorter").unwrap();
+    std::fs::remove_file(&paths[1]).unwrap();
+    phone.save(&offer);
+    assert_eq!(phone.files("save", "failed").await["why"], "changed");
+    let mut chosen = chosen.into_iter();
+    phone.viewer.give(chosen.next().into_iter().collect());
+    assert_eq!(phone.files("send", "failed").await["why"], "changed");
+    phone.viewer.give(chosen.collect());
+    assert_eq!(phone.files("send", "failed").await["why"], "gone");
+    phone.downloads.becomes(&[]).await;
+    pc.pretend.downloads.becomes(&[]).await;
+    assert!(pc.pretend.arrived.lock().unwrap().is_empty());
+}
+
+impl Bare {
+    /// The next message about a file, or an offer.
+    async fn files(&mut self) -> ToViewer {
+        loop {
+            let heard = self.hear().await;
+            if matches!(heard, ToViewer::Files { .. } | ToViewer::File { .. }) {
+                return heard;
+            }
+        }
+    }
+
+    /// How a file ends for the one who sent it.
+    async fn end_of(&mut self, id: u32) -> News {
+        loop {
+            match self.files().await {
+                ToViewer::File { id: about, news } if about == id && !matches!(news, News::Got { .. }) => return news,
+                _ => {}
+            }
+        }
+    }
+}
+
+/// Sends a file with this head whatever its bytes are.
+async fn send(session: &Session, id: u32, name: &str, size: u64, data: &[u8]) {
+    let mut stream = session.open(FILES).await.unwrap();
+    // The other side may have had enough before the end.
+    stream.send(&frame(&FileHead { id, name: name.into(), size })).await.ok();
+    stream.send(data).await.ok();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_hostile_phone_cannot_leave_downloads_or_fetch_what_was_not_offered() {
+    let world = World::new().await;
+    let (pc, phone) = world.both().await;
+    let mut bare = phone.greet_as(&pc, false, true).await;
+    assert!(bare.welcomed().await);
+    let (failed, changed, gone) = (
+        |why| News::Failed { why },
+        News::Failed { why: Trouble::Changed },
+        News::Failed { why: Trouble::Gone },
+    );
+    for (id, name) in (1..).zip(["..\\..\\evil.exe", "/etc/evil.exe", "C:\\Windows\\evil.exe:hidden", "NUL", "\u{202e}\0"]) {
+        send(&bare.session, id, name, 4, b"evil").await;
+        assert_eq!(bare.end_of(id).await, News::Done, "{name}");
+    }
+    let names = ["_NUL", "evil (2).exe", "evil.exe", "evil.exe_hidden", "file"];
+    assert_eq!(pc.pretend.downloads.names(), names);
+    // Too many bytes, too few, and more than any disk has.
+    send(&bare.session, 10, "a", 3, b"evil").await;
+    assert_eq!(bare.end_of(10).await, changed);
+    send(&bare.session, 11, "a", 5, b"evil").await;
+    assert_eq!(bare.end_of(11).await, changed);
+    send(&bare.session, 12, "a", u64::MAX, b"evil").await;
+    assert!(matches!(bare.end_of(12).await, News::Failed { .. }));
+    // A stream without a head, and one of a kind that nobody knows, harm nobody.
+    bare.session.open(FILES).await.unwrap().send(&frame(&"nonsense")).await.unwrap();
+    bare.session.open(77).await.unwrap().send(b"nonsense").await.ok();
+    send(&bare.session, 13, "b", 1, b"b").await;
+    assert_eq!(bare.end_of(13).await, News::Done);
+    assert_eq!(pc.pretend.downloads.names().len(), names.len() + 1);
+
+    // Only the present offer, and only by number.
+    let fetch = |offer, file, id| frame(&ToHost::Fetch { offer, file, id });
+    bare.out.send(&fetch(0, 0, 20)).await.unwrap();
+    assert_eq!(bare.end_of(20).await, gone);
+    let paths = files(&world, "pc", &[("secret.txt", b"secret"), ("open.txt", b"open")]);
+    for path in &paths {
+        *pc.pretend.files.lock().unwrap() = Some(vec![path.clone()]);
+        let offer = bare.files().await;
+        assert!(matches!(&offer, ToViewer::Files { files, .. } if files.len() == 1), "{offer:?}");
+    }
+    for (offer, file) in [(1, 0), (2, 1), (2, u32::MAX), (3, 0)] {
+        bare.out.send(&fetch(offer, file, 21)).await.unwrap();
+        assert_eq!(bare.end_of(21).await, gone, "{offer} {file}");
+    }
+    // Something wrong about a file that nobody knows.
+    for news in [News::Done, News::Got { bytes: u64::MAX, held: u32::MAX }, failed(Trouble::Lost), News::Unknown] {
+        bare.out.send(&frame(&ToHost::File { id: 99, news })).await.unwrap();
+    }
+    bare.out.send(&fetch(2, 0, 22)).await.unwrap();
+    let (kind, mut stream) = loop {
+        let next = timeout(SOON, bare.session.next_stream()).await.unwrap().unwrap();
+        if next.0 == FILES {
+            break next;
+        }
+    };
+    assert_eq!(kind, FILES);
+    let head: FileHead = parse(&stream.next().await.unwrap()).unwrap();
+    assert_eq!(head, FileHead { id: 22, name: "open.txt".into(), size: 4 });
+}
+
+/// Connects the phone to a PC that only says what the test tells it to. The link has to stay.
+async fn bare_pc(world: &World, phone: &mut Phone, files: bool) -> (Link, Bare) {
+    let link = world.device().await;
+    phone.viewer.connect(&link.id(), WANT);
+    let (session, out, inn) = link.accept().await.unwrap().knock().await.unwrap().welcome().await.unwrap();
+    let mut pc = Bare { session, out, inn };
+    assert!(matches!(pc.hear().await, ToHost::Hello { files: true, .. }));
+    let welcome = ToViewer::Welcome { version: VERSION, name: "PC".into(), displays: vec![], display: 1, files };
+    pc.out.send(&frame(&welcome)).await.unwrap();
+    phone.message("welcome").await;
+    (link, pc)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_hostile_pc_cannot_choose_a_place_or_a_size_on_the_phone() {
+    let world = World::new().await;
+    let mut phone = world.phone("Phone").await;
+    let (_link, mut pc) = bare_pc(&world, &mut phone, true).await;
+    let info = |name: &str, size| FileInfo { name: name.into(), size };
+    let list = vec![info("../../evil.apk", 4), info("con.txt", 4)];
+    let offer = ToViewer::Files { offer: 7, files: list, folders: false, more: false };
+    // For the first time everything is as it should be, then too long, too short, and another size than offered.
+    for (round, (size, data)) in [(4, &b"evil"[..]), (4, b"evil!"), (4, b"evi"), (5, b"evil!")].into_iter().enumerate() {
+        pc.out.send(&frame(&offer)).await.unwrap();
+        let seen = phone.message("files").await;
+        assert_eq!((&seen["files"][0]["name"], &seen["files"][1]["name"]), (&"evil.apk".into(), &"_con.txt".into()));
+        phone.save(&seen);
+        let mut asked = vec![];
+        while asked.len() < 2 {
+            if let ToHost::Fetch { offer: 7, file, id } = pc.hear().await {
+                assert_eq!(file as usize, asked.len());
+                asked.push(id);
+            }
+        }
+        // One that nobody asked for.
+        send(&pc.session, 12345, "unwanted", 1, b"x").await;
+        for id in asked {
+            send(&pc.session, id, "C:\\another name", size, data).await;
+        }
+        if round == 0 {
+            phone.files("save", "done").await;
+        } else {
+            assert_eq!(phone.files("save", "failed").await["why"], "changed");
+        }
+        phone.downloads.becomes(&["_con.txt", "evil.apk"]).await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_older_version_on_either_side_hears_nothing_about_files() {
+    let world = World::new().await;
+    let (pc, mut phone) = world.both().await;
+    let paths = files(&world, "both", &[("a.txt", b"a")]);
+    // An older phone: the text arrives, and before it no offer.
+    let mut old = phone.greet(&pc, false).await;
+    assert!(old.welcomed().await);
+    *pc.pretend.files.lock().unwrap() = Some(paths.clone());
+    sleep(Duration::from_millis(300)).await;
+    *pc.pretend.copied.lock().unwrap() = Some("text".into());
+    loop {
+        match old.hear().await {
+            ToViewer::Clipboard { .. } => break,
+            other => assert!(!matches!(other, ToViewer::Files { .. } | ToViewer::File { .. }), "{other:?}"),
+        }
+    }
+    // An older PC: nothing comes, whatever the app does.
+    let (_link, mut old) = bare_pc(&world, &mut phone, false).await;
+    phone.viewer.give(sources(&paths));
+    phone.viewer.save(1);
+    phone.viewer.stop(Job::Send);
+    phone.viewer.send(input(Input::Release));
+    loop {
+        match old.hear().await {
+            ToHost::Input { .. } => break,
+            other => assert!(!matches!(other, ToHost::Fetch { .. } | ToHost::File { .. }), "{other:?}"),
+        }
+    }
+    assert!(timeout(Duration::from_millis(500), old.session.next_stream()).await.is_err());
 }

@@ -3,7 +3,8 @@
 
 #![cfg(windows)]
 
-use nodedesk_controls::clipboard::Watch;
+use nodedesk_controls::clipboard::{Copied, Watch};
+use std::path::PathBuf;
 use std::sync::mpsc::channel;
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -16,6 +17,7 @@ use windows::Win32::System::Threading::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 const TEXT: u32 = 13;
+const PATHS: u32 = 15;
 const ALL: u32 = 0x000f_ffff;
 
 fn name(object: HANDLE) -> String {
@@ -83,7 +85,11 @@ fn copy(formats: &[(&str, Option<Vec<u8>>)]) {
         }
         EmptyClipboard().unwrap();
         for (name, bytes) in formats {
-            let format = if name.is_empty() { TEXT } else { RegisterClipboardFormatW(&HSTRING::from(*name)) };
+            let format = match *name {
+                "" => TEXT,
+                "files" => PATHS,
+                name => RegisterClipboardFormatW(&HSTRING::from(name)),
+            };
             let block = bytes.as_ref().map(|bytes| {
                 let block = GlobalAlloc(GMEM_MOVEABLE, bytes.len()).unwrap();
                 GlobalLock(block).cast::<u8>().copy_from_nonoverlapping(bytes.as_ptr(), bytes.len());
@@ -126,16 +132,37 @@ fn put(watch: &mut Watch, text: &str, arrives: &str) {
     }
 }
 
-/// What the watch reports within this time.
+/// What the Explorer writes when somebody copies files.
+fn files(paths: &[&str]) -> Option<Vec<u8>> {
+    let mut bytes = [20u32, 0, 0, 0, 1].map(u32::to_ne_bytes).concat();
+    for path in paths {
+        bytes.extend(text(path).unwrap());
+    }
+    bytes.extend([0, 0]);
+    Some(bytes)
+}
+
+/// The text that the watch reports within this time.
 fn news(watch: &mut Watch, within: u64) -> Option<String> {
+    let begun = Instant::now();
+    loop {
+        let left = Duration::from_millis(within).checked_sub(begun.elapsed())?;
+        if let Copied::Text(text) = change(watch, left.as_millis() as u64)? {
+            return Some(text);
+        }
+    }
+}
+
+/// The first thing that the watch reports within this time.
+fn change(watch: &mut Watch, within: u64) -> Option<Copied> {
     let begun = Instant::now();
     while begun.elapsed() < Duration::from_millis(within) {
         let asked = Instant::now();
-        let text = watch.changed();
+        let copied = watch.changed();
         assert!(asked.elapsed() < Duration::from_millis(500), "took {:?}", asked.elapsed());
-        if text.is_some() {
+        if copied.is_some() {
             println!("noticed after {:?}", begun.elapsed());
-            return text;
+            return copied;
         }
         std::thread::sleep(Duration::from_millis(10));
     }
@@ -151,12 +178,29 @@ fn copied_text_is_noticed_once() {
         copy(&[("", text("Işık\r\nağaç 漢字 👋"))]);
         assert_eq!(news(&mut watch, 5000).as_deref(), Some("Işık\nağaç 漢字 👋"));
         assert_eq!(news(&mut watch, 200), None);
-        // Pictures and files are not text, and nothing is not text either.
+        // A picture is not text, and nothing is not text either.
         copy(&[("A picture", Some(vec![1, 2, 3]))]);
         copy(&[("", text(""))]);
         assert_eq!(news(&mut watch, 200), None);
         copy(&[("", text("again"))]);
         assert_eq!(news(&mut watch, 5000).as_deref(), Some("again"));
+    });
+}
+
+#[test]
+fn copied_files_are_noticed_unless_they_are_private() {
+    apart("copied_files_are_noticed_unless_they_are_private", || {
+        let mut watch = Watch::new();
+        let paths = ["C:\\a b.txt", "C:\\Işık"];
+        // Some programs add the names as text.
+        copy(&[("files", files(&paths)), ("", text("a b.txt"))]);
+        assert_eq!(change(&mut watch, 5000), Some(Copied::Files(paths.map(PathBuf::from).into())));
+        copy(&[("Clipboard Viewer Ignore", Some(vec![1])), ("files", files(&paths))]);
+        assert_eq!(change(&mut watch, 5000), Some(Copied::Other));
+        copy(&[("files", files(&[]))]);
+        assert_eq!(change(&mut watch, 5000), Some(Copied::Other));
+        copy(&[("", text("text"))]);
+        assert_eq!(change(&mut watch, 5000), Some(Copied::Text("text".into())));
     });
 }
 

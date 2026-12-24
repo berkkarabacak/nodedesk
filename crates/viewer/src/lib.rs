@@ -4,15 +4,19 @@
 //!
 //! The platform supplies a [`Stage`] that shows pictures and plays sound.
 
+mod files;
 mod overview;
 
+pub use files::{Going, Job, Progress};
 pub use overview::{Here, Other, Overview};
 
 use nodedesk_account::Account;
 use nodedesk_link::{ConnectError, Link, Reader, Session, Writer};
+use files::{Batch, Files};
+use nodedesk_wire::files::{clean, Source, Target};
 use nodedesk_wire::{
-    frame, parse, End, Pace, Picture, Quality, SoundFormat, SoundPacket, ToHost, ToViewer, PICTURES,
-    SOUND, VERSION,
+    frame, parse, End, FileInfo, Pace, Picture, Quality, SoundFormat, SoundPacket, ToHost, ToViewer, FILES, MAX_FILES,
+    PICTURES, SOUND, VERSION,
 };
 use overview::Watch;
 use serde::Serialize;
@@ -51,6 +55,8 @@ pub trait Stage: Send + Sync + 'static {
     /// Comes before the first packet and again whenever the format changes.
     fn sound_format(&self, format: SoundFormat);
     fn sound(&self, packet: SoundPacket);
+    /// A place for a file from the PC, in the Downloads folder. The name comes from there. May take a while.
+    fn save(&self, name: &str, size: u64) -> std::io::Result<Box<dyn Target>>;
 }
 
 /// What the screen of this viewer can use.
@@ -98,12 +104,17 @@ pub enum Event {
         why: Option<Why>,
     },
     Message { message: ToViewer },
+    /// Several times a second while files move.
+    Files(Progress),
     /// Once a second while connected. `ms` is the time to the PC and back.
     Stats { fps: u32, ms: u32, direct: bool, kbps: u32 },
 }
 
 enum Order {
     Say(ToHost),
+    Give(Vec<Source>),
+    Save(u32),
+    Stop(Job),
     Leave,
 }
 
@@ -122,6 +133,8 @@ struct Inner {
     pictures: Mutex<Pictures>,
     shown: AtomicU32,
     received: AtomicU32,
+    /// The number of the next file on its way.
+    files: AtomicU32,
 }
 
 /// The pictures of this connection.
@@ -155,6 +168,7 @@ impl Viewer {
             pictures: Mutex::default(),
             shown: AtomicU32::new(0),
             received: AtomicU32::new(0),
+            files: AtomicU32::new(1),
         }));
         tokio::spawn(viewer.clone().report());
         tokio::spawn(viewer.clone().ask());
@@ -197,9 +211,30 @@ impl Viewer {
             // Zero would mean that the time is not known.
             *at = (self.0.begun.elapsed().as_millis() as u32).max(1);
         }
+        self.order(Order::Say(message));
+    }
+
+    fn order(&self, order: Order) {
         if let Some(running) = &*hold(&self.0.running) {
-            running.orders.send(Order::Say(message)).ok();
+            running.orders.send(order).ok();
         }
+    }
+
+    /// Sends files to the PC, after those that are on their way already.
+    pub fn give(&self, files: Vec<Source>) {
+        if !files.is_empty() {
+            self.order(Order::Give(files));
+        }
+    }
+
+    /// Saves everything in this [`ToViewer::Files`]. Nothing happens if the PC has a newer one.
+    pub fn save(&self, offer: u32) {
+        self.order(Order::Save(offer));
+    }
+
+    /// The person does not want the files on their way any more.
+    pub fn stop(&self, job: Job) {
+        self.order(Order::Stop(job));
     }
 
     /// The picture with this id is on the screen, and so is everything before it.
@@ -227,9 +262,7 @@ impl Viewer {
     }
 
     pub fn disconnect(&self) {
-        if let Some(running) = &*hold(&self.0.running) {
-            running.orders.send(Order::Leave).ok();
-        }
+        self.order(Order::Leave);
     }
 
     pub fn connected_or_trying(&self) -> bool {
@@ -284,6 +317,7 @@ impl Wish {
             fps: self.want.fps,
             sound: self.want.sound,
             again,
+            files: true,
         }
     }
 
@@ -377,6 +411,11 @@ impl Run {
                 value = &mut future => return Some(value),
                 order = self.inbox.recv() => match order {
                     Some(Order::Say(message)) => self.wish.note(&message),
+                    Some(Order::Give(files)) => {
+                        // It tells the person that there is no connection.
+                        Batch::new(&self.viewer, Job::Send).add(files.iter().map(|file| (file.name.as_str(), file.size)));
+                    }
+                    Some(Order::Save(_) | Order::Stop(_)) => {}
                     Some(Order::Leave) | None => return None,
                 },
             }
@@ -410,7 +449,7 @@ impl Run {
             Some(Ok(Err(_))) => return ended(&session).await,
             Some(Err(_)) => None,
         };
-        let Some(message @ ToViewer::Welcome { .. }) = welcome else {
+        let Some(message @ ToViewer::Welcome { files: with_files, .. }) = welcome else {
             session.end(End::Closed);
             return Outcome::Again(Why::Unreachable);
         };
@@ -425,11 +464,23 @@ impl Run {
         for message in self.wish.rest() {
             out.send(&frame(&message)).await.ok();
         }
-        let _media = Helper(tokio::spawn(media(self.viewer.clone(), session.clone())));
-        self.talk(&session, &mut out, &mut inn).await
+        let (say, said) = mpsc::unbounded_channel();
+        let (coming, streams) = mpsc::unbounded_channel();
+        let _media = Helper(tokio::spawn(media(self.viewer.clone(), session.clone(), coming)));
+        let files = with_files.then(|| Files::start(&self.viewer, &session, say.clone(), streams));
+        self.talk(&session, &mut out, &mut inn, files, said).await
     }
 
-    async fn talk(&mut self, session: &Session, out: &mut Writer, inn: &mut Reader) -> Outcome {
+    async fn talk(
+        &mut self,
+        session: &Session,
+        out: &mut Writer,
+        inn: &mut Reader,
+        files: Option<Files>,
+        mut said: mpsc::UnboundedReceiver<ToHost>,
+    ) -> Outcome {
+        // The files that the PC offers at the moment.
+        let mut offer: Option<(u32, Vec<FileInfo>)> = None;
         let mut second = interval(Duration::from_secs(1));
         second.set_missed_tick_behavior(MissedTickBehavior::Delay);
         second.tick().await;
@@ -447,14 +498,47 @@ impl Run {
                             return ended(session).await;
                         }
                     }
+                    Some(Order::Give(list)) => {
+                        if let Some(files) = &files {
+                            files.order(Job::Send, files::Order::Give(list));
+                        }
+                    }
+                    Some(Order::Save(number)) => {
+                        if let (Some(files), Some((_, list))) = (&files, offer.as_ref().filter(|offer| offer.0 == number)) {
+                            files.order(Job::Save, files::Order::Save(number, list.clone()));
+                        }
+                    }
+                    Some(Order::Stop(job)) => {
+                        if let Some(files) = &files {
+                            files.order(job, files::Order::Stop);
+                        }
+                    }
                     Some(Order::Leave) | None => {
                         session.end(End::Closed);
                         return Outcome::Final(Why::Closed);
                     }
                 },
+                Some(message) = said.recv() => {
+                    if out.send(&frame(&message)).await.is_err() {
+                        return ended(session).await;
+                    }
+                }
                 record = inn.next() => match record {
                     Ok(record) => match parse::<ToViewer>(&record) {
                         Some(ToViewer::Alive | ToViewer::Unknown) | None => {}
+                        Some(ToViewer::File { id, news }) => {
+                            if let Some(files) = &files {
+                                files.news(id, news);
+                            }
+                        }
+                        Some(ToViewer::Files { offer: number, files: mut list, folders, more }) => {
+                            // The person reads the names, and nobody knows what the PC sends.
+                            list.truncate(MAX_FILES);
+                            list.iter_mut().for_each(|file| file.name = clean(&file.name));
+                            offer = Some((number, list.clone()));
+                            let message = ToViewer::Files { offer: number, files: list, folders, more };
+                            self.viewer.tell(Event::Message { message });
+                        }
                         Some(message) => self.viewer.tell(Event::Message { message }),
                     },
                     Err(_) => return ended(session).await,
@@ -527,10 +611,14 @@ fn outcome(reason: Option<End>) -> Outcome {
     }
 }
 
-/// Passes on pictures and sound until the connection ends.
-async fn media(viewer: Viewer, session: Session) {
+/// Passes on pictures, sound and files until the connection ends.
+async fn media(viewer: Viewer, session: Session, files: mpsc::UnboundedSender<Reader>) {
     let mut readers: Vec<Helper> = vec![];
     while let Ok((kind, reader)) = session.next_stream().await {
+        if kind == FILES {
+            files.send(reader).ok();
+            continue;
+        }
         readers.retain(|r| !r.0.is_finished());
         readers.push(Helper(tokio::spawn(listen(viewer.clone(), kind, reader))));
     }

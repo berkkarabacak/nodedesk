@@ -1,7 +1,10 @@
 //! What a session needs from the PC. The tests put a pretended PC in its place.
 
 use nodedesk_screen::{Encoded, ScreenError};
+use nodedesk_controls::clipboard::Copied;
+use nodedesk_wire::files::{Landing, Target};
 use nodedesk_wire::{Display, Input, SoundFormat, SoundPacket, ToViewer, MAX_CLIPBOARD};
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 /// Called from several threads. What it hands out stays on the thread that asked for it.
@@ -21,6 +24,10 @@ pub trait Desk: Send + Sync + 'static {
     fn locked(&self) -> bool;
     /// `wanted`: stay reachable at any time. `session`: someone is connected now.
     fn awake(&self, wanted: bool, session: bool);
+    /// A place for a file that the viewer sends. Both the name and the size come from there.
+    fn save(&self, name: &str, size: u64) -> std::io::Result<Box<dyn Target>>;
+    /// The viewer sent these files, and they are complete.
+    fn arrived(&self, names: &[String]);
 }
 
 /// See [`nodedesk_screen::Screen`].
@@ -41,6 +48,8 @@ pub trait Hands {
     fn paste(&mut self, text: &str);
     /// What changed about the pointer and the clipboard since the last call.
     fn look(&mut self) -> Vec<ToViewer>;
+    /// The files and folders that were copied since the last call. Empty if something else was copied.
+    fn copied(&mut self) -> Option<Vec<PathBuf>>;
     fn release(&mut self);
 }
 
@@ -50,20 +59,20 @@ pub trait Sound {
     fn next(&mut self, wait: Duration) -> Result<Option<SoundPacket>, String>;
 }
 
+/// Tells the person at this PC about files that arrived.
+type Notice = Box<dyn Fn(&[String]) + Send + Sync>;
+
 /// The PC NodeDesk runs on.
 pub struct ThisPc {
     awake: nodedesk_controls::awake::Awake,
+    downloads: PathBuf,
+    arrived: Notice,
 }
 
 impl ThisPc {
-    pub fn new() -> Self {
-        Self { awake: nodedesk_controls::awake::Awake::new() }
-    }
-}
-
-impl Default for ThisPc {
-    fn default() -> Self {
-        Self::new()
+    /// Files go to the folder `downloads`, and `arrived` tells the person at this PC about them.
+    pub fn new(downloads: PathBuf, arrived: impl Fn(&[String]) + Send + Sync + 'static) -> Self {
+        Self { awake: nodedesk_controls::awake::Awake::new(), downloads, arrived: Box::new(arrived) }
     }
 }
 
@@ -88,6 +97,7 @@ impl Desk for ThisPc {
             cursor: nodedesk_controls::cursor::Watch::new(display),
             clipboard: nodedesk_controls::clipboard::Watch::new(),
             waiting: None,
+            copied: None,
         })
     }
 
@@ -101,6 +111,14 @@ impl Desk for ThisPc {
 
     fn awake(&self, wanted: bool, session: bool) {
         self.awake.set(wanted, session);
+    }
+
+    fn save(&self, name: &str, size: u64) -> std::io::Result<Box<dyn Target>> {
+        Ok(Box::new(Landing::begin(&self.downloads, name, size)?))
+    }
+
+    fn arrived(&self, names: &[String]) {
+        (self.arrived)(names);
     }
 }
 
@@ -132,6 +150,7 @@ struct PcHands {
     clipboard: nodedesk_controls::clipboard::Watch,
     /// Text that did not get onto the clipboard, because another program was using it, and since when it waits.
     waiting: Option<(String, Instant)>,
+    copied: Option<Vec<PathBuf>>,
 }
 
 impl Hands for PcHands {
@@ -164,15 +183,22 @@ impl Hands for PcHands {
 
     fn look(&mut self) -> Vec<ToViewer> {
         let mut news = self.cursor.look();
-        if let Some(text) = self.clipboard.changed() {
-            // Newer text counts, but not the one that was just being copied and so was in the way.
+        if let Some(copied) = self.clipboard.changed() {
+            // What is newer counts, but not what was just being copied and so was in the way.
             self.waiting.take_if(|(_, since)| since.elapsed() > Duration::from_secs(1));
-            // Half of a long text would look like all of it.
-            if text.len() <= MAX_CLIPBOARD {
-                news.push(ToViewer::Clipboard { text });
+            self.copied = Some(vec![]);
+            match copied {
+                // Half of a long text would look like all of it.
+                Copied::Text(text) if text.len() <= MAX_CLIPBOARD => news.push(ToViewer::Clipboard { text }),
+                Copied::Files(paths) => self.copied = Some(paths),
+                Copied::Text(_) | Copied::Other => {}
             }
         }
         news
+    }
+
+    fn copied(&mut self) -> Option<Vec<PathBuf>> {
+        self.copied.take()
     }
 
     fn release(&mut self) {

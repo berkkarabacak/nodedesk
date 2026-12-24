@@ -4,6 +4,7 @@ use crate::desk::{Desk, Sound};
 use crate::Log;
 use nodedesk_wire::{Input, SoundFormat, SoundPacket, ToViewer};
 use std::collections::VecDeque;
+use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -34,6 +35,7 @@ pub fn hands(
     display: u32,
     touches: Receiver<Touch>,
     say: UnboundedSender<ToViewer>,
+    copied: impl Fn(Vec<PathBuf>),
     over: impl Fn() -> bool,
 ) {
     let mut hands = desk.hands(display);
@@ -58,6 +60,9 @@ pub fn hands(
             looked = Instant::now();
             for news in hands.look() {
                 say.send(news).ok();
+            }
+            if let Some(paths) = hands.copied() {
+                copied(paths);
             }
         }
     }

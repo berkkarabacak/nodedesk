@@ -1,6 +1,7 @@
 //! One connected device from its greeting to the end.
 
 use crate::desk::Desk;
+use crate::files;
 use crate::hands::{hands, sound, Noise, Touch};
 use crate::late::Late;
 use crate::show::{Order, Pulse, Show};
@@ -26,13 +27,15 @@ pub struct Greeting {
     sound: bool,
     /// It comes back by itself.
     pub again: bool,
+    /// It can do files.
+    files: bool,
 }
 
 pub async fn greeting(inn: &mut Reader) -> Result<Greeting, End> {
     let record = timeout(GREETING, inn.next()).await.ok().and_then(Result::ok);
     match record.and_then(|record| parse(&record)) {
-        Some(ToHost::Hello { version: VERSION, width, height, fps, sound, again, .. }) => {
-            Ok(Greeting { size: (width, height), fps, sound, again })
+        Some(ToHost::Hello { version: VERSION, width, height, fps, sound, again, files, .. }) => {
+            Ok(Greeting { size: (width, height), fps, sound, again, files })
         }
         Some(ToHost::Hello { .. }) => Err(End::OldVersion),
         _ => Err(End::Closed),
@@ -48,10 +51,11 @@ pub async fn serve(
     hello: Greeting,
     (mut out, mut inn): (Writer, Reader),
 ) {
-    let Greeting { size, fps, sound: loud, .. } = hello;
+    let Greeting { size, fps, sound: loud, files: with_files, .. } = hello;
     let mut displays = desk.displays();
     let mut display = main_display(&displays);
-    let welcome = ToViewer::Welcome { version: VERSION, name: name.into(), displays: displays.clone(), display };
+    let welcome =
+        ToViewer::Welcome { version: VERSION, name: name.into(), displays: displays.clone(), display, files: true };
     if out.send(&frame(&welcome)).await.is_err() {
         return;
     }
@@ -62,6 +66,7 @@ pub async fn serve(
     let (orders, order_box) = threads::channel();
     let (touches, touch_box) = threads::channel();
     let (switch, switch_box) = threads::channel();
+    let (counter, counter_box) = mpsc::unbounded_channel();
     switch.send(loud).ok();
 
     let pulse = Pulse::default();
@@ -81,8 +86,13 @@ pub async fn serve(
     let started = [
         thread("pictures", { let vital = vital("Pictures"); move || { let _vital = vital; show.run() } }),
         thread("hands", {
-            let (desk, say, vital) = (desk.clone(), say.clone(), vital("Input"));
-            move || hands(desk, display, touch_box, say, || vital.session.over())
+            let (desk, say, vital, counter) = (desk.clone(), say.clone(), vital("Input"), counter.clone());
+            let copied = move |paths| {
+                if with_files {
+                    counter.send(files::Order::Copied(paths)).ok();
+                }
+            };
+            move || hands(desk, display, touch_box, say, copied, || vital.session.over())
         }),
         thread("sound", { let (desk, log) = (desk.clone(), log.clone()); move || sound(desk, log, switch_box, noise) }),
     ];
@@ -90,7 +100,9 @@ pub async fn serve(
         tokio::spawn(tell(out, news)),
         tokio::spawn(send_pictures(session.clone(), picture_records)),
         tokio::spawn(send_sound(session.clone(), noises)),
+        tokio::spawn(files::offer(session.clone(), log.clone(), say.clone(), counter.clone(), counter_box)),
     ];
+    let receiving = tokio::spawn(files::receive(session.clone(), desk.clone(), log.clone(), say.clone()));
 
     let (mut wants_sound, mut paused) = (loud, false);
     let mut look = interval(Duration::from_secs(2));
@@ -164,6 +176,8 @@ pub async fn serve(
                 wants_sound = on;
                 switch.send(wants_sound && !paused).ok();
             }
+            ToHost::Fetch { offer, file, id } => drop(counter.send(files::Order::Fetch { offer, file, id })),
+            ToHost::File { id, news } => drop(counter.send(files::Order::News(id, news))),
             ToHost::Hello { .. } | ToHost::Display { .. } | ToHost::Clipboard { .. } | ToHost::Unknown => {}
         }
         if let Some(touch) = touch {
@@ -182,6 +196,8 @@ pub async fn serve(
             handle.join().ok();
         }
     });
+    // Without the connection this ends by itself, after the last notice.
+    let gone = async { tokio::join!(gone, receiving) };
     if timeout(Duration::from_secs(4), gone).await.is_err() {
         log.say("A part of the last connection is still busy");
     }

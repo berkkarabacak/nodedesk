@@ -5,6 +5,7 @@ use nodedesk_account::pretend::Server;
 use nodedesk_account::{Account, Me, Problem};
 use nodedesk_link::{new_key, Link, Net};
 use nodedesk_viewer::{Here, Overview, Stage, Viewer};
+use nodedesk_wire::files::Target;
 use nodedesk_wire::{End, Picture, SoundFormat, SoundPacket};
 use serde_json::{json, Value};
 use std::path::PathBuf;
@@ -26,6 +27,9 @@ impl Stage for Events {
     fn picture(&self, _: Picture) {}
     fn sound_format(&self, _: SoundFormat) {}
     fn sound(&self, _: SoundPacket) {}
+    fn save(&self, _: &str, _: u64) -> std::io::Result<Box<dyn Target>> {
+        Err(std::io::ErrorKind::Unsupported.into())
+    }
 }
 
 struct World {

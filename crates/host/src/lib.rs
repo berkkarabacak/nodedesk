@@ -4,6 +4,7 @@
 //! itself is behind [`desk::Desk`].
 
 pub mod desk;
+mod files;
 mod hands;
 mod late;
 mod serve;

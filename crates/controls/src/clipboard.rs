@@ -1,18 +1,21 @@
-//! Plain text on the clipboard.
+//! Plain text on the clipboard, and which files were copied.
 
+pub use crate::Copied;
 use nodedesk_wire::MAX_CLIPBOARD;
+use std::os::windows::ffi::OsStringExt;
+use std::path::PathBuf;
 use std::sync::mpsc::{sync_channel, Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 use windows::core::{w, PCWSTR};
 use windows::Win32::Foundation::{GlobalFree, HANDLE, HGLOBAL, HWND};
 use windows::Win32::System::DataExchange::*;
 use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock, GMEM_MOVEABLE};
-use windows::Win32::System::Ole::CF_UNICODETEXT;
+use windows::Win32::System::Ole::{CF_HDROP, CF_UNICODETEXT};
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DestroyWindow, HWND_MESSAGE, WINDOW_EX_STYLE, WINDOW_STYLE,
 };
 
-/// Notices text that was copied on the PC. Use it on one thread.
+/// Notices what was copied on the PC. Use it on one thread.
 pub struct Watch {
     /// The number that Windows gave to the last content that was looked at.
     seen: u32,
@@ -21,8 +24,9 @@ pub struct Watch {
 
 struct Content {
     number: u32,
-    text: Option<String>,
+    what: Copied,
 }
+
 
 impl Watch {
     /// What is on the clipboard now does not count as new.
@@ -30,9 +34,9 @@ impl Watch {
         Self { seen: number(), reading: None }
     }
 
-    /// Text copied since the last call. Never text that a program marked as private, and never what
+    /// What was copied since the last call. [`Copied::Other`] for what a program marked as private and for what
     /// [`Watch::set`] put there.
-    pub fn changed(&mut self) -> Option<String> {
+    pub fn changed(&mut self) -> Option<Copied> {
         if self.reading.is_none() && number() == self.seen {
             return None;
         }
@@ -40,9 +44,9 @@ impl Watch {
         let patience = if self.reading.is_none() { Duration::from_millis(20) } else { Duration::ZERO };
         let reading = self.reading.take().unwrap_or_else(|| aside(read));
         match reading.recv_timeout(patience) {
-            Ok(Some(Content { number, text })) => {
+            Ok(Some(Content { number, what })) => {
                 self.seen = number;
-                text
+                Some(what)
             }
             // Another program did not let go of the clipboard, so the next call starts again.
             Ok(None) | Err(RecvTimeoutError::Disconnected) => None,
@@ -178,8 +182,29 @@ fn write(text: &[u16]) -> Option<()> {
 
 fn read() -> Option<Content> {
     let clipboard = Clipboard::open(Duration::from_secs(1))?;
-    let text = if is_private(&clipboard) { None } else { clipboard.data(CF_UNICODETEXT.0.into(), decode) };
-    Some(Content { text: text.filter(|text| !text.is_empty()), number: number() })
+    Some(Content { what: look(&clipboard), number: number() })
+}
+
+fn look(clipboard: &Clipboard) -> Copied {
+    if is_private(clipboard) {
+        return Copied::Other;
+    }
+    if let Some(paths) = clipboard.data(CF_HDROP.0.into(), paths).filter(|paths| !paths.is_empty()) {
+        return Copied::Files(paths);
+    }
+    let text = clipboard.data(CF_UNICODETEXT.0.into(), decode).filter(|text| !text.is_empty());
+    text.map_or(Copied::Other, Copied::Text)
+}
+
+/// The list of files as Windows writes it: where the list begins, 12 bytes that do not matter here, and whether it
+/// has two bytes for a letter. Every path ends with a zero, and an empty one ends the list.
+fn paths(bytes: &[u8]) -> Vec<PathBuf> {
+    let number = |at: usize| bytes.get(at..at + 4).and_then(|four| Some(u32::from_ne_bytes(four.try_into().ok()?)));
+    let (Some(begin), Some(1..)) = (number(0), number(16)) else { return vec![] };
+    let list = bytes.get(begin as usize..).unwrap_or_default();
+    let units: Vec<u16> = list.chunks_exact(2).map(|unit| u16::from_ne_bytes([unit[0], unit[1]])).collect();
+    let paths = units.split(|unit| *unit == 0).take_while(|path| !path.is_empty());
+    paths.map(|path| std::ffi::OsString::from_wide(path).into()).collect()
 }
 
 /// Text in the clipboard ends at the first zero.
@@ -227,6 +252,17 @@ mod tests {
         assert_eq!(decode(&[]), "");
         assert_eq!(decode(&[65]), "");
         assert_eq!(decode(&[0x3d, 0xd8, 65, 0]), "\u{fffd}A");
+    }
+
+    #[test]
+    fn copied_files_are_found() {
+        let list = |wide: u32, text: &str| [&[20u32, 0, 0, 0, wide].map(u32::to_ne_bytes).concat(), &bytes(text)[..]].concat();
+        let found = paths(&list(1, "C:\\a b.txt\0D:\\Işık\0\0rest"));
+        assert_eq!(found, [PathBuf::from("C:\\a b.txt"), PathBuf::from("D:\\Işık")]);
+        assert_eq!(paths(&list(1, "C:\\cut")), [PathBuf::from("C:\\cut")]);
+        for damaged in [&list(1, "\0")[..], &list(0, "ab"), &[9; 20], &[255; 24], &[], &[1, 2, 3]] {
+            assert!(paths(damaged).is_empty(), "{damaged:?}");
+        }
     }
 
     #[test]

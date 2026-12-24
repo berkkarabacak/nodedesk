@@ -2,6 +2,16 @@
 //!
 //! Everything compiles on every platform and does something on Windows only.
 
+/// What somebody copied on this PC.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Copied {
+    Text(String),
+    /// Files and folders, usually from the Explorer.
+    Files(Vec<std::path::PathBuf>),
+    /// Something that NodeDesk does not share, such as a picture or a password.
+    Other,
+}
+
 #[cfg(windows)]
 pub mod awake;
 #[cfg(windows)]

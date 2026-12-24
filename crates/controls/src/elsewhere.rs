@@ -14,6 +14,8 @@ pub mod awake {
 }
 
 pub mod clipboard {
+    pub use crate::Copied;
+
     #[derive(Default)]
     pub struct Watch {}
 
@@ -22,7 +24,7 @@ pub mod clipboard {
             Self {}
         }
 
-        pub fn changed(&mut self) -> Option<String> {
+        pub fn changed(&mut self) -> Option<Copied> {
             None
         }
 

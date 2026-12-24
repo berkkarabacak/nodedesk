@@ -8,11 +8,13 @@
 //! as `.aac`, and prints everything else it hears, also which PCs are there. Each
 //! message is JSON as in `nodedesk-wire`, for example
 //! `{"t":"input","event":{"k":"text","text":"hi"}}`. They are sent half a second
-//! apart. `folder` keeps the key, so that it is the same device after a restart.
+//! apart. `{"send":"<path>"}` sends a file, and `{"save":<number>}` saves what the PC offers
+//! in `<folder>/downloads`. `folder` keeps the key, so that it is the same device after a restart.
 
 mod shared;
 
 use nodedesk_viewer::{Stage, Viewer, Want};
+use nodedesk_wire::files::{Landing, Source, Target};
 use nodedesk_wire::{Picture, SoundFormat, SoundPacket};
 use shared::{enter, Fallible};
 use std::fs::File;
@@ -24,6 +26,7 @@ use tokio::time::{sleep, timeout};
 
 #[derive(Default)]
 struct Keep {
+    folder: PathBuf,
     viewer: OnceLock<Viewer>,
     begun: OnceLock<Instant>,
     files: Mutex<Option<(File, File)>>,
@@ -76,6 +79,10 @@ impl Stage for Keep {
             sound.write_all(&head).and_then(|()| sound.write_all(&packet.data)).ok();
         }
     }
+
+    fn save(&self, name: &str, size: u64) -> std::io::Result<Box<dyn Target>> {
+        Ok(Box::new(Landing::begin(&self.folder.join("downloads"), name, size)?))
+    }
 }
 
 #[tokio::main]
@@ -88,7 +95,7 @@ async fn main() -> Fallible<()> {
         return Err("say watch".into());
     }
     let (seconds, video) = (seconds.parse::<f32>()?, PathBuf::from(video));
-    let keep = Arc::new(Keep::default());
+    let keep = Arc::new(Keep { folder: folder.clone(), ..Keep::default() });
     let begun = *keep.begun.get_or_init(Instant::now);
     let mut changes = account.changes();
     let viewer = Viewer::open(link.clone(), account, keep.clone());
@@ -109,7 +116,14 @@ async fn main() -> Fallible<()> {
     }
     for message in messages {
         keep.say(&format!("sending {message}"));
-        viewer.send(serde_json::from_str(message)?);
+        let value: serde_json::Value = serde_json::from_str(message)?;
+        if let Some(path) = value["send"].as_str() {
+            viewer.give(vec![Source::at(path.as_ref())?]);
+        } else if let Some(offer) = value["save"].as_u64() {
+            viewer.save(offer as u32);
+        } else {
+            viewer.send(serde_json::from_value(value)?);
+        }
         sleep(Duration::from_millis(500)).await;
     }
     sleep(Duration::from_secs_f32(seconds).saturating_sub(begun.elapsed())).await;

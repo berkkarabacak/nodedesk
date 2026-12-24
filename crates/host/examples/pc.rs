@@ -17,13 +17,17 @@
 //! - `off`, `on`, `end`, `quit`, and `out`: signs out. After a restart it signs in again
 //! - only when pretending: `inputs` (what the viewer did since the last call),
 //!   `lock`, `unlock`, `still`, `busy`, `unplug`, `plug`, `copy/<text>`, `hide`,
-//!   `show` (the pointer), `slow/<milliseconds>` (each picture takes this long)
+//!   `show` (the pointer), `slow/<milliseconds>` (each picture takes this long),
+//!   `files/<path>|<path>` (somebody copies these files)
+//!
+//! Files from a viewer go to `<folder>/downloads`, never to the real Downloads folder.
 
 mod shared;
 
 use nodedesk_host::desk::{Desk, Hands, Screen, Sound, ThisPc};
 use nodedesk_host::{Host, Log};
 use nodedesk_screen::{Encoded, ScreenError};
+use nodedesk_wire::files::{Landing, Target};
 use nodedesk_wire::{fit, h264, Display, Input, SoundFormat, SoundPacket, ToViewer};
 use shared::{enter, take, Fallible};
 use std::io::{BufRead, BufReader, Write};
@@ -43,6 +47,7 @@ struct Pretend {
     slow: u64,
     inputs: Vec<String>,
     copied: Option<String>,
+    files: Option<Vec<PathBuf>>,
 }
 
 type Shared = Arc<Mutex<Pretend>>;
@@ -132,6 +137,15 @@ impl Desk for PretendDesk {
 
     fn awake(&self, wanted: bool, session: bool) {
         println!("stay awake: wanted {wanted}, connected {session}");
+    }
+
+    fn save(&self, name: &str, size: u64) -> std::io::Result<Box<dyn Target>> {
+        let folder = self.0.lock().unwrap().folder.join("downloads");
+        Ok(Box::new(Landing::begin(&folder, name, size)?))
+    }
+
+    fn arrived(&self, names: &[String]) {
+        println!("notice about files: {names:?}");
     }
 }
 
@@ -274,6 +288,10 @@ impl Hands for PretendHands {
         news
     }
 
+    fn copied(&mut self) -> Option<Vec<PathBuf>> {
+        self.pc.lock().unwrap().files.take()
+    }
+
     fn release(&mut self) {
         self.pc.lock().unwrap().inputs.push("everything released".into());
     }
@@ -313,7 +331,11 @@ async fn main() -> Fallible<()> {
     let (link, account) = enter(&mut args, &folder, if real { "This PC" } else { "Test PC" }, "windows").await?;
     let shared = Shared::default();
     shared.lock().unwrap().folder = folder.clone();
-    let desk: Arc<dyn Desk> = if real { Arc::new(ThisPc::new()) } else { Arc::new(PretendDesk(shared.clone())) };
+    let desk: Arc<dyn Desk> = if real {
+        Arc::new(ThisPc::new(folder.join("downloads"), |names| println!("notice about files: {names:?}")))
+    } else {
+        Arc::new(PretendDesk(shared.clone()))
+    };
     let lines = Arc::new(Mutex::new(vec![]));
     let begun = Instant::now();
     let log = Log::new({
@@ -367,6 +389,11 @@ async fn main() -> Fallible<()> {
             "show" => shared.lock().unwrap().hidden = false,
             "slow" => shared.lock().unwrap().slow = text.parse().unwrap_or(0),
             "copy" => shared.lock().unwrap().copied = Some(text.replace("%20", " ")),
+            "files" => {
+                let paths = text.replace("%20", " ");
+                let paths = paths.split('|').filter(|path| !path.is_empty()).map(PathBuf::from).collect();
+                shared.lock().unwrap().files = Some(paths);
+            }
             _ => answer = "unknown command".into(),
         }
         let head = format!("HTTP/1.0 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: {}\r\n\r\n", answer.len() + 1);
