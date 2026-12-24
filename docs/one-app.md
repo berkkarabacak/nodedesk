@@ -82,6 +82,7 @@ Files go in both directions through the connection that shows the screen. There 
 - **Pictures come first.** Files have a lower priority than everything else. That alone is not enough, because what is in the network already cannot be overtaken. So `Window` in `crates/wire` limits how much of a file is on its way: it grows while the answers come as quickly as usual and shrinks when they are more than 25 ms late.
 - **Nothing is trusted.** Of a name only the last part counts. Names that Windows reserves, control characters, `:` and dots at the end are taken out, and it is cut to 180 bytes. An existing file is never overwritten, the new one gets " (2)". A file has a temporary name until its last byte is written, and is deleted if that never happens. More or fewer bytes than announced are a failure. On Windows it gets the mark of files from another computer (`Zone.Identifier`). NodeDesk never opens a file by itself.
 - **When something fails,** the rest of the same selection is not sent either, and the person reads which file it was. Files before it are complete. After a lost connection nothing goes on by itself.
+- **On Android 9** the phone can send files but not save them, because Downloads would need a permission for the whole storage there. So it shows no offers.
 - Folders do not work yet. At most 500 files at a time. Log files never contain names of files.
 
 ## Contract: `crates/screen` and `crates/controls`

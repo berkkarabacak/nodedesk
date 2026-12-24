@@ -21,7 +21,13 @@ While a device is connected, the PC shows a notification and a different icon ne
 
 Everything that you can do at the PC with your own account: open programs, read and change files, type. It cannot see or use the Windows lock screen, the sign-in screen or permission questions. It sees programs that run as administrator but cannot use them, because NodeDesk itself runs without administrator rights.
 
-Plain text on the clipboard goes both ways while a device is connected. Text that a password manager marks as private is left out. Files and pictures on the clipboard stay where they are.
+Plain text on the clipboard goes both ways while a device is connected. Text that a password manager marks as private is left out. Pictures on the clipboard stay where they are.
+
+Files go through the same encrypted connection, and only between a PC and the device that is connected to it.
+
+- **To the PC.** A connected device can put files into the Downloads folder of the PC without a question there, because it can control the PC anyway. The PC shows a message with the name. NodeDesk never opens a file, never replaces one that is there, and cleans the name, so that a file cannot get into another folder. Windows treats it like a file from the internet and may warn before it opens.
+- **From the PC.** When somebody copies files on the PC during a connection, the other device sees their names and sizes. Their content is sent only after somebody presses **Save** there. A device can only ask for files that were copied, never for a place on the disk. Files that a program marks as private, and those that were copied before the connection, are not offered.
+- Names of files are not written to the log.
 
 ## How signing in works
 

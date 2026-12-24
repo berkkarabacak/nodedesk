@@ -4,11 +4,11 @@
 
 | Part | What the tests prove |
 | --- | --- |
-| [`crates/wire`](../crates/wire/) | Messages keep their written form, unknown messages of newer versions are ignored, video headers are repaired, and the speed control keeps the delay small on slow, fast and distant links |
+| [`crates/wire`](../crates/wire/) | Messages keep their written form, unknown messages of newer versions are ignored, video headers are repaired, the speed control keeps the delay small on slow, fast and distant links, also while a file is on its way, and names of files from another device are cleaned |
 | [`crates/account`](../crates/account/tests/whole.rs) | Signing in to a pretended Google with a pretended browser, the list of devices, renaming and removing, a device that was installed again, what happens when Google is silent, busy, full or ends the sign-in |
 | [`crates/link`](../crates/link/) | Two devices connect by their ids, a refused device learns why, asking whether a PC is there |
 | [`crates/viewer`](../crates/viewer/) | What the list says about the PCs |
-| [`crates/host`](../crates/host/tests/whole.rs) | Whole connections between real viewers and a real host with a pretended PC, all signed in to a pretended Google: who gets in and who does not, removing, signing out, turning access off, taking over, coming back after a break, locked screen, slow links, clipboard, released keys |
+| [`crates/host`](../crates/host/tests/whole.rs) | Whole connections between real viewers and a real host with a pretended PC, all signed in to a pretended Google: who gets in and who does not, removing, signing out, turning access off, taking over, coming back after a break, locked screen, slow links, clipboard, released keys, and files in both directions with cancelling, a lost connection, a full disk, false names and sizes, and older versions |
 | [`crates/screen`](../crates/screen/), [`crates/controls`](../crates/controls/) | Picture sizes, encoding, pointer positions, keys, clipboard rules. Tests that need a real screen or sound device are ignored by default |
 | [`apps/desktop`](../apps/desktop/) | The window's pages with a pretended engine, the commands, the settings |
 | [`apps/android`](../apps/android/) | Touch, zoom and keyboard translation, the texts for every event |
@@ -23,7 +23,7 @@ Use your own PC and phone. Use an empty document and harmless text.
 1. **First connection.** Install both apps and sign in on both with the same account. Write down every question that Windows, Android or Google asks. The PC is in the phone's list within 15 seconds. Tap it, and its screen appears within a few seconds.
 2. **Work.** Open a program, type a sentence with capitals and accents, right-click, scroll a long page, move a window, zoom in and out, change to touchpad and back.
 3. **Sound.** Play a video on the PC. Turn sound off and on in the toolbar.
-4. **Text.** Copy on the PC and paste on the phone, then the other way round.
+4. **Text and files.** Copy text on the PC and paste it on the phone, then the other way round. Send a photo and a large video from the phone while a film plays on the PC. Copy two files on the PC and save them on the phone. Cancel once. Open what arrived.
 5. **Another network.** Turn off Wi-Fi on the phone while connected. The picture comes back within some seconds. End, and connect again over mobile data.
 6. **Closed lid.** Plug the laptop in, close the lid, wait five minutes, connect. Then open the lid while connected.
 7. **Lock.** Lock Windows while connected. The phone says so. Unlock at the PC, and the picture returns.
@@ -39,6 +39,17 @@ Write each result into the table below with the date, version, devices, network 
 
 ## Results
 
+### 24 December 2026, version 2.0.0-preview.3
+
+Only files are new, so only files were tried, without real devices: a simulated phone with Android 16, a PC with a pretended screen and the pretended Google, all on one laptop.
+
+- **Phone to PC.** A file of 12 MB and a small one with an accent in its name were chosen on Android's page for files and sent together. Both were in the Downloads folder of the PC, with the same contents and the mark for files from another computer. The PC reported both in one notice.
+- **PC to phone.** Three files were copied on the PC: 3 MB, a small one with accents and "&" in its name, and an empty one. The phone showed "3 files, 3 MB". Nothing was in its Downloads folder until **Save** was tapped. Then all three were there with the same contents. Saving one of them again made a second file and did not replace the first.
+- **Cancel.** A file of 900 MB was cancelled on its way. Nothing of it stayed on the phone, and the file could be saved again.
+- **The PC app's window** was tried in a browser with a pretended engine: the bar with **Save**, the progress in both directions and the sentences at the end.
+
+Not tried yet: files between real devices, the window for choosing files and dropping files in the installed PC app, the Windows message about files that arrived, copying in the real Explorer, and Android 9 to 15.
+
 ### 24 December 2026, version 2.0.0-preview.2
 
 **With real devices.** The owner signed in with a real Google account on two laptops and an Android phone. The devices found each other, and controlling a laptop from the phone and from the other laptop worked very well. The sound was good too. This was a first try of the basic things and not the list above. The networks were not written down.
@@ -50,7 +61,7 @@ Write each result into the table below with the date, version, devices, network 
 | 1. First connection | Each PC was in the list of the other within 2 s after signing in, and **Online** within 10 s. The picture came 1 to 3 s after the click | The PC was in the list and **Online** within 23 s after signing in, on a simulated phone that was very slow at that moment. The picture came 2 to 3 s after the tap |
 | 2. Work | In a small test window, clicks landed one dot beside the target. Typing with accents and emoji, shortcuts, right-click, double-click, scrolling and dragging the window worked, and nothing stayed pressed at the end. A new picture came 75 ms after a turn of the wheel | With a pretended PC only: taps landed at most one dot beside the target. Two taps, press and hold, scrolling, dragging, enlarging, typing, Enter and Ctrl+A worked, and nothing stayed pressed |
 | 3. Sound | Not tried, because both copies share the speaker | The phone played the sound of a pretended PC |
-| 4. Text | Not tried, because both copies share the clipboard | Text copied on a pretended PC was on the phone |
+| 4. Text, without files | Not tried, because both copies share the clipboard | Text copied on a pretended PC was on the phone |
 | 5. Another network | Only an interruption: NodeDesk was ended on the controlled PC. The other one said after 4 s that the connection was lost and tried again by itself. The picture was back 7 s after NodeDesk had been started again | Without a network the phone said so after 2 s. When the network was back, the picture was back within 5 s |
 | 6. Closed lid | The lid was closed all the time. Windows itself draws only about 30 pictures a second then | The same |
 | 7. Lock | Only with a pretended PC | With the real lock screen: the phone said after 4 s that only someone at the PC can continue, and a tap changed nothing |

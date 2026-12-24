@@ -41,7 +41,16 @@ On the PC, NodeDesk installs new versions by itself while nobody uses it. On the
 | Move a window, select text | Tap and drag at once | Tap and drag at once |
 | Zoom | Pinch, then move with two fingers | Pinch, the picture follows the pointer |
 
-The round button opens the toolbar: keyboard, touch or touchpad, the screens of the PC, quality, sound, paste, help and **Leave**. Text you copy on one device can be pasted on the other.
+The round button opens the toolbar: keyboard, touch or touchpad, the screens of the PC, quality, sound, paste, **Send files**, help and **Leave**. Text you copy on one device can be pasted on the other.
+
+## Send and save files
+
+| You want to | On the phone | On another PC |
+| --- | --- | --- |
+| Send files to the PC you control | **Send files** in the toolbar | Drop them on the picture, or **Send files** in the toolbar |
+| Get files from there | Copy them on that PC, for example with Ctrl+C. Then tap **Save** in the bar that appears | The same |
+
+They always land in the Downloads folder. Folders do not work yet, so pack them into a zip file first. Saving on the phone needs Android 10 or later. Both devices need version 2.0.0-preview.3 or later.
 
 ## Reach your laptop while you are away
 
