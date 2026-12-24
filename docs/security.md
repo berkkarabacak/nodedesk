@@ -8,6 +8,7 @@ Every device that is signed in to NodeDesk with the same Google account as the P
 
 - **Your Google account is the key to your PCs.** Whoever gets into it can add a device and control them. Use a password that you use nowhere else, and turn on [two-step verification](https://myaccount.google.com/signinoptions/twosv).
 - Every PC shows a notification when a device was added to the account. If it was not you, remove the device at once and change the password of the account. Then [take the permission of NodeDesk back](https://myaccount.google.com/connections), because a new password alone does not end a sign-in. This signs out all your devices too. Sign in again on your own ones, remove every device from the list that is not yours, and look for strangers under [your devices](https://myaccount.google.com/device-activity) at Google.
+- **Every device on the list can control every PC on it.** If a harmful program or a stranger takes over one of your PCs, they can use NodeDesk there to get to your other PCs. So sign in only on devices that you trust as much as your most important PC, remove those you no longer use, and turn **Allow connections to this PC** off on PCs that you never control from elsewhere. Such a PC can still control the others.
 - The PC checks the device before it reads anything else it sends. Unknown devices are refused.
 - One device can be connected at a time. A new connection replaces the old one.
 
@@ -61,7 +62,7 @@ Some programs, such as the Task Manager, run with the rights of an administrator
 
 ## Updates
 
-NodeDesk on Windows looks for a newer version on GitHub every six hours and installs it when nobody is using NodeDesk. It runs a setup file only if it was signed with the key of the project and is newer than itself. Whoever has that key can run programs on your PCs, so only the last step of publishing may use it. GitHub sees the internet address of your PC when it asks.
+NodeDesk on Windows looks for a newer version on GitHub every 30 minutes and installs it when nobody is using NodeDesk. It runs a setup file only if it was signed with the key of the project and is newer than itself. Whoever has that key can run programs on your PCs, so only the last step of publishing may use it. GitHub sees the internet address of your PC when it asks.
 
 ## The AI helper
 

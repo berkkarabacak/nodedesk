@@ -27,6 +27,8 @@ Please know this before you turn it on:
 
 Only the PC that you control needs 2.0.0-preview.6. Update your other devices too, so that they tell you about the switch.
 
+**Your PCs also get new versions sooner.** From this version on, NodeDesk on the PC looks for updates every 30 minutes instead of every six hours, and installs them when nobody is using it. So all your PCs soon have the same version. The step to this version can still take a few hours.
+
 ### New in 2.0.0-preview.5: an AI helper
 
 Say what you want done on your PC, for example "Open the newest file in Downloads", and watch an AI do it with the mouse and the keyboard. It is off until you turn it on.
@@ -86,6 +88,6 @@ The first one needs 2.0.0-preview.4 or later on the PC that you control, the oth
 
 ### Tested so far
 
-Signing in with Google, controlling a laptop from an Android phone and from another laptop, and sound work with real devices. Files were tried with a simulated phone and a pretended PC so far. The AI helper was tried on the real screen of a laptop, but with a program that pretends to be the AI service, not yet with Claude itself. So begin with something harmless, and [tell us](https://github.com/berkkarabacak/nodedesk/issues) if something is odd. Mobile data, Windows 10, older Android versions and several screens have not been tried yet.
+Signing in with Google, controlling a laptop from an Android phone and from another laptop, and sound work with real devices. Files were tried with a simulated phone and a pretended PC so far. The AI helper was tried on the real screen of a laptop, but with a program that pretends to be the AI service, not yet with Claude itself. The part for programs that run as administrator was tried on a test machine, where it moved the pointer, but not yet in a real window of such a program. So begin with something harmless, and [tell us](https://github.com/berkkarabacak/nodedesk/issues) if something is odd. Mobile data, Windows 10, older Android versions and several screens have not been tried yet.
 
 Please try it once before you rely on it far from home. [Connections](https://github.com/berkkarabacak/nodedesk/blob/v2.0.0-preview.6/docs/networking.md) helps if something does not work.

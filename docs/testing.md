@@ -43,6 +43,16 @@ Write each result into the table below with the date, version, devices, network 
 
 ## Results
 
+### 25 December 2026, version 2.0.0-preview.6
+
+New are the optional part for programs that run as administrator and shorter times between updates.
+
+- **On GitHub's machine**, with real administrator rights: turned on with the installed setup file, started by Windows and open after 0.08 seconds, moved the pointer, and gone after uninstalling NodeDesk, with its folder and its task.
+- **The switch** and its question were seen in the PC app's window with a pretended engine, also without the approval of Windows.
+- **Updates.** The owner's laptop had installed 2.0.0-preview.3 and preview.4 by itself, 20 seconds after each was ready. It found them late, because it looked only every six hours. Now it looks every 30 minutes.
+
+Not tried yet: a click in a real window of a program that runs as administrator. `the_real_task_manager_can_be_used` in `crates/controls/tests/desktop` does that, but it needs a PC that nobody uses meanwhile.
+
 ### 24 December 2026, version 2.0.0-preview.5
 
 Only the AI helper is new. It was tried with an AI service that only pretends to be one ([`service.rs`](../crates/helper/examples/service.rs)): it does what the person writes instead of thinking. So the way there and back is tried, and not how well an AI does its work.

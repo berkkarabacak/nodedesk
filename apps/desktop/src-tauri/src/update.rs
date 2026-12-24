@@ -42,7 +42,8 @@ const INSTALLED: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\No
 
 /// The start of a PC has more important things to do.
 const FIRST: Duration = Duration::from_secs(60);
-const EVERY: Duration = Duration::from_secs(6 * 60 * 60);
+/// Short, so that all PCs of a person have the same version soon after it came out.
+const EVERY: Duration = Duration::from_secs(30 * 60);
 /// After it did not work, for example without internet.
 const AGAIN: Duration = Duration::from_secs(15 * 60);
 const TICK: Duration = Duration::from_secs(20);

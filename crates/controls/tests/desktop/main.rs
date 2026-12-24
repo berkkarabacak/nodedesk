@@ -15,7 +15,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 use window::{clear, raw_keys, seen, settle, wait, Window, SLOW};
 use windows::core::{w, HSTRING, PWSTR};
-use windows::Win32::Foundation::{CloseHandle, LocalFree, HANDLE, HLOCAL, HWND, POINT};
+use windows::Win32::Foundation::{CloseHandle, LocalFree, HANDLE, HLOCAL, HWND, POINT, RECT};
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::Security::Authorization::ConvertStringSidToSidW;
 use windows::Win32::Security::*;
@@ -592,6 +592,67 @@ fn a_program_with_more_rights_in_front_does_not_stop_the_clicks() {
     settle();
     assert_eq!(seen(&[WM_LBUTTONDOWN, WM_LBUTTONDBLCLK]).len(), clicks, "only the clicks of this program arrived");
     assert!(seen(KEYS).is_empty());
+}
+
+/// With the real part and a real program that runs as administrator. Turn the part on and open the Task Manager
+/// before. It is closed in the end, which shows that keys arrive.
+#[test]
+#[ignore = "needs the part for programs that run as administrator and an open Task Manager"]
+fn the_real_task_manager_can_be_used() {
+    let _awake = begin();
+    let mut hand = Hand::new();
+    let window = unsafe { FindWindowW(w!("TaskManagerWindow"), None) }.expect("an open Task Manager");
+    assert!(!unsafe { IsZoomed(window) }.as_bool(), "it has to be movable");
+    let place = || {
+        let mut place = RECT::default();
+        unsafe { GetWindowRect(window, &mut place) }.unwrap();
+        (place.left, place.top)
+    };
+    // Takes it by its title and moves it aside.
+    let drag = |hand: &mut Hand, by: i32| {
+        let (x, y) = (place().0 + 200, place().1 + 24);
+        hand.go(x, y);
+        settle();
+        hand.button(Button::Left, true);
+        for step in 1..=10 {
+            hand.go(x + by * step / 10, y);
+            std::thread::sleep(Duration::from_millis(30));
+        }
+        hand.button(Button::Left, false);
+        std::thread::sleep(Duration::from_millis(500));
+    };
+    let before = place();
+    drag(&mut hand, 120);
+    assert_eq!(place(), before, "it is out of reach without the part");
+    assert_eq!(hand.controls.news(), Some(ToViewer::Admin { all: false }));
+
+    hand.controls.reach_all();
+    let mut lines = Vec::new();
+    wait("the part with more rights", || {
+        hand.go(before.0 + 200, before.1 + 24);
+        lines.extend(hand.controls.lines());
+        lines.iter().any(|line| line.starts_with("Programs that run as administrator"))
+    });
+    println!("{lines:?}");
+    drag(&mut hand, 120);
+    let after = place();
+    println!("The window went from {before:?} to {after:?}");
+    assert!((after.0 - before.0 - 120).abs() < 20, "the mouse arrives");
+    drag(&mut hand, -120);
+
+    // The helper stays outside.
+    let before = place();
+    hand.controls.person_acts(false);
+    drag(&mut hand, 120);
+    assert_eq!(place(), before, "the helper does not get there");
+    hand.controls.person_acts(true);
+
+    hand.go(before.0 + 200, before.1 + 24);
+    hand.click();
+    for (key, down) in [(VK_MENU, true), (VK_F4, true), (VK_F4, false), (VK_MENU, false)] {
+        hand.key(key, down);
+    }
+    wait("the Task Manager to close", || !unsafe { IsWindow(Some(window)) }.as_bool());
 }
 
 const DOOR: &str = "NODEDESK_TEST_DOOR";
