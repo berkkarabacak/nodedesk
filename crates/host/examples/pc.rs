@@ -1,13 +1,15 @@
 //! A PC for trying out viewers, without the NodeDesk window.
 //!
 //!     cargo run --example pc -- <folder> --google <address> --person <e-mail address> [--real] [--port 5599]
+//!         [--helper <address>]
 //!
 //! It signs in as this person at the pretended Google at this address, which is
 //! `crates/account/examples/google.rs`. A viewer of the same person finds it there.
 //! It pretends to have two screens that play test videos with a 10 by 10 grid,
 //! a pointer that goes where the viewer puts it, and a beeping sound. The videos
 //! are made with ffmpeg when they are first needed. With `--real` it shows and
-//! controls this very PC instead.
+//! controls this very PC instead. `--helper` turns the helper on with the
+//! pretended AI service at this address, which is `crates/helper/examples/service.rs`.
 //!
 //! `folder` keeps the PC's key, its settings and the last list of devices, so
 //! that it is the same PC after a restart. Commands go to a local port, for
@@ -25,8 +27,9 @@
 mod shared;
 
 use nodedesk_host::desk::{Desk, Hands, Screen, Sound, ThisPc};
+use nodedesk_host::helper::{Service, MODELS};
 use nodedesk_host::{Host, Log};
-use nodedesk_screen::{Encoded, ScreenError};
+use nodedesk_screen::{Encoded, Part, ScreenError, Still};
 use nodedesk_wire::files::{Landing, Target};
 use nodedesk_wire::{fit, h264, Display, Input, SoundFormat, SoundPacket, ToViewer};
 use shared::{enter, take, Fallible};
@@ -107,6 +110,12 @@ impl Desk for PretendDesk {
         Ok(Box::new(PretendScreen {
             pc: self.0.clone(), size, pictures, at: 0, last: Instant::now(), key: true, again: true,
         }))
+    }
+
+    fn still(&self, id: u32, part: Option<Part>) -> Result<Still, ScreenError> {
+        println!("still picture of screen {id}, {part:?}");
+        // The first bytes of a JPEG file. The pretended AI service does not look any further.
+        Ok(Still { size: (1920, 1080), jpeg: vec![0xff, 0xd8, 0xff, 0xe0] })
     }
 
     fn hands(&self, _: u32) -> Box<dyn Hands> {
@@ -332,6 +341,7 @@ async fn main() -> Fallible<()> {
     let folder = PathBuf::from(args.first().ok_or("give a folder")?);
     let real = args.iter().any(|a| a == "--real");
     let port = take(&mut args, "--port").map_or(Ok(5599), |port| port.parse())?;
+    let service = take(&mut args, "--helper");
     let (link, account) = enter(&mut args, &folder, if real { "This PC" } else { "Test PC" }, "windows").await?;
     let shared = Shared::default();
     shared.lock().unwrap().folder = folder.clone();
@@ -350,6 +360,8 @@ async fn main() -> Fallible<()> {
         }
     });
     let host = Host::start(link.clone(), &folder, account.clone(), desk, log, |_| {});
+    let model = MODELS[0].id.into();
+    host.help(service.map(|address| Service { key: "pretended".into(), model, address: Some(address) }));
     let port = TcpListener::bind(("127.0.0.1", port))?;
     println!("ready, id {}", link.id());
     let (ask, mut asked) = tokio::sync::mpsc::unbounded_channel();

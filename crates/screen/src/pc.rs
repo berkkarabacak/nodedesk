@@ -5,6 +5,7 @@ mod card;
 mod displays;
 mod encode;
 mod paint;
+mod still;
 
 use crate::budget::Budget;
 use crate::{Checks, Encoded, ScreenError};
@@ -14,6 +15,7 @@ use displays::Monitor;
 use encode::{Encoder, Way};
 use nodedesk_wire::{fit, h264, Display};
 use paint::Paint;
+pub use still::still;
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 use windows::core::{Error, HRESULT, PWSTR};
@@ -81,21 +83,11 @@ pub struct Screen {
 impl Screen {
     pub fn open(display: u32, limit: (u32, u32), fps: u32, bitrate: u32, checks: Checks) -> Result<Self, ScreenError> {
         let priority = Priority::raise();
-        prepare().map_err(|e| failed("prepare", e))?;
-        if locked() {
-            return Err(ScreenError::Locked);
-        }
-        let monitor = displays::find(display).ok_or(ScreenError::Off)?;
-        let card = Card::of(&monitor).map_err(|e| failed("graphics", e))?;
+        let (monitor, card, capture) = begin(display, fps, checks.find_changes, false)?;
         let trouble = |what: &'static str| {
             let card = &card;
             move |e: Error| trouble(card, what, e)
         };
-        let capture = Capture::start(&card.device, &monitor, fps, checks.find_changes).map_err(|e| match e.code() {
-            // The screen has just been switched off, or it has no size for a moment.
-            E_INVALIDARG => ScreenError::Off,
-            _ => trouble("capture")(e),
-        })?;
         let source = capture.size();
         let size = decodable(source, limit);
         let mut paint = Paint::new(&card, source, size, monitor.white).map_err(trouble("paint"))?;
@@ -235,6 +227,27 @@ impl Screen {
         }
         Ok(())
     }
+}
+
+/// Starts to receive the pictures of a screen.
+fn begin(
+    display: u32,
+    fps: u32,
+    find_changes: bool,
+    pointer: bool,
+) -> Result<(Monitor, Card, Capture), ScreenError> {
+    prepare().map_err(|e| failed("prepare", e))?;
+    if locked() {
+        return Err(ScreenError::Locked);
+    }
+    let monitor = displays::find(display).ok_or(ScreenError::Off)?;
+    let card = Card::of(&monitor).map_err(|e| failed("graphics", e))?;
+    let capture = Capture::start(&card.device, &monitor, fps, find_changes, pointer).map_err(|e| match e.code() {
+        // The screen has just been switched off, or it has no size for a moment.
+        E_INVALIDARG => ScreenError::Off,
+        _ => trouble(&card, "capture", e),
+    })?;
+    Ok((monitor, card, capture))
 }
 
 /// Opens the first encoder that really makes a key picture out of the current one.

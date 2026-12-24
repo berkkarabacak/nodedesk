@@ -1,6 +1,6 @@
 //! What a session needs from the PC. The tests put a pretended PC in its place.
 
-use nodedesk_screen::{Encoded, ScreenError};
+use nodedesk_screen::{Encoded, Part, ScreenError, Still};
 use nodedesk_controls::clipboard::Copied;
 use nodedesk_wire::files::{Landing, Target};
 use nodedesk_wire::{Display, Input, SoundFormat, SoundPacket, ToViewer, MAX_CLIPBOARD};
@@ -18,6 +18,8 @@ pub trait Desk: Send + Sync + 'static {
         fps: u32,
         bitrate: u32,
     ) -> Result<Box<dyn Screen>, ScreenError>;
+    /// One sharp picture of a screen or of a part of it.
+    fn still(&self, display: u32, part: Option<Part>) -> Result<Still, ScreenError>;
     fn hands(&self, display: u32) -> Box<dyn Hands>;
     fn sound(&self) -> Result<Box<dyn Sound>, String>;
     /// The lock or permission screen is showing.
@@ -91,6 +93,10 @@ impl Desk for ThisPc {
         bitrate: u32,
     ) -> Result<Box<dyn Screen>, ScreenError> {
         Ok(Box::new(nodedesk_screen::Screen::open(display, limit, fps, bitrate)?))
+    }
+
+    fn still(&self, display: u32, part: Option<Part>) -> Result<Still, ScreenError> {
+        nodedesk_screen::still(display, part)
     }
 
     fn hands(&self, display: u32) -> Box<dyn Hands> {

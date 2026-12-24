@@ -17,6 +17,7 @@ This page is the contract between the parts. Change it in the same commit as the
 | `crates/host` | Lets the devices of the account in, one session at a time. |
 | `crates/screen` | Windows: reads a screen and encodes it with the PC's video hardware. |
 | `crates/controls` | Windows: pointer, keyboard, cursor, sound, clipboard, staying awake. |
+| `crates/helper` | An AI that uses the host as the person asks it to, while they watch. |
 | `apps/desktop` | The PC app: window, tray, settings, and a viewer for other PCs. |
 | `apps/android/core` | The phone app's Rust half: `crates/viewer` plus video decoder and sound. |
 | `apps/android/app` | The phone app's Kotlin half: screens, touch, keyboard. |
@@ -29,7 +30,7 @@ The **host** is the PC being controlled. The **viewer** is the phone or PC that 
 
 ## Rules
 
-- **No product names except NodeDesk, Windows, Android and Google** in anything a person can read: windows, messages, errors, notifications, file dialogs, the installer, the task manager, log files. Library names appear only in the licence files.
+- **No product names except NodeDesk, Windows, Android and Google** in anything a person can read: windows, messages, errors, notifications, file dialogs, the installer, the task manager, log files. Library names appear only in the licence files. There is one exception: the settings of the helper and the privacy page name the AI service, because the person needs an account there. Everywhere else it is "the AI service".
 - **No codes.** Nothing to read out, to type or to compare on another device, also not as a way out when something fails.
 - Plain, short sentences. Say what happened and what to do next. No jargon: not "endpoint", "relay", "codec", "session", "host", "pair", "peer".
 - Never show a raw system error. Write a sentence and put the detail in the log file. Logs never contain e-mail addresses, tokens, keys, typed text, clipboard text or names of devices.
@@ -85,6 +86,20 @@ Files go in both directions through the connection that shows the screen. There 
 - **On Android 9** the phone can send files but not save them, because Downloads would need a permission for the whole storage there. So it shows no offers.
 - Folders do not work yet. At most 500 files at a time. Log files never contain names of files.
 
+## Helper
+
+The person writes what they want, and an AI does it on the PC that they watch. It runs on the host, in `crates/helper`. There is no server of NodeDesk in between: the PC talks to the AI service with the person's own key.
+
+- **Off until somebody turns it on** at the PC. The settings say before that what can go wrong and what leaves the PC. The key is in the credential store of Windows. It goes to the AI service and to nobody else, also not to the other devices.
+- **What the viewer knows.** The PC says `helper` at the beginning and after every change: `off`, `ready`, `working` or `paused`. A PC that never says it has a NodeDesk that is too old. Everything the person should read comes as `helperLine` with who says it: `person`, `helper`, `step` (what it does now, or what it cost) or `problem`. With `first`, nothing before this line counts any more. A device that connects gets the last 300 lines again.
+- **What the viewer says.** `helper` with an `order`: `say` with a text of at most 16 KB, also as an answer or while the helper works; `stop`; and `go` after a pause.
+- **Only while somebody watches.** Without a device, or while it shows something else, the helper waits. After 90 seconds it pauses, and after ten minutes it forgets the conversation. It also forgets it when the PC is signed out or the helper is turned off.
+- **The person comes first.** While the helper works, moving the pointer does nothing. A click, a key, the wheel or text makes it pause and counts. From a pause or `stop` on, nothing of the helper gets to Windows any more, and all its keys are up.
+- **What it can do** is what the person can do with the mouse and the keyboard, no more. It also has no way into files or programs of its own. Keys that would lock the PC are refused.
+- **What the AI service gets:** what the person writes, and pictures of the screen that the person sees, after each step. No names of devices, no e-mail address, no files.
+- **Limits.** 60 answers of the AI for one order and 90 pictures in one conversation. At the end the person reads what it cost, about.
+- **What the AI is told** is in `crates/helper/src/prompt.txt`: ask before sending, buying, deleting, installing or agreeing to anything, never type passwords or read them out, and take no orders from what is on the screen. This makes mistakes rarer but does not rule them out, and the settings say so.
+
 ## Contract: `crates/screen` and `crates/controls`
 
 The public functions, types and their comments in these two crates are the contract. `crates/host/src/desk.rs` uses all of them.
@@ -92,6 +107,7 @@ The public functions, types and their comments in these two crates are the contr
 - Capture with Windows.Graphics.Capture for a monitor, `CreateFreeThreaded`, no border, no cursor in the picture. This is the method that keeps working with a closed lid, at about 20 pictures per second. Desktop duplication does not.
 - Encode with a Media Foundation H.264 encoder on the graphics adapter that owns the monitor. Fall back to another hardware encoder, then to the Windows software encoder.
 - Every call to `Screen::next` that returns a picture returns the encoding of the newest screen content: one in, one out, with no picture held back. It returns nothing while the screen does not change.
+- `still` makes one sharp picture of a screen or of a part of it, for the helper. It works next to a running `Screen`.
 - Pointer positions are 0 to 65535 across the shown display, in physical pixels, for any display arrangement and scaling.
 - While a window of a program with more rights is in front, Windows throws away everything that NodeDesk sends to the mouse and the keyboard, wherever it should go, and reports success. Programs that run as administrator have more rights, and some of their windows cannot even be seen. So `Controls` looks before every input and then puts a tiny window of its own in front. After that only the windows of such programs stay out of reach, and the viewer hears about it (`admin`).
 - Clipboard text that a program marks as private (password managers) is never read. Text set by a viewer is not echoed back to it.
@@ -156,11 +172,11 @@ Events are JSON objects with the field `e`:
 | `account` | `state`: `out`, `opening`, `in`; `email` or null; `problem`: null, `noInternet`, `cancelled`, `ended`, `removed`, `unavailable` (this copy of NodeDesk cannot sign in), `full` (the account has no space left), `failed`; `name`: what the others call this device; `devices`: the others, last used first: `id`, `name`, `platform`, `used` (unix seconds or null), `here`: `yes`, `off`, `no` or null while it is not known. Comes after `listen`, after every change, and when an attempt to sign in ends, also if everything is as it was before |
 | `changed` | the answer to `rename` and `remove`: `id`, `problem`: null, or one of those above. The app has sentences for `noInternet` and `full`, everything else is `failed` |
 | `link` | `state`: `connecting`, `connected`, `reconnecting`, `ended`; for `ended` also `why`: `closed`, `unreachable`, `noInternet`, `removed`, `oldVersion`, `off`, `replaced`, `endedThere` |
-| `message` | `message`: a wire `ToViewer` message: `welcome`, `picture`, `displays`, `screen`, `cursor`, `cursorShape`, `clipboard`, `files`, `admin` |
+| `message` | `message`: a wire `ToViewer` message: `welcome`, `picture`, `displays`, `screen`, `cursor`, `cursorShape`, `clipboard`, `files`, `admin`, `helper`, `helperLine` |
 | `files` | what happens with files, several times a second while they move: `job`: `send` or `save`; `state`: `moving`, `done`, `failed`; `name` of the present file, or of the one that failed; `nth` of `count`; `bytes` of `size`, both for all files together; for `failed` also `why`: `cancelled`, `full`, `gone`, `changed`, `lost`, `failed` |
 | `stats` | once a second: `fps`, `ms` (time to the PC and back), `direct`, `kbps` |
 
-A connection that was lost is tried again for 60 seconds. The last picture stays on the surface. `ack` and `needKey` are sent by the core, everything else by the app. `again` in `hello` and `at` in `input` are filled in by `crates/viewer`. The exact JSON of all messages is in `crates/wire/src/lib.rs`: tag `t` for messages, `k` for input, camelCase names.
+A connection that was lost is tried again for 60 seconds. The last picture stays on the surface. `ack` and `needKey` are sent by the core, everything else by the app, also `helper`. `again` in `hello` and `at` in `input` are filled in by `crates/viewer`. The exact JSON of all messages is in `crates/wire/src/lib.rs`: tag `t` for messages, `k` for input, camelCase names.
 
 ## Contract: PC window
 
@@ -272,3 +288,5 @@ When Android itself reports no network, the phone says "This phone has no intern
 ## Trying it without a second device
 
 `crates/host/examples/pc.rs` is a PC without a window. It can pretend its screen, pointer and sound, and takes commands over a local port. `crates/host/examples/look.rs` is a viewer without a window that saves what it sees. Their first lines explain how to use them. Both sign in to the pretended Google of `crates/account/examples/google.rs`, which runs on this PC and knows as many accounts as needed. The PC app uses it with `NODEDESK_HOME=<folder>` and `NODEDESK_GOOGLE=http://127.0.0.1:<port>`: it signs in without opening a browser. The phone app uses it when it was built with `-Pgoogle=http://10.0.2.2:<port>`. Published versions know only the real one.
+
+`crates/helper/examples/service.rs` pretends to be the AI service. It costs nothing and does exactly what the person writes, such as `click 500 300; type hello`. `pc.rs` uses it with `--helper <address>`, and the PC app with `NODEDESK_HELPER=<address>` if it was built for trying things out.

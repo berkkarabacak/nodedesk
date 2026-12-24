@@ -7,12 +7,16 @@ pub mod desk;
 mod files;
 mod hands;
 mod late;
+mod place;
 mod serve;
 mod settings;
 mod show;
 
+pub use nodedesk_helper as helper;
+
 use desk::Desk;
-use nodedesk_account::Account;
+use helper::{Helper, Service};
+use nodedesk_account::{Account, State};
 use nodedesk_link::{Knock, Link, Session};
 use nodedesk_wire::End;
 use serde::Serialize;
@@ -73,6 +77,7 @@ struct Inner {
     account: Account,
     desk: Arc<dyn Desk>,
     log: Log,
+    helper: Helper,
     settings: Settings,
     connected: Mutex<Option<String>>,
     /// The last connection of this device was ended here, so it must be asked for again.
@@ -109,11 +114,13 @@ impl Host {
         changed: impl Fn(Status) + Send + Sync + 'static,
     ) -> Self {
         let changes = account.changes();
+        let lines = log.clone();
         let host = Self(Arc::new(Inner {
             link,
             account,
             desk,
             log,
+            helper: Helper::start(move |line| lines.say(line)),
             settings: Settings::open(&folder.join("devices.json")),
             connected: Mutex::new(None),
             sent_away: Mutex::new(None),
@@ -186,6 +193,9 @@ impl Host {
     /// Whoever is gone from the account has to leave at once.
     async fn follow(self, mut changes: watch::Receiver<()>) {
         while changes.changed().await.is_ok() {
+            if self.0.account.status().state != State::In {
+                self.0.helper.forget();
+            }
             self.check().await;
             self.tell();
         }
@@ -326,7 +336,8 @@ impl Host {
             let known = host.clone();
             // Saving takes a moment that the first picture should not wait for.
             tokio::task::spawn_blocking(move || known.0.account.used(&id));
-            serve::serve(&host.0.desk, &host.0.log, &host.0.account.name(), &line, hello, (out, inn)).await;
+            let Inner { desk, log, helper, account, .. } = &*host.0;
+            serve::serve(desk, log, helper, &account.name(), &line, hello, (out, inn)).await;
             line.end(End::Closed);
             host.0.log.say("Disconnected");
             if host.0.turn.load(Relaxed) == turn {
@@ -347,6 +358,11 @@ impl Host {
 
     pub fn keeps_awake(&self) -> bool {
         self.0.settings.awake()
+    }
+
+    /// Lets the devices that control this PC give orders to an AI, or not any more. It is off at first.
+    pub fn help(&self, service: Option<Service>) {
+        self.0.helper.set(service);
     }
 }
 

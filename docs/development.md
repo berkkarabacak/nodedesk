@@ -46,6 +46,17 @@ cargo run --example look -- C:/temp/look --google http://127.0.0.1:8800 --person
 
 The first one is a pretended PC, the second one connects to it and saves what it sees for five seconds. With `--real`, `pc` shows this PC instead. The first lines of both files list everything they can do. This is also the easiest way to try the phone app in an Android emulator.
 
+## The helper without an AI service
+
+Trying the helper with a real AI costs money and never does the same thing twice. A small program pretends to be the AI service and does exactly what you write to it, for example `click 500 300; type hello`:
+
+```bash
+cd crates/helper
+cargo run --example service -- 8900     # listens on http://127.0.0.1:8900 until you stop it
+```
+
+Its first lines list everything it understands. Start `pc` with `--helper http://127.0.0.1:8900` to use it. The Windows app uses it with `NODEDESK_HELPER=http://127.0.0.1:8900` when it was built with `--features pretend`, and then accepts every key but `wrong`.
+
 ## Windows app
 
 ```bash

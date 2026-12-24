@@ -47,9 +47,29 @@ pub enum ScreenError {
     Failed(String),
 }
 
+/// A part of a screen between two corners, 0 to 65535 in both directions as in [`nodedesk_wire::Input::Move`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Part {
+    pub from: (u16, u16),
+    pub to: (u16, u16),
+}
+
+/// A single picture of a screen, with the mouse pointer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Still {
+    pub size: (u32, u32),
+    pub jpeg: Vec<u8>,
+}
+
 /// Every screen, the main one first. The id is the number in Windows' `\\.\DISPLAYn`.
 pub fn displays() -> Vec<Display> {
     pc::displays()
+}
+
+/// Takes a single picture, also while the screen is open. It is as large as the screen would be if Windows did not
+/// enlarge everything, and at most 1920 x 1080. A part is as sharp as the screen itself, as far as this size allows.
+pub fn still(display: u32, part: Option<Part>) -> Result<Still, ScreenError> {
+    pc::still(display, part)
 }
 
 /// Microseconds on a clock that never jumps.

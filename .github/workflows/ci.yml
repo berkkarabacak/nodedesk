@@ -33,7 +33,7 @@ jobs:
         # Warnings are errors: a lint that never fails the build is a lint
         # nobody fixes.
         run: |
-          for part in crates/{wire,account,link,viewer,host,screen,controls} apps/android/core; do
+          for part in crates/{wire,account,link,viewer,host,screen,controls,helper} apps/android/core; do
             echo "::group::$part"
             (cd "$part" && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked)
             echo "::endgroup::"

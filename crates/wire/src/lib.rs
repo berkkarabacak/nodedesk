@@ -39,6 +39,8 @@ pub const SOUND: u8 = 2;
 pub const FILES: u8 = 3;
 /// So many files are offered or sent at a time.
 pub const MAX_FILES: usize = 500;
+/// The largest text for the helper and from it, in bytes.
+pub const MAX_LINE: usize = 16 << 10;
 
 /// Viewer to host.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -94,6 +96,8 @@ pub enum ToHost {
     Fetch { offer: u32, file: u32, id: u32 },
     /// About a file that the PC sends.
     File { id: u32, news: News },
+    /// For the helper on the PC, see [`ToViewer::Helper`].
+    Helper { order: Order },
     /// Sent by a newer version. Ignore it.
     #[serde(other)]
     Unknown,
@@ -143,6 +147,17 @@ pub enum ToViewer {
     },
     /// About a file that the viewer sends.
     File { id: u32, news: News },
+    /// The PC has a helper: an AI that uses the mouse and the keyboard there, as the person asks it to. Said at the
+    /// beginning and after every change. The app is too old on a PC that never says this.
+    Helper { state: HelperState },
+    /// The next line of the conversation with the helper. At the beginning all lines so far come again.
+    HelperLine {
+        /// Nothing before this line counts any more.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        first: bool,
+        who: Who,
+        text: String,
+    },
     /// Said once a second as long as something comes in from the viewer. When
     /// the viewer hears nothing at all for a few seconds, one of the two
     /// directions is blocked and a new connection is the quickest way out.
@@ -213,6 +228,49 @@ pub enum Trouble {
     Lost,
     #[serde(other)]
     Failed,
+}
+
+/// What the person wants from the helper.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "k", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Order {
+    /// Do this, or the answer to a question. It also listens while it works.
+    Say { text: String },
+    /// Go on after a pause.
+    Go,
+    /// Stop at once.
+    Stop,
+    #[serde(other)]
+    Unknown,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum HelperState {
+    /// Nobody has turned it on at the PC.
+    Off,
+    /// It waits for something to do, or for an answer.
+    Ready,
+    Working,
+    /// It has stopped in the middle because the person used the PC themselves, or was away for too long.
+    /// [`Order::Go`] lets it go on.
+    Paused,
+    #[serde(other)]
+    Unknown,
+}
+
+/// Whose line it is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Who {
+    Person,
+    Helper,
+    /// What the helper does at the moment, such as a click.
+    Step,
+    /// Why it cannot go on.
+    Problem,
+    #[serde(other)]
+    Unknown,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -453,6 +511,7 @@ mod tests {
             ToHost::Input { event: Input::Text { text: "Çağrı 👋\n".into() }, at: 0 },
             ToHost::Input { event: Input::Button { button: Button::Right, down: true }, at: 1234 },
             ToHost::NeedKey,
+            ToHost::Helper { order: Order::Say { text: "Open the “Mail”\nplease".into() } },
         ];
         for message in sent {
             assert_eq!(parse::<ToHost>(body(&frame(&message))), Some(message));
@@ -483,6 +542,15 @@ mod tests {
         let offer = ToViewer::Files { offer: 1, files, folders: true, more: false };
         let offer = String::from_utf8(frame(&offer)[4..].to_vec()).unwrap();
         assert_eq!(offer, r#"{"t":"files","offer":1,"files":[{"name":"a.txt","size":3}],"folders":true}"#);
+        assert_eq!(
+            text(&ToHost::Helper { order: Order::Say { text: "Hi".into() } }),
+            r#"{"t":"helper","order":{"k":"say","text":"Hi"}}"#
+        );
+        assert_eq!(text(&ToHost::Helper { order: Order::Stop }), r#"{"t":"helper","order":{"k":"stop"}}"#);
+        let text = |m: &ToViewer| String::from_utf8(frame(m)[4..].to_vec()).unwrap();
+        assert_eq!(text(&ToViewer::Helper { state: HelperState::Paused }), r#"{"t":"helper","state":"paused"}"#);
+        let line = ToViewer::HelperLine { first: true, who: Who::Step, text: "Clicks".into() };
+        assert_eq!(text(&line), r#"{"t":"helperLine","first":true,"who":"step","text":"Clicks"}"#);
     }
 
     #[test]
@@ -503,6 +571,18 @@ mod tests {
         assert_eq!(
             parse::<ToHost>(br#"{"t":"input","event":{"k":"blink"}}"#),
             Some(ToHost::Input { event: Input::Unknown, at: 0 })
+        );
+        assert_eq!(
+            parse::<ToHost>(br#"{"t":"helper","order":{"k":"sing"}}"#),
+            Some(ToHost::Helper { order: Order::Unknown })
+        );
+        assert_eq!(
+            parse::<ToViewer>(br#"{"t":"helper","state":"asleep"}"#),
+            Some(ToViewer::Helper { state: HelperState::Unknown })
+        );
+        assert_eq!(
+            parse::<ToViewer>(br#"{"t":"helperLine","who":"cat","text":"Meow"}"#),
+            Some(ToViewer::HelperLine { first: false, who: Who::Unknown, text: "Meow".into() })
         );
         // A known message with an extra field still counts.
         assert_eq!(parse::<ToHost>(br#"{"t":"ack","id":3,"extra":1}"#), Some(ToHost::Ack { id: 3, bytes: 0, micros: 0 }));

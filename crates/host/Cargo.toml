@@ -10,6 +10,7 @@ publish = false
 [dependencies]
 nodedesk-account = { path = "../account" }
 nodedesk-controls = { path = "../controls" }
+nodedesk-helper = { path = "../helper" }
 nodedesk-link = { path = "../link" }
 nodedesk-screen = { path = "../screen" }
 nodedesk-wire = { path = "../wire" }
@@ -20,5 +21,6 @@ tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
 [dev-dependencies]
 iroh = { version = "1.7", default-features = false }
 nodedesk-account = { path = "../account", features = ["pretend"] }
+nodedesk-helper = { path = "../helper", features = ["pretend"] }
 nodedesk-viewer = { path = "../viewer" }
 tokio = { version = "1", features = ["rt-multi-thread"] }

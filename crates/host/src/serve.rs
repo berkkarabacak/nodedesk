@@ -4,12 +4,15 @@ use crate::desk::Desk;
 use crate::files;
 use crate::hands::{hands, sound, Noise, Touch};
 use crate::late::Late;
+use crate::place::Place;
 use crate::show::{Order, Pulse, Show};
 use crate::Log;
+use nodedesk_helper::Helper;
 use nodedesk_link::{Reader, Session, Writer};
 use nodedesk_wire::{
     frame, parse, Display, End, Input, Pace, ToHost, ToViewer, MAX_CLIPBOARD, PICTURES, SOUND, VERSION,
 };
+use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::sync::{mpsc as threads, Arc};
 use std::time::{Duration, Instant};
 use tokio::sync::mpsc::{self, UnboundedReceiver};
@@ -46,6 +49,7 @@ pub async fn greeting(inn: &mut Reader) -> Result<Greeting, End> {
 pub async fn serve(
     desk: &Arc<dyn Desk>,
     log: &Log,
+    helper: &Helper,
     name: &str,
     session: &Session,
     hello: Greeting,
@@ -103,6 +107,15 @@ pub async fn serve(
         tokio::spawn(files::offer(session.clone(), log.clone(), say.clone(), counter.clone(), counter_box)),
     ];
     let receiving = tokio::spawn(files::receive(session.clone(), desk.clone(), log.clone(), say.clone()));
+    let place = Arc::new(Place {
+        desk: desk.clone(),
+        log: log.clone(),
+        shown: AtomicU32::new(display),
+        touches: touches.clone(),
+        say: say.clone(),
+    });
+    // The helper works only while somebody watches.
+    let mut watching = Some(helper.sit(place.clone()));
 
     let (mut wants_sound, mut paused) = (loud, false);
     let mut look = interval(Duration::from_secs(2));
@@ -131,6 +144,7 @@ pub async fn serve(
                 if now != displays {
                     if !now.iter().any(|d| d.id == display) {
                         display = main_display(&now);
+                        place.shown.store(display, Relaxed);
                         orders.send(Order::Display(display)).ok();
                         touches.send(Touch::Display(display)).ok();
                     }
@@ -152,11 +166,15 @@ pub async fn serve(
             ToHost::Size { width, height } => drop(orders.send(Order::Size(width, height))),
             ToHost::Quality { level } => drop(orders.send(Order::Quality(level))),
             ToHost::Input { event, at } => {
-                touch = late.allows(&event, at, Instant::now()).then_some(Touch::Input(event));
+                // While the helper works, the person takes over with a click or a key.
+                let wanted = late.allows(&event, at, Instant::now()) && helper.allows(&event);
+                touch = wanted.then_some(Touch::Input(event));
             }
+            ToHost::Helper { order } => helper.order(order),
             ToHost::Clipboard { text } if text.len() <= MAX_CLIPBOARD => touch = Some(Touch::Paste(text)),
             ToHost::Display { id } if displays.iter().any(|d| d.id == id) => {
                 display = id;
+                place.shown.store(display, Relaxed);
                 touch = Some(Touch::Display(id));
                 orders.send(Order::Display(id)).ok();
                 say.send(ToViewer::Displays { displays: displays.clone(), display }).ok();
@@ -167,6 +185,7 @@ pub async fn serve(
                     // The clock of a phone stands still while it sleeps.
                     late = Late::new(Instant::now());
                 }
+                watching = (!on).then(|| helper.sit(place.clone()));
                 // Nobody is there any more to let go of a key.
                 touch = on.then_some(Touch::Input(Input::Release));
                 orders.send(Order::Pause(on)).ok();
@@ -187,7 +206,7 @@ pub async fn serve(
 
     // Without the connection nothing blocks the threads, and without their senders they stop.
     session.end(End::Closed);
-    drop((orders, touches, switch));
+    drop((orders, touches, switch, watching, place));
     for writer in writers {
         writer.abort();
     }

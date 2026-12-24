@@ -69,21 +69,6 @@ impl Paint {
     pub fn new(card: &Card, source: (u32, u32), size: (u32, u32), white: Option<f32>) -> Result<Self> {
         let device = &card.device;
         unsafe {
-            let values = Values {
-                scale: [source.0 as f32 / size.0 as f32, source.1 as f32 / size.1 as f32],
-                source: source.into(),
-                size: size.into(),
-                white: white.unwrap_or(0.0),
-                unused: 0.0,
-            };
-            let start = D3D11_SUBRESOURCE_DATA { pSysMem: &values as *const _ as *const _, ..Default::default() };
-            let description = D3D11_BUFFER_DESC {
-                ByteWidth: size_of::<Values>() as u32,
-                Usage: D3D11_USAGE_IMMUTABLE,
-                BindFlags: D3D11_BIND_CONSTANT_BUFFER.0 as u32,
-                ..Default::default()
-            };
-            let buffer = made(|b| device.CreateBuffer(&description, Some(&start), Some(b)))?;
             let clamp = D3D11_TEXTURE_ADDRESS_CLAMP;
             let description = D3D11_SAMPLER_DESC {
                 Filter: D3D11_FILTER_MIN_MAG_LINEAR_MIP_POINT,
@@ -99,7 +84,7 @@ impl Paint {
             Ok(Self {
                 card: card.clone(),
                 shaders: Shaders::new(device)?,
-                values: buffer,
+                values: Values::new(source, size, white).buffer(device)?,
                 between,
                 smaller: if ready { None } else { Some(Layer::new(device, size, DXGI_FORMAT_R10G10B10A2_UNORM)?) },
                 look: Layer::new(device, look_size, look_format)?,
@@ -127,18 +112,18 @@ impl Paint {
             let screen = made(|v| device.CreateShaderResourceView(screen, None, Some(v)))?;
             let image = match &self.smaller {
                 Some(layer) => {
-                    self.pass(&shaders.smaller, &screen, &layer.paint, self.size);
+                    pass(c, &shaders.smaller, &screen, &layer.paint, self.size);
                     &layer.read
                 }
                 None => &screen,
             };
-            self.pass(&shaders.look, image, &self.look.paint, blocks(self.size));
+            pass(c, &shaders.look, image, &self.look.paint, blocks(self.size));
             c.CopyResource(&self.look_copy, &self.look.texture);
-            self.pass(&shaders.lines, image, &self.lines.paint, lines(self.size));
+            pass(c, &shaders.lines, image, &self.lines.paint, lines(self.size));
             c.CopyResource(&self.lines_copy, &self.lines.texture);
             let next = &self.pictures[1 - self.current];
-            self.pass(&shaders.brightness, image, &next.brightness, self.size);
-            self.pass(&shaders.colour, image, &next.colour, (self.size.0 / 2, self.size.1 / 2));
+            pass(c, &shaders.brightness, image, &next.brightness, self.size);
+            pass(c, &shaders.colour, image, &next.colour, (self.size.0 / 2, self.size.1 / 2));
             c.ClearState();
             self.found()
         }
@@ -149,7 +134,7 @@ impl Paint {
         let (height, columns) = (self.size.1 as usize, lines(self.size).1 as usize);
         let mut light = Vec::with_capacity(height * columns);
         unsafe {
-            self.read(&self.lines_copy, |from, step| {
+            read(&self.card.context, &self.lines_copy, |from, step| {
                 for column in 0..columns {
                     light.extend_from_slice(std::slice::from_raw_parts(from.add(column * step), height));
                 }
@@ -183,7 +168,7 @@ impl Paint {
             let mut to = std::ptr::null_mut();
             buffer.Lock(&mut to, None, None)?;
             let width = self.size.0 as usize;
-            let done = self.read(&self.copy, |from, step| {
+            let done = read(&self.card.context, &self.copy, |from, step| {
                 for line in 0..self.size.1 as usize * 3 / 2 {
                     std::ptr::copy_nonoverlapping(from.add(line * step), to.add(line * width), width);
                 }
@@ -202,29 +187,11 @@ impl Paint {
         self.size.0 * self.size.1 * 3 / 2
     }
 
-    unsafe fn pass(
-        &self,
-        shader: &ID3D11PixelShader,
-        from: &ID3D11ShaderResourceView,
-        to: &ID3D11RenderTargetView,
-        size: (u32, u32),
-    ) {
-        let c = &self.card.context;
-        // What was painted before must be let go before it can be read.
-        c.OMSetRenderTargets(Some(&[Some(to.clone())]), None);
-        c.PSSetShaderResources(0, Some(&[Some(from.clone())]));
-        let area = D3D11_VIEWPORT { Width: size.0 as f32, Height: size.1 as f32, MaxDepth: 1.0, ..Default::default() };
-        c.RSSetViewports(Some(&[area]));
-        c.PSSetShader(shader, None);
-        c.Draw(3, 0);
-        c.PSSetShaderResources(0, Some(&[None]));
-    }
-
     /// Waits until the graphics card is done and returns what it found.
     unsafe fn found(&self) -> Result<Vec<Block>> {
         let (columns, rows) = blocks(self.size);
         let mut found = Vec::with_capacity((columns * rows) as usize);
-        self.read(&self.look_copy, |from, step| {
+        read(&self.card.context, &self.look_copy, |from, step| {
             for row in 0..rows as usize {
                 let line = from.add(row * step) as *const [u32; 2];
                 for column in 0..columns as usize {
@@ -235,15 +202,92 @@ impl Paint {
         })?;
         Ok(found)
     }
+}
 
-    /// Gives `look` the start of the first line and the distance between two lines.
-    unsafe fn read(&self, texture: &ID3D11Texture2D, look: impl FnOnce(*const u8, usize)) -> Result<()> {
-        let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
-        self.card.context.Map(texture, 0, D3D11_MAP_READ, 0, Some(&mut mapped))?;
-        look(mapped.pData as *const u8, mapped.RowPitch as usize);
-        self.card.context.Unmap(texture, 0);
-        Ok(())
+impl Values {
+    fn new(source: (u32, u32), size: (u32, u32), white: Option<f32>) -> Self {
+        Self {
+            scale: [source.0 as f32 / size.0 as f32, source.1 as f32 / size.1 as f32],
+            source: source.into(),
+            size: size.into(),
+            white: white.unwrap_or(0.0),
+            unused: 0.0,
+        }
     }
+
+    unsafe fn buffer(&self, device: &ID3D11Device) -> Result<ID3D11Buffer> {
+        let start = D3D11_SUBRESOURCE_DATA { pSysMem: self as *const _ as *const _, ..Default::default() };
+        let description = D3D11_BUFFER_DESC {
+            ByteWidth: size_of::<Self>() as u32,
+            Usage: D3D11_USAGE_IMMUTABLE,
+            BindFlags: D3D11_BIND_CONSTANT_BUFFER.0 as u32,
+            ..Default::default()
+        };
+        made(|b| device.CreateBuffer(&description, Some(&start), Some(b)))
+    }
+}
+
+/// The part of the captured screen between left, top, right and bottom, in this size. Every pixel has four bytes:
+/// blue, green, red and one without a meaning.
+pub fn photo(
+    card: &Card,
+    screen: &ID3D11Texture2D,
+    [left, top, right, bottom]: [u32; 4],
+    size: (u32, u32),
+    white: Option<f32>,
+) -> Result<Vec<u8>> {
+    let (Card { device, context: c, .. }, source) = (card, (right - left, bottom - top));
+    let (width, height) = (size.0 as usize * 4, size.1 as usize);
+    let mut pixels = Vec::with_capacity(width * height);
+    unsafe {
+        let mut captured = D3D11_TEXTURE2D_DESC::default();
+        screen.GetDesc(&mut captured);
+        let part = texture(device, source, captured.Format, Some(D3D11_BIND_SHADER_RESOURCE))?;
+        let area = D3D11_BOX { left, top, front: 0, right, bottom, back: 1 };
+        c.CopySubresourceRegion(&part, 0, 0, 0, 0, screen, 0, Some(&area));
+        let part = made(|v| device.CreateShaderResourceView(&part, None, Some(v)))?;
+        let (shaders, format) = (Shaders::new(device)?, DXGI_FORMAT_B8G8R8A8_UNORM);
+        let (result, copy) = (Layer::new(device, size, format)?, texture(device, size, format, None)?);
+        c.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        c.VSSetShader(&shaders.whole, None);
+        c.PSSetConstantBuffers(0, Some(&[Some(Values::new(source, size, white).buffer(device)?)]));
+        pass(c, &shaders.smaller, &part, &result.paint, size);
+        c.CopyResource(&copy, &result.texture);
+        c.ClearState();
+        read(c, &copy, |from, step| {
+            for line in 0..height {
+                pixels.extend_from_slice(std::slice::from_raw_parts(from.add(line * step), width));
+            }
+        })?;
+    }
+    Ok(pixels)
+}
+
+/// Paints everything on `to`, which has this size, with what `shader` makes out of `from`.
+unsafe fn pass(
+    c: &ID3D11DeviceContext,
+    shader: &ID3D11PixelShader,
+    from: &ID3D11ShaderResourceView,
+    to: &ID3D11RenderTargetView,
+    size: (u32, u32),
+) {
+    // What was painted before must be let go before it can be read.
+    c.OMSetRenderTargets(Some(&[Some(to.clone())]), None);
+    c.PSSetShaderResources(0, Some(&[Some(from.clone())]));
+    let area = D3D11_VIEWPORT { Width: size.0 as f32, Height: size.1 as f32, MaxDepth: 1.0, ..Default::default() };
+    c.RSSetViewports(Some(&[area]));
+    c.PSSetShader(shader, None);
+    c.Draw(3, 0);
+    c.PSSetShaderResources(0, Some(&[None]));
+}
+
+/// Gives `look` the start of the first line and the distance between two lines.
+unsafe fn read(c: &ID3D11DeviceContext, texture: &ID3D11Texture2D, look: impl FnOnce(*const u8, usize)) -> Result<()> {
+    let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
+    c.Map(texture, 0, D3D11_MAP_READ, 0, Some(&mut mapped))?;
+    look(mapped.pData as *const u8, mapped.RowPitch as usize);
+    c.Unmap(texture, 0);
+    Ok(())
 }
 
 /// How many blocks cover a picture.
@@ -495,6 +539,24 @@ mod tests {
             let share = |s: u32| (to.min(f64::from(s) + 1.0) - from.max(f64::from(s))).max(0.0);
             let average = (0..96).map(|s| line(s) * share(s)).sum::<f64>() / 1.5;
             assert_close(at(&picture, (64, 32), (x, 7)), numbers([average; 3]), &format!("column {x}"));
+        }
+    }
+
+    #[test]
+    fn a_photo_shows_the_part_in_its_colours() {
+        let (card, size) = (Card::for_tests(), (256, 128));
+        for white in [None, Some(2.5)] {
+            let screen = screen(&card, size, white, stripes(size.0));
+            // The middle four of the eight stripes: smaller, as large as they are, and larger.
+            for (width, height) in [(64, 32), (128, 64), (384, 192)] {
+                let photo = photo(&card, &screen, [64, 32, 192, 96], (width, height), white).unwrap();
+                assert_eq!(photo.len() as u32, width * height * 4);
+                for (i, [r, g, b]) in STRIPES[2..6].iter().enumerate() {
+                    let middle = ((height / 2 * width + (i as u32 * 2 + 1) * width / 8) * 4) as usize;
+                    let found = [photo[middle], photo[middle + 1], photo[middle + 2]].map(f64::from);
+                    assert_close(found, [b * 255.0, g * 255.0, r * 255.0], &format!("{white:?} {width} {i}"));
+                }
+            }
         }
     }
 

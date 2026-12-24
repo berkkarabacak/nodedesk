@@ -57,7 +57,14 @@ pub enum News {
 }
 
 impl Capture {
-    pub fn start(device: &ID3D11Device, monitor: &Monitor, fps: u32, find_changes: bool) -> Result<Self> {
+    /// `pointer`: the mouse pointer is part of the pictures.
+    pub fn start(
+        device: &ID3D11Device,
+        monitor: &Monitor,
+        fps: u32,
+        find_changes: bool,
+        pointer: bool,
+    ) -> Result<Self> {
         let interop = factory::<GraphicsCaptureItem, IGraphicsCaptureItemInterop>()?;
         let item: GraphicsCaptureItem = unsafe { interop.CreateForMonitor(monitor.handle)? };
         let size = item.Size()?;
@@ -87,7 +94,7 @@ impl Capture {
         let session = pool.CreateCaptureSession(&item)?;
         // Older Windows versions lack some of these. The picture works without them.
         let _ = session.SetIsBorderRequired(false);
-        let _ = session.SetIsCursorCaptureEnabled(false);
+        let _ = session.SetIsCursorCaptureEnabled(pointer);
         // A little less than the time of a picture, because the screen has its own rhythm.
         let _ = session.SetMinUpdateInterval(TimeSpan { Duration: 7_500_000 / i64::from(fps.max(1)) });
         session.StartCapture()?;

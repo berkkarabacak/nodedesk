@@ -1,0 +1,490 @@
+//! What the helper does, from an order to its end.
+
+use crate::action::Action;
+use crate::claude::Talk;
+use crate::{hold, Gate, Part, Pc, Problem, Service, Still};
+use nodedesk_wire::{cut, HelperState, ToViewer, Who, MAX_LINE};
+use std::collections::VecDeque;
+use std::future::{pending, Future};
+use std::pin::pin;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use tokio::sync::mpsc::UnboundedReceiver;
+use tokio::task::spawn_blocking;
+use tokio::time::{sleep, timeout, timeout_at, Instant};
+
+/// So many answers of the AI may one order take.
+const STEPS: usize = 60;
+/// So many pictures may one conversation have.
+const PICTURES: usize = 90;
+/// A device that loses its connection is back within this time, as a rule.
+const AWAY: Duration = Duration::from_secs(90);
+/// Whoever is away for longer does not come back to this conversation.
+const GONE: Duration = Duration::from_secs(600);
+/// So many lines are kept for a device that connects again.
+const LINES: usize = 300;
+/// So much of them gets a new conversation to know, in bytes.
+const BEFORE: usize = 6000;
+/// Windows open and pages change within this time, as a rule.
+const SETTLE: Duration = Duration::from_millis(350);
+
+const ENOUGH: &str = "The helper stopped after many steps so that it does not go on forever. Write “go on” to continue.";
+const BLIND: &str = "The helper cannot see the screen of the PC right now.";
+
+// For the AI.
+const HALT: &str = "Not executed: an earlier computer action in this turn failed.";
+const LOST: &str = "Error: The connection was interrupted, so this may not be done. Take a new screenshot first.";
+const OTHER_SCREEN: &str = "Error: The person switched to another screen of this PC. Take a new screenshot first.";
+const NO_PICTURE: &str = "Error: Failed to capture screenshot. Display may be locked or unavailable.";
+const STOPPED: &str = "(The person pressed Stop before this was finished.)";
+const TAKEN: &str = "(The person used the PC themselves in the meantime.)";
+const ALONE: &str = "(Nobody watched for a while, so you had to wait.)";
+const GO_ON: &str = "Go on with what you were doing.";
+
+pub enum Event {
+    /// A device watches now.
+    Came,
+    /// One does not watch any more.
+    Left,
+    Say(String),
+    Go,
+    Stop,
+    /// The person uses the PC themselves.
+    Taken,
+    /// The conversation is nobody's business any more.
+    Forget,
+    Service(Option<Service>),
+}
+
+/// Why the work is over.
+enum Over {
+    Done,
+    Stopped,
+    Taken,
+    /// Nobody watched for too long.
+    Alone,
+    /// It took too many steps.
+    Enough,
+    Blind,
+    Trouble(Problem),
+    /// Nothing of it may stay.
+    Forgotten,
+    /// Somebody changed the settings.
+    Changed(Option<Service>),
+    /// NodeDesk closes.
+    Closing,
+}
+
+/// Why an action did not work.
+enum Cut {
+    /// The AI has to know why, and finds another way.
+    Failed(String),
+    Over(Over),
+}
+
+impl From<Over> for Cut {
+    fn from(over: Over) -> Self {
+        Self::Over(over)
+    }
+}
+
+/// What came of one call of the AI: a picture, nothing to see, or why it did not work.
+type Outcome = Result<Option<Still>, String>;
+
+pub struct Worker {
+    gate: Arc<Mutex<Gate>>,
+    events: UnboundedReceiver<Event>,
+    log: Arc<dyn Fn(&str) + Send + Sync>,
+    service: Option<Service>,
+    state: HelperState,
+    lines: VecDeque<(Who, String)>,
+    /// So many of the lines must not get into a new conversation.
+    refused: usize,
+    talk: Option<Talk>,
+    /// What the AI has to know before the person's next words.
+    note: Option<&'static str>,
+    /// What the person said while the helper worked.
+    said: Vec<String>,
+    /// The screen on the last picture.
+    display: u32,
+    /// What the person does not know about yet, in US dollars.
+    spent: f64,
+}
+
+impl Worker {
+    pub fn new(
+        gate: Arc<Mutex<Gate>>,
+        events: UnboundedReceiver<Event>,
+        log: Arc<dyn Fn(&str) + Send + Sync>,
+    ) -> Self {
+        Self {
+            gate,
+            events,
+            log,
+            service: None,
+            state: HelperState::Off,
+            lines: VecDeque::new(),
+            refused: 0,
+            talk: None,
+            note: None,
+            said: vec![],
+            display: 0,
+            spent: 0.0,
+        }
+    }
+
+    pub async fn run(mut self) {
+        loop {
+            let alone = hold(&self.gate).seat.is_none();
+            let event = if alone && !self.lines.is_empty() {
+                match timeout(GONE, self.events.recv()).await {
+                    Ok(event) => event,
+                    Err(_) => {
+                        self.forget();
+                        continue;
+                    }
+                }
+            } else {
+                self.events.recv().await
+            };
+            let paused = self.state == HelperState::Paused;
+            let over = match event {
+                None => return,
+                Some(Event::Came) => {
+                    self.greet();
+                    continue;
+                }
+                Some(Event::Say(text)) => self.begin(Some(text)).await,
+                Some(Event::Go) if paused => self.begin(None).await,
+                Some(Event::Stop) if paused => Over::Stopped,
+                Some(Event::Forget) => Over::Forgotten,
+                Some(Event::Service(service)) => Over::Changed(service),
+                Some(Event::Left | Event::Go | Event::Stop | Event::Taken) => continue,
+            };
+            if matches!(over, Over::Closing) {
+                return;
+            }
+            self.end(over);
+        }
+    }
+
+    /// Works until something ends it. The conversation is complete then, so that it can go on later.
+    async fn begin(&mut self, text: Option<String>) -> Over {
+        let Some(service) = self.service.clone() else { return Over::Changed(None) };
+        let before = self.before();
+        if let Some(text) = &text {
+            self.add(Who::Person, text);
+        }
+        let talk = self.talk.take().filter(Talk::is_fresh).map_or_else(|| Talk::new(&service, &before), Ok);
+        let mut talk = match talk {
+            Ok(talk) => talk,
+            Err(problem) => return Over::Trouble(problem),
+        };
+        self.set(HelperState::Working);
+        (self.log)("Helper: works");
+        hold(&self.gate).turn(true);
+        let spent = talk.spent;
+        let over = self.work(&mut talk, text).await;
+        hold(&self.gate).turn(false);
+        self.spent += talk.spent - spent;
+        for text in std::mem::take(&mut self.said) {
+            talk.say(&text);
+        }
+        self.talk = Some(talk);
+        over
+    }
+
+    async fn work(&mut self, talk: &mut Talk, text: Option<String>) -> Over {
+        let still = match self.look(None).await {
+            Ok(still) => still,
+            Err(Cut::Failed(_)) => return Over::Blind,
+            Err(Cut::Over(over)) => return over,
+        };
+        if let Some(note) = self.note.take() {
+            talk.say(note);
+        }
+        talk.say(text.as_deref().unwrap_or(GO_ON));
+        talk.show(still);
+        for _ in 0..STEPS {
+            if talk.pictures > PICTURES {
+                return Over::Enough;
+            }
+            if let Err(over) = self.watched().await {
+                return over;
+            }
+            let log = self.log.clone();
+            let reply = match self.unless(talk.think(&*log)).await {
+                Ok(Ok(reply)) => reply,
+                Ok(Err(problem)) => return Over::Trouble(problem),
+                Err(over) => return over,
+            };
+            for note in &reply.notes {
+                self.add(Who::Helper, note);
+            }
+            let done = reply.calls.is_empty();
+            if done && self.said.is_empty() {
+                return Over::Done;
+            }
+            let (results, over) = self.act(reply.calls).await;
+            talk.take(results);
+            if let Some(over) = over {
+                return over;
+            }
+            for text in std::mem::take(&mut self.said) {
+                talk.say(&text);
+            }
+            if done {
+                match self.look(None).await {
+                    Ok(still) => talk.show(still),
+                    Err(Cut::Failed(_)) => {}
+                    Err(Cut::Over(over)) => return over,
+                }
+            }
+        }
+        Over::Enough
+    }
+
+    /// Does one after the other until something goes wrong. The AI needs an answer to every one of them.
+    async fn act(&mut self, calls: Vec<Result<Action, String>>) -> (Vec<Outcome>, Option<Over>) {
+        let (count, mut results, mut why) = (calls.len(), Vec::<Outcome>::new(), None);
+        for (n, call) in calls.into_iter().enumerate() {
+            let done = match call {
+                _ if results.last().is_some_and(Result::is_err) => Err(Cut::Failed(HALT.into())),
+                Err(wrong) => Err(Cut::Failed(wrong)),
+                Ok(action) => self.perform(&action, n + 1 == count).await,
+            };
+            results.push(done.map_err(|cut| match cut {
+                Cut::Failed(text) => text,
+                Cut::Over(over) => {
+                    let text = match over {
+                        Over::Taken => "Error: The person is using the PC themselves now, so this may not be done.",
+                        Over::Alone => "Error: Nobody is watching any more, so this was not done.",
+                        _ => "Error: The person pressed Stop, so this may not be done.",
+                    };
+                    why = Some(over);
+                    text.into()
+                }
+            }));
+        }
+        (results, why)
+    }
+
+    /// The last action of several brings a picture along, so that the AI does not have to ask for it.
+    async fn perform(&mut self, action: &Action, last: bool) -> Result<Option<Still>, Cut> {
+        let (seat, pc) = self.watched().await?;
+        if let Some(line) = action.line() {
+            self.add(Who::Step, &line);
+        }
+        if action.points() && pc.display() != self.display {
+            return Err(Cut::Failed(OTHER_SCREEN.into()));
+        }
+        match action {
+            Action::Look => return self.look(None).await.map(Some),
+            Action::LookCloser(part) => return self.look(Some(*part)).await.map(Some),
+            _ => {}
+        }
+        for (inputs, pause) in action.touches() {
+            if !inputs.is_empty() {
+                let passed = hold(&self.gate).pass(seat, inputs);
+                let Some(done) = passed else {
+                    // Whoever closed the gate has said why.
+                    self.unless(pending::<()>()).await?;
+                    return Err(Over::Stopped.into());
+                };
+                self.unless(done).await?.map_err(|_| Cut::Failed(LOST.into()))?;
+            }
+            self.unless(sleep(pause)).await?;
+        }
+        if !last {
+            return Ok(None);
+        }
+        self.unless(sleep(SETTLE)).await?;
+        match self.look(None).await {
+            Err(Cut::Failed(_)) => Ok(None),
+            still => still.map(Some),
+        }
+    }
+
+    async fn look(&mut self, part: Option<Part>) -> Result<Still, Cut> {
+        let (_, pc) = self.watched().await?;
+        let display = if part.is_some() { self.display } else { pc.display() };
+        let still = self.unless(spawn_blocking(move || pc.look(display, part))).await?;
+        let still = still.ok().flatten().ok_or_else(|| Cut::Failed(NO_PICTURE.into()))?;
+        self.display = display;
+        Ok(still)
+    }
+
+    /// The device that watches. Without one the helper waits for a while.
+    async fn watched(&mut self) -> Result<(u64, Arc<dyn Pc>), Over> {
+        let end = Instant::now() + AWAY;
+        loop {
+            let seat = hold(&self.gate).seat.clone();
+            if let Some(seat) = seat {
+                return Ok(seat);
+            }
+            match timeout_at(end, self.events.recv()).await {
+                Ok(event) => self.hear(event)?,
+                Err(_) => return Err(Over::Alone),
+            }
+        }
+    }
+
+    /// Waits for something and listens to the person meanwhile.
+    async fn unless<T>(&mut self, what: impl Future<Output = T>) -> Result<T, Over> {
+        let mut what = pin!(what);
+        loop {
+            tokio::select! {
+                biased;
+                event = self.events.recv() => self.hear(event)?,
+                done = &mut what => return Ok(done),
+            }
+        }
+    }
+
+    /// Something happens while the helper works.
+    fn hear(&mut self, event: Option<Event>) -> Result<(), Over> {
+        match event {
+            None => return Err(Over::Closing),
+            Some(Event::Came) => self.greet(),
+            Some(Event::Say(text)) => {
+                self.add(Who::Person, &text);
+                self.said.push(text);
+            }
+            Some(Event::Left | Event::Go) => {}
+            Some(Event::Stop) => return Err(Over::Stopped),
+            Some(Event::Taken) => return Err(Over::Taken),
+            Some(Event::Forget) => return Err(Over::Forgotten),
+            Some(Event::Service(service)) => return Err(Over::Changed(service)),
+        }
+        Ok(())
+    }
+
+    /// Tells the person how it ended, and gets ready for what comes next.
+    fn end(&mut self, over: Over) {
+        let mut paused = false;
+        match over {
+            Over::Done | Over::Closing => {}
+            Over::Stopped => self.note = Some(STOPPED),
+            Over::Taken => (self.note, paused) = (Some(TAKEN), true),
+            Over::Alone => (self.note, paused) = (Some(ALONE), true),
+            Over::Enough => self.add(Who::Problem, ENOUGH),
+            Over::Blind => self.add(Who::Problem, BLIND),
+            Over::Trouble(problem) => {
+                self.add(Who::Problem, problem.line());
+                // The same conversation would only lead there again.
+                if matches!(problem, Problem::Refused | Problem::Long | Problem::Other) {
+                    self.talk = None;
+                }
+                if problem == Problem::Refused {
+                    self.refused = self.lines.len();
+                }
+            }
+            Over::Forgotten => self.forget(),
+            Over::Changed(service) => {
+                if service != self.service {
+                    // Another model cannot read the thoughts of this one.
+                    self.talk = None;
+                    self.service = service;
+                }
+                if self.service.is_none() {
+                    self.forget();
+                }
+            }
+        }
+        // A pause is not the end yet.
+        if !paused && self.spent > 0.0 {
+            self.add(Who::Step, &price(self.spent));
+            self.spent = 0.0;
+        }
+        self.set(match self.service {
+            None => HelperState::Off,
+            Some(_) if paused => HelperState::Paused,
+            Some(_) => HelperState::Ready,
+        });
+    }
+
+    fn forget(&mut self) {
+        (self.talk, self.note, self.spent, self.refused) = (None, None, 0.0, 0);
+        self.lines.clear();
+        if self.state == HelperState::Paused {
+            self.set(HelperState::Ready);
+        }
+    }
+
+    fn set(&mut self, state: HelperState) {
+        if std::mem::replace(&mut self.state, state) != state {
+            self.tell(ToViewer::Helper { state });
+        }
+    }
+
+    fn add(&mut self, who: Who, text: &str) {
+        let text = cut(text, MAX_LINE).to_string();
+        self.tell(ToViewer::HelperLine { first: self.lines.is_empty(), who, text: text.clone() });
+        self.lines.push_back((who, text));
+        if self.lines.len() > LINES {
+            self.lines.pop_front();
+            self.refused = self.refused.saturating_sub(1);
+        }
+    }
+
+    fn tell(&self, message: ToViewer) {
+        let seat = hold(&self.gate).seat.clone();
+        if let Some((_, pc)) = seat {
+            pc.say(message);
+        }
+    }
+
+    /// Tells a new device everything.
+    fn greet(&self) {
+        self.tell(ToViewer::Helper { state: self.state });
+        for (n, (who, text)) in self.lines.iter().enumerate() {
+            self.tell(ToViewer::HelperLine { first: n == 0, who: *who, text: text.clone() });
+        }
+    }
+
+    /// What was said so far, for a conversation that begins again.
+    fn before(&self) -> String {
+        let (mut parts, mut room) = (vec![], BEFORE);
+        for (who, text) in self.lines.iter().skip(self.refused).rev() {
+            let part = match who {
+                Who::Person => format!("Person: {text}"),
+                Who::Helper => format!("You: {text}"),
+                _ => continue,
+            };
+            if part.len() > room {
+                break;
+            }
+            room -= part.len();
+            parts.push(part);
+        }
+        parts.reverse();
+        parts.join("\n")
+    }
+}
+
+/// About what the work cost.
+fn price(dollars: f64) -> String {
+    let cents = (dollars * 100.0).round();
+    if cents < 1.0 {
+        "This cost less than 1 US cent.".into()
+    } else if cents == 1.0 {
+        "This cost about 1 US cent.".into()
+    } else if cents < 100.0 {
+        format!("This cost about {cents} US cents.")
+    } else {
+        format!("This cost about {dollars:.2} US dollars.")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_cost_is_easy_to_read() {
+        assert_eq!(price(0.0004), "This cost less than 1 US cent.");
+        assert_eq!(price(0.012), "This cost about 1 US cent.");
+        assert_eq!(price(0.301), "This cost about 30 US cents.");
+        assert_eq!(price(1.5), "This cost about 1.50 US dollars.");
+    }
+}

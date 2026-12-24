@@ -3,16 +3,17 @@
 
 use iroh::address_lookup::memory::MemoryLookup;
 use nodedesk_account::pretend::{Fault, Server};
-use nodedesk_account::{Account, Me};
+use nodedesk_account::{Account, Me, State};
 use nodedesk_host::desk::{Desk, Hands, Screen, Sound};
+use nodedesk_host::helper::{pretend, Service, MODELS};
 use nodedesk_host::{Host, Log, Status};
 use nodedesk_link::{new_key, ConnectError, Link, Net, Reader, Session, Writer};
-use nodedesk_screen::{Encoded, ScreenError};
+use nodedesk_screen::{Encoded, Part, ScreenError, Still};
 use nodedesk_viewer::{Here, Job, Stage, Viewer, Want};
 use nodedesk_wire::files::{Landing, Source, Target};
 use nodedesk_wire::{
     frame, parse, Button, Display, End, FileHead, FileInfo, Input, News, Picture, Quality, SoundFormat, SoundPacket,
-    ToHost, ToViewer, Trouble, FILES, VERSION,
+    Order as Task, ToHost, ToViewer, Trouble, FILES, VERSION,
 };
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -54,6 +55,8 @@ struct Pretend {
     released: AtomicU32,
     awake: Mutex<Vec<(bool, bool)>>,
     opened: Mutex<Vec<Opened>>,
+    /// Every picture for the helper.
+    stills: Mutex<Vec<(u32, Option<Part>)>>,
 }
 
 /// The Downloads folder of a device.
@@ -135,6 +138,12 @@ impl Desk for PretendDesk {
         self.0.opened.lock().unwrap().push((id, limit, fps));
         let size = nodedesk_wire::fit((shown.width, shown.height), limit);
         Ok(Box::new(PretendScreen { pc: self.0.clone(), id, size, fresh: true, key: true, again: false, drawn: 0 }))
+    }
+
+    fn still(&self, id: u32, part: Option<Part>) -> Result<Still, ScreenError> {
+        self.0.stills.lock().unwrap().push((id, part));
+        // The first bytes of a JPEG file.
+        Ok(Still { size: (1000, 500), jpeg: vec![0xff, 0xd8, 0xff, 0xe0] })
     }
 
     fn hands(&self, _: u32) -> Box<dyn Hands> {
@@ -1160,6 +1169,113 @@ async fn clicks_that_come_much_too_late_are_dropped() {
         click(left, true),
     ];
     until("all but the late ones", || (*pc.pretend.applied.lock().unwrap() == expected).then_some(())).await;
+}
+
+/// Turns the helper of this PC on. Its AI does what the person writes, see [`pretend::obey`].
+fn with_helper(pc: &Pc) -> pretend::Server {
+    let service = pretend::Server::start(0, pretend::obey).unwrap();
+    let (key, model, address) = ("key".into(), MODELS[0].id.into(), Some(service.address()));
+    pc.host.help(Some(Service { key, model, address }));
+    service
+}
+
+impl Phone {
+    fn order(&self, text: &str) {
+        self.viewer.send(ToHost::Helper { order: Task::Say { text: text.into() } });
+    }
+
+    async fn helper(&mut self, state: &str) {
+        self.wait(state, |seen| (message(seen, "helper")?["state"] == state).then_some(())).await
+    }
+
+    async fn helper_says(&mut self, line: &str) {
+        self.wait(line, |seen| (message(seen, "helperLine")?["text"] == line).then_some(())).await
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_helper_uses_the_pc_while_somebody_watches() {
+    let world = World::new().await;
+    let (pc, mut phone) = world.both().await;
+    phone.connect(&pc);
+    // The phone knows from this that there is a helper, and that somebody has to turn it on.
+    phone.helper("off").await;
+    let _service = with_helper(&pc);
+    phone.helper("ready").await;
+    phone.order("click 500 250 & type hello; zoom 0 0 500 250");
+    phone.helper("working").await;
+    phone.helper_says("Clicks").await;
+    phone.helper_says("Done.").await;
+    phone.helper("ready").await;
+    let left = |down| Input::Button { button: Button::Left, down };
+    let hello = Input::Text { text: "hello".into() };
+    let expected =
+        [Input::Release, Input::Move { x: 32_800, y: 32_833 }, left(true), left(false), hello, Input::Release];
+    until("all that it did", || (*pc.pretend.applied.lock().unwrap() == expected).then_some(())).await;
+    let looks: Vec<_> = pc.pretend.stills.lock().unwrap().iter().map(|(id, part)| (*id, part.is_some())).collect();
+    assert_eq!(looks, [(1, false), (1, false), (1, true)]);
+
+    // It looks at the screen that the person sees.
+    phone.viewer.send(ToHost::Display { id: 2 });
+    phone.message("displays").await;
+    phone.order("look; wait 50");
+    phone.helper_says("Waits 50 seconds").await;
+    assert_eq!(pc.pretend.stills.lock().unwrap().last(), Some(&(2, None)));
+
+    // The person takes over with a click, and this click counts.
+    pc.pretend.applied.lock().unwrap().clear();
+    phone.viewer.send(input(Input::Move { x: 1, y: 2 }));
+    phone.viewer.send(input(left(true)));
+    phone.viewer.send(input(left(false)));
+    phone.helper("paused").await;
+    let expected = [Input::Release, Input::Move { x: 1, y: 2 }, left(true), left(false)];
+    until("the click of the person", || (*pc.pretend.applied.lock().unwrap() == expected).then_some(())).await;
+    phone.viewer.send(ToHost::Helper { order: Task::Stop });
+    phone.helper("ready").await;
+
+    // Behind the lock screen it sees nothing.
+    pc.pretend.locked.store(true, SeqCst);
+    phone.order("look");
+    phone.helper_says("The helper cannot see the screen of the PC right now.").await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_helper_waits_until_somebody_watches_again() {
+    let world = World::new().await;
+    let (pc, mut phone) = world.both().await;
+    let service = with_helper(&pc);
+    phone.connect(&pc);
+    phone.helper("ready").await;
+    phone.order("wait 1; type hello; type again");
+    phone.helper_says("Now: wait 1").await;
+    // In the background the phone shows nothing, so nobody could press Stop.
+    phone.viewer.send(ToHost::Pause { on: true });
+    let quiet = phone.listen(Duration::from_secs(3)).await;
+    assert!(quiet.iter().all(|seen| message(seen, "helperLine").is_none()), "{quiet:?}");
+    let typed = |text: &str| pc.pretend.applied.lock().unwrap().contains(&Input::Text { text: text.into() });
+    assert!(!typed("hello"));
+    phone.viewer.send(ToHost::Pause { on: false });
+    // What was said before comes again, and then it goes on.
+    phone.helper_says("wait 1; type hello; type again").await;
+    phone.helper_says("Types “hello”").await;
+    // The same if the connection is lost, and with another phone of the same person.
+    phone.viewer.disconnect();
+    let mut other = world.phone("Other phone").await;
+    other.connect(&pc);
+    other.helper_says("Types “hello”").await;
+    other.helper_says("Done.").await;
+    other.helper("ready").await;
+    assert!(typed("again"));
+    assert_eq!(service.asked().iter().filter(|ask| ask["thread"]["type"] == "create").count(), 1);
+    // Whoever signs in on the PC next may be somebody else.
+    pc.account.sign_out();
+    other.link("ended").await;
+    pc.account.sign_in(async { Ok(()) });
+    until("the PC is signed in", || (pc.account.status().state == State::In).then_some(())).await;
+    other.connect(&pc);
+    other.helper("ready").await;
+    let quiet = other.listen(Duration::from_millis(500)).await;
+    assert!(quiet.iter().all(|seen| message(seen, "helperLine").is_none()), "{quiet:?}");
 }
 
 /// Bytes that show at once if a piece is missing, doubled or in the wrong place.

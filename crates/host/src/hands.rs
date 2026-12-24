@@ -9,12 +9,15 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::sync::mpsc::{Sender, UnboundedSender};
+use tokio::sync::oneshot;
 
 #[derive(Debug)]
 pub enum Touch {
     Input(Input),
     Display(u32),
     Paste(String),
+    /// Everything before this is done.
+    Done(oneshot::Sender<()>),
 }
 
 /// When more than this waits, of several moves in a row only the last one is made. Otherwise a program that
@@ -54,6 +57,7 @@ pub fn hands(
             Ok(Touch::Input(input)) => hands.apply(&input),
             Ok(Touch::Display(id)) => hands.show(id),
             Ok(Touch::Paste(text)) => hands.paste(&text),
+            Ok(Touch::Done(done)) => drop(done.send(())),
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => break,
         }

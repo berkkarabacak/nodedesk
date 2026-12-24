@@ -1,0 +1,26 @@
+[package]
+name = "nodedesk-helper"
+version = "2.0.0"
+description = "An AI that uses this PC as the person asks it to"
+authors = ["NodeDesk contributors"]
+edition = "2021"
+license = "GPL-3.0-only"
+publish = false
+
+[features]
+# A pretended AI service for tests and trying out. Never part of a published version.
+pretend = []
+
+[dependencies]
+anthropic = { version = "0.5", default-features = false, features = ["reqwest-0_13"] }
+nodedesk-account = { path = "../account" }
+nodedesk-screen = { path = "../screen" }
+nodedesk-wire = { path = "../wire" }
+reqwest = { version = "0.13", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
+
+[dev-dependencies]
+nodedesk-helper = { path = ".", features = ["pretend"] }
+tokio = { version = "1", features = ["rt-multi-thread", "test-util"] }
