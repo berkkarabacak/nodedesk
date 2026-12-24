@@ -34,7 +34,9 @@ NodeDesk on Windows updates itself ([why and how](adr/0004-automatic-updates.md)
 
 ## The key for the phone app
 
-Android installs an update only if it is signed with the same key as the version before. Test builds use the debug key of the PC that built them. For publishing, the owner makes a key once, in Git Bash:
+Android installs an update only if it is signed with the same key as the version before. Test builds use the debug key of the PC that built them.
+
+The permanent key exists since 24 December 2026. The owner has it, together with its password, outside this repository. Its SHA-1 fingerprint is `1B:4F:DB:DD:A0:49:ED:E6:A2:71:39:53:A0:A6:54:9A:DD:D2:39:B7`. It was made like this, in Git Bash:
 
 ```bash
 keytool -genkeypair -keystore nodedesk.jks -alias nodedesk -keyalg RSA -keysize 4096 -validity 10000
@@ -46,7 +48,6 @@ The alias has to be `nodedesk`, and the file and the key have the same password.
 
 ## Still to decide before everybody can use version 2
 
-- **The key for the phone app.** There is none yet, see above.
 - **Registration of the phone app.** During 2027, Android will refuse apps from outside the store unless their maker [has registered](https://developer.android.com/developer-verification) the app and its key. People can still allow others in the developer settings of their phone, after a wait of one day. A free registration without an identity check covers up to 50 phones, a full one costs 25 dollars. It needs the permanent key, so that comes first.
 - **A certificate for the Windows setup file.** Without it, Windows warns before the installation.
 
