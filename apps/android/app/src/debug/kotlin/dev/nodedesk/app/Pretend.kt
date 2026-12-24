@@ -8,6 +8,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.ParcelFileDescriptor
 import android.util.Log
 import android.view.Surface
 import org.json.JSONArray
@@ -62,7 +63,9 @@ object Pretend : Engine {
 
     fun begin() = thread.post(::draw)
 
-    override fun start(context: Context, folder: String, deviceName: String, machine: String, tokens: Tokens, google: String?) {
+    override fun start(
+        context: Context, folder: String, deviceName: String, machine: String, tokens: Tokens, shelf: Shelf, google: String?,
+    ) {
         log("start $deviceName $machine $google")
         called = deviceName
     }
@@ -152,7 +155,7 @@ object Pretend : Engine {
         after(1200) {
             connected = true
             say("link", "state" to "connected")
-            message("""{"t":"welcome","version":1,"name":"Office","displays":$DISPLAYS,"display":1}""")
+            message("""{"t":"welcome","version":1,"name":"Office","displays":$DISPLAYS,"display":1,"files":true}""")
             message("""{"t":"picture","width":1920,"height":1200}""")
             message("""{"t":"screen","state":"shown"}""")
             message(pointer())
@@ -170,6 +173,38 @@ object Pretend : Engine {
     override fun surface(surface: Surface?) {
         synchronized(paint) { this.surface = surface }
     }
+
+    /** What moves, and how far it is. Only the thread touches it. */
+    private val moving = mutableMapOf<String, Int>()
+
+    override fun sendFiles(names: Array<String>, sizes: LongArray, files: IntArray) {
+        log("sendFiles ${names.size} ${sizes.sum()}")
+        files.forEach { ParcelFileDescriptor.adoptFd(it).close() }
+        thread.post { move("send", names.last(), names.size, sizes.sum()) }
+    }
+
+    override fun saveFiles(offer: Int) {
+        log("saveFiles $offer")
+        thread.post { move("save", "report.pdf", 1, 2_100_000) }
+    }
+
+    override fun cancelFiles(job: String) {
+        log("cancelFiles $job")
+        thread.post { if (moving.remove(job) != null) files(job, "report.pdf", 1, 0, 1, "failed", "cancelled") }
+    }
+
+    /** Files need five seconds. */
+    private fun move(job: String, name: String, count: Int, size: Long, step: Int = 0) {
+        if (step > 0 && job !in moving) return
+        moving[job] = step
+        files(job, name, count, size * step / 25, size, if (step == 25) "done" else "moving")
+        if (step == 25) moving -= job else after(200) { move(job, name, count, size, step + 1) }
+    }
+
+    private fun files(job: String, name: String, count: Int, bytes: Long, size: Long, state: String, why: String? = null) = say(
+        "files", "job" to job, "state" to state, "name" to name, "nth" to count, "count" to count, "bytes" to bytes,
+        "size" to size, "why" to (why ?: JSONObject.NULL),
+    )
 
     override fun send(message: String) {
         log(message)

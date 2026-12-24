@@ -9,6 +9,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.roundToLong
 
 /** Why this phone is not signed in. */
 @StringRes
@@ -40,6 +41,65 @@ fun words(why: Why) = when (why) {
     Why.Off -> R.string.off
     Why.Replaced -> R.string.replaced
     Why.EndedThere -> R.string.ended_there
+}
+
+/** A sentence with names or numbers in it. */
+class Words(@param:StringRes val id: Int, vararg val about: String) {
+    @Composable
+    fun text() = stringResource(id, *about)
+}
+
+/** 1000 bytes are a KB, as on the PC. */
+fun amount(bytes: Long): String {
+    if (bytes < 1000) return if (bytes == 1L) "1 byte" else "$bytes bytes"
+    val units = listOf("KB", "MB", "GB", "TB")
+    var value = bytes / 1000.0
+    var unit = 0
+    // What would be rounded to 1000 belongs to the next one.
+    while (value >= 999.5 && unit < units.size - 1) {
+        value /= 1000
+        unit++
+    }
+    val tenths = (value * 10).roundToLong()
+    val number = if (tenths < 100 && tenths % 10 != 0L) "${tenths / 10}.${tenths % 10}" else "${value.roundToLong()}"
+    return "$number ${units[unit]}"
+}
+
+/** What the PC offers. `null` if there are only folders. */
+fun words(offer: Event.Offer): Words? {
+    val size = amount(offer.files.sumOf { it.size })
+    return when (offer.files.size) {
+        0 -> null
+        1 -> Words(R.string.files_offer, offer.files[0].name, size)
+        else -> Words(R.string.files_offer_some, "${offer.files.size}", size)
+    }
+}
+
+/** What is missing in the offer. */
+@StringRes
+fun missing(offer: Event.Offer) = if (offer.folders) R.string.files_folders else if (offer.more) R.string.files_many else null
+
+/** What happens with files, or how it ended. */
+fun words(files: Event.Files, pc: String): Words {
+    val send = files.job == Job.Send
+    val some = files.count > 1
+    val name = files.name
+    val what = if (some) "${files.count}" else name
+    return when (files.state) {
+        Going.Moving ->
+            if (some) Words(if (send) R.string.files_sending_some else R.string.files_saving_some, "${files.nth}", what)
+            else Words(if (send) R.string.files_sending else R.string.files_saving, name)
+        Going.Done ->
+            if (send) Words(if (some) R.string.files_sent_some else R.string.files_sent, what, pc)
+            else Words(if (some) R.string.files_saved_some else R.string.files_saved, what)
+        Going.Failed -> when (files.why) {
+            Trouble.Full -> if (send) Words(R.string.files_full_there, pc, name) else Words(R.string.files_full, name)
+            Trouble.Gone -> Words(R.string.files_gone, name)
+            Trouble.Changed -> Words(R.string.files_changed, name)
+            Trouble.Lost -> Words(R.string.files_lost, name)
+            else -> Words(if (send) R.string.files_not_sent else R.string.files_not_saved, name)
+        }
+    }
 }
 
 /** How long ago something was. */

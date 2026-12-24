@@ -64,6 +64,7 @@ send next failed        # how the next change of a name or a removal ends: ok, f
 send ms 600                                                                  # a slow connection
 send event '{"e":"message","message":{"t":"screen","state":"locked"}}'       # any event of the contract
 send event '{"e":"link","state":"ended","why":"off"}'
+send event '{"e":"message","message":{"t":"files","offer":1,"files":[{"name":"report.pdf","size":2100000}]}}'
 send person ben@example.com                                                  # who signs in with -Pgoogle next time
 ```
 
@@ -81,6 +82,7 @@ send person ben@example.com                                                  # w
 | --- | --- |
 | `NodeDesk`, `Networks`, `MainActivity` | Start the engine, follow the network, leave after ten minutes in the background |
 | `Core`, `Wire` | The other half: its methods, its events and the messages to the PC |
+| `Files` | Opens files that the person chose, and puts others into Downloads |
 | `SignIn`, `Google` | Signing in. `Google` exists twice, `src/google` is the real one |
 | `Model` | What the pages show and what a person can do there |
 | `Pages`, `SignInPage`, `DevicesPage`, `RemotePage`, `AboutPage`, `Toolbar`, `KeyRow`, `Look` | What is on the screen |

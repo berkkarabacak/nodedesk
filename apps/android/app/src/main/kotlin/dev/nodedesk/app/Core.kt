@@ -5,7 +5,9 @@ import android.view.Surface
 
 /** The other half of the app, see "Contract: phone app" in docs/one-app.md. */
 interface Engine {
-    fun start(context: Context, folder: String, deviceName: String, machine: String, tokens: Tokens, google: String?)
+    fun start(
+        context: Context, folder: String, deviceName: String, machine: String, tokens: Tokens, shelf: Shelf, google: String?,
+    )
     fun listen(listener: Listener?)
     fun account(): String
     fun signIn()
@@ -16,6 +18,11 @@ interface Engine {
     fun connect(id: String, width: Int, height: Int, fps: Int, sound: Boolean)
     fun surface(surface: Surface?)
     fun send(message: String)
+
+    /** `files` are open files that nobody here uses any more. The engine closes them. */
+    fun sendFiles(names: Array<String>, sizes: LongArray, files: IntArray)
+    fun saveFiles(offer: Int)
+    fun cancelFiles(job: String)
     fun disconnect()
     /** The phone is on another network or has one again. If `other` is false, something about the one it had is different. */
     fun networkChanged(other: Boolean)
@@ -36,13 +43,26 @@ fun interface Tokens {
     fun token(email: String?, refused: String?): String?
 }
 
+/** Puts files into Downloads. Called on threads that may wait. */
+interface Shelf {
+    /** Makes a new file and returns its address, or `null` if that does not work. Nobody else sees the file yet. */
+    fun create(name: String, size: Long): String?
+
+    /** An open file to write to that nobody here uses any more, or -1. */
+    fun open(address: String): Int
+
+    /** The file is complete and can be seen now. Returns the name that it got, or `null` if that does not work. */
+    fun finish(address: String): String?
+    fun delete(address: String)
+}
+
 /** apps/android/core, the library nodedesk. */
 object Core : Engine {
     /** False if the library is not there or not for this kind of phone. */
     val ready = runCatching { System.loadLibrary("nodedesk") }.isSuccess
 
     external override fun start(
-        context: Context, folder: String, deviceName: String, machine: String, tokens: Tokens, google: String?,
+        context: Context, folder: String, deviceName: String, machine: String, tokens: Tokens, shelf: Shelf, google: String?,
     )
     external override fun listen(listener: Listener?)
     external override fun account(): String
@@ -54,6 +74,9 @@ object Core : Engine {
     external override fun connect(id: String, width: Int, height: Int, fps: Int, sound: Boolean)
     external override fun surface(surface: Surface?)
     external override fun send(message: String)
+    external override fun sendFiles(names: Array<String>, sizes: LongArray, files: IntArray)
+    external override fun saveFiles(offer: Int)
+    external override fun cancelFiles(job: String)
     external override fun disconnect()
     external override fun networkChanged(other: Boolean)
 }

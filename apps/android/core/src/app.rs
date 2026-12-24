@@ -5,7 +5,8 @@ use crate::key;
 use crate::log::say;
 use nodedesk_account::{Account, Google, Me, Problem, State as Signed, Status, Tokens};
 use nodedesk_link::{id_of, Link, Net};
-use nodedesk_viewer::{Event, Overview, Stage, Viewer, Want};
+use nodedesk_viewer::{Event, Job, Overview, Stage, Viewer, Want};
+use nodedesk_wire::files::Source;
 use nodedesk_wire::ToHost;
 use serde_json::json;
 use std::path::PathBuf;
@@ -175,6 +176,18 @@ impl App {
         self.when_open(move |_, viewer| viewer.send(message));
     }
 
+    pub fn give(&self, files: Vec<Source>) {
+        self.when_open(move |_, viewer| viewer.give(files));
+    }
+
+    pub fn save(&self, offer: u32) {
+        self.when_open(move |_, viewer| viewer.save(offer));
+    }
+
+    pub fn stop(&self, job: Job) {
+        self.when_open(move |_, viewer| viewer.stop(job));
+    }
+
     pub fn disconnect(&self) {
         self.when_open(|_, viewer| viewer.disconnect());
     }
@@ -196,6 +209,7 @@ fn answer(stage: &dyn Stage, id: &str, done: Result<(), Problem>) {
 mod tests {
     use super::*;
     use nodedesk_account::pretend::{Person, Server};
+    use nodedesk_wire::files::Target;
     use nodedesk_wire::{Picture, SoundFormat, SoundPacket};
     use serde_json::Value;
     use std::path::Path;
@@ -211,6 +225,9 @@ mod tests {
         fn picture(&self, _: Picture) {}
         fn sound_format(&self, _: SoundFormat) {}
         fn sound(&self, _: SoundPacket) {}
+        fn save(&self, _: &str, _: u64) -> std::io::Result<Box<dyn Target>> {
+            Err(std::io::ErrorKind::Unsupported.into())
+        }
     }
 
     /// A phone of Ann that nobody has signed in yet, and what it says.

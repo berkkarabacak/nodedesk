@@ -15,7 +15,9 @@ import org.junit.Test
 
 private class FakeEngine(private val account: String) : Engine {
     val calls = mutableListOf<String>()
-    override fun start(context: Context, folder: String, deviceName: String, machine: String, tokens: Tokens, google: String?) {}
+    override fun start(
+        context: Context, folder: String, deviceName: String, machine: String, tokens: Tokens, shelf: Shelf, google: String?,
+    ) {}
     override fun listen(listener: Listener?) {}
     override fun account() = account
     override fun signIn() = call("signIn")
@@ -27,6 +29,10 @@ private class FakeEngine(private val account: String) : Engine {
         call("connect $id $width $height $fps $sound")
     override fun surface(surface: Surface?) {}
     override fun send(message: String) = call(message)
+    override fun sendFiles(names: Array<String>, sizes: LongArray, files: IntArray) =
+        call("sendFiles ${names.toList()} ${sizes.toList()} ${files.toList()}")
+    override fun saveFiles(offer: Int) = call("saveFiles $offer")
+    override fun cancelFiles(job: String) = call("cancelFiles $job")
     override fun disconnect() = call("disconnect")
     override fun networkChanged(other: Boolean) {}
     private fun call(what: String) { calls += what }
@@ -78,8 +84,71 @@ class ModelTest {
     private val google = FakeGoogle()
     private val saved = FakePreferences()
     private val copied = mutableListOf<String>()
-    private val model = Model(engine, google, Choices(saved), { Glass(2712, 120) }, copied::add)
+    private val model = Model(engine, google, Choices(saved), { Glass(2712, 120) }, copied::add, true)
     private fun link(state: LinkState, why: Why? = null) = model.on(Event.Link(state, why))
+
+    private fun files(job: Job, state: Going, why: Trouble? = null) = Event.Files(job, state, "a.txt", 1, 1, 0, 5, why)
+
+    @Test
+    fun filesOfThePcMoveOnlyWhenThePersonWantsThem() {
+        model.connect("a")
+        link(LinkState.Connecting)
+        link(LinkState.Connected)
+        val remote = model.remote!!
+        model.on(Event.Displays(emptyList(), 1, true))
+        model.on(Event.Displays(emptyList(), 1))
+        assertEquals(true, remote.files)
+        val offer = Event.Offer(-3, listOf(Listed("a.txt", 5)), folders = false, more = false)
+        model.on(offer)
+        engine.calls.clear()
+        assertSame(offer, remote.offer)
+        model.saveFiles()
+        model.saveFiles()
+        assertEquals("two taps are one", listOf("saveFiles -3"), engine.calls)
+        model.on(files(Job.Save, Going.Moving))
+        model.cancelFiles(Job.Save)
+        assertEquals("cancelFiles save", engine.calls.last())
+        model.on(files(Job.Save, Going.Failed, Trouble.Cancelled))
+        assertEquals(emptyMap<Job, Event.Files>(), remote.jobs)
+        assertEquals("it can be saved again", false, remote.taken)
+        model.saveFiles()
+        model.on(files(Job.Save, Going.Failed, Trouble.Full))
+        assertSame(offer, remote.offer)
+        assertEquals(Trouble.Full, remote.jobs[Job.Save]?.why)
+        model.saveFiles()
+        model.on(files(Job.Send, Going.Done))
+        assertSame("the other direction changes nothing", offer, remote.offer)
+        model.on(files(Job.Save, Going.Done))
+        assertNull(remote.offer)
+        model.on(offer)
+        model.on(offer.copy(files = emptyList()))
+        assertNull("something else was copied", remote.offer)
+        model.on(offer)
+        link(LinkState.Reconnecting)
+        assertNull(remote.offer)
+        assertEquals("what was said stays", Going.Done, remote.jobs[Job.Save]?.state)
+    }
+
+    @Test
+    fun filesOfThePhoneGoToTheEngine() {
+        model.connect("a")
+        engine.calls.clear()
+        model.sendFiles(listOf(Opened("a.txt", 5, 40), Opened("b.txt", 0, 41)), "c.txt")
+        assertEquals(listOf("sendFiles [a.txt, b.txt] [5, 0] [40, 41]"), engine.calls)
+        assertEquals("c.txt", model.remote!!.unread)
+        model.sendFiles(emptyList(), null)
+        assertEquals(1, engine.calls.size)
+        assertNull(model.remote!!.unread)
+    }
+
+    @Test
+    fun aPhoneThatCannotSaveIsNotAsked() {
+        val old = Model(engine, google, Choices(saved), { Glass(2712, 120) }, copied::add, false)
+        old.connect("a")
+        old.on(Event.Link(LinkState.Connecting, null))
+        old.on(Event.Offer(1, listOf(Listed("a.txt", 5)), folders = true, more = false))
+        assertNull(old.remote!!.offer)
+    }
 
     @Test
     fun whatTheEngineRemembersIsThereAtOnce() = assertEquals(signedIn, model.account)
@@ -231,7 +300,7 @@ class ModelTest {
         model.quality(Quality.Saver)
         model.sound(false)
         engine.calls.clear()
-        Model(engine, google, Choices(saved), { Glass(100, 60) }, {}).connect("a")
+        Model(engine, google, Choices(saved), { Glass(100, 60) }, {}, true).connect("a")
         assertEquals("connect a 100 100 60 false", engine.calls[0])
         assertTrue(engine.calls[1].contains("saver"))
     }

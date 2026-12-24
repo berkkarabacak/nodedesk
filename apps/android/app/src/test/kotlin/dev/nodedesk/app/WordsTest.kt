@@ -1,6 +1,7 @@
 package dev.nodedesk.app
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 import org.w3c.dom.Element
 import java.io.File
@@ -23,6 +24,7 @@ class WordsTest {
     private val names = R.string::class.java.fields.associate { it.getInt(null) to it.name }
 
     private fun says(id: Int, name: String = "{pc}") = texts.getValue(names.getValue(id)).replace("%s", name)
+    private fun says(words: Words) = String.format(texts.getValue(names.getValue(words.id)), *words.about)
     private val Enum<*>.wire get() = name.replaceFirstChar(Char::lowercase)
 
     @Test
@@ -41,8 +43,30 @@ class WordsTest {
             for (state in listOf(LinkState.Connecting, LinkState.Reconnecting)) put(state.wire, says(sentence(remote.apply { link = state })))
             remote.link = LinkState.Connected
             for (state in listOf(ScreenState.Locked, ScreenState.Off)) put("screen: ${state.wire}", says(sentence(remote.apply { screen = state })))
+            fun files(state: Going, why: Trouble? = null, count: Int = 1) = Job.entries.map {
+                says(words(Event.Files(it, state, "{name}", 7, count, 0, 0, why), "{pc}")).replace("7", "{nth}").replace("9", "{count}")
+            }
+            fun offer(count: Int, folders: Boolean) = Event.Offer(1, List(count) { Listed("{name}", 0) }, folders, more = true)
+            val (one, some) = listOf(1, 9).map { says(words(offer(it, false))!!).replace("0 bytes", "{size}").replace("9", "{count}") }
+            put("an offer of files", "$one. For several: $some. With the buttons ${says(R.string.save)} and ${says(R.string.dismiss)}")
+            put("a folder in it", says(missing(offer(0, true))!!))
+            put("more than $MAX_FILES", says(missing(offer(1, false))!!))
+            put("files: moving", files(Going.Moving).joinToString(" or ") + " For several: " + files(Going.Moving, count = 9)[0])
+            val many = files(Going.Done, count = 9).map { it.substringBefore(" in ") }.distinct().single()
+            put("files: done", files(Going.Done).joinToString(" or ") + " For several: $many in …")
+            for (why in Trouble.entries) put(
+                "files: ${why.wire}", if (why == Trouble.Cancelled) "(nothing)" else files(Going.Failed, why).distinct().joinToString(" or "),
+            )
         }
         assertEquals(contract.toSortedMap().entries.joinToString("\n"), app.toSortedMap().entries.joinToString("\n"))
+    }
+
+    @Test
+    fun sizesHaveFewDigits() {
+        val sizes = listOf(0, 1, 999, 1000, 9_940, 9_960, 999_400, 999_600, 1_449_999, 12_345_678, 5_000_000_000, 4_200_000_000_000_000)
+        val words = listOf("0 bytes", "1 byte", "999 bytes", "1 KB", "9.9 KB", "10 KB", "999 KB", "1 MB", "1.4 MB", "12 MB", "5 GB", "4200 TB")
+        assertEquals("the same as in words.test.ts of the PC", words, sizes.map(::amount))
+        assertNull("there is nothing to save", words(Event.Offer(1, emptyList(), folders = true, more = false)))
     }
 
     @Test

@@ -3,6 +3,7 @@
 
 mod codec;
 mod picture;
+mod shelf;
 mod sound;
 mod speaker;
 mod tokens;
@@ -12,14 +13,19 @@ use crate::events;
 use crate::log::say;
 use crate::video::{self, Tell};
 use codec::Window;
-use jni::objects::{Global, JObject, JString, JValue};
+use jni::objects::{Global, JIntArray, JLongArray, JObject, JObjectArray, JString, JValue};
 use jni::sys::jint;
 use jni::{jni_sig, jni_str, Env, EnvUnowned, JavaVM, Outcome};
 use nodedesk_account::Google;
 use nodedesk_link::Net;
-use nodedesk_viewer::{Stage, Viewer, Want};
+use nodedesk_viewer::{Job, Stage, Viewer, Want};
+use nodedesk_wire::files::{clean, Source, Target};
 use nodedesk_wire::{parse, Picture, SoundFormat, SoundPacket, ToHost};
 use picture::PictureDecoder;
+use shelf::Shelf;
+use std::fs::File;
+use std::io::ErrorKind;
+use std::os::fd::FromRawFd;
 use std::path::PathBuf;
 use std::sync::mpsc::{channel, sync_channel, Receiver, Sender};
 use std::sync::{Arc, LazyLock, Mutex, OnceLock};
@@ -38,6 +44,7 @@ type Listener = Global<JObject<'static>>;
 
 static APP: OnceLock<&'static App> = OnceLock::new();
 static VIEWER: OnceLock<Viewer> = OnceLock::new();
+static SHELF: OnceLock<Shelf> = OnceLock::new();
 static EVENTS: OnceLock<Sender<events::Order<Listener>>> = OnceLock::new();
 
 static VIDEO: LazyLock<Sender<video::Order<Window>>> =
@@ -98,6 +105,10 @@ impl Stage for Phone {
 
     fn sound(&self, packet: SoundPacket) {
         SOUND.send(sound::Order::Packet(packet, Instant::now())).ok();
+    }
+
+    fn save(&self, name: &str, size: u64) -> std::io::Result<Box<dyn Target>> {
+        SHELF.get().ok_or(ErrorKind::Unsupported)?.save(&clean(name), size)
     }
 }
 
@@ -166,6 +177,7 @@ extern "system" fn Java_dev_nodedesk_app_Core_start<'l>(
     device_name: JString<'l>,
     machine: JString<'l>,
     tokens: JObject<'l>,
+    shelf: JObject<'l>,
     google: JString<'l>,
 ) {
     static INTRODUCED: Mutex<bool> = Mutex::new(false);
@@ -183,6 +195,7 @@ extern "system" fn Java_dev_nodedesk_app_Core_start<'l>(
             net: Net::Public,
             stage: Arc::new(Phone),
         };
+        SHELF.set(Shelf::new(env, &shelf)?).ok();
         events(env)?;
         if !*introduced {
             introduce(env, &context)?;
@@ -297,6 +310,60 @@ extern "system" fn Java_dev_nodedesk_app_Core_send<'l>(env: EnvUnowned<'l>, _: J
         match parse::<ToHost>(message.try_to_string(env)?.as_bytes()) {
             Some(message) => app.send(message),
             None => say("A message of the app was not understood"),
+        }
+        Ok(())
+    });
+}
+
+/// Everything in `files` belongs to this side now, whatever else goes wrong.
+#[no_mangle]
+extern "system" fn Java_dev_nodedesk_app_Core_sendFiles<'l>(
+    env: EnvUnowned<'l>,
+    _: JObject<'l>,
+    names: JObjectArray<'l, JString<'l>>,
+    sizes: JLongArray<'l>,
+    files: JIntArray<'l>,
+) {
+    call(env, |env| {
+        let mut numbers = vec![0; files.len(env)?];
+        files.get_region(env, 0, &mut numbers)?;
+        // SAFETY: the app has let go of these open files, so nobody else closes them.
+        let files: Vec<_> = numbers.into_iter().map(|file| unsafe { File::from_raw_fd(file) }).collect();
+        let mut bytes = vec![0; files.len()];
+        sizes.get_region(env, 0, &mut bytes)?;
+        let mut sources = vec![];
+        for (n, (file, size)) in files.into_iter().zip(bytes).enumerate() {
+            let name = clean(&names.get_element(env, n)?.try_to_string(env)?);
+            let size = size.max(0) as u64;
+            let open = move || {
+                // It has to be what was announced.
+                if file.metadata()?.len() == size { Ok(file) } else { Err(ErrorKind::InvalidData.into()) }
+            };
+            sources.push(Source { name, size, open: Box::new(open) });
+        }
+        if let Some(app) = APP.get() {
+            app.give(sources);
+        }
+        Ok(())
+    });
+}
+
+/// The number of an offer has 32 bits without a sign, which Kotlin does not have here.
+#[no_mangle]
+extern "system" fn Java_dev_nodedesk_app_Core_saveFiles<'l>(env: EnvUnowned<'l>, _: JObject<'l>, offer: jint) {
+    with_app(env, |app, _| {
+        app.save(offer as u32);
+        Ok(())
+    });
+}
+
+#[no_mangle]
+extern "system" fn Java_dev_nodedesk_app_Core_cancelFiles<'l>(env: EnvUnowned<'l>, _: JObject<'l>, job: JString<'l>) {
+    with_app(env, |app, env| {
+        match job.try_to_string(env)?.as_str() {
+            "send" => app.stop(Job::Send),
+            "save" => app.stop(Job::Save),
+            _ => say("A call of the app was not understood"),
         }
         Ok(())
     });

@@ -8,6 +8,7 @@ import android.hardware.display.DisplayManager
 import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
+import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -17,6 +18,7 @@ import android.provider.Settings
 import android.view.Display.DEFAULT_DISPLAY
 import java.security.MessageDigest
 import java.util.UUID
+import java.util.concurrent.Executors
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -43,12 +45,15 @@ class NodeDesk : Application() {
     private val connectivity by lazy { getSystemService(ConnectivityManager::class.java) }
     private var networks: Networks<Network, List<Any?>>? = null
 
+    private val storage = Storage(this)
+    private val reading = Executors.newSingleThreadExecutor()
+
     override fun onCreate() {
         super.onCreate()
         val engine = engine(this) ?: return
         val google = Google(this)
-        engine.start(this, noBackupFilesDir.path, deviceName(), machine(phone(), packageName), google, BuildConfig.GOOGLE)
-        val model = Model(engine, google, Choices(getSharedPreferences("choices", MODE_PRIVATE)), ::glass, ::copy)
+        engine.start(this, noBackupFilesDir.path, deviceName(), machine(phone(), packageName), google, storage, BuildConfig.GOOGLE)
+        val model = Model(engine, google, Choices(getSharedPreferences("choices", MODE_PRIVATE)), ::glass, ::copy, savesFiles)
         engine.listen { json -> event(json)?.let { main.post { model.on(it) } } }
         this.model = model
         val first = connectivity.activeNetwork
@@ -69,6 +74,16 @@ class NodeDesk : Application() {
     private fun use(network: Network) {
         networks?.use(network)
         model?.network(true)
+    }
+
+    /** Sends what the person chose to the PC that is on the screen. */
+    fun send(chosen: List<Uri>) {
+        val remote = model?.remote ?: return
+        if (chosen.size > MAX_FILES) model?.notice = R.string.files_many
+        reading.execute {
+            val (files, unread) = storage.read(chosen)
+            main.post { model?.takeIf { it.remote === remote }?.sendFiles(files, unread) ?: close(files) }
+        }
     }
 
     /** No page is visible any more. */

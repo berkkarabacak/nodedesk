@@ -75,7 +75,8 @@ private enum class Part { Main, Quality, Screens }
 /** The round button that opens the toolbar, and the toolbar. */
 @Composable
 fun Toolbar(
-    model: Model, remote: Remote, view: RemoteView, open: Boolean, modifier: Modifier, show: (Boolean) -> Unit, help: () -> Unit,
+    model: Model, remote: Remote, view: RemoteView, open: Boolean, modifier: Modifier, show: (Boolean) -> Unit,
+    choose: () -> Unit, help: () -> Unit,
 ) = BoxWithConstraints(modifier.fillMaxSize().padding(8.dp)) {
     val lying = maxWidth > maxHeight
     val right = model.choices.buttonRight
@@ -92,7 +93,7 @@ fun Toolbar(
     val corner = if (!lying) Alignment.BottomCenter else if (right) Alignment.CenterEnd else Alignment.CenterStart
     AnimatedVisibility(open, Modifier.align(corner), enter = fadeIn() + scaleIn(initialScale = 0.95f), exit = fadeOut() + scaleOut(targetScale = 0.95f)) {
         Box {
-            Panel(model, remote, view, width, columns, { show(false) }, help)
+            Panel(model, remote, view, width, columns, { show(false) }, choose, help)
             // While it fades away it takes no more taps, and lets none through to the PC.
             if (!open) Box(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures {} })
         }
@@ -139,7 +140,9 @@ private fun RoundButton(choices: Choices, width: Int, height: Int, click: () -> 
 }
 
 @Composable
-private fun Panel(model: Model, remote: Remote, view: RemoteView, width: Dp, columns: Int, close: () -> Unit, help: () -> Unit) {
+private fun Panel(
+    model: Model, remote: Remote, view: RemoteView, width: Dp, columns: Int, close: () -> Unit, choose: () -> Unit, help: () -> Unit,
+) {
     var part by remember { mutableStateOf(Part.Main) }
     val patience = LocalAccessibilityManager.current?.calculateRecommendedTimeoutMillis(10_000, containsControls = true) ?: 10_000
     LaunchedEffect(part) {
@@ -149,7 +152,7 @@ private fun Panel(model: Model, remote: Remote, view: RemoteView, width: Dp, col
     Surface(Modifier.widthIn(max = width).fillMaxWidth(), Corners, Card, border = Edge) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(8.dp)) {
             when (part) {
-                Part.Main -> Main(model, remote, view, columns, close, help) { part = it }
+                Part.Main -> Main(model, remote, view, columns, close, choose, help) { part = it }
                 Part.Quality -> {
                     Head(R.string.quality) { part = Part.Main }
                     for (level in Quality.entries) {
@@ -182,7 +185,8 @@ private fun Panel(model: Model, remote: Remote, view: RemoteView, width: Dp, col
 
 @Composable
 private fun Main(
-    model: Model, remote: Remote, view: RemoteView, room: Int, close: () -> Unit, help: () -> Unit, turn: (Part) -> Unit,
+    model: Model, remote: Remote, view: RemoteView, room: Int, close: () -> Unit, choose: () -> Unit, help: () -> Unit,
+    turn: (Part) -> Unit,
 ) {
     val context = LocalContext.current
     val choices = model.choices
@@ -207,6 +211,7 @@ private fun Main(
     val tiles = buildList<@Composable (Modifier) -> Unit> {
         add { ToolTile(R.drawable.ic_keyboard, R.string.keyboard, it) { close(); view.type(!view.typing) } }
         add { ToolTile(R.drawable.ic_paste, R.string.paste, it) { close(); model.notice = paste(context, model, view) } }
+        if (remote.files) add { ToolTile(R.drawable.ic_files, R.string.files, it) { close(); choose() } }
         add { ToolTile(R.drawable.ic_quality, R.string.quality, it) { turn(Part.Quality) } }
         if (remote.displays.size > 1) add { ToolTile(R.drawable.ic_screens, R.string.screens, it) { turn(Part.Screens) } }
         add {

@@ -81,6 +81,16 @@ enum class Why { Closed, Unreachable, NoInternet, Removed, OldVersion, Off, Repl
 
 enum class ScreenState { Shown, Locked, Off }
 
+/** In which direction files go: to the PC, or from there. */
+enum class Job { Send, Save }
+
+enum class Going { Moving, Done, Failed }
+
+/** Why files did not arrive. */
+enum class Trouble { Cancelled, Full, Gone, Changed, Lost, Failed }
+
+data class Listed(val name: String, val size: Long)
+
 /** What the pointer looks like, in pixels of the PC's screen. */
 class Shape(val width: Int, val height: Int, val hotX: Int, val hotY: Int, val colors: IntArray)
 
@@ -97,12 +107,33 @@ sealed interface Event {
     data class Changed(val id: String, val problem: Problem?) : Event
     data class Link(val state: LinkState, val why: Why?) : Event
     data class Stats(val ms: Int) : Event
-    data class Displays(val displays: List<Display>, val display: Long) : Event
+    /** `files`: the PC knows what to do with files. `null` if that is not said here. */
+    data class Displays(val displays: List<Display>, val display: Long, val files: Boolean? = null) : Event
     data class Picture(val width: Int, val height: Int) : Event
     data class Screen(val state: ScreenState) : Event
     data class Cursor(val x: Int, val y: Int, val shown: Boolean) : Event
     data class CursorShape(val shape: Shape) : Event
     data class Clipboard(val text: String) : Event
+
+    /** Somebody copied files on the PC. There are none in it when something else was copied since. */
+    data class Offer(
+        val id: Int, val files: List<Listed>,
+        /** Folders were copied too. */
+        val folders: Boolean,
+        /** There were too many. */
+        val more: Boolean,
+    ) : Event
+
+    /** How far the files are that somebody chose at once. */
+    data class Files(
+        val job: Job, val state: Going,
+        /** The present one, the one that failed, or the last one. */
+        val name: String,
+        val nth: Int, val count: Int,
+        /** Of all together. */
+        val bytes: Long, val size: Long,
+        val why: Trouble?,
+    ) : Event
 }
 
 /** `null` for everything this version does not know. */
@@ -121,6 +152,7 @@ private fun event(it: JSONObject): Event? = when (it.getString("e")) {
     }
     "stats" -> Event.Stats(it.getInt("ms"))
     "message" -> message(it.getJSONObject("message"))
+    "files" -> files(it)
     else -> null
 }
 
@@ -134,13 +166,26 @@ private fun device(it: JSONObject) = Device(
 )
 
 private fun message(it: JSONObject): Event? = when (it.getString("t")) {
-    "welcome", "displays" -> Event.Displays(displays(it.getJSONArray("displays")), it.getLong("display"))
+    "welcome" -> Event.Displays(displays(it.getJSONArray("displays")), it.getLong("display"), it.optBoolean("files"))
+    "displays" -> Event.Displays(displays(it.getJSONArray("displays")), it.getLong("display"))
+    "files" -> {
+        val list = it.getJSONArray("files")
+        val files = (0 until list.length()).map { n -> list.getJSONObject(n) }.map { one -> Listed(one.getString("name"), one.getLong("size")) }
+        Event.Offer(it.getLong("offer").toInt(), files, it.optBoolean("folders"), it.optBoolean("more"))
+    }
     "picture" -> Event.Picture(it.getInt("width"), it.getInt("height")).takeIf { p -> p.width > 0 && p.height > 0 }
     "screen" -> named<ScreenState>(it.getString("state"))?.let(Event::Screen)
     "cursor" -> Event.Cursor(it.getInt("x"), it.getInt("y"), it.getBoolean("shown"))
     "cursorShape" -> shape(it)?.let(Event::CursorShape)
     "clipboard" -> Event.Clipboard(it.getString("text"))
     else -> null
+}
+
+private fun files(it: JSONObject): Event? {
+    val job = named<Job>(it.getString("job")) ?: return null
+    val state = named<Going>(it.getString("state")) ?: return null
+    val why = if (state == Going.Failed) named<Trouble>(it.optString("why")) ?: Trouble.Failed else null
+    return Event.Files(job, state, it.getString("name"), it.getInt("nth"), it.getInt("count"), it.getLong("bytes"), it.getLong("size"), why)
 }
 
 /** The wire writes the names of these enums in camelCase. */

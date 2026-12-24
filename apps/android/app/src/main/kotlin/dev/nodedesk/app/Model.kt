@@ -28,6 +28,17 @@ class Remote(val id: String, val name: String) {
     var speed by mutableStateOf(Speed.Good)
     var picture by mutableStateOf<Event.Picture?>(null)
 
+    /** The PC knows what to do with files. */
+    var files by mutableStateOf(false)
+    var offer by mutableStateOf<Event.Offer?>(null)
+
+    /** The files of the offer are on their way, so there is nothing to ask. */
+    var taken by mutableStateOf(false)
+    var jobs by mutableStateOf(emptyMap<Job, Event.Files>())
+
+    /** One that this phone could not even open. */
+    var unread by mutableStateOf<String?>(null)
+
     /** The person sees the PC and can use it. */
     val usable get() = link == LinkState.Connected && screen == ScreenState.Shown && picture != null
 
@@ -74,6 +85,8 @@ class Model(
     private val glass: () -> Glass,
     /** Puts text on the phone's clipboard. */
     private val copy: (String) -> Unit,
+    /** Files from the PC can get into Downloads. */
+    private val saves: Boolean,
 ) {
     var page by mutableStateOf(Page.Home)
         private set
@@ -205,6 +218,25 @@ class Model(
         return (bytes.size <= MAX_CLIPBOARD).also { fits -> if (fits) engine.send(Say.clipboard(String(bytes))) }
     }
 
+    /** `unread` is the name of one that could not be opened. */
+    fun sendFiles(files: List<Opened>, unread: String?) {
+        remote?.unread = unread
+        if (files.isEmpty()) return
+        engine.sendFiles(
+            files.map { it.name }.toTypedArray(), files.map { it.size }.toLongArray(), files.map { it.file }.toIntArray(),
+        )
+    }
+
+    fun saveFiles() {
+        val remote = remote ?: return
+        val offer = remote.offer ?: return
+        if (remote.taken) return
+        remote.taken = true
+        engine.saveFiles(offer.id)
+    }
+
+    fun cancelFiles(job: Job) = engine.cancelFiles(job.name.lowercase())
+
     /** Nobody sees the app any more. */
     fun away() {
         seen = false
@@ -259,12 +291,15 @@ class Model(
                 // A phone without a network cannot know whether the PC would answer.
                 remote.why = if (event.why == Why.Unreachable && !online) Why.NoInternet else event.why
                 remote.forgetTimes()
+                // What the PC offered is over with the connection.
+                if (event.state != LinkState.Connected) remote.offer = null
                 if (event.why == Why.Closed) leave()
             }
             is Event.Stats -> remote.measured(event.ms)
             is Event.Displays -> {
                 remote.displays = event.displays
                 remote.display = event.display
+                event.files?.let { remote.files = it }
                 remote.changed()
             }
             is Event.Picture -> {
@@ -284,7 +319,21 @@ class Model(
                 copy(event.text)
                 if (choices.firstTime("clipboard")) notice = R.string.notice_copied
             }
+            is Event.Offer -> {
+                remote.taken = false
+                remote.offer = event.takeIf { saves && (it.files.isNotEmpty() || it.folders) }
+            }
+            is Event.Files -> on(remote, event)
             else -> {}
         }
+    }
+
+    private fun on(remote: Remote, files: Event.Files) {
+        remote.jobs = if (files.why == Trouble.Cancelled) remote.jobs - files.job else remote.jobs + (files.job to files)
+        if (files.job == Job.Send || files.state == Going.Moving) return
+        // What was not saved can be saved again, unless it is not the same any more.
+        val over = files.state == Going.Done || files.why == Trouble.Gone || files.why == Trouble.Changed
+        if (remote.taken && over) remote.offer = null
+        remote.taken = false
     }
 }

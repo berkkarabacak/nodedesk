@@ -79,7 +79,30 @@
     <string name="notice_touch">Touch: tap where you want to click.</string>
     <string name="notice_touchpad">Touchpad: move the pointer with one finger, then tap.</string>
 
+    <!-- Files -->
+    <string name="files_offer">%1$s, %2$s</string>
+    <string name="files_offer_some">%1$s files, %2$s</string>
+    <string name="files_folders">Folders do not work yet. Pack them into a zip file first.</string>
+    <string name="files_many">Only the first 500 files.</string>
+    <string name="files_sending">Sending %s…</string>
+    <string name="files_sending_some">Sending file %1$s of %2$s…</string>
+    <string name="files_saving">Saving %s…</string>
+    <string name="files_saving_some">Saving file %1$s of %2$s…</string>
+    <string name="files_sent">%1$s is in the Downloads folder of %2$s.</string>
+    <string name="files_sent_some">%1$s files are in the Downloads folder of %2$s.</string>
+    <string name="files_saved">%s is in your Downloads folder.</string>
+    <string name="files_saved_some">%s files are in your Downloads folder.</string>
+    <string name="files_full_there">%1$s has no space left for %2$s.</string>
+    <string name="files_full">There is no space left for %s.</string>
+    <string name="files_gone">%s is not there any more.</string>
+    <string name="files_changed">%s changed in the meantime. Try it again.</string>
+    <string name="files_lost">The connection was lost before %s was complete.</string>
+    <string name="files_not_sent">%s could not be sent.</string>
+    <string name="files_not_saved">%s could not be saved.</string>
+    <string name="dismiss">Dismiss</string>
+
     <!-- The toolbar -->
+    <string name="files">Send files</string>
     <string name="toolbar_open">Open the toolbar</string>
     <string name="keyboard">Keyboard</string>
     <string name="touch">Touch</string>

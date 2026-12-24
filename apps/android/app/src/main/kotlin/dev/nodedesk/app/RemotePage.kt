@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -39,6 +40,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,6 +59,8 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
@@ -66,7 +70,7 @@ import kotlinx.coroutines.delay
 
 /** The screen of the PC and everything that lies on it. */
 @Composable
-fun RemotePage(model: Model, remote: Remote) {
+fun RemotePage(model: Model, remote: Remote, choose: () -> Unit) {
     val context = LocalContext.current
     val view = remember { RemoteView(context, model, remote) }
     var toolbar by remember { mutableStateOf(false) }
@@ -120,11 +124,12 @@ fun RemotePage(model: Model, remote: Remote) {
     }
     if (usable) {
         val lift = with(LocalDensity.current) { if (view.typing) row.toDp() else 0.dp }
-        Toolbar(model, remote, view, toolbar, Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = lift), { toolbar = it }) {
+        Toolbar(model, remote, view, toolbar, Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = lift), { toolbar = it }, choose) {
             toolbar = false
             help = true
         }
     } else Cover(model, remote)
+    FileBars(model, remote, if (model.notice == null) 56.dp else 112.dp)
     if (help) Help(model.choices.touchpad) { help = false }
     Notice(model.notice)
 }
@@ -268,6 +273,59 @@ private fun Notice(@StringRes notice: Int?) = Box(
             Modifier.background(Ink, Corners).padding(16.dp, 12.dp).semantics { liveRegion = LiveRegionMode.Polite },
             Background, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium,
         )
+    }
+}
+
+/** What the PC offers, and how far files are. Below the line about the link and the notice. */
+@Composable
+private fun FileBars(model: Model, remote: Remote, top: Dp) = Box(
+    Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp, top, 16.dp, 16.dp), Alignment.TopCenter,
+) {
+    Column(Modifier.widthIn(max = 420.dp), Arrangement.spacedBy(8.dp)) {
+        remote.unread?.let { Bar(stringResource(R.string.files_not_sent, it), R.string.dismiss, { remote.unread = null }) }
+        for (files in remote.jobs.values) key(files.job) { Progress(model, remote, files) }
+        remote.offer?.takeIf { !remote.taken }?.let { offer ->
+            val what = words(offer)
+            val missing = missing(offer)?.let { stringResource(it) }
+            Bar(
+                what?.text() ?: missing.orEmpty(), R.string.dismiss, { remote.offer = null },
+                more = missing.takeIf { what != null }, save = if (what == null) null else model::saveFiles,
+            )
+        }
+    }
+}
+
+@Composable
+private fun Progress(model: Model, remote: Remote, files: Event.Files) {
+    val moving = files.state == Going.Moving
+    fun close() { remote.jobs -= files.job }
+    LaunchedEffect(files) {
+        // A bad end waits for the person.
+        if (files.state != Going.Done) return@LaunchedEffect
+        delay(8_000)
+        close()
+    }
+    Bar(
+        words(files, remote.name).text(), if (moving) R.string.cancel else R.string.dismiss,
+        { if (moving) model.cancelFiles(files.job) else close() },
+        part = if (!moving) null else if (files.size > 0) files.bytes.toFloat() / files.size else 0f,
+    )
+}
+
+@Composable
+private fun Bar(
+    text: String, @StringRes end: Int, onEnd: () -> Unit, more: String? = null, save: (() -> Unit)? = null, part: Float? = null,
+) = Surface(Modifier.fillMaxWidth().pointerInput(Unit) { detectTapGestures {} }, Corners, Card, border = Edge) {
+    Column(Modifier.padding(16.dp, 4.dp, 8.dp, 4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
+                Text(text, maxLines = 3, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+                if (more != null) Text(more, color = Quiet, style = MaterialTheme.typography.labelMedium)
+            }
+            TextButton(onEnd) { Text(stringResource(end), color = if (save == null) Accent else Quiet) }
+            if (save != null) TextButton(save) { Text(stringResource(R.string.save)) }
+        }
+        if (part != null) LinearProgressIndicator({ part }, Modifier.fillMaxWidth().padding(end = 8.dp, bottom = 12.dp), Accent, Line)
     }
 }
 

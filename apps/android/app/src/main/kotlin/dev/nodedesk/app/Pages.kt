@@ -33,7 +33,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
 @Composable
-fun Pages(model: Model?) = Box(Modifier.fillMaxSize().background(Background)) {
+fun Pages(model: Model?, choose: () -> Unit) = Box(Modifier.fillMaxSize().background(Background)) {
     if (model == null) {
         return@Box Text(
             stringResource(R.string.incomplete),
@@ -55,7 +55,7 @@ fun Pages(model: Model?) = Box(Modifier.fillMaxSize().background(Background)) {
         when (page) {
             Page.Home -> if (account.state == AccountState.In) DevicesPage(model, account) else SignInPage(model, account)
             Page.About -> AboutPage(model, account)
-            Page.Remote -> model.remote?.let { key(it) { RemotePage(model, it) } }
+            Page.Remote -> model.remote?.let { key(it) { RemotePage(model, it, choose) } }
         }
     }
     DoubleTaps(listOf(model.page, model.account.state == AccountState.In, model.remote, model.remote?.why, model.remote?.usable))

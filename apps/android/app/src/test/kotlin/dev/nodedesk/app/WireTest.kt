@@ -51,12 +51,22 @@ class WireTest {
         val one = """[{"id":1,"name":"Built-in","width":2880,"height":1800,"primary":true}]"""
         val displays = Event.Displays(listOf(Display(1, "Built-in", 2880, 1800)), 1)
         fun said(message: String) = event("""{"e":"message","message":$message}""")
-        assertEquals(displays, said("""{"t":"welcome","version":1,"name":"PC","displays":$one,"display":1}"""))
+        assertEquals(displays.copy(files = false), said("""{"t":"welcome","version":1,"name":"PC","displays":$one,"display":1}"""))
+        assertEquals(displays.copy(files = true), said("""{"t":"welcome","displays":$one,"display":1,"files":true}"""))
         assertEquals(displays, said("""{"t":"displays","displays":$one,"display":1}"""))
         assertEquals(Event.Picture(1920, 1200), said("""{"t":"picture","width":1920,"height":1200}"""))
         assertEquals(Event.Screen(ScreenState.Locked), said("""{"t":"screen","state":"locked"}"""))
         assertEquals(Event.Cursor(7, 9, true), said("""{"t":"cursor","x":7,"y":9,"shown":true}"""))
         assertEquals(Event.Clipboard("hi"), said("""{"t":"clipboard","text":"hi"}"""))
+        val listed = listOf(Listed("a.txt", 5_000_000_000))
+        assertEquals(Event.Offer(3, listed, true, false), said("""{"t":"files","offer":3,"files":[{"name":"a.txt","size":5000000000}],"folders":true}"""))
+        assertEquals(Event.Offer(-1, listOf(), false, false), said("""{"t":"files","offer":4294967295,"files":[]}"""))
+        fun files(more: String) = event("""{"e":"files","name":"a.txt","nth":1,"count":2,"bytes":3,"size":5000000000,$more}""")
+        val moving = Event.Files(Job.Send, Going.Moving, "a.txt", 1, 2, 3, 5_000_000_000, null)
+        assertEquals(moving, files(""""job":"send","state":"moving""""))
+        val failed = moving.copy(job = Job.Save, state = Going.Failed)
+        assertEquals(failed.copy(why = Trouble.Full), files(""""job":"save","state":"failed","why":"full""""))
+        assertEquals("a newer reason", failed.copy(why = Trouble.Failed), files(""""job":"save","state":"failed","why":"moon""""))
     }
 
     @Test

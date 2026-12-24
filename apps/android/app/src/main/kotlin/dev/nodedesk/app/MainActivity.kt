@@ -7,6 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments
 import androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult
 import androidx.compose.runtime.LaunchedEffect
 
@@ -15,6 +16,7 @@ class MainActivity : ComponentActivity() {
 
     /** Known from the beginning, so that an answer also finds the page that Android made anew. */
     private val google = registerForActivityResult(StartIntentSenderForResult()) { app.model?.sheetClosed(it) }
+    private val files = registerForActivityResult(OpenMultipleDocuments()) { app.send(it) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val dark = SystemBarStyle.dark(Color.TRANSPARENT)
@@ -22,7 +24,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         volumeControlStream = AudioManager.STREAM_MUSIC
         setContent {
-            Look { Pages(app.model) }
+            Look { Pages(app.model, ::choose) }
             val sheet = app.model?.sheet
             LaunchedEffect(sheet) {
                 if (sheet != null) {
@@ -31,6 +33,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    /** Every phone should have the page of Android for this. */
+    private fun choose() {
+        runCatching { files.launch(arrayOf("*/*")) }.onFailure { app.model?.notice = R.string.failed }
     }
 
     override fun onStart() {
