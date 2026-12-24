@@ -9,7 +9,7 @@ Voice control is part of NodeDesk for Windows and works on the PC it runs on. Th
 3. Wait for the greeting to finish. Say **“Computer list windows.”** After the list finishes, say **“Computer switch one.”** Check the result by asking **“Computer where am I?”**
 4. Say **“Stop listening”** to end the session. You can also use **Ctrl+Alt+F9** while the microphone is active, even during a spoken reply, or select **Stop mic**.
 
-Speak one command at a time, with a short silence after each. NodeDesk ignores microphone input while it speaks to avoid hearing its own answers. This is a set of English commands. It cannot see the screen or interpret arbitrary requests.
+Speak one command at a time, with a short silence after each. NodeDesk ignores microphone input while it speaks to avoid hearing its own answers. This is a set of English commands. It cannot see the screen or interpret arbitrary requests. The [AI helper](../README.md#let-the-ai-helper-do-it) can, but you use it from your phone or another PC, and it needs the internet and a key of your own.
 
 ## What to say
 

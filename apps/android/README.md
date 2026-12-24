@@ -25,9 +25,9 @@ On Windows the build uses the MSVC toolchain of Rust, unless `RUSTUP_TOOLCHAIN` 
 
 ## The key
 
-Android installs an update only if it is signed with the same key as the version before. **There is no key for NodeDesk yet, so release builds are signed with the ordinary Android debug key of the PC that built them.** That is good enough for trying them out, but they must not be published: a build from another PC could not update them.
+Android installs an update only if it is signed with the same key as the version before. The published versions are signed on GitHub with the [permanent key](../../docs/releases.md#the-key-for-the-phone-app). Without that key, release builds are signed with the ordinary Android debug key of the PC that built them. That is good enough for trying them out, but they must not be published: Android would not install them over a published version.
 
-When there is a key, set these before `assembleRelease`. The key and its password never belong into Git.
+With a key, set these before `assembleRelease`. The key and its password never belong into Git.
 
 Google asks for the key too: it only signs people in to an app whose name and key it knows, see [releases](../../docs/releases.md). In every other build signing in does not work, and the app says that this copy of NodeDesk cannot sign in. What Google answered is in the log under `NodeDesk`.
 
@@ -64,6 +64,7 @@ send next failed        # how the next change of a name or a removal ends: ok, f
 send ms 600                                                                  # a slow connection
 send event '{"e":"message","message":{"t":"screen","state":"locked"}}'       # any event of the contract
 send event '{"e":"link","state":"ended","why":"off"}'
+send event '{"e":"message","message":{"t":"helper","state":"off"}}'             # the helper of the PC is turned off
 send event '{"e":"message","message":{"t":"files","offer":1,"files":[{"name":"report.pdf","size":2100000}]}}'
 send person ben@example.com                                                  # who signs in with -Pgoogle next time
 ```

@@ -1236,7 +1236,7 @@ async fn the_helper_uses_the_pc_while_somebody_watches() {
     // Behind the lock screen it sees nothing.
     pc.pretend.locked.store(true, SeqCst);
     phone.order("look");
-    phone.helper_says("The helper cannot see the screen of the PC right now.").await;
+    phone.helper_says("The helper cannot see the screen of the PC right now. Write “go on” to try again.").await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

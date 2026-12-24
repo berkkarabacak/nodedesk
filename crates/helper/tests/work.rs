@@ -16,6 +16,8 @@ struct Room {
     display: AtomicU32,
     /// It cannot take pictures.
     dark: AtomicBool,
+    /// So many milliseconds it takes for a picture.
+    slow: AtomicU32,
     looks: Mutex<Vec<(u32, Option<Part>)>>,
     done: Mutex<Vec<Input>>,
     told: Mutex<Vec<ToViewer>>,
@@ -27,6 +29,7 @@ impl Pc for Room {
     }
 
     fn look(&self, display: u32, part: Option<Part>) -> Option<Still> {
+        std::thread::sleep(Duration::from_millis(self.slow.load(Relaxed).into()));
         if self.dark.load(Relaxed) {
             return None;
         }
@@ -248,6 +251,28 @@ async fn whoever_uses_the_pc_makes_the_helper_pause() {
 }
 
 #[tokio::test]
+async fn it_goes_on_after_a_pause_at_the_very_beginning() {
+    let scene = Scene::new(obey);
+    // While the service thinks and while the first picture is taken, in a new conversation and in the middle of it.
+    for (word, slow) in [("one", 0), ("two", 0), ("three", 600), ("four", 600)] {
+        scene.room.slow.store(slow, Relaxed);
+        if word == "four" {
+            scene.helper.set(None);
+            scene.helper.set(Some(service(&scene.server)));
+        }
+        scene.helper.order(say(&format!("type {word}")));
+        scene.state(HelperState::Working).await;
+        sleep(Duration::from_millis(200)).await;
+        assert!(scene.helper.allows(&pressed(Button::Left)));
+        scene.state(HelperState::Paused).await;
+        scene.room.slow.store(0, Relaxed);
+        scene.helper.order(Order::Go);
+        scene.line(Who::Step, &format!("Types “{word}”")).await;
+        scene.state(HelperState::Ready).await;
+    }
+}
+
+#[tokio::test]
 async fn it_waits_for_a_device_that_loses_its_connection() {
     let mut scene = Scene::new(obey);
     scene.helper.order(say("wait 1; type hello; type again"));
@@ -400,8 +425,11 @@ async fn trouble_is_told_in_plain_words() {
     scene.room.dark.store(true, Relaxed);
     scene.order("look").await;
     let last = scene.room.lines().pop().unwrap();
-    assert_eq!(last, (Who::Problem, "The helper cannot see the screen of the PC right now.".into()));
+    assert!(last.0 == Who::Problem && last.1.starts_with("The helper cannot see the screen"), "{last:?}");
     scene.room.dark.store(false, Relaxed);
+    // What the person wanted is not lost.
+    scene.order("go on").await;
+    assert_eq!(scene.heard(), ["look", "go on", "picture"]);
     // Nobody listens there.
     let away = Service { address: Some("http://127.0.0.1:9".into()), ..service(&scene.server) };
     assert_eq!(check(&away).await, Err(Problem::Unreachable));

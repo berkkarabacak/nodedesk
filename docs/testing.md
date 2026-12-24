@@ -9,6 +9,7 @@
 | [`crates/link`](../crates/link/) | Two devices connect by their ids, a refused device learns why, asking whether a PC is there |
 | [`crates/viewer`](../crates/viewer/) | What the list says about the PCs |
 | [`crates/host`](../crates/host/tests/whole.rs) | Whole connections between real viewers and a real host with a pretended PC, all signed in to a pretended Google: who gets in and who does not, removing, signing out, turning access off, taking over, coming back after a break, locked screen, slow links, clipboard, released keys, and files in both directions with cancelling, a lost connection, a full disk, false names and sizes, and older versions |
+| [`crates/helper`](../crates/helper/tests/work.rs) | Whole tasks with a pretended AI service: steps, questions, pausing, stopping, a PC that nobody watches, a service that refuses, is busy or does not know the key, and that nothing gets to Windows after **Stop** |
 | [`crates/screen`](../crates/screen/), [`crates/controls`](../crates/controls/) | Picture sizes, encoding, pointer positions, keys, clipboard rules. Tests that need a real screen or sound device are ignored by default |
 | [`apps/desktop`](../apps/desktop/) | The window's pages with a pretended engine, the commands, the settings |
 | [`apps/android`](../apps/android/) | Touch, zoom and keyboard translation, the texts for every event |
@@ -32,12 +33,23 @@ Use your own PC and phone. Use an empty document and harmless text.
 10. **Take access away.** Remove the phone on the PC while it is connected. The connection ends at once, and the phone says that it was removed. Sign in there again. Then try **Allow connections to this PC** off and on.
 11. **Two PCs.** Repeat steps 1, 2 and 4 with a second PC instead of the phone. Try keyboard shortcuts such as Alt+Tab.
 12. **Update.** Install a newer version over the old one on both devices. The PC is still in the phone's list and connects.
+13. **AI helper.** Turn it on at the PC with a key of your own. Close everything private first. Ask it for something harmless, for example to open the calculator and work out 12 × 7. In the middle of a second task click somewhere yourself, let it go on, and then press **Stop**. Ask it to send a mail to yourself: it has to ask before it sends. Write down what it cost and whether it was right.
 
 For voice control, follow [its guide](voice.md) with a real headset: start, list and switch windows, cancel and save a note, pause, stop by voice.
 
 Write each result into the table below with the date, version, devices, network and what you saw. Leave out names, addresses and pictures of private content.
 
 ## Results
+
+### 24 December 2026, version 2.0.0-preview.5
+
+Only the AI helper is new. It was tried with an AI service that only pretends to be one ([`service.rs`](../crates/helper/examples/service.rs)): it does what the person writes instead of thinking. So the way there and back is tried, and not how well an AI does its work.
+
+- **Two copies of the PC app on one laptop**, one watching the other. The settings refused a wrong key and turned the helper on with another one. Then the helper worked on the real screen (2880 x 1800, shown at 175 percent) in a small test window: a click landed one dot beside its target, two lines with accents and an emoji were typed without a mistake, and shortcuts, a double click, scrolling and dragging the window worked. It paused when the watching copy clicked, went on after **Continue**, and typed nothing more after **Stop**. The log file had nothing private in it.
+- **A simulated phone** with Android 16 and a PC with a pretended screen: writing an order with the phone's keyboard, the steps, a question with **Yes** and **No**, the small bar with **Stop**, pausing by a tap, **Continue**, and all of it upright and lying down. The button for speaking opened Android's own page for that. Nobody spoke to it.
+- **Found and repaired:** a click in the very first moment after an order made the helper forget the order. There is a test for that now.
+
+Not tried yet: a real AI service, which needs somebody's own key and costs a little, and anything of it between two real devices. The cost that NodeDesk shows is calculated from the prices of December 2026 and not compared with a bill.
 
 ### 24 December 2026, version 2.0.0-preview.4
 

@@ -29,7 +29,7 @@ const BEFORE: usize = 6000;
 const SETTLE: Duration = Duration::from_millis(350);
 
 const ENOUGH: &str = "The helper stopped after many steps so that it does not go on forever. Write “go on” to continue.";
-const BLIND: &str = "The helper cannot see the screen of the PC right now.";
+const BLIND: &str = "The helper cannot see the screen of the PC right now. Write “go on” to try again.";
 
 // For the AI.
 const HALT: &str = "Not executed: an earlier computer action in this turn failed.";
@@ -195,16 +195,16 @@ impl Worker {
     }
 
     async fn work(&mut self, talk: &mut Talk, text: Option<String>) -> Over {
-        let still = match self.look(None).await {
-            Ok(still) => still,
-            Err(Cut::Failed(_)) => return Over::Blind,
-            Err(Cut::Over(over)) => return over,
-        };
+        // Before anything that can end it, so that an order is never lost.
         if let Some(note) = self.note.take() {
             talk.say(note);
         }
         talk.say(text.as_deref().unwrap_or(GO_ON));
-        talk.show(still);
+        match self.look(None).await {
+            Ok(still) => talk.show(still),
+            Err(Cut::Failed(_)) => return Over::Blind,
+            Err(Cut::Over(over)) => return over,
+        }
         for _ in 0..STEPS {
             if talk.pictures > PICTURES {
                 return Over::Enough;

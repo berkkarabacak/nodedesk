@@ -11,13 +11,29 @@ Your PC is in the list on the phone. Tap it, and its screen appears. Do the same
 
 You need Windows 10 (64-bit, version 2004) or later and Android 9 or later. The setup is not signed yet. If Windows warns, choose **More info → Run anyway**. Android asks once whether you allow the installation. `SHA256SUMS.txt` has the checksums of both files.
 
-### New in this version: clicks that keep working
+### New in this version: an AI helper
+
+Say what you want done on your PC, for example "Open the newest file in Downloads", and watch an AI do it with the mouse and the keyboard. It is off until you turn it on.
+
+1. **On the PC that you control**, go to **Settings → AI helper** in NodeDesk. Read what can go wrong, paste your own key from Anthropic and choose **Turn on the helper**. The page says where you get a key.
+2. **On the phone or another PC**, connect and choose **AI helper** in the toolbar. Write what you want. On the phone you can also speak.
+3. **Watch it.** You see every step. **Stop** ends the task, and the helper pauses as soon as you click or type yourself.
+
+Please know this before you turn it on:
+
+- The AI is Claude, made by Anthropic. You use your own account there and pay for what the helper does. A task with 20 steps costs roughly 2 to 65 US cents, depending on which Claude you choose. After each task the helper tells you about how much it was.
+- While it works, pictures of the whole screen go to Anthropic. At any other time none do. [Privacy](https://berkkarabacak.github.io/nodedesk/privacy.html#helper)
+- It can make mistakes, and websites, mails or documents can try to trick it. It is told to ask before it sends, buys, deletes or installs something and never to type passwords, but that is not certain. Close what it must not see or touch, and watch it. [What to think of](https://github.com/berkkarabacak/nodedesk/blob/v2.0.0-preview.5/docs/security.md#the-ai-helper)
+- It cannot use the lock screen, permission questions or programs that run as administrator.
+- Both devices need 2.0.0-preview.5 or later. With an older one everything else works as before, and the button for the helper is not there.
+
+### New in 2.0.0-preview.4: clicks that keep working
 
 - **Clicks and keys could stop working while the picture went on.** That happened when a window of a program that runs as administrator, such as the Task Manager, was in front on the PC that you control. Windows then keeps away everything that NodeDesk sends, on the whole screen, and connecting again did not help. Now NodeDesk steps in front by itself, and everything next to the windows of such programs keeps working.
 - If you click or type in such a window, NodeDesk tells you why nothing happens.
 - If your device stops drawing new pictures without saying so, NodeDesk notices it within two seconds and goes on.
 
-The first one needs this version on the PC that you control, the other two on both devices.
+The first one needs 2.0.0-preview.4 or later on the PC that you control, the other two on both devices.
 
 ### New in 2.0.0-preview.3: files
 
@@ -54,6 +70,6 @@ The first one needs this version on the PC that you control, the other two on bo
 
 ### Tested so far
 
-Signing in with Google, controlling a laptop from an Android phone and from another laptop, and sound work with real devices. Files were tried with a simulated phone and a pretended PC so far. Mobile data, Windows 10, older Android versions and several screens have not been tried yet.
+Signing in with Google, controlling a laptop from an Android phone and from another laptop, and sound work with real devices. Files were tried with a simulated phone and a pretended PC so far. The AI helper was tried on the real screen of a laptop, but with a program that pretends to be the AI service, not yet with Claude itself. So begin with something harmless, and [tell us](https://github.com/berkkarabacak/nodedesk/issues) if something is odd. Mobile data, Windows 10, older Android versions and several screens have not been tried yet.
 
-Please try it once before you rely on it far from home. [Connections](https://github.com/berkkarabacak/nodedesk/blob/v2.0.0-preview.4/docs/networking.md) helps if something does not work.
+Please try it once before you rely on it far from home. [Connections](https://github.com/berkkarabacak/nodedesk/blob/v2.0.0-preview.5/docs/networking.md) helps if something does not work.

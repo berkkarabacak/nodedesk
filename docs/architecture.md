@@ -29,6 +29,10 @@ speaker ◄───────────── AAC packets ─────�
 - **The viewer draws the pointer.** Its position and shape are separate small messages, so it moves smoothly even when pictures are slow.
 - **A lost connection comes back by itself** for one minute. Clicks and keys from that time are dropped, because they were meant for a screen that is gone.
 
+## The helper
+
+What the person writes arrives at the PC as a `helper` message. [`crates/helper`](../crates/helper/src/run.rs) takes a picture of the screen, sends both to the AI service and gets the next steps back. It does them through the same thread as the input of the device, takes the next picture, and goes on like this until the AI says that it is done. A gate in between closes as soon as the person clicks, types or presses Stop, so nothing that was still on its way gets to Windows. [`claude.rs`](../crates/helper/src/claude.rs) is the only file that knows the AI service.
+
 ## Threads and blocking
 
 The link runs in an async runtime. Everything that talks to Windows about the screen, input and sound runs on ordinary threads, one each per connection, and talks to the runtime through channels. They end when their channel closes. `Host` waits for them before the next device gets in, so that no key stays pressed.

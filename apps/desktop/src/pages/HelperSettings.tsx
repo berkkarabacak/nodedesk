@@ -4,6 +4,7 @@ import { Button, card, field, Page, Question, Switch } from '../components/parts
 import { helper, PRIVACY, type Helper } from '../lib/remote'
 
 const KEYS = 'https://platform.claude.com/keys/api-keys'
+const LIMIT = 'https://platform.claude.com/spending/spend-limits'
 
 /** Estimates for 20 steps, from the prices of December 2026. */
 const about: Record<string, string> = {
@@ -52,8 +53,8 @@ export default function HelperSettings({ onBack }: { onBack: () => void }) {
         <h2 id="risks" className="mb-2 px-1 font-semibold text-quiet">{now?.on ? 'Good to know' : 'Before you turn it on'}</h2>
         <ul className={`${card} list-disc space-y-2 py-4 pl-9 pr-5 leading-relaxed marker:text-quiet`}>
           <li>
-            It can make mistakes, and you are responsible for what it does here. You can stop it at any time, and it
-            pauses as soon as you click or type yourself.
+            It can make mistakes, and you are responsible for what it does here. You can stop it at any time on the
+            device you are watching with, and it pauses as soon as you click or type there.
           </li>
           <li>
             It is told to ask you before it sends, buys, deletes or installs something, and never to type passwords.
@@ -64,7 +65,11 @@ export default function HelperSettings({ onBack }: { onBack: () => void }) {
             While it works, pictures of the whole screen and what you write to it go to Anthropic, and not at any other
             time. <a href={PRIVACY + '#helper'} target="_blank" rel="noreferrer" className={link}>What happens to them there</a>
           </li>
-          <li>You use your own key and pay Anthropic for it. NodeDesk earns nothing.</li>
+          <li>
+            You use your own key and pay Anthropic for it. NodeDesk earns nothing.{' '}
+            <a href={LIMIT} target="_blank" rel="noreferrer" className={link}>Set a monthly limit</a> there to avoid
+            surprises.
+          </li>
         </ul>
       </section>
       {now && !now.key && (

@@ -288,7 +288,8 @@ pub fn obey(talk: &[Value]) -> Answer {
         let (what, rest) = action.split_once(' ').unwrap_or((action, ""));
         let numbers: Vec<f64> = rest.split(' ').filter_map(|word| word.parse().ok()).collect();
         let two = |from: usize| numbers.get(from..from + 2).map_or(json!([0, 0]), |two| json!(two));
-        let (name, input) = match what {
+        // Phones begin with a capital letter.
+        let (name, input) = match what.to_lowercase().as_str() {
             "click" => ("left_click", json!({ "coordinate": two(0) })),
             "double" => ("double_click", json!({ "coordinate": two(0) })),
             "right" => ("right_click", json!({ "coordinate": two(0) })),

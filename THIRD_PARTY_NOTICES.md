@@ -9,6 +9,7 @@ Both apps come with the complete list of the libraries, their versions, authors 
 | [iroh](https://github.com/n0-computer/iroh) | Finds and connects devices | MIT or Apache-2.0 |
 | [rustls](https://github.com/rustls/rustls) and [ring](https://github.com/briansmith/ring) | Encrypts connections | Apache-2.0, ISC or MIT |
 | [reqwest](https://github.com/seanmonstar/reqwest) and [hyper](https://github.com/hyperium/hyper) | Asks Google for the list of devices | MIT or Apache-2.0, MIT |
+| [anthropic-sdk-rust](https://github.com/anthropics/anthropic-sdk-rust) | Asks the AI of the helper | Apache-2.0 |
 | [Tokio](https://tokio.rs) and [Serde](https://serde.rs) | Runs connections, reads and writes messages | MIT or Apache-2.0 |
 | [windows-rs](https://github.com/microsoft/windows-rs) | Calls Windows for screen, sound and input | MIT or Apache-2.0 |
 | [Tauri](https://tauri.app) | The window and the icon of the PC app | MIT or Apache-2.0 |

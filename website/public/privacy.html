@@ -41,11 +41,24 @@
   <h2>What goes between your devices</h2>
   <p>The picture, the sound, your input, copied text and the files you send go from one of your devices to the other and are encrypted on the whole way. NodeDesk saves none of it, except the files: they are in the Downloads folder of the device that received them, until you delete them. The log file on each PC notes when something connected or went wrong. It contains no e-mail address, typed text, file names or device names, and it stays on that PC.</p>
 
+  <h2 id="helper">If you turn on the AI helper</h2>
+  <p>The AI helper does on a PC what you ask it to do. It is off until you turn it on at that PC and enter your own key from Anthropic, the company that makes the AI Claude. While it works on something for you, the PC sends to Anthropic</p>
+  <ul>
+    <li><strong>what you write to the helper</strong>,</li>
+    <li><strong>pictures of the whole screen</strong> that you are watching, one when you write something and one after each step,</li>
+    <li>what the helper has said and done so far, and your key, so that Anthropic knows your account.</li>
+  </ul>
+  <p>This goes from your PC straight to Anthropic and is encrypted on the way. At any other time nothing is sent there, apart from a check of your key when you enter it. The makers of NodeDesk get nothing of all this. NodeDesk does not send your e-mail address, the list of your devices or files. But everything that can be seen on the screen is in the pictures, so close what Anthropic must not see before you begin.</p>
+  <p>What Anthropic does with it is a matter between you and Anthropic. In December 2026 it says that it normally deletes such data <a href="https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data">within 30 days</a>, but keeps longer what breaks its rules or what the law tells it to keep, and that it does <a href="https://privacy.claude.com/en/articles/7996868-is-my-data-used-for-model-training">not train its AI</a> with it unless you allow that.</p>
+  <p>The PC keeps your conversation with the helper only while NodeDesk is running. It forgets it ten minutes after the last device has left, or when you turn the helper off or sign out. Your key is in the Windows Credential Manager of the PC, and your other devices do not get it.</p>
+  <p>If you speak to the helper on the phone, the speech input of your phone turns it into text. It usually belongs to Google or to the maker of the phone. NodeDesk gets only the text.</p>
+
   <h2>What others can see</h2>
   <ul>
     <li><strong>Google</strong> keeps the list, and sees when a device asks for it and from which internet address. A PC also asks whenever one of your devices connects to it.</li>
     <li><strong>Public servers of another company</strong> help two devices find each other and pass the encrypted data on if there is no direct way. They see the ids and internet addresses of your devices, when they are connected and how much they send. They cannot see your screen, your input, your sound or names.</li>
     <li><strong>The makers of NodeDesk</strong> see only how many requests all copies of NodeDesk make together. Google counts them.</li>
+    <li><strong>Anthropic</strong> sees something only if you turn on the <a href="#helper">AI helper</a>.</li>
     <li><strong>GitHub</strong> has the downloads, the updates and this website. It sees the internet address of whoever asks for them.</li>
   </ul>
   <p>This website uses no cookies and does not count visitors.</p>
@@ -55,6 +68,7 @@
     <li><strong>Remove</strong> in the menu of a device deletes its entry from the list. <strong>Sign out</strong> does the same for the device in front of you.</li>
     <li>To delete the whole list, open the <a href="https://drive.google.com/drive/settings">settings of Google Drive</a>, choose <strong>Manage apps</strong>, and delete the hidden app data of NodeDesk.</li>
     <li>You can <a href="https://myaccount.google.com/connections">take the permission back</a> at any time. Then all your devices are signed out.</li>
+    <li><strong>Remove key</strong> in the settings of the AI helper deletes your key from the PC. You can delete the key itself in your account at Anthropic.</li>
     <li>When you remove NodeDesk from a PC, tick the box that also deletes its data. On a phone, Android does this by itself.</li>
   </ul>
   <p>Apart from that, the list stays as long as you use NodeDesk.</p>

@@ -403,6 +403,7 @@ describe('The helper of this PC', () => {
       expect(risks.getByText(risk)).toBeVisible()
     }
     expect(screen.getByRole('link', { name: 'Make a key' })).toHaveAttribute('href', 'https://platform.claude.com/keys/api-keys')
+    expect(risks.getByRole('link', { name: 'Set a monthly limit' })).toHaveAttribute('href', 'https://platform.claude.com/spending/spend-limits')
     expect(key).toHaveAttribute('type', 'password')
     expect(button('Turn on the helper')).toBeDisabled()
     expect(screen.getByRole('radio', { name: /^Claude Opus/ })).toBeChecked()

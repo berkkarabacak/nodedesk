@@ -1,6 +1,6 @@
 # Handover
 
-**24 December 2026 · version 2.0.0-preview.4 · test release, open to every Google account**
+**24 December 2026 · version 2.0.0-preview.5 · test release, open to every Google account**
 
 NodeDesk 2 is one app on the PC and one app on the phone, and people sign in to both with their Google account. Everything that version 1 needed around it is gone: other programs, a private network, services with administrator rights. Read [one app on each device](one-app.md) for the rules and the structure, and [testing](testing.md#results) for what was really tried.
 
@@ -8,7 +8,7 @@ NodeDesk 2 is one app on the PC and one app on the phone, and people sign in to 
 
 A person installs NodeDesk on all devices, signs in with the same Google account everywhere, and it works: the devices see, control and manage each other. Nobody reads or types a code. It should be as simple as the best-known programs of this kind: install, run, done. Nothing else is installed, and no other product's name is shown, ever. [`installer/names.mjs`](../installer/names.mjs) checks the second part.
 
-The other goal is hands-free use with a headset. [Voice control](voice.md) covers fixed English commands.
+The other goal is to use a PC by talking to it. [Voice control](voice.md) covers fixed English commands with a headset at the PC itself. The AI helper covers everything else from another device: the person says what they want, and an AI does it while they watch.
 
 ## State
 
@@ -17,17 +17,20 @@ The other goal is hands-free use with a headset. [Voice control](voice.md) cover
 - Version 2 is on `main` since 2.0.0-preview.3. This is also the first version that the workflow builds and publishes, so copies of version 2 update themselves from here on.
 - The phone app has its permanent key since 2.0.0-preview.3. Whoever has 2.0.0-preview.2 on the phone has to remove it once. The setup file for Windows is not signed.
 - After an hour of use, clicks did not arrive any more while the picture went on. Windows keeps all input away while a window of a program that runs as administrator is in front. Since 2.0.0-preview.4 NodeDesk steps in front by itself, so only such windows stay out of reach, see `crates/controls/src/front.rs`. If clicks ever stop again, look into the log file of the controlled PC first: it says whether this was the reason.
+- **The AI helper** is new in 2.0.0-preview.5. It runs on the PC that is controlled, in [`crates/helper`](../crates/helper/src/lib.rs), and asks Claude with a key that every person brings themselves. It is off until somebody turns it on there. [The contract](one-app.md#helper) says what it may and may not do. So far it was only tried with [a program that pretends to be the AI service](../crates/helper/examples/service.rs), never with Claude itself.
 
 ## Next steps, in this order
 
-1. **Get the name confirmed by Google.** From 25 December 2026, 17:30 on: **Google Auth Platform → Branding → View issues → I have fixed the issues**. If Google refuses the address at `github.io`, see [these steps](releases.md#the-project-at-google). Also look at what happens when two devices sign in at the same moment.
-2. **Try the rest with real devices and over mobile data.** [The list](testing.md#try-it-with-real-devices) takes about half an hour. Fix the first thing that needs an explanation.
-3. **Publish version 2 for everybody.** [Some decisions](releases.md#still-to-decide-before-everybody-can-use-version-2) are open. The website already offers version 2 as a preview.
-4. **The lock screen.** NodeDesk runs without administrator rights. So a phone cannot unlock Windows, answer permission questions, use programs that run as administrator, or connect after a restart before somebody signed in. Programs of this kind solve it with a background service that one administrator approval installs. It should be optional, start with the lock screen and with programs that run as administrator, and leave permission questions out until somebody has thought about programs on the PC that would misuse it.
-5. **Own servers for finding and forwarding.** The public ones are free, limited and without a promise. Everything about them is in [`crates/link`](../crates/link/src/lib.rs).
-6. **A page that controls a PC from a browser.** The owner asked whether this is possible. It is: the library behind `crates/link` also runs in a browser, but there everything goes through a forwarding server. So it needs an own server first, an address of its own, and a switch on every PC that is off until somebody wants it. Nothing of it is built.
-7. **A microphone from the phone or the other PC.** Windows needs a virtual microphone for this, which means a driver. Until then, Windows Remote Desktop does it between two PCs.
-8. **iPhone and Mac.** `crates/link` and `crates/viewer` have nothing in them that belongs to Windows or Android.
+1. **Try the helper with Claude.** The owner enters a key of their own on a PC, step 13 of [the list](testing.md#try-it-with-real-devices). Nobody else gets to see that key. If something is odd, the log file of that PC says what the AI service answered, without any content. Then correct what the AI is told, [`prompt.txt`](../crates/helper/src/prompt.txt), and the estimates of the cost in [`HelperSettings.tsx`](../apps/desktop/src/pages/HelperSettings.tsx).
+2. **OpenAI and Google as further AI services for the helper**, as the owner wants it. Everything that knows Claude is in [`claude.rs`](../crates/helper/src/claude.rs). Both have their own rules for questions that need a yes of the person, and what people send on Google's free plan may be read there and used for its products. The settings have to say that.
+3. **Get the name confirmed by Google.** From 25 December 2026, 17:30 on: **Google Auth Platform → Branding → View issues → I have fixed the issues**. If Google refuses the address at `github.io`, see [these steps](releases.md#the-project-at-google). Also look at what happens when two devices sign in at the same moment.
+4. **Try the rest with real devices and over mobile data.** [The list](testing.md#try-it-with-real-devices) takes about half an hour. Fix the first thing that needs an explanation.
+5. **Publish version 2 for everybody.** [Some decisions](releases.md#still-to-decide-before-everybody-can-use-version-2) are open. The website already offers version 2 as a preview.
+6. **The lock screen.** NodeDesk runs without administrator rights. So a phone cannot unlock Windows, answer permission questions, use programs that run as administrator, or connect after a restart before somebody signed in. Programs of this kind solve it with a background service that one administrator approval installs. It should be optional, start with the lock screen and with programs that run as administrator, and leave permission questions out until somebody has thought about programs on the PC that would misuse it.
+7. **Own servers for finding and forwarding.** The public ones are free, limited and without a promise. Everything about them is in [`crates/link`](../crates/link/src/lib.rs).
+8. **A page that controls a PC from a browser.** The owner asked whether this is possible. It is: the library behind `crates/link` also runs in a browser, but there everything goes through a forwarding server. So it needs an own server first, an address of its own, and a switch on every PC that is off until somebody wants it. Nothing of it is built.
+9. **A microphone from the phone or the other PC.** Windows needs a virtual microphone for this, which means a driver. Until then, Windows Remote Desktop does it between two PCs.
+10. **iPhone and Mac.** `crates/link` and `crates/viewer` have nothing in them that belongs to Windows or Android.
 
 ## Version 1
 

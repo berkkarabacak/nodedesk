@@ -41,7 +41,7 @@ On the PC, NodeDesk installs new versions by itself while nobody uses it. On the
 | Move a window, select text | Tap and drag at once | Tap and drag at once |
 | Zoom | Pinch, then move with two fingers | Pinch, the picture follows the pointer |
 
-The round button opens the toolbar: keyboard, touch or touchpad, the screens of the PC, quality, sound, paste, **Send files**, help and **Leave**. Text you copy on one device can be pasted on the other.
+The round button opens the toolbar: keyboard, touch or touchpad, the screens of the PC, quality, sound, paste, **Send files**, **AI helper**, help and **Leave**. Text you copy on one device can be pasted on the other.
 
 ## Send and save files
 
@@ -51,6 +51,16 @@ The round button opens the toolbar: keyboard, touch or touchpad, the screens of 
 | Get files from there | Copy them on that PC, for example with Ctrl+C. Then tap **Save** in the bar that appears | The same |
 
 They always land in the Downloads folder. Folders do not work yet, so pack them into a zip file first. Saving on the phone needs Android 10 or later. Both devices need version 2.0.0-preview.3 or later.
+
+## Let the AI helper do it
+
+Say what you want done on the PC, for example "Open the newest file in Downloads". An AI does it with the mouse and the keyboard while you watch.
+
+1. **On the PC** that you want to control, go to **Settings → AI helper** in NodeDesk. Read what can go wrong, paste your own key from Anthropic and choose **Turn on the helper**. The page says where you get a key.
+2. **On the phone or another PC**, connect and choose **AI helper** in the toolbar. Write what you want. On the phone you can also speak.
+3. **Watch it.** It is told to ask before it sends, buys, deletes or installs something. **Stop** ends the task, and the helper pauses as soon as you click or type yourself.
+
+The AI is Claude, made by Anthropic. You pay Anthropic for what it does: roughly 2 to 65 US cents for a task with 20 steps, depending on which Claude you choose. While it works, pictures of the whole screen go to Anthropic. It can make mistakes, and websites or mails can try to trick it, so read [what to think of](docs/security.md#the-ai-helper) before you turn it on. Both devices need version 2.0.0-preview.5 or later.
 
 ## Reach your laptop while you are away
 
