@@ -104,7 +104,7 @@ jobs:
           path: built
       - name: Check both files
         run: |
-          (cd built/windows && sha256sum --check SHA256SUMS.txt)
+          (cd built/windows && tr -d '\r' < SHA256SUMS.txt | sha256sum --check -)
           version=$(tr -d '[:space:]' < built/windows/VERSION.txt)
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-preview\.[0-9]+)?$ ]]
           if [[ "$version" != "$(tr -d '[:space:]' < built/android/VERSION.txt)" ]]; then
