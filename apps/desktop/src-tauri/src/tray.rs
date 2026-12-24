@@ -97,7 +97,7 @@ fn swapped(icon: &Image) -> Image<'static> {
     /// How green the letter of the icon is. Its tile is nearly black.
     const GREEN: u32 = 211;
     let mut pixels = icon.rgba().to_vec();
-    for pixel in pixels.chunks_exact_mut(4) {
+    for pixel in pixels.as_chunks_mut::<4>().0 {
         let letter = pixel.get(1).map_or(0, |green| u32::from(*green).min(GREEN));
         for ((colour, tile), ink) in pixel.iter_mut().zip(TILE).zip(LETTER) {
             *colour = ((u32::from(tile) * (GREEN - letter) + u32::from(ink) * letter) / GREEN) as u8;

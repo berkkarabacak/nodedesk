@@ -142,7 +142,7 @@ impl Store {
             jumps = u32::from(!step);
             (read, step) = (written.wrapping_sub(start), true);
         }
-        for place in out.chunks_exact_mut(2) {
+        for place in out.as_chunks_mut::<2>().0 {
             let mut frame = [0.0; 2];
             if state.playing && read != written {
                 frame = self.frame(read);

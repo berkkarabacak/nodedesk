@@ -202,14 +202,14 @@ fn paths(bytes: &[u8]) -> Vec<PathBuf> {
     let number = |at: usize| bytes.get(at..at + 4).and_then(|four| Some(u32::from_ne_bytes(four.try_into().ok()?)));
     let (Some(begin), Some(1..)) = (number(0), number(16)) else { return vec![] };
     let list = bytes.get(begin as usize..).unwrap_or_default();
-    let units: Vec<u16> = list.chunks_exact(2).map(|unit| u16::from_ne_bytes([unit[0], unit[1]])).collect();
+    let units: Vec<u16> = list.as_chunks::<2>().0.iter().map(|unit| u16::from_ne_bytes(*unit)).collect();
     let paths = units.split(|unit| *unit == 0).take_while(|path| !path.is_empty());
     paths.map(|path| std::ffi::OsString::from_wide(path).into()).collect()
 }
 
 /// Text in the clipboard ends at the first zero.
 fn decode(bytes: &[u8]) -> String {
-    let units = bytes.chunks_exact(2).map(|unit| u16::from_ne_bytes([unit[0], unit[1]])).take_while(|unit| *unit != 0);
+    let units = bytes.as_chunks::<2>().0.iter().map(|unit| u16::from_ne_bytes(*unit)).take_while(|unit| *unit != 0);
     // Twice as much as may be sent, because every other character may belong to a line end. With one more, a text
     // that does not end here is always too long, so nobody takes its beginning for all of it.
     char::decode_utf16(units.take(MAX_CLIPBOARD * 2 + 1))
