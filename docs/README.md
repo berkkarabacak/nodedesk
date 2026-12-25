@@ -18,5 +18,6 @@
 | [Releases](releases.md) | Publishing a version |
 | [Included software](upstream.md) | Licences and their rules |
 | [Handover](HANDOVER.md) | Current state and next steps |
+| [Plan for a browser page](browser.md) | How a PC could be controlled from a browser. Not built |
 
 Decisions: [0001 technology](adr/0001-technology-stack.md), [0002 own engine](adr/0002-own-engine.md), [0003 Google account](adr/0003-google-account.md), [0004 automatic updates](adr/0004-automatic-updates.md).
