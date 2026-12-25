@@ -32,6 +32,11 @@ class Choices(private val saved: SharedPreferences) {
         saved.edit { putBoolean("sound", on) }
     }
 
+    /** Until the person turns it on again or starts the app again. */
+    fun silence() {
+        sound = false
+    }
+
     fun quality(level: Quality) {
         quality = level
         saved.edit { putString("quality", level.wire) }

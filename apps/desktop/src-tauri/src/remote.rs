@@ -535,6 +535,12 @@ pub async fn device_remove(remote: State<'_, Remote>, id: String) -> Answer {
 }
 
 #[tauri::command]
+pub async fn device_cancel(remote: State<'_, Remote>) -> Answer {
+    remote.member()?.account.stop_changes();
+    Ok(())
+}
+
+#[tauri::command]
 pub async fn remote_access(remote: State<'_, Remote>, on: bool) -> Answer {
     remote.allow(&remote.engine()?.host, on).await;
     Ok(())

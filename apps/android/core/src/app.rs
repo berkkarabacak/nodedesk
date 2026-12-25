@@ -154,8 +154,8 @@ impl App {
     pub fn rename(&self, id: String, name: String) {
         let stage = self.outside.stage.clone();
         self.when_open(move |account, _| {
-            let account = account.clone();
-            tokio::spawn(async move { answer(&*stage, &id, account.rename(&id, &name).await) });
+            let change = account.rename(&id, &name);
+            tokio::spawn(async move { answer(&*stage, &id, change.await) });
         });
     }
 
@@ -163,9 +163,14 @@ impl App {
     pub fn remove(&self, id: String) {
         let stage = self.outside.stage.clone();
         self.when_open(move |account, _| {
-            let account = account.clone();
-            tokio::spawn(async move { answer(&*stage, &id, account.remove(&id).await) });
+            let change = account.remove(&id);
+            tokio::spawn(async move { answer(&*stage, &id, change.await) });
         });
+    }
+
+    /// The person does not want to rename or remove a device after all.
+    pub fn stop_changes(&self) {
+        self.when_open(|account, _| account.stop_changes());
     }
 
     pub fn connect(&self, id: String, want: Want) {
@@ -208,7 +213,7 @@ fn answer(stage: &dyn Stage, id: &str, done: Result<(), Problem>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nodedesk_account::pretend::{Person, Server};
+    use nodedesk_account::pretend::{Fault, Person, Server};
     use nodedesk_wire::files::Target;
     use nodedesk_wire::{Picture, SoundFormat, SoundPacket};
     use serde_json::Value;
@@ -350,6 +355,10 @@ mod tests {
         app.remove(id.clone());
         assert_eq!(next(&events, "changed"), done);
         assert!(!app.account().contains("\"Desk\""), "{}", app.account());
+        server.fault(Fault::Silent);
+        app.remove(id.clone());
+        app.stop_changes();
+        assert_eq!(next(&events, "changed")["problem"], "cancelled");
         drop(server);
         app.remove(id);
         assert_eq!(next(&events, "changed")["problem"], "noInternet");

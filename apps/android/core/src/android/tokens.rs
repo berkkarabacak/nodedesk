@@ -7,6 +7,9 @@ use jni::{jni_sig, jni_str, Env, JavaVM};
 use nodedesk_account::{Problem, Tokens, Wait};
 use std::sync::Arc;
 
+/// What the app says in place of a token if Google cannot be reached.
+const NO_INTERNET: &str = "-";
+
 #[derive(Clone)]
 pub struct Services {
     vm: JavaVM,
@@ -43,6 +46,7 @@ impl Tokens for Services {
         Box::pin(async move {
             match asking.await {
                 Ok(Ok(Some(token))) if token.is_empty() => Err(Problem::Ended),
+                Ok(Ok(Some(token))) if token == NO_INTERNET => Err(Problem::NoInternet),
                 Ok(Ok(Some(token))) => Ok(token),
                 Ok(Ok(None)) => Err(Problem::Failed),
                 Ok(Err(_)) | Err(_) => {

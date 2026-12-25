@@ -142,6 +142,7 @@ external fun signOut()
 external fun look(yes: Boolean)                                               // the list can be seen at the moment
 external fun rename(id: String, name: String)                                 // answers with the event changed. An empty name brings back the device's own
 external fun remove(id: String)                                               // answers with the event changed
+external fun cancelChange()                                                   // ends a rename or remove that has no answer yet
 external fun connect(id: String, width: Int, height: Int, fps: Int, sound: Boolean)
 external fun surface(surface: Surface?)                                       // null: returns only when the old one is no longer used
 external fun send(message: String)                                            // a wire ToHost message as JSON
@@ -158,7 +159,8 @@ fun interface Tokens {
     /**
      * A token for the account with this address, or for the one that was chosen last while the address is not known.
      * `refused` is a token that Google does not accept any more and that must not come again.
-     * Returns "" if only the person can help, by signing in again, and null if there is none at the moment.
+     * Returns "" if only the person can help, by signing in again, "-" if Google cannot be reached, and null if there
+     * is none for another reason.
      */
     fun token(email: String?, refused: String?): String?
 }
@@ -183,8 +185,8 @@ Events are JSON objects with the field `e`:
 
 | Event | Fields |
 | --- | --- |
-| `account` | `state`: `out`, `opening`, `in`; `email` or null; `problem`: null, `noInternet`, `cancelled`, `ended`, `removed`, `unavailable` (this copy of NodeDesk cannot sign in), `full` (the account has no space left), `failed`; `name`: what the others call this device; `devices`: the others, last used first: `id`, `name`, `platform`, `used` (unix seconds or null), `here`: `yes`, `off`, `no` or null while it is not known. Comes after `listen`, after every change, and when an attempt to sign in ends, also if everything is as it was before |
-| `changed` | the answer to `rename` and `remove`: `id`, `problem`: null, or one of those above. The app has sentences for `noInternet` and `full`, everything else is `failed` |
+| `account` | `state`: `out`, `opening`, `in`; `email` or null; `problem`: null, `noInternet`, `cancelled`, `ended`, `removed`, `unavailable` (this copy of NodeDesk cannot sign in), `full` (the account has no space left), `failed`; `name`: what the others call this device; `devices`: the others, last used first: `id`, `name`, `platform`, `used` (unix seconds or null), `here`: `yes`, `off`, `no` or null while it is not known, also because this device has no internet connection. Comes after `listen`, after every change, and when an attempt to sign in ends, also if everything is as it was before |
+| `changed` | the answer to `rename` and `remove`: `id`, `problem`: null, or one of those above. The app has sentences for `noInternet` and `full`, everything else is `failed`. `cancelled` answers a change that `cancelChange` ended: what Google has not heard by then does not happen. If it has, the list shows it soon |
 | `link` | `state`: `connecting`, `connected`, `reconnecting`, `ended`; for `ended` also `why`: `closed`, `unreachable`, `noInternet`, `removed`, `oldVersion`, `off`, `replaced`, `endedThere` |
 | `message` | `message`: a wire `ToViewer` message: `welcome`, `picture`, `displays`, `screen`, `cursor`, `cursorShape`, `clipboard`, `files`, `admin`, `helper`, `helperLine` |
 | `files` | what happens with files, several times a second while they move: `job`: `send` or `save`; `state`: `moving`, `done`, `failed`; `name` of the present file, or of the one that failed; `nth` of `count`; `bytes` of `size`, both for all files together; for `failed` also `why`: `cancelled`, `full`, `gone`, `changed`, `lost`, `failed` |
@@ -219,6 +221,7 @@ account_cancel()                                           // stops waiting for 
 account_sign_out()
 device_rename({ id, name })                                // an empty name brings back the device's own
 device_remove({ id })
+device_cancel()                                            // ends a rename or remove that has no answer yet
 remote_access({ on })                                      // allow connections to this PC
 remote_end()                                               // end the running connection to this PC
 remote_settings({ keepAwake, startWithWindows })

@@ -2,9 +2,14 @@ package dev.nodedesk.app
 
 import android.annotation.SuppressLint
 import android.app.Application
+import android.content.BroadcastReceiver
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.hardware.display.DisplayManager
+import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
@@ -69,6 +74,10 @@ class NodeDesk : Application() {
             override fun onLinkPropertiesChanged(network: Network, now: LinkProperties) =
                 networks.look(listOf(now.interfaceName, now.linkAddresses.map { "$it" }.toSet(), now.dnsServers))
         }, main)
+        // Android says this when headphones are pulled out or lose their connection. Only Android can say it.
+        registerReceiver(object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) = model.unplugged()
+        }, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
     }
 
     private fun use(network: Network) {

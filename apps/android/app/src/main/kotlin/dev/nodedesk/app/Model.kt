@@ -185,6 +185,12 @@ class Model(
 
     fun remove() = wish(engine::remove)
 
+    /** The person does not want it after all. What Google has not heard yet does not happen any more. */
+    fun dropWish() {
+        if (wish?.busy == true) engine.cancelChange()
+        wish = null
+    }
+
     private fun wish(tell: (String) -> Unit) {
         val wish = wish ?: return
         wish.busy = true
@@ -223,6 +229,14 @@ class Model(
     fun sound(on: Boolean) {
         choices.sound(on)
         engine.send(Say.sound(on))
+    }
+
+    /** The headphones are gone. Nobody else should hear the PC before the person has turned the sound on again. */
+    fun unplugged() {
+        if (remote == null || !choices.sound) return
+        choices.silence()
+        engine.send(Say.sound(false))
+        notice = R.string.notice_unplugged
     }
 
     fun show(display: Display) = engine.send(Say.display(display.id))
@@ -307,7 +321,8 @@ class Model(
                     open(Page.Home)
                 } else look()
             }
-            is Event.Changed -> wish?.takeIf { it.busy && it.device.id == event.id }?.let {
+            // Whoever cancelled it knows, and may have begun something else.
+            is Event.Changed -> wish?.takeIf { it.busy && it.device.id == event.id && event.problem != Problem.Cancelled }?.let {
                 it.busy = false
                 it.problem = event.problem
                 if (event.problem == null) wish = null

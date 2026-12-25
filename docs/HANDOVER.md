@@ -1,6 +1,6 @@
 # Handover
 
-**25 December 2026 · version 2.0.0-preview.7 · test release, open to every Google account**
+**25 December 2026 · version 2.0.0-preview.8 · test release, open to every Google account**
 
 NodeDesk 2 is one app on the PC and one app on the phone, and people sign in to both with their Google account. Everything that version 1 needed around it is gone: other programs, a private network, services with administrator rights. Read [one app on each device](one-app.md) for the rules and the structure, and [testing](testing.md#results) for what was really tried.
 
@@ -28,7 +28,7 @@ The other goal is to use a PC by talking to it. [Voice control](voice.md) covers
 5. **Publish version 2 for everybody.** [Some decisions](releases.md#still-to-decide-before-everybody-can-use-version-2) are open. The website already offers version 2 as a preview.
 6. **The lock screen.** NodeDesk runs without administrator rights. So a phone cannot unlock Windows, answer permission questions, or connect after a restart before somebody signed in. The optional part for programs that run as administrator does not help here, because it runs for a person who is signed in. Programs of this kind solve it with a background service that one administrator approval installs. It should be optional, start with the lock screen, and leave permission questions out until somebody has thought about programs on the PC that would misuse it.
 7. **Own servers for finding and forwarding.** The public ones are free, limited and without a promise. Everything about them is in [`crates/link`](../crates/link/src/lib.rs).
-8. **A page that controls a PC from a browser.** The owner asked whether this is possible. It is: the library behind `crates/link` also runs in a browser, but there everything goes through a forwarding server. So it needs an own server first, an address of its own, and a switch on every PC that is off until somebody wants it. Nothing of it is built.
+8. **A page that controls a PC from a browser.** The owner asked for a plan on 25 December 2026. It is possible: the library behind `crates/link` also runs in a browser, but there everything goes through a forwarding server. So it needs an own server first, an address of its own, and a switch on every PC that is off until somebody wants it. Nothing of it is built.
 9. **A microphone from the phone or the other PC.** Windows needs a virtual microphone for this, which means a driver. Until then, Windows Remote Desktop does it between two PCs.
 10. **iPhone and Mac.** `crates/link` and `crates/viewer` have nothing in them that belongs to Windows or Android.
 

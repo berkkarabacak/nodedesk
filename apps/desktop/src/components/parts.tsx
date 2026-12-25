@@ -90,21 +90,27 @@ type QuestionProps = {
   yes: string
   doing: string
   action: () => Promise<unknown>
+  /** Ends the action while it is still being done, for somebody who does not want it after all. */
+  stop?: () => void
   onClose: () => void
 }
 
 /** Asks before something that others will notice. */
-export function Question({ title, text, no, yes, doing, action, onClose }: QuestionProps) {
+export function Question({ title, text, no, yes, doing, action, stop, onClose }: QuestionProps) {
   const { problem, busy, attempt } = useAttempt()
   const words = useId()
+  function close() {
+    if (busy) stop?.()
+    onClose()
+  }
   return (
-    <Dialog title={title} aria-describedby={words} onClose={onClose}>
+    <Dialog title={title} aria-describedby={words} onClose={close}>
       <div className="mt-2 grid leading-relaxed [&>*]:col-start-1 [&>*]:row-start-1">
         <p id={words} className={problem ? 'invisible' : 'text-quiet'}>{text}</p>
         {problem && <p role="alert" className="text-fail">{problem}</p>}
       </div>
       <div className="mt-6 flex flex-wrap justify-end gap-2">
-        <Button onClick={onClose}>{no}</Button>
+        <Button onClick={close}>{no}</Button>
         <Button look="danger" busy={busy} onClick={async () => void (await attempt(action) && onClose())}>{busy ? doing : yes}</Button>
       </div>
     </Dialog>

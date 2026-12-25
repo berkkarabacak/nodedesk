@@ -24,7 +24,7 @@ Use your own PC and phone. Use an empty document and harmless text.
 
 1. **First connection.** Install both apps and sign in on both with the same account. Write down every question that Windows, Android or Google asks. The PC is in the phone's list within 15 seconds. Tap it, and its screen appears within a few seconds.
 2. **Work.** Open a program, type a sentence with capitals and accents, right-click, scroll a long page, move a window, zoom in and out, change to touchpad and back.
-3. **Sound.** Play a video on the PC. Turn sound off and on in the toolbar.
+3. **Sound.** Play a video on the PC. Turn sound off and on in the toolbar. Connect headphones to the phone and pull them out again: it is silent then, and the toolbar shows that.
 4. **Text and files.** Copy text on the PC and paste it on the phone, then the other way round. Send a photo and a large video from the phone while a film plays on the PC. Copy two files on the PC and save them on the phone. Cancel once. Open what arrived.
 5. **Another network.** Turn off Wi-Fi on the phone while connected. The picture comes back within some seconds. End, and connect again over mobile data.
 6. **Closed lid.** Plug the laptop in, close the lid, wait five minutes, connect. Then open the lid while connected.
@@ -42,6 +42,18 @@ For voice control, follow [its guide](voice.md) with a real headset: start, list
 Write each result into the table below with the date, version, devices, network and what you saw. Leave out names, addresses and pictures of private content.
 
 ## Results
+
+### 25 December 2026, version 2.0.0-preview.8
+
+Five repairs, tried with a simulated phone with Android 16 and a pretended PC.
+
+- **Fingers.** In touchpad mode, a tap with two fingers on the picture is a right click. With the second finger on the round button, nothing of it gets to the PC, and the button still works.
+- **Pointer.** The round button turned almost transparent while the pointer was under it. A mouse connected to the phone had its own arrow over the button and only the PC's pointer over the picture.
+- **Cancel.** A removal that got no answer stopped. A test with the pretended Google proves that a stopped change never arrives there.
+- **No internet.** The list said that the phone has no internet connection and called no PC offline.
+- **Headphones.** Android has the app on its list for this signal, and tests prove what the app does then. The simulated phone has no headphones.
+
+Not tried yet: unplugging real headphones, and a real Wi-Fi without internet.
 
 ### 25 December 2026, version 2.0.0-preview.7
 

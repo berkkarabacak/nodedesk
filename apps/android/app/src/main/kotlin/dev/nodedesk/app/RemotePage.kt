@@ -52,6 +52,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
@@ -194,7 +196,13 @@ private fun Picture(view: RemoteView, row: Int, below: Int, beside: Int) {
         delay(if (turned == before) 300 else 3_000)
         if (!view.writer.changing) view.type(false)
     }
-    AndroidView({ view }, Modifier.fillMaxSize()) {
+    // It is asked before the picture hears of the event, and only about fingers that are on the picture.
+    val fingers = Modifier.pointerInput(view) {
+        awaitPointerEventScope {
+            while (true) view.lands = awaitPointerEvent(PointerEventPass.Initial).changes.any { it.changedToDownIgnoreConsumed() }
+        }
+    }
+    AndroidView({ view }, Modifier.fillMaxSize().then(fingers)) {
         val insets = Box(
             camera.getLeft(density, direction).toFloat(), camera.getTop(density).toFloat(),
             (camera.getRight(density, direction) + beside).toFloat(), (camera.getBottom(density) + below).toFloat(),

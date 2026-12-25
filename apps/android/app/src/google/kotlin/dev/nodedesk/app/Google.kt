@@ -2,6 +2,8 @@ package dev.nodedesk.app
 
 import android.accounts.Account
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED
 import android.os.SystemClock
 import android.util.Log
 import androidx.activity.result.ActivityResult
@@ -31,6 +33,7 @@ private val ONLY_THE_PERSON_CAN_HELP =
 /** The services of Google on this phone. They ask the person once and give out tokens from then on. */
 class Google(context: Context) : SignIn {
     private val services = Identity.getAuthorizationClient(context)
+    private val connectivity = context.getSystemService(ConnectivityManager::class.java)
 
     /** The token that came with the permission. Nobody knows yet whose it is. */
     @Volatile
@@ -78,10 +81,14 @@ class Google(context: Context) : SignIn {
             if (refused != null) wait(services.clearToken(ClearTokenRequest.builder().setToken(refused).build()), end)
             // The phone may write the address in another way, for example with capital letters.
             quietly(email, end) ?: email?.let { quietly(null, end) } ?: ""
-        } catch (_: Exception) {
-            null
+        } catch (error: Exception) {
+            noToken((error.cause as? ApiException)?.statusCode, internet())
         }
     }
+
+    /** False also on a Wi-Fi that leads nowhere or wants a login first. */
+    private fun internet() =
+        connectivity.getNetworkCapabilities(connectivity.activeNetwork)?.hasCapability(NET_CAPABILITY_VALIDATED) == true
 
     /** Without an address it is about the account that was chosen last. Returns `null` if only the person can help. */
     private fun quietly(email: String?, end: Long): String? {

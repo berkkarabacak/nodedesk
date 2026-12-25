@@ -22,6 +22,13 @@ sealed interface Answer {
     data class Refused(val problem: Problem) : Answer
 }
 
+/**
+ * What the engine hears if there is no token and the person cannot help. `number` is the error of Google's services if
+ * they said one, `internet` whether Android has found the internet behind the phone's network.
+ */
+fun noToken(number: Int?, internet: Boolean) =
+    if (!internet || number == CommonStatusCodes.NETWORK_ERROR || number == CommonStatusCodes.TIMEOUT) NO_INTERNET else null
+
 /** What an error number of Google's services means for the person. */
 fun refused(number: Int) = Answer.Refused(when (number) {
     CommonStatusCodes.CANCELED -> Problem.Cancelled

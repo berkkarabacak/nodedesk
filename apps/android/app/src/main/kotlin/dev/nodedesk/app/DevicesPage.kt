@@ -158,7 +158,7 @@ private fun Menu(model: Model, device: Device) = Box {
 /** It stays open until Google has the change. */
 @Composable
 private fun WishDialog(model: Model, wish: Wish) {
-    val close = { model.wish = null }
+    val close = model::dropWish
     val name = wish.device.name
     val problem = wish.problem?.let { stringResource(if (it == Problem.NoInternet || it == Problem.Full) words(it) else R.string.failed) }
     if (wish.remove) return Question(stringResource(R.string.remove_title, name), R.string.remove, close, model::remove, Bad, wish.busy) {

@@ -11,9 +11,19 @@ Your PC is in the list on the phone. Tap it, and its screen appears. Do the same
 
 You need Windows 10 (64-bit, version 2004) or later and Android 9 or later. The setup is not signed yet. If Windows warns, choose **More info → Run anyway**. Android asks once whether you allow the installation. `SHA256SUMS.txt` has the checksums of both files.
 
-### New in this version: more AI services for the helper
+### New in this version: five repairs
 
-The AI helper now works with **Claude** by Anthropic, **GPT** by OpenAI and **Gemini** by Google. Choose one on the PC that you control, under **Settings → AI helper**, and paste your own key from there. Each service gets a key of its own, so you can change between them.
+- **Unplugged headphones.** The sound of your PC no longer goes on through the loudspeaker of the phone. It turns off, and you can turn it on again in the toolbar.
+- **A second finger on the toolbar** of the phone no longer clicks on the PC.
+- **The mouse pointer stays visible.** The round button on the phone turns almost transparent while the pointer is under it. With a mouse connected to the phone, its arrow no longer disappears over the buttons.
+- **Cancel really cancels.** If renaming or removing a device takes long and you cancel, it stops. If Google already has the change, your list shows that soon.
+- **No internet is called no internet.** On a Wi-Fi without internet, the phone says so instead of showing your PCs as offline.
+
+All five are about the phone, so please install the new version there. Cancel is repaired on the PC, too. Your PCs update themselves.
+
+### New in 2.0.0-preview.7: more AI services for the helper
+
+The AI helper works with **Claude** by Anthropic, **GPT** by OpenAI and **Gemini** by Google. Choose one on the PC that you control, under **Settings → AI helper**, and paste your own key from there. Each service gets a key of its own, so you can change between them.
 
 - **OpenAI and Google can want your yes** before a step that they find risky. The helper then shows you what it wants to do and waits. Nothing happens until you press **Yes**.
 - **With Google, use a key from a project with billing.** Without billing, people at Google may read what the helper sees.
@@ -31,7 +41,7 @@ You can click and type in programs such as the Task Manager, if you turn it on.
 Please know this before you turn it on:
 
 - It is off by default. A small part of NodeDesk then runs as administrator while a device is connected.
-- Other programs in your Windows account could misuse that part to get the same rights. So turn it on only if you need it. [What you give up](https://github.com/berkkarabacak/nodedesk/blob/v2.0.0-preview.7/docs/security.md#programs-that-run-as-administrator)
+- Other programs in your Windows account could misuse that part to get the same rights. So turn it on only if you need it. [What you give up](https://github.com/berkkarabacak/nodedesk/blob/v2.0.0-preview.8/docs/security.md#programs-that-run-as-administrator)
 - The AI helper does not get these rights. The lock screen and permission questions of Windows stay out of reach.
 - It needs a Windows account that is an administrator itself. Turning it off removes the part again, and so does uninstalling NodeDesk.
 
@@ -51,7 +61,7 @@ Please know this before you turn it on:
 
 - You use your own account at the AI service and pay for what the helper does. A task with 20 steps costs roughly 2 to 65 US cents, depending on the model. After each task the helper tells you about how much it was.
 - While it works, pictures of the whole screen go to the AI service. At any other time none do. [Privacy](https://berkkarabacak.github.io/nodedesk/privacy.html#helper)
-- It can make mistakes, and websites, mails or documents can try to trick it. It is told to ask before it sends, buys, deletes or installs something and never to type passwords, but that is not certain. Close what it must not see or touch, and watch it. [What to think of](https://github.com/berkkarabacak/nodedesk/blob/v2.0.0-preview.7/docs/security.md#the-ai-helper)
+- It can make mistakes, and websites, mails or documents can try to trick it. It is told to ask before it sends, buys, deletes or installs something and never to type passwords, but that is not certain. Close what it must not see or touch, and watch it. [What to think of](https://github.com/berkkarabacak/nodedesk/blob/v2.0.0-preview.8/docs/security.md#the-ai-helper)
 - It cannot use the lock screen, permission questions or programs that run as administrator.
 - Both devices need 2.0.0-preview.5 or later. With an older one everything else works as before, and the button for the helper is not there.
 
@@ -100,4 +110,4 @@ The first one needs 2.0.0-preview.4 or later on the PC that you control, the oth
 
 Signing in with Google, controlling a laptop from an Android phone and from another laptop, and sound work with real devices. Files were tried with a simulated phone and a pretended PC so far. The AI helper was tried on the real screen of a laptop, but with a program that pretends to be the AI service, not yet with a real AI. The part for programs that run as administrator was tried with the mouse and the keyboard in the real Task Manager of a laptop, but not yet from another device. So begin with something harmless, and [tell us](https://github.com/berkkarabacak/nodedesk/issues) if something is odd. Mobile data, Windows 10, older Android versions and several screens have not been tried yet.
 
-Please try it once before you rely on it far from home. [Connections](https://github.com/berkkarabacak/nodedesk/blob/v2.0.0-preview.7/docs/networking.md) helps if something does not work.
+Please try it once before you rely on it far from home. [Connections](https://github.com/berkkarabacak/nodedesk/blob/v2.0.0-preview.8/docs/networking.md) helps if something does not work.

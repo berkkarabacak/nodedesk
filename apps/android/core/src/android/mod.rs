@@ -27,6 +27,7 @@ use std::fs::File;
 use std::io::ErrorKind;
 use std::os::fd::FromRawFd;
 use std::path::PathBuf;
+use std::sync::atomic::Ordering::Relaxed;
 use std::sync::mpsc::{channel, sync_channel, Receiver, Sender};
 use std::sync::{Arc, LazyLock, Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -272,6 +273,14 @@ extern "system" fn Java_dev_nodedesk_app_Core_remove<'l>(env: EnvUnowned<'l>, _:
     });
 }
 
+#[no_mangle]
+extern "system" fn Java_dev_nodedesk_app_Core_cancelChange<'l>(env: EnvUnowned<'l>, _: JObject<'l>) {
+    with_app(env, |app, _| {
+        app.stop_changes();
+        Ok(())
+    });
+}
+
 /// `sound` is a truth value, see `look`.
 #[no_mangle]
 extern "system" fn Java_dev_nodedesk_app_Core_connect<'l>(
@@ -286,6 +295,7 @@ extern "system" fn Java_dev_nodedesk_app_Core_connect<'l>(
     with_app(env, |app, env| {
         let [width, height] = [width, height].map(|edge| edge.max(SMALLEST) as u32);
         let want = Want { width, height, fps: fps.max(1) as u32, sound: sound != 0 };
+        speaker::MUTE.store(!want.sound, Relaxed);
         app.connect(id.try_to_string(env)?, want);
         Ok(())
     });
@@ -308,7 +318,13 @@ extern "system" fn Java_dev_nodedesk_app_Core_surface<'l>(env: EnvUnowned<'l>, _
 extern "system" fn Java_dev_nodedesk_app_Core_send<'l>(env: EnvUnowned<'l>, _: JObject<'l>, message: JString<'l>) {
     with_app(env, |app, env| {
         match parse::<ToHost>(message.try_to_string(env)?.as_bytes()) {
-            Some(message) => app.send(message),
+            Some(message) => {
+                // The PC hears of it later, and what is on the way must not be heard any more.
+                if let ToHost::Sound { on } = message {
+                    speaker::MUTE.store(!on, Relaxed);
+                }
+                app.send(message);
+            }
             None => say("A message of the app was not understood"),
         }
         Ok(())

@@ -128,6 +128,7 @@ export function pretend(remote = usual, connect?: (args: Args) => Other, signing
     account_sign_out: () => change(out()),
     device_rename: ({ id, name }) => change({ devices: remote.devices.map(device => (device.id === id ? { ...device, name: name || 'DESKTOP-4K7QX' } : device)) }),
     device_remove: ({ id }) => change({ devices: remote.devices.filter(device => device.id !== id) }),
+    device_cancel: () => {},
     computer_connect: args => void (other = connect?.(args)),
     computer_send: ({ message }) => other?.take(message),
     computer_shown: ({ id }) => other?.shown(id as unknown as number),

@@ -15,6 +15,9 @@ interface Engine {
     fun look(yes: Boolean)
     fun rename(id: String, name: String)
     fun remove(id: String)
+
+    /** Ends a `rename` or `remove` that has no answer yet. */
+    fun cancelChange()
     fun connect(id: String, width: Int, height: Int, fps: Int, sound: Boolean)
     fun surface(surface: Surface?)
     fun send(message: String)
@@ -33,12 +36,15 @@ fun interface Listener {
     fun onEvent(json: String)
 }
 
+/** What [Tokens] says in place of a token if Google cannot be reached. */
+const val NO_INTERNET = "-"
+
 /** Lets the engine into the Google account of the person. Called on a thread that may wait. */
 fun interface Tokens {
     /**
      * A token for the account with this address, or for the one that was chosen last while the address is not known.
      * `refused` is one that Google does not accept any more. Returns "" if only the person can help, by signing in
-     * again, and `null` if there is none at the moment.
+     * again, [NO_INTERNET] if Google cannot be reached, and `null` if there is none for another reason.
      */
     fun token(email: String?, refused: String?): String?
 }
@@ -71,6 +77,7 @@ object Core : Engine {
     external override fun look(yes: Boolean)
     external override fun rename(id: String, name: String)
     external override fun remove(id: String)
+    external override fun cancelChange()
     external override fun connect(id: String, width: Int, height: Int, fps: Int, sound: Boolean)
     external override fun surface(surface: Surface?)
     external override fun send(message: String)

@@ -184,6 +184,8 @@ export const devices = {
   /** An empty name brings back the one that the device has by itself. */
   rename: (id: string, name: string) => invoke<void>('device_rename', { id, name }),
   remove: (id: string) => invoke<void>('device_remove', { id }),
+  /** Ends a change that has no answer yet. What Google has not heard by then does not happen. */
+  cancel: () => invoke<void>('device_cancel'),
 }
 
 /** Everything waits until the AI service has said whether a new key works. */

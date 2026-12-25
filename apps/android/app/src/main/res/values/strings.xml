@@ -78,6 +78,7 @@
     <string name="notice_too_long">The copied text is too long for the PC.</string>
     <string name="notice_admin">Windows does not let NodeDesk click or type in this window, because its program runs as administrator. You can change that in NodeDesk on the PC, under Settings.</string>
     <string name="notice_admin_all">Windows does not let NodeDesk click or type while a program that runs as administrator is in front. Someone at the PC has to close it.</string>
+    <string name="notice_unplugged">The headphones are gone, so the sound is off. You can turn it on again in the toolbar.</string>
     <string name="notice_touch">Touch: tap where you want to click.</string>
     <string name="notice_touchpad">Touchpad: move the pointer with one finger, then tap.</string>
 

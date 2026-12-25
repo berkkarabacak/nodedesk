@@ -25,6 +25,7 @@ private class FakeEngine(private val account: String) : Engine {
     override fun look(yes: Boolean) = call("look $yes")
     override fun rename(id: String, name: String) = call("rename $id $name")
     override fun remove(id: String) = call("remove $id")
+    override fun cancelChange() = call("cancelChange")
     override fun connect(id: String, width: Int, height: Int, fps: Int, sound: Boolean) =
         call("connect $id $width $height $fps $sound")
     override fun surface(surface: Surface?) {}
@@ -309,7 +310,60 @@ class ModelTest {
     }
 
     @Test
+    fun whoCancelsAChangeStopsIt() {
+        model.wish = Wish(office, true)
+        engine.calls.clear()
+        model.dropWish()
+        assertNull(model.wish)
+        assertEquals("nothing has begun", emptyList<String>(), engine.calls)
+        model.wish = Wish(office, true)
+        model.remove()
+        model.dropWish()
+        assertNull(model.wish)
+        assertEquals(listOf("remove a", "cancelChange"), engine.calls)
+        // The person begins something else before the answer to the first one is here.
+        val next = Wish(office, false)
+        model.wish = next
+        model.rename("Home")
+        model.on(Event.Changed("a", Problem.Cancelled))
+        assertTrue("that was the answer to the first one", next.busy)
+        assertNull(next.problem)
+        model.on(Event.Changed("a", null))
+        assertNull(model.wish)
+    }
+
+    @Test
+    fun withoutHeadphonesThePcIsSilentUntilThePersonWantsItsSound() {
+        model.unplugged()
+        assertTrue("nothing plays", model.choices.sound)
+        assertNull(model.notice)
+        model.connect("a")
+        link(LinkState.Connecting)
+        link(LinkState.Connected)
+        engine.calls.clear()
+        model.unplugged()
+        assertEquals(listOf(Say.sound(false)), engine.calls)
+        assertFalse("the toolbar shows it", model.choices.sound)
+        assertEquals(R.string.notice_unplugged, model.notice)
+        model.notice = null
+        model.unplugged()
+        assertNull("once is enough", model.notice)
+        assertTrue("it is not a choice for ever", Choices(saved).sound)
+        model.sound(true)
+        assertEquals(listOf(Say.sound(false), Say.sound(true)), engine.calls)
+    }
+
+    @Test
     fun aPhoneIsAlwaysTheSameMachine() = assertEquals("fb8e20fc2e4c3f24", machine("a", "b"))
+
+    @Test
+    fun aMissingTokenHasAReason() {
+        assertEquals("a Wi-Fi without internet", NO_INTERNET, noToken(null, internet = false))
+        assertEquals(NO_INTERNET, noToken(7, internet = true))
+        assertEquals("Google does not answer", NO_INTERNET, noToken(15, internet = true))
+        assertNull(noToken(8, internet = true))
+        assertNull(noToken(null, internet = true))
+    }
 
     @Test
     fun theNumbersOfGoogleMeanSomething() {

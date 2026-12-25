@@ -53,6 +53,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -88,7 +90,7 @@ fun Toolbar(
         // A touch beside the toolbar closes it and does not reach the PC.
         Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures(onPress = { show(false) }) })
     } else if (maxHeight >= ROUND) { // In a phone that lies, a keyboard with large letters may need the place.
-        RoundButton(model.choices, constraints.maxWidth, constraints.maxHeight) { show(true) }
+        RoundButton(model.choices, view, constraints.maxWidth, constraints.maxHeight) { show(true) }
     }
     val corner = if (!lying) Alignment.BottomCenter else if (right) Alignment.CenterEnd else Alignment.CenterStart
     AnimatedVisibility(open, Modifier.align(corner), enter = fadeIn() + scaleIn(initialScale = 0.95f), exit = fadeOut() + scaleOut(targetScale = 0.95f)) {
@@ -100,9 +102,12 @@ fun Toolbar(
     }
 }
 
-/** It can be dragged out of the way, sticks to the nearest side and fades when it is not used. */
+/**
+ * It can be dragged out of the way, sticks to the nearest side and fades when it is not used. It fades even more
+ * when the pointer is below it, so that the person sees what a tap would hit.
+ */
 @Composable
-private fun RoundButton(choices: Choices, width: Int, height: Int, click: () -> Unit) {
+private fun RoundButton(choices: Choices, view: RemoteView, width: Int, height: Int, click: () -> Unit) {
     val pixels = with(LocalDensity.current) { ROUND.roundToPx() }
     val room = Offset((width - pixels).coerceAtLeast(0).toFloat(), (height - pixels).coerceAtLeast(0).toFloat())
     val home by rememberUpdatedState(Offset(if (choices.buttonRight) room.x else 0f, choices.buttonDown * room.y))
@@ -118,10 +123,12 @@ private fun RoundButton(choices: Choices, width: Int, height: Int, click: () -> 
     val place by animateIntOffsetAsState(
         IntOffset(at.x.roundToInt(), at.y.roundToInt()), if (held == null) spring() else snap(),
     )
-    val alpha by animateFloatAsState(if (faded && held == null) 0.45f else 1f)
+    val alpha by animateFloatAsState(if (held != null) 1f else if (view.hidden) 0.15f else if (faded) 0.45f else 1f)
     Box(
         // A drag of the button must not be the system's gesture for going back.
-        Modifier.offset { place }.size(ROUND).systemGestureExclusion().alpha(alpha).clip(CircleShape)
+        Modifier.offset { place }.size(ROUND)
+            .onGloballyPositioned { it.boundsInRoot().run { view.button = dev.nodedesk.app.Box(left, top, right, bottom) } }
+            .systemGestureExclusion().alpha(alpha).clip(CircleShape)
             .background(Card).border(1.dp, Quiet.copy(alpha = 0.6f), CircleShape)
             .pointerInput(room) {
                 detectDragGestures(

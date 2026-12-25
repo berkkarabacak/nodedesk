@@ -34,7 +34,8 @@ pub enum Here {
 pub struct Other {
     #[serde(flatten)]
     pub device: Device,
-    /// `None` for a phone, and for a PC while it is not known. A PC may also have to hear of this device first.
+    /// `None` for a phone, and for a PC while it is not known: it may have to hear of this device first, or this
+    /// device has no internet connection.
     pub here: Option<Here>,
 }
 
@@ -178,7 +179,9 @@ impl Viewer {
                 Some(End::Off) => Some(Here::Off),
                 // Both are in the same account, so it only has not heard of this device yet.
                 Some(_) => None,
-                None => Some(Here::No),
+                None if self.0.link.has_internet() => Some(Here::No),
+                // Then the reason is here, and nobody knows about the PC.
+                None => None,
             };
             self.0.watch.answer(&pc, here);
             match here {

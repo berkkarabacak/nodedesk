@@ -10,6 +10,7 @@ const val MAX_ZOOM = 6f
 data class Box(val left: Float, val top: Float, val right: Float, val bottom: Float) {
     val width get() = right - left
     val height get() = bottom - top
+    fun meets(other: Box) = left < other.right && other.left < right && top < other.bottom && other.top < bottom
 }
 
 /** Where the picture of the PC lies on the phone. */

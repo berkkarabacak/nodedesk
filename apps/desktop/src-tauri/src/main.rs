@@ -50,6 +50,7 @@ fn main() {
             remote::account_sign_out,
             remote::device_rename,
             remote::device_remove,
+            remote::device_cancel,
             remote::remote_access,
             remote::remote_end,
             remote::remote_settings,

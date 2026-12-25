@@ -153,6 +153,8 @@ struct Inner {
     /// The looks at the list that are over.
     looks: watch::Sender<usize>,
     seen: watch::Sender<bool>,
+    /// Told when the person does not want to rename or remove a device after all.
+    stops: watch::Sender<()>,
     wanted: Notify,
     knocked: Notify,
     runtime: Handle,
@@ -187,6 +189,7 @@ impl Account {
             changed: watch::Sender::new(()),
             looks: watch::Sender::new(0),
             seen: watch::Sender::new(false),
+            stops: watch::Sender::new(()),
             wanted: Notify::new(),
             knocked: Notify::new(),
             runtime: Handle::current(),
@@ -344,19 +347,45 @@ impl Account {
     }
 
     /// Gives a device another name for everybody. Without a name it gets its own back.
-    pub async fn rename(&self, id: &str, name: &str) -> Result<(), Problem> {
-        let name = list::tidy(name);
-        let called = if name.is_empty() { Value::Null } else { name.as_str().into() };
-        self.inner.change(id, &called, &name).await
+    pub fn rename(&self, id: &str, name: &str) -> Wait<'static, Result<(), Problem>> {
+        let (inner, id, name) = (self.inner.clone(), id.to_string(), list::tidy(name));
+        self.unless_stopped(async move {
+            let called = if name.is_empty() { Value::Null } else { name.as_str().into() };
+            inner.change(&id, &called, &name).await
+        })
     }
 
     /// Signs a device out from here. It notices by itself.
-    pub async fn remove(&self, id: &str) -> Result<(), Problem> {
+    pub fn remove(&self, id: &str) -> Wait<'static, Result<(), Problem>> {
         if id == self.inner.me.id {
             self.sign_out();
-            return Ok(());
+            return Box::pin(std::future::ready(Ok(())));
         }
-        self.inner.delete(id).await
+        let (inner, id) = (self.inner.clone(), id.to_string());
+        self.unless_stopped(async move { inner.delete(&id).await })
+    }
+
+    /// Ends every [`Account::rename`] and [`Account::remove`] that is not finished with [`Problem::Cancelled`].
+    /// What Google has not heard by then does not happen. If it has, the list shows it soon.
+    pub fn stop_changes(&self) {
+        self.inner.stops.send_replace(());
+    }
+
+    fn unless_stopped(
+        &self, change: impl Future<Output = Result<(), Problem>> + Send + 'static,
+    ) -> Wait<'static, Result<(), Problem>> {
+        // From now on, and not only once somebody waits for it.
+        let (inner, mut stops) = (self.inner.clone(), self.inner.stops.subscribe());
+        Box::pin(async move {
+            tokio::select! {
+                biased;
+                _ = stops.changed() => {
+                    inner.wanted.notify_one();
+                    Err(Problem::Cancelled)
+                }
+                done = change => done,
+            }
+        })
     }
 }
 

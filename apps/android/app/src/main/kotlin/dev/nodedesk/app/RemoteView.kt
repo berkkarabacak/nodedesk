@@ -49,6 +49,17 @@ class RemoteView(context: Context, private val model: Model, private val remote:
     var typing by mutableStateOf(false)
         private set
 
+    /** Where the round button is, in pixels. */
+    var button = Box(0f, 0f, 0f, 0f)
+        set(place) {
+            field = place
+            look()
+        }
+
+    /** The pointer that a finger moves is below the round button. */
+    var hidden by mutableStateOf(false)
+        private set
+
     private var insets = Box(0f, 0f, 0f, 0f)
     private var covered = 0f
     private var buttons = 0
@@ -116,7 +127,21 @@ class RemoteView(context: Context, private val model: Model, private val remote:
         picture.scaleY = viewport.zoom
         picture.translationX = viewport.left
         picture.translationY = viewport.top
+        look()
         invalidate()
+    }
+
+    private fun look() {
+        hidden = gestures.touchpad && pointer()?.meets(button) == true
+    }
+
+    /** Where the pointer of the PC is on the phone. */
+    private fun pointer(): Box? {
+        val shape = remote.shape?.takeIf { remote.cursor.shown } ?: return null
+        val size = if (gestures.touchpad) max(viewport.scale, POINTER * dp / shape.height) else viewport.scale
+        val left = viewport.xOf(remote.cursor.x) - shape.hotX * size
+        val top = viewport.yOf(remote.cursor.y) - shape.hotY * size
+        return Box(left, top, left + shape.width * size, top + shape.height * size)
     }
 
     // Before the first picture the size is not known, but the engine can already use the surface.
@@ -141,21 +166,24 @@ class RemoteView(context: Context, private val model: Model, private val remote:
     override fun dispatchDraw(canvas: Canvas) {
         super.dispatchDraw(canvas)
         val shape = remote.shape ?: return
-        if (!remote.cursor.shown) return
+        val place = pointer() ?: return
         if (shape !== this.shape) {
             this.shape = shape
             arrow = Bitmap.createBitmap(shape.colors, shape.width, shape.height, Bitmap.Config.ARGB_8888)
         }
-        val size = if (gestures.touchpad) max(viewport.scale, POINTER * dp / shape.height) else viewport.scale
-        val left = viewport.xOf(remote.cursor.x) - shape.hotX * size
-        val top = viewport.yOf(remote.cursor.y) - shape.hotY * size
-        arrow?.let { canvas.drawBitmap(it, null, RectF(left, top, left + shape.width * size, top + shape.height * size), smooth) }
+        arrow?.let { canvas.drawBitmap(it, null, RectF(place.left, place.top, place.right, place.bottom), smooth) }
     }
 
     // Fingers
 
-    /** These came down on the keys below the picture. */
+    /** These came down on something that is above or below the picture. */
     private val elsewhere = mutableSetOf<Int>()
+
+    /**
+     * The finger that comes down in the present event does so on the picture itself. Android tells the picture about
+     * all fingers once one of them is on it, also about one on the round button.
+     */
+    var lands = false
 
     fun touchpad(on: Boolean) {
         gestures.touchpad = on
@@ -178,7 +206,7 @@ class RemoteView(context: Context, private val model: Model, private val remote:
         if (action == MotionEvent.ACTION_DOWN) requestUnbufferedDispatch(event)
         if (action == MotionEvent.ACTION_DOWN) elsewhere.clear()
         if (action == MotionEvent.ACTION_CANCEL) cancel()
-        if (action == MotionEvent.ACTION_POINTER_DOWN && event.getY(event.actionIndex) > height - covered)
+        if (action == MotionEvent.ACTION_POINTER_DOWN && (!lands || event.getY(event.actionIndex) > height - covered))
             elsewhere += event.getPointerId(event.actionIndex)
         val lifted = when (action) {
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> event.actionIndex..event.actionIndex
@@ -242,7 +270,11 @@ class RemoteView(context: Context, private val model: Model, private val remote:
     private fun isMouse(event: MotionEvent) = event.isFromSource(InputDevice.SOURCE_MOUSE) &&
         (Build.VERSION.SDK_INT < 34 || event.classification < MotionEvent.CLASSIFICATION_TWO_FINGER_SWIPE)
 
+    /** When the mouse was last on the picture itself. */
+    private var mouseAt = 0L
+
     private fun mouse(event: MotionEvent): Boolean {
+        if (event.actionMasked != MotionEvent.ACTION_HOVER_EXIT) mouseAt = event.eventTime
         val inside = viewport.contains(Point(event.x, event.y))
         // Beside the picture the PC's pointer waits at the edge.
         if (viewport.width > 0) out.move(event.eventTime, viewport.pcX(event.x), viewport.pcY(event.y))
@@ -272,7 +304,8 @@ class RemoteView(context: Context, private val model: Model, private val remote:
     }
 
     override fun onResolvePointerIcon(event: MotionEvent, pointerIndex: Int): PointerIcon? =
-        if (remote.shape != null && viewport.contains(Point(event.x, event.y)))
+        // Android asks right after the same event, also if the mouse is on something above the picture.
+        if (remote.shape != null && event.eventTime == mouseAt && viewport.contains(Point(event.x, event.y)))
             PointerIcon.getSystemIcon(context, PointerIcon.TYPE_NULL) // The one of the PC is there.
         else super.onResolvePointerIcon(event, pointerIndex)
 

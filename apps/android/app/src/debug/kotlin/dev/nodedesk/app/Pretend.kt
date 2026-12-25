@@ -140,11 +140,25 @@ object Pretend : Engine {
 
     override fun remove(id: String) = change(id) { all -> all.filter { it.id != id } }
 
+    /** The one that has no answer yet. */
+    private var changing: String? = null
+
+    override fun cancelChange() {
+        log("cancelChange")
+        thread.post {
+            changing?.let { say("changed", "id" to it, "problem" to "cancelled") }
+            changing = null
+        }
+    }
+
     private fun change(id: String, how: (List<Device>) -> List<Device>) {
         log("change $id")
+        thread.post { changing = id }
         after(1200) {
+            if (changing != id || next == "never") return@after
+            changing = null
             if (next == "ok") enter(how(devices))
-            if (next != "never") say("changed", "id" to id, "problem" to if (next == "ok") JSONObject.NULL else next)
+            say("changed", "id" to id, "problem" to if (next == "ok") JSONObject.NULL else next)
         }
     }
 

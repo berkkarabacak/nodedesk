@@ -4,11 +4,14 @@ use crate::store::Store;
 use ndk_sys as sys;
 use std::ffi::c_void;
 use std::ptr::{null_mut, NonNull};
-use std::sync::atomic::{AtomicPtr, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicPtr, Ordering::Relaxed};
 
 /// What the loudspeaker plays next. It is never freed, because some versions of
 /// Android ask for a little more sound after the loudspeaker was closed.
 pub static STORE: Store = Store::new();
+
+/// The person wants to hear nothing.
+pub static MUTE: AtomicBool = AtomicBool::new(false);
 
 /// The loudspeaker that is gone because something was plugged in or out.
 static GONE: AtomicPtr<sys::AAudioStream> = AtomicPtr::new(null_mut());
@@ -24,7 +27,11 @@ pub struct Speaker {
 /// Android calls this on a thread of its own whenever it needs more sound.
 unsafe extern "C" fn fill(_: *mut sys::AAudioStream, _: *mut c_void, sound: *mut c_void, frames: i32) -> i32 {
     // SAFETY: the loudspeaker was opened with two samples of 16 bits per frame.
-    STORE.take(std::slice::from_raw_parts_mut(sound.cast(), frames.max(0) as usize * 2));
+    let sound = std::slice::from_raw_parts_mut(sound.cast(), frames.max(0) as usize * 2);
+    STORE.take(sound);
+    if MUTE.load(Relaxed) {
+        sound.fill(0);
+    }
     sys::AAUDIO_CALLBACK_RESULT_CONTINUE as i32
 }
 

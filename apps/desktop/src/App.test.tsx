@@ -321,6 +321,34 @@ describe('The other devices', () => {
     expect(screen.getByRole('heading', { name: 'Your devices' })).toHaveFocus()
   })
 
+  it('stay as they are when somebody cancels a change that is not done yet', async () => {
+    const { user, asked, answers } = await show()
+    let refuse = (_: string) => {}
+    answers.device_rename = answers.device_remove = () => new Promise((_, no) => { refuse = no })
+    answers.device_cancel = () => refuse('That did not work. Try again in a moment.')
+    await user.click(button('Rename or remove My phone'))
+    await user.type(screen.getByRole('textbox', { name: 'Name on all your devices' }), 'Mine{Enter}')
+    expect(await screen.findByRole('button', { name: 'Saving…' })).toBeVisible()
+    expect(button('Remove')).toBeDisabled()
+    await user.click(button('Cancel'))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(asked('device_cancel')).toHaveLength(1)
+
+    await user.click(button('Rename or remove My phone'))
+    await user.click(button('Remove'))
+    await user.click(button('Remove'))
+    expect(await screen.findByRole('button', { name: 'Removing…' })).toBeVisible()
+    await user.click(button('Keep'))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(asked('device_cancel')).toHaveLength(2)
+    expect(rows()[1]).toBe('My phoneUsed today')
+
+    // Nothing has begun, so there is nothing to stop.
+    await user.click(button('Rename or remove My phone'))
+    await user.click(button('Cancel'))
+    expect(asked('device_cancel')).toHaveLength(2)
+  })
+
   it('take their questions with them when they are removed elsewhere', async () => {
     const { user, change } = await show()
     await user.click(button('Rename or remove My phone'))

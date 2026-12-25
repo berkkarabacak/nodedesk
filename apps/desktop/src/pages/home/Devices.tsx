@@ -86,15 +86,22 @@ function Edit({ device: { id, name }, onClose }: { device: Device; onClose: () =
   const [text, setText] = useState(name)
   const [leaving, setLeaving] = useState(false)
 
+  // Whoever cancels does not want it any more. If Google has heard of it already, the list shows that.
+  const stop = () => void others.cancel().catch(() => {})
+  function close() {
+    if (busy) stop()
+    onClose()
+  }
+
   if (leaving) {
     const [title, words] = removing(name)
-    return <Question key="remove" title={title} text={words} no="Keep" yes="Remove" doing="Removing…" action={() => others.remove(id)} onClose={onClose} />
+    return <Question key="remove" title={title} text={words} no="Keep" yes="Remove" doing="Removing…" action={() => others.remove(id)} stop={stop} onClose={onClose} />
   }
   async function save() {
     if (text.trim() === name || await attempt(() => others.rename(id, text.trim()))) onClose()
   }
   return (
-    <Dialog key="rename" title={name} onClose={onClose}>
+    <Dialog key="rename" title={name} onClose={close}>
       <form onSubmit={event => { event.preventDefault(); void save() }}>
         <label className="mt-4 block text-quiet">
           Name on all your devices
@@ -107,8 +114,8 @@ function Edit({ device: { id, name }, onClose }: { device: Device; onClose: () =
           {problem || 'Leave it empty for its own name.'}
         </p>
         <div className="mt-5 flex flex-wrap justify-end gap-2">
-          <Button look="text" onClick={() => setLeaving(true)} className="-ml-3.5 mr-auto !text-fail">Remove</Button>
-          <Button onClick={onClose}>Cancel</Button>
+          <Button look="text" disabled={busy} onClick={() => setLeaving(true)} className="-ml-3.5 mr-auto !text-fail">Remove</Button>
+          <Button onClick={close}>Cancel</Button>
           <Button look="main" type="submit" busy={busy} className="w-24">{busy ? 'Saving…' : 'Save'}</Button>
         </div>
       </form>

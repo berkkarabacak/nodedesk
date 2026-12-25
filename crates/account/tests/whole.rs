@@ -162,6 +162,32 @@ async fn names_are_changed_for_everybody() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_change_that_google_has_not_heard_of_can_be_stopped() {
+    let (one, two) = (Folder::new(), Folder::new());
+    let google = Server::start(0).await.unwrap();
+    let a = google.sign_in(&one.0, pc('a'), ANN).await;
+    let _b = google.sign_in(&two.0, phone('b'), ANN).await;
+    assert!(a.finds(&id('b')).await);
+    let before = google.entries(ANN);
+    let change = a.remove(&id('b'));
+    a.stop_changes();
+    assert_eq!(change.await, Err(Problem::Cancelled), "stopped before it began");
+    assert_eq!(a.rename(&id('b'), "").await, Ok(()), "the next one goes on");
+    google.fault(Fault::Silent);
+    for remove in [false, true] {
+        let change = tokio::spawn(if remove { a.remove(&id('b')) } else { a.rename(&id('b'), "Mine") });
+        sleep(Duration::from_millis(200)).await;
+        assert!(!change.is_finished());
+        a.stop_changes();
+        assert_eq!(timeout(Duration::from_secs(1), change).await.unwrap().unwrap(), Err(Problem::Cancelled));
+    }
+    google.fault(Fault::None);
+    sleep(Duration::from_millis(200)).await;
+    assert_eq!(google.entries(ANN), before);
+    assert_eq!(names(&a), ["Phone b"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn whoever_is_removed_or_leaves_is_gone_for_everybody() {
     let (one, two, three) = (Folder::new(), Folder::new(), Folder::new());
     let google = Server::start(0).await.unwrap();
