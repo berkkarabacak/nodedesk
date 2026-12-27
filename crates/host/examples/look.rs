@@ -90,7 +90,7 @@ async fn speak(viewer: &Viewer, wav: &[u8]) -> Fallible<()> {
     let rate = wav.get(24..28).ok_or("this is no WAV file")?;
     let rate = u32::from_le_bytes(rate.try_into()?);
     let begin = wav.windows(4).position(|four| four == b"data").ok_or("this WAV file is empty")? + 8;
-    let samples: Vec<i16> = wav[begin..].chunks_exact(2).map(|s| i16::from_le_bytes([s[0], s[1]])).collect();
+    let samples: Vec<i16> = wav[begin..].as_chunks().0.iter().map(|two| i16::from_le_bytes(*two)).collect();
     let voice = viewer.speak(rate);
     let mut clock = tokio::time::interval(Duration::from_millis(20));
     for part in samples.chunks(rate as usize / 50) {
