@@ -82,6 +82,7 @@ pub fn show(app: &AppHandle, status: &Status) -> bool {
 
 fn tip(status: &Status) -> String {
     match status.guest() {
+        Some(guest) if status.host.microphone => format!("{guest} is connected, its microphone is on"),
         Some(guest) => format!("{guest} is connected to this PC"),
         None if status.account.state != State::In => "NodeDesk: not signed in".into(),
         None if !status.host.access => "NodeDesk: connections are turned off".into(),
@@ -123,6 +124,8 @@ mod tests {
     #[test]
     fn the_tip_says_what_matters_most() {
         let mut now = status();
+        assert_eq!(tip(&now), "My phone is connected, its microphone is on");
+        now.host.microphone = false;
         assert_eq!(tip(&now), "My phone is connected to this PC");
         now.host.connected = None;
         assert_eq!(tip(&now), "NodeDesk");

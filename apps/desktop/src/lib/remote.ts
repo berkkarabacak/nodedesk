@@ -38,6 +38,8 @@ export type Remote = {
   devices: Device[]
   /** The id of the device that controls this PC now. */
   connected: string | null
+  /** The programs on this PC hear the microphone of that device in place of the PC's own. */
+  microphone: boolean
   keepAwake: boolean
   startWithWindows: boolean
   /** Plugged in, closing the lid still puts this PC to sleep. */

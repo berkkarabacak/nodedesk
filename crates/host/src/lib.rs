@@ -11,6 +11,7 @@ mod place;
 mod serve;
 mod settings;
 mod show;
+mod voice;
 
 pub use nodedesk_helper as helper;
 
@@ -23,7 +24,7 @@ use serde::Serialize;
 use settings::Settings;
 use std::collections::VecDeque;
 use std::path::Path;
-use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 use tokio::sync::{oneshot, watch, Semaphore};
@@ -50,6 +51,8 @@ pub struct Status {
     pub online: bool,
     /// The device that is connected now.
     pub connected: Option<String>,
+    /// The programs on this PC hear the microphone of that device in place of the own one.
+    pub microphone: bool,
 }
 
 /// Writes one line into the log file. Lines never contain addresses, keys, text or names.
@@ -80,6 +83,7 @@ struct Inner {
     helper: Helper,
     settings: Settings,
     connected: Mutex<Option<String>>,
+    microphone: AtomicBool,
     /// The last connection of this device was ended here, so it must be asked for again.
     sent_away: Mutex<Option<String>>,
     /// The places for devices that are not in the list.
@@ -123,6 +127,7 @@ impl Host {
             helper: Helper::start(move |line| lines.say(line)),
             settings: Settings::open(&folder.join("devices.json")),
             connected: Mutex::new(None),
+            microphone: AtomicBool::new(false),
             sent_away: Mutex::new(None),
             strangers: Semaphore::new(STRANGERS),
             online: Mutex::new(false),
@@ -142,6 +147,7 @@ impl Host {
             access: self.0.settings.access(),
             online: *hold(&self.0.online),
             connected: hold(&self.0.connected).clone(),
+            microphone: self.0.microphone.load(Relaxed),
         }
     }
 
@@ -337,12 +343,20 @@ impl Host {
             // Saving takes a moment that the first picture should not wait for.
             tokio::task::spawn_blocking(move || known.0.account.used(&id));
             let Inner { desk, log, helper, account, .. } = &*host.0;
-            serve::serve(desk, log, helper, &account.name(), &line, hello, (out, inn)).await;
+            let listener = host.clone();
+            let heard = move |yes| {
+                if listener.0.turn.load(Relaxed) == turn {
+                    listener.0.microphone.store(yes, Relaxed);
+                    listener.tell();
+                }
+            };
+            serve::serve(desk, log, helper, &account.name(), &line, hello, (out, inn), heard).await;
             line.end(End::Closed);
             host.0.log.say(&format!("Disconnected: {}", line.fate()));
             if host.0.turn.load(Relaxed) == turn {
                 host.0.desk.awake(host.0.settings.awake(), false);
                 *hold(&host.0.connected) = None;
+                host.0.microphone.store(false, Relaxed);
                 host.tell();
             }
         });

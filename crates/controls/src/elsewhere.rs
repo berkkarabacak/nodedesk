@@ -128,3 +128,31 @@ pub mod sound {
         }
     }
 }
+
+pub mod voice {
+    use std::path::Path;
+
+    pub struct Voice {
+        _here: std::marker::PhantomData<*const ()>,
+    }
+
+    impl Voice {
+        pub fn open(_rate: u32, _file: &Path) -> Result<Self, String> {
+            Err("not supported here".into())
+        }
+
+        pub fn play(&mut self, _samples: &[i16]) -> Result<(), String> {
+            Ok(())
+        }
+    }
+
+    pub fn available() -> bool {
+        false
+    }
+
+    pub fn mend(_file: &Path) {}
+
+    pub fn keeper() -> bool {
+        false
+    }
+}

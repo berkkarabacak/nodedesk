@@ -4,7 +4,7 @@
 use iroh::address_lookup::memory::MemoryLookup;
 use nodedesk_account::pretend::{Fault, Server};
 use nodedesk_account::{Account, Me, State};
-use nodedesk_host::desk::{Desk, Hands, Screen, Sound};
+use nodedesk_host::desk::{Desk, Hands, Screen, Sound, Voice};
 use nodedesk_host::helper::{pretend, Service, MODELS};
 use nodedesk_host::{Host, Log, Status};
 use nodedesk_link::{new_key, ConnectError, Link, Net, Reader, Session, Writer};
@@ -14,6 +14,7 @@ use nodedesk_wire::files::{Landing, Source, Target};
 use nodedesk_wire::{
     frame, parse, Button, Display, End, FileHead, FileInfo, Input, News, Picture, Quality, SoundFormat, SoundPacket,
     Order as Task, ToHost, ToViewer, Trouble, FILES, VERSION,
+    VOICE,
 };
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -58,6 +59,14 @@ struct Pretend {
     released: AtomicU32,
     awake: Mutex<Vec<(bool, bool)>>,
     opened: Mutex<Vec<Opened>>,
+    /// The PC has no virtual microphone.
+    deaf: AtomicBool,
+    /// The virtual microphone stops working.
+    broken: AtomicBool,
+    /// What the programs hear: the samples per second and the samples of each time that the microphone was on.
+    heard: Mutex<Vec<(u32, Vec<i16>)>>,
+    /// So many voices are open at the moment.
+    voices: AtomicU32,
     /// Every picture for the helper.
     stills: Mutex<Vec<(u32, Option<Part>)>>,
 }
@@ -155,6 +164,19 @@ impl Desk for PretendDesk {
 
     fn sound(&self) -> Result<Box<dyn Sound>, String> {
         Ok(Box::new(PretendSound))
+    }
+
+    fn microphone(&self) -> bool {
+        !self.0.deaf.load(SeqCst)
+    }
+
+    fn voice(&self, rate: u32) -> Result<Box<dyn Voice>, String> {
+        if self.0.broken.load(SeqCst) {
+            return Err("broken".into());
+        }
+        assert_eq!(self.0.voices.fetch_add(1, SeqCst), 0, "only one at a time");
+        self.0.heard.lock().unwrap().push((rate, vec![]));
+        Ok(Box::new(PretendVoice(self.0.clone())))
     }
 
     fn locked(&self) -> bool {
@@ -262,6 +284,24 @@ impl Hands for PretendHands {
 
     fn release(&mut self) {
         self.0.released.fetch_add(1, SeqCst);
+    }
+}
+
+struct PretendVoice(Arc<Pretend>);
+
+impl Voice for PretendVoice {
+    fn play(&mut self, samples: &[i16]) -> Result<(), String> {
+        if self.0.broken.load(SeqCst) {
+            return Err("broken".into());
+        }
+        self.0.heard.lock().unwrap().last_mut().unwrap().1.extend_from_slice(samples);
+        Ok(())
+    }
+}
+
+impl Drop for PretendVoice {
+    fn drop(&mut self) {
+        self.0.voices.fetch_sub(1, SeqCst);
     }
 }
 
@@ -1138,7 +1178,7 @@ async fn the_phone_leaves_a_connection_that_went_deaf() {
     let (session, out, inn) = deaf.accept().await.unwrap().knock().await.unwrap().welcome().await.unwrap();
     let mut pc = Bare { session, out, inn };
     assert!(matches!(pc.hear().await, ToHost::Hello { again: false, .. }));
-    pc.out.send(&frame(&ToViewer::Welcome { version: VERSION, name: "PC".into(), displays: vec![], display: 1, files: false })).await.unwrap();
+    pc.out.send(&frame(&ToViewer::Welcome { version: VERSION, name: "PC".into(), displays: vec![], display: 1, files: false, microphone: false })).await.unwrap();
     phone.link("connected").await;
     let begun = Instant::now();
     phone.viewer.send(input(Input::Release));
@@ -1646,6 +1686,118 @@ async fn a_hostile_phone_cannot_leave_downloads_or_fetch_what_was_not_offered() 
     assert_eq!(head, FileHead { id: 22, name: "open.txt".into(), size: 4 });
 }
 
+/// The programs on the PC hear the microphone of the phone, or not.
+async fn hears(pc: &Pc, yes: bool) {
+    until(&format!("microphone {yes}"), || {
+        let shown = pc.host.status().microphone == yes && pc.latest.lock().unwrap().as_ref()?.microphone == yes;
+        (shown && pc.pretend.voices.load(SeqCst) == u32::from(yes)).then_some(())
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn programs_on_the_pc_hear_the_microphone_of_the_phone() {
+    let world = World::new().await;
+    let (pc, mut phone) = world.both().await;
+    // Without a connection nobody listens.
+    let voice = phone.viewer.speak(16_000);
+    until("nobody listens", || (!voice.say(&[1])).then_some(())).await;
+    phone.connect(&pc);
+    assert_eq!(phone.message("welcome").await["microphone"], true);
+    phone.picture().await;
+    hears(&pc, false).await;
+
+    // A file that takes long does not hold it up.
+    pc.pretend.downloads.slow(true);
+    phone.viewer.give(vec![Source::at(&files(&world, "phone", &[("long.bin", &[7; 4_000_000])])[0]).unwrap()]);
+    phone.wait("a file on its way", |seen| matches!(seen, Seen::Event(e) if e["e"] == "files").then_some(())).await;
+    let voice = phone.viewer.speak(16_000);
+    assert_eq!(phone.message("microphone").await["on"], true);
+    hears(&pc, true).await;
+    let said: Vec<i16> = (0..3200).map(|n| n - 1600).collect();
+    for part in said.chunks(320) {
+        assert!(voice.say(part));
+        sleep(Duration::from_millis(20)).await;
+    }
+    until("all that was said", || (pc.pretend.heard.lock().unwrap()[0] == (16_000, said.clone())).then_some(())).await;
+    pc.pretend.downloads.slow(false);
+
+    // The next one takes the place of the first one.
+    let next = phone.viewer.speak(48_000);
+    until("the first one is over", || (!voice.say(&[1])).then_some(())).await;
+    until("the next one", || (pc.pretend.heard.lock().unwrap().len() == 2).then_some(())).await;
+    drop(voice);
+    assert!(next.say(&[5]));
+    until("the next words", || (pc.pretend.heard.lock().unwrap()[1] == (48_000, vec![5])).then_some(())).await;
+    hears(&pc, true).await;
+    drop(next);
+    hears(&pc, false).await;
+
+    // Nobody looks at the phone any more.
+    let voice = phone.viewer.speak(16_000);
+    hears(&pc, true).await;
+    phone.viewer.send(ToHost::Pause { on: true });
+    hears(&pc, false).await;
+    until("the phone knows", || (!voice.say(&[1])).then_some(())).await;
+    until("it stays off", || (!phone.viewer.speak(16_000).say(&[1])).then_some(())).await;
+    phone.viewer.send(ToHost::Pause { on: false });
+
+    // The virtual microphone goes away, and then it does not even open.
+    let voice = phone.viewer.speak(16_000);
+    hears(&pc, true).await;
+    phone.listen(Duration::from_millis(200)).await;
+    pc.pretend.broken.store(true, SeqCst);
+    assert_eq!(phone.message("microphone").await["on"], false);
+    hears(&pc, false).await;
+    until("the phone knows", || (!voice.say(&[1])).then_some(())).await;
+    let voice = phone.viewer.speak(16_000);
+    assert_eq!(phone.message("microphone").await["on"], false);
+    until("the phone knows", || (!voice.say(&[1])).then_some(())).await;
+    pc.pretend.broken.store(false, SeqCst);
+
+    // It ends with the connection, and the next one begins without it.
+    let voice = phone.viewer.speak(16_000);
+    hears(&pc, true).await;
+    pc.host.end_session().await;
+    hears(&pc, false).await;
+    phone.link("ended").await;
+    assert!(!voice.say(&[1]));
+    pc.pretend.deaf.store(true, SeqCst);
+    phone.connect(&pc);
+    assert_eq!(phone.message("welcome").await.get("microphone"), None);
+    let voice = phone.viewer.speak(16_000);
+    until("this PC cannot", || (!voice.say(&[1])).then_some(())).await;
+    hears(&pc, false).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_damaged_voice_harms_nobody() {
+    let world = World::new().await;
+    let (pc, phone) = world.both().await;
+    let mut bare = phone.greet(&pc, false).await;
+    assert!(bare.welcomed().await);
+    let format = |rate, channels, config: &str| frame(&SoundFormat { rate, channels, config: config.into() });
+    let bad = [frame(&"nonsense"), format(0, 1, ""), format(u32::MAX, 1, ""), format(16_000, 2, ""), format(16_000, 1, "EZA=")];
+    for head in bad {
+        let mut stream = bare.session.open(VOICE).await.unwrap();
+        stream.send(&head).await.unwrap();
+        stream.send(&SoundPacket::plain(1, &[1; 320]).to_bytes()).await.ok();
+    }
+    // A good beginning, and then a piece without a time and one that is far too long.
+    for piece in [vec![0, 0, 0, 1, 9], SoundPacket::plain(1, &[1; 48_000]).to_bytes()] {
+        let mut stream = bare.session.open(VOICE).await.unwrap();
+        stream.send(&format(16_000, 1, "")).await.unwrap();
+        let count = pc.pretend.heard.lock().unwrap().len();
+        until("it is on", || (pc.pretend.heard.lock().unwrap().len() > count).then_some(())).await;
+        stream.send(&piece).await.unwrap();
+        hears(&pc, false).await;
+    }
+    assert!(pc.pretend.heard.lock().unwrap().iter().all(|(_, samples)| samples.is_empty()));
+    let mut stream = bare.session.open(VOICE).await.unwrap();
+    stream.send(&[format(8_000, 1, ""), SoundPacket::plain(1, &[3, -3]).to_bytes()].concat()).await.unwrap();
+    until("a good one", || (pc.pretend.heard.lock().unwrap().last() == Some(&(8_000, vec![3, -3]))).then_some(())).await;
+}
+
 /// Connects the phone to a PC that only says what the test tells it to. The link has to stay.
 async fn bare_pc(world: &World, phone: &mut Phone, files: bool) -> (Link, Bare) {
     let link = world.device().await;
@@ -1653,7 +1805,7 @@ async fn bare_pc(world: &World, phone: &mut Phone, files: bool) -> (Link, Bare) 
     let (session, out, inn) = link.accept().await.unwrap().knock().await.unwrap().welcome().await.unwrap();
     let mut pc = Bare { session, out, inn };
     assert!(matches!(pc.hear().await, ToHost::Hello { files: true, .. }));
-    let welcome = ToViewer::Welcome { version: VERSION, name: "PC".into(), displays: vec![], display: 1, files };
+    let welcome = ToViewer::Welcome { version: VERSION, name: "PC".into(), displays: vec![], display: 1, files, microphone: false };
     pc.out.send(&frame(&welcome)).await.unwrap();
     phone.message("welcome").await;
     (link, pc)

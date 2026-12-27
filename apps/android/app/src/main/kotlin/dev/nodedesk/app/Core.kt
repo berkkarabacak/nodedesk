@@ -26,6 +26,9 @@ interface Engine {
     fun sendFiles(names: Array<String>, sizes: LongArray, files: IntArray)
     fun saveFiles(offer: Int)
     fun cancelFiles(job: String)
+
+    /** The PC hears the microphone of this phone, or not. If that ends for another reason, a message says so. */
+    fun microphone(on: Boolean)
     fun disconnect()
     /** The phone is on another network or has one again. If `other` is false, something about the one it had is different. */
     fun networkChanged(other: Boolean)
@@ -84,6 +87,7 @@ object Core : Engine {
     external override fun sendFiles(names: Array<String>, sizes: LongArray, files: IntArray)
     external override fun saveFiles(offer: Int)
     external override fun cancelFiles(job: String)
+    external override fun microphone(on: Boolean)
     external override fun disconnect()
     external override fun networkChanged(other: Boolean)
 }

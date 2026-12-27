@@ -79,7 +79,7 @@ private enum class Part { Main, Quality, Screens }
 @Composable
 fun Toolbar(
     model: Model, remote: Remote, view: RemoteView, open: Boolean, modifier: Modifier, show: (Boolean) -> Unit,
-    choose: () -> Unit, help: () -> Unit,
+    choose: () -> Unit, speak: () -> Unit, help: () -> Unit,
 ) = BoxWithConstraints(modifier.fillMaxSize().padding(8.dp)) {
     val lying = maxWidth > maxHeight
     val right = model.choices.buttonRight
@@ -96,7 +96,7 @@ fun Toolbar(
     val corner = if (!lying) Alignment.BottomCenter else if (right) Alignment.CenterEnd else Alignment.CenterStart
     AnimatedVisibility(open, Modifier.align(corner), enter = fadeIn() + scaleIn(initialScale = 0.95f), exit = fadeOut() + scaleOut(targetScale = 0.95f)) {
         Box {
-            Panel(model, remote, view, width, columns, { show(false) }, choose, help)
+            Panel(model, remote, view, width, columns, { show(false) }, choose, speak, help)
             // While it fades away it takes no more taps, and lets none through to the PC.
             if (!open) Box(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures {} })
         }
@@ -155,7 +155,8 @@ private fun RoundButton(choices: Choices, view: RemoteView, width: Int, height: 
 
 @Composable
 private fun Panel(
-    model: Model, remote: Remote, view: RemoteView, width: Dp, columns: Int, close: () -> Unit, choose: () -> Unit, help: () -> Unit,
+    model: Model, remote: Remote, view: RemoteView, width: Dp, columns: Int, close: () -> Unit,
+    choose: () -> Unit, speak: () -> Unit, help: () -> Unit,
 ) {
     var part by remember { mutableStateOf(Part.Main) }
     val patience = LocalAccessibilityManager.current?.calculateRecommendedTimeoutMillis(10_000, containsControls = true) ?: 10_000
@@ -174,7 +175,7 @@ private fun Panel(
     Surface(Modifier.widthIn(max = width).fillMaxWidth().then(fingers), Corners, Card, border = Edge) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(8.dp)) {
             when (part) {
-                Part.Main -> Main(model, remote, view, columns, close, choose, help) { part = it }
+                Part.Main -> Main(model, remote, view, columns, close, choose, speak, help) { part = it }
                 Part.Quality -> {
                     Head(R.string.quality) { part = Part.Main }
                     for (level in Quality.entries) {
@@ -207,8 +208,8 @@ private fun Panel(
 
 @Composable
 private fun Main(
-    model: Model, remote: Remote, view: RemoteView, room: Int, close: () -> Unit, choose: () -> Unit, help: () -> Unit,
-    turn: (Part) -> Unit,
+    model: Model, remote: Remote, view: RemoteView, room: Int, close: () -> Unit, choose: () -> Unit,
+    speak: () -> Unit, help: () -> Unit, turn: (Part) -> Unit,
 ) {
     val context = LocalContext.current
     val choices = model.choices
@@ -246,6 +247,14 @@ private fun Main(
         add { ToolTile(R.drawable.ic_paste, R.string.paste, it) { close(); model.notice = paste(context, model, view) } }
         if (remote.files) add { ToolTile(R.drawable.ic_files, R.string.files, it) { close(); choose() } }
         if (remote.helper != null) add { ToolTile(R.drawable.ic_helper, R.string.helper, it) { close(); view.type(false); remote.helperOpen = true } }
+        if (remote.microphone) add {
+            val on = remote.mic != Mic.Off
+            val switch = it.toggleable(on, role = Role.Switch) { on ->
+                close()
+                if (on) speak() else model.microphone(false)
+            }
+            Tool(R.drawable.ic_speak, R.string.microphone, switch, if (on) Accent else Ink)
+        }
         add { ToolTile(R.drawable.ic_quality, R.string.quality, it) { turn(Part.Quality) } }
         if (remote.displays.size > 1) add { ToolTile(R.drawable.ic_screens, R.string.screens, it) { turn(Part.Screens) } }
         add {

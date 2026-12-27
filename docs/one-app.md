@@ -16,11 +16,11 @@ This page is the contract between the parts. Change it in the same commit as the
 | `crates/viewer` | What a viewer does on every platform: which PCs answer, connecting, coming back, events. |
 | `crates/host` | Lets the devices of the account in, one session at a time. |
 | `crates/screen` | Windows: reads a screen and encodes it with the PC's video hardware. |
-| `crates/controls` | Windows: pointer, keyboard, cursor, sound, clipboard, staying awake. |
+| `crates/controls` | Windows: pointer, keyboard, cursor, sound, microphone, clipboard, staying awake. |
 | `crates/admin` | Optional: a small program that passes clicks and keys on to programs that run as administrator. |
 | `crates/helper` | An AI that uses the host as the person asks it to, while they watch. |
 | `apps/desktop` | The PC app: window, tray, settings, and a viewer for other PCs. |
-| `apps/android/core` | The phone app's Rust half: `crates/viewer` plus video decoder and sound. |
+| `apps/android/core` | The phone app's Rust half: `crates/viewer` plus video decoder, sound and microphone. |
 | `apps/android/app` | The phone app's Kotlin half: screens, touch, keyboard. |
 
 There is no Cargo workspace. Every folder builds on its own with path dependencies. `crates/host/tests/whole.rs` connects a real viewer to a real host around a pretended PC, both signed in to a pretended Google, and shows how everything fits together.
@@ -149,6 +149,7 @@ external fun send(message: String)                                            //
 external fun sendFiles(names: Array<String>, sizes: LongArray, files: IntArray)  // open files as detached descriptors. The core closes them
 external fun saveFiles(offer: Int)                                            // everything in this offer of the PC
 external fun cancelFiles(job: String)                                         // send or save
+external fun microphone(on: Boolean)                                         // the PC hears this phone. Off again with every new connection
 external fun disconnect()
 external fun networkChanged(other: Boolean)                                   // the default network of Android is another one now or came back. false: something about it is different
 ```
@@ -188,7 +189,7 @@ Events are JSON objects with the field `e`:
 | `account` | `state`: `out`, `opening`, `in`; `email` or null; `problem`: null, `noInternet`, `cancelled`, `ended`, `removed`, `unavailable` (this copy of NodeDesk cannot sign in), `full` (the account has no space left), `failed`; `name`: what the others call this device; `devices`: the others, last used first: `id`, `name`, `platform`, `used` (unix seconds or null), `here`: `yes`, `off`, `no` or null while it is not known, also because this device has no internet connection. Comes after `listen`, after every change, and when an attempt to sign in ends, also if everything is as it was before |
 | `changed` | the answer to `rename` and `remove`: `id`, `problem`: null, or one of those above. The app has sentences for `noInternet` and `full`, everything else is `failed`. `cancelled` answers a change that `cancelChange` ended: what Google has not heard by then does not happen. If it has, the list shows it soon |
 | `link` | `state`: `connecting`, `connected`, `reconnecting`, `ended`; for `ended` also `why`: `closed`, `unreachable`, `noInternet`, `removed`, `oldVersion`, `off`, `replaced`, `endedThere` |
-| `message` | `message`: a wire `ToViewer` message: `welcome`, `picture`, `displays`, `screen`, `cursor`, `cursorShape`, `clipboard`, `files`, `admin`, `helper`, `helperLine` |
+| `message` | `message`: a wire `ToViewer` message: `welcome`, `picture`, `displays`, `screen`, `cursor`, `cursorShape`, `clipboard`, `files`, `admin`, `helper`, `helperLine`, `microphone` |
 | `files` | what happens with files, several times a second while they move: `job`: `send` or `save`; `state`: `moving`, `done`, `failed`; `name` of the present file, or of the one that failed; `nth` of `count`; `bytes` of `size`, both for all files together; for `failed` also `why`: `cancelled`, `full`, `gone`, `changed`, `lost`, `failed` |
 | `stats` | once a second: `fps`, `ms` (time to the PC and back), `direct`, `kbps` |
 
@@ -211,6 +212,7 @@ type Remote = {
     here: 'yes' | 'off' | 'no' | null                      // only for PCs. null while it is not known
   }[]
   connected: string | null                                 // the id of the device that controls this PC now
+  microphone: boolean                                      // the programs here hear the microphone of that device
   keepAwake: boolean; startWithWindows: boolean
   lidSleeps: boolean                                       // plugged in, closing the lid still puts this PC to sleep
 }
@@ -287,6 +289,11 @@ Both apps use these sentences, so that phone and PC say the same. `{pc}` is the 
 | `screen: off` | {pc} has no screen to show right now. If it is a laptop with a closed lid, open the lid or connect a monitor. Trying again… |
 | `admin` | Windows does not let NodeDesk click or type in this window, because its program runs as administrator. You can change that in NodeDesk on the PC, under Settings. |
 | `admin: all` | Windows does not let NodeDesk click or type while a program that runs as administrator is in front. Someone at the PC has to close it. |
+| `microphone: on`, phone | Programs on the PC hear this phone now. |
+| `microphone: off`, phone | Your microphone is off. Programs on the PC that still listen hear the PC’s own microphone now. |
+| `microphone: failed`, phone | The microphone does not work at the moment. Try again. |
+| `microphone: not allowed`, phone | NodeDesk may not use the microphone. You can allow it in the settings of Android, under Apps. |
+| the microphone of a device is on, message of Windows | The microphone of {name} is on. Programs on this PC hear it in place of the PC's own microphone. |
 | `helper: off` | The helper is turned off on {pc}. Turn it on in NodeDesk there, under Settings. |
 | `helper: ready` | Say what you want done on {pc}. An AI does it while you watch. It can make mistakes: stop it at any time, or use {pc} yourself and it pauses. While it works, pictures of the whole screen go to the AI service. |
 | `helper: working` | Working… |
@@ -311,9 +318,11 @@ When Android itself reports no network, the phone says "This phone has no intern
 
 **Look.** Dark on both devices. Background `#09090b`, cards `#18181b`, lines `#27272a`, text `#fafafa`, quiet text `#a1a1aa`, one accent `#6ee7b7` with `#022c22` on it, warnings `#fcd34d`, errors `#fca5a5`. Corners 16. The PC uses Segoe UI, the phone its own font. The button for signing in follows the rules of Google and looks the same on both: white `#ffffff`, edge `#747775`, text `#1f1f1f`, the coloured letter in front of the text.
 
-**The PC app** has one main page. Signed out, it shows the button for signing in and one sentence. Signed in, it shows two things. First this PC: its name, whether the others can connect to it, and which device is connected now, with a button to end that. Then one list with the other devices of the account: name, whether it is there, and for PCs the button Connect. Each has a menu with Rename and Remove. The e-mail address of the account is on the page, signing out is in the settings. Settings hold the switches, and a page of their own for the helper, where the person puts in the key for the AI service. Next to the picture of another PC there is a place to talk to the helper there. Two extra tools stay because nothing needs to be installed for them: voice control, and opening Windows Remote Desktop. Closing the window leaves NodeDesk running next to the clock, because the phone could not connect otherwise. Removed in version 2: the account and private network, the separate streaming programs, internet support with its relay, the local network tools, and microphone forwarding.
+**The PC app** has one main page. Signed out, it shows the button for signing in and one sentence. Signed in, it shows two things. First this PC: its name, whether the others can connect to it, and which device is connected now, with a button to end that. Then one list with the other devices of the account: name, whether it is there, and for PCs the button Connect. Each has a menu with Rename and Remove. The e-mail address of the account is on the page, signing out is in the settings. Settings hold the switches, and a page of their own for the helper, where the person puts in the key for the AI service. Next to the picture of another PC there is a place to talk to the helper there. Two extra tools stay because nothing needs to be installed for them: voice control, and opening Windows Remote Desktop. Closing the window leaves NodeDesk running next to the clock, because the phone could not connect otherwise. Removed in version 2: the account and private network, the separate streaming programs, internet support with its relay, the local network tools, and sending the microphone of one PC to another.
 
 **Fingers.** Both ways to a right-click work in both modes: holding, and a tap with two fingers. The phone buzzes when the finger has rested long enough, and the click comes when it is lifted, because holding and then moving means something else: a drag on the picture, the pointer on the touchpad. What a finger slips on the way does not count. On the touchpad, a finger that lies there longer wants nothing. The pointer of the PC keeps one size on the phone, whatever its shape, and zooming in does not enlarge it.
+
+**The microphone of the phone.** The toolbar has the button only if the PC says in `welcome` that it can use it, and that needs a virtual sound cable: a playing end and a microphone of the same virtual device. NodeDesk plays the voice into the playing end, makes that microphone the usual one of Windows, and makes other programs silent that play into the cable. What was changed is in the file `microphone` in NodeDesk's folder until it is undone. If the person at the PC chooses another microphone meanwhile, it stays. The button is off with every new connection, when the app is left, and while the helper listens on the phone. As long as it is on, a sign stays on the picture, and a tap on it turns the microphone off. The code is in `crates/controls/src/voice.rs`.
 
 **The phone app** shows the same button first. Signed in, it has the list with the PCs, where a tap connects, and below them the other phones. Next to it there are the remote screen and a page about NodeDesk with the account and signing out. The toolbar of the remote screen has a button for the helper. It opens below the picture, or beside it when the phone lies, and the picture gets the rest. Instead of typing, people can speak: the phone's own page for that turns it into text, which can be changed before it is sent.
 

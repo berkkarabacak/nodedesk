@@ -33,7 +33,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
 @Composable
-fun Pages(model: Model?, choose: () -> Unit, listen: () -> Unit) = Box(Modifier.fillMaxSize().background(Background)) {
+fun Pages(model: Model?, choose: () -> Unit, listen: () -> Unit, speak: () -> Unit) = Box(Modifier.fillMaxSize().background(Background)) {
     if (model == null) {
         return@Box Text(
             stringResource(R.string.incomplete),
@@ -55,7 +55,7 @@ fun Pages(model: Model?, choose: () -> Unit, listen: () -> Unit) = Box(Modifier.
         when (page) {
             Page.Home -> if (account.state == AccountState.In) DevicesPage(model, account) else SignInPage(model, account)
             Page.About -> AboutPage(model, account)
-            Page.Remote -> model.remote?.let { key(it) { RemotePage(model, it, choose, listen) } }
+            Page.Remote -> model.remote?.let { key(it) { RemotePage(model, it, choose, listen, speak) } }
         }
     }
     val remote = model.remote

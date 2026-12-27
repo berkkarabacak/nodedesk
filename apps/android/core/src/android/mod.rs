@@ -1,7 +1,8 @@
 //! Everything that works only on a phone: the methods of
-//! `dev.nodedesk.app.Core`, the decoders and the loudspeaker.
+//! `dev.nodedesk.app.Core`, the decoders, the loudspeaker and the microphone.
 
 mod codec;
+mod mic;
 mod picture;
 mod shelf;
 mod sound;
@@ -18,9 +19,9 @@ use jni::sys::jint;
 use jni::{jni_sig, jni_str, Env, EnvUnowned, JavaVM, Outcome};
 use nodedesk_account::Google;
 use nodedesk_link::Net;
-use nodedesk_viewer::{Job, Stage, Viewer, Want};
+use nodedesk_viewer::{Event, Job, Stage, Viewer, Want};
 use nodedesk_wire::files::{clean, Source, Target};
-use nodedesk_wire::{parse, Picture, SoundFormat, SoundPacket, ToHost};
+use nodedesk_wire::{parse, Picture, SoundFormat, SoundPacket, ToHost, ToViewer};
 use picture::PictureDecoder;
 use shelf::Shelf;
 use std::fs::File;
@@ -52,6 +53,11 @@ static VIDEO: LazyLock<Sender<video::Order<Window>>> =
     LazyLock::new(|| worker("nodedesk-video", PICTURE_PRIORITY, |orders| video::run::<PictureDecoder>(&orders, tell)));
 static SOUND: LazyLock<Sender<sound::Order>> =
     LazyLock::new(|| worker("nodedesk-sound", SOUND_PRIORITY, |orders| sound::run(&orders)));
+/// Whether the PC should hear the person.
+static MIC: LazyLock<Sender<bool>> = LazyLock::new(|| {
+    let speak = |rate| VIEWER.get().map(|viewer| viewer.speak(rate));
+    worker("nodedesk-mic", SOUND_PRIORITY, move |orders| mic::run(&orders, speak, deaf))
+});
 
 /// Starts a thread that works on orders as long as the app runs.
 fn worker<T: Send + 'static>(name: &str, priority: i32, work: impl FnOnce(Receiver<T>) + Send + 'static) -> Sender<T> {
@@ -65,6 +71,15 @@ fn worker<T: Send + 'static>(name: &str, priority: i32, work: impl FnOnce(Receiv
         say("Android starts no more threads");
     }
     sender
+}
+
+/// The microphone does not work. The app hears that in the same way as from the PC.
+fn deaf() {
+    say("The microphone was turned off");
+    let message = ToViewer::Microphone { on: false };
+    if let (Some(events), Ok(json)) = (EVENTS.get(), serde_json::to_string(&Event::Message { message })) {
+        events.send(events::Order::Event(json)).ok();
+    }
 }
 
 /// Tells the PC what became of a picture.
@@ -86,6 +101,7 @@ impl Stage for Phone {
         if events::is_end(&json) {
             VIDEO.send(video::Order::Stop).ok();
             SOUND.send(sound::Order::Stop).ok();
+            MIC.send(false).ok();
         }
         if let Some(events) = EVENTS.get() {
             events.send(events::Order::Event(json)).ok();
@@ -296,6 +312,7 @@ extern "system" fn Java_dev_nodedesk_app_Core_connect<'l>(
         let [width, height] = [width, height].map(|edge| edge.max(SMALLEST) as u32);
         let want = Want { width, height, fps: fps.max(1) as u32, sound: sound != 0 };
         speaker::MUTE.store(!want.sound, Relaxed);
+        MIC.send(false).ok();
         app.connect(id.try_to_string(env)?, want);
         Ok(())
     });
@@ -381,6 +398,15 @@ extern "system" fn Java_dev_nodedesk_app_Core_cancelFiles<'l>(env: EnvUnowned<'l
             "save" => app.stop(Job::Save),
             _ => say("A call of the app was not understood"),
         }
+        Ok(())
+    });
+}
+
+/// `on` is a truth value, see `look`.
+#[no_mangle]
+extern "system" fn Java_dev_nodedesk_app_Core_microphone<'l>(env: EnvUnowned<'l>, _: JObject<'l>, on: u8) {
+    with_app(env, |_, _| {
+        MIC.send(on != 0).ok();
         Ok(())
     });
 }

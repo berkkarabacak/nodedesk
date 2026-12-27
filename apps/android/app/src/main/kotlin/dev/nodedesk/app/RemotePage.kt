@@ -11,10 +11,10 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
@@ -51,6 +52,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
@@ -62,6 +64,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -76,9 +79,14 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import kotlinx.coroutines.delay
 
+/** These take longer to read than the others. */
+private val longNotices = listOf(
+    R.string.notice_admin, R.string.notice_admin_all, R.string.notice_microphone_off, R.string.notice_microphone_refused,
+)
+
 /** The screen of the PC and everything that lies on it. */
 @Composable
-fun RemotePage(model: Model, remote: Remote, choose: () -> Unit, listen: () -> Unit) {
+fun RemotePage(model: Model, remote: Remote, choose: () -> Unit, listen: () -> Unit, speak: () -> Unit) {
     val context = LocalContext.current
     val view = remember { RemoteView(context, model, remote) }
     var toolbar by remember { mutableStateOf(false) }
@@ -118,8 +126,7 @@ fun RemotePage(model: Model, remote: Remote, choose: () -> Unit, listen: () -> U
         if (remote.link == LinkState.Connected) remote.speed = Speed.VerySlow
     }
     LaunchedEffect(model.notice) {
-        // These two are longer than the others.
-        delay(if (model.notice == R.string.notice_admin || model.notice == R.string.notice_admin_all) 7_000 else 3_000)
+        delay(if (model.notice in longNotices) 7_000 else 3_000)
         model.notice = null
     }
     BackHandler {
@@ -135,11 +142,6 @@ fun RemotePage(model: Model, remote: Remote, choose: () -> Unit, listen: () -> U
     }
 
     Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-        if (usable) when {
-            !model.online -> LinkLine(R.string.no_internet, Bad)
-            remote.speed == Speed.Slow -> LinkLine(R.string.slow, Warning)
-            remote.speed == Speed.VerySlow -> LinkLine(R.string.very_slow, Bad)
-        }
         Column(Modifier.align(Alignment.BottomCenter)) {
             if (view.typing) Unfinished(view.writer.unfinished)
             if (bar) HelperBar(model, remote, Modifier.align(Alignment.CenterHorizontally).onSizeChanged { room = it }.padding(8.dp))
@@ -156,11 +158,23 @@ fun RemotePage(model: Model, remote: Remote, choose: () -> Unit, listen: () -> U
     Box(Modifier.fillMaxSize().padding(end = with(LocalDensity.current) { beside.toDp() })) {
         if (usable) {
             val lift = with(LocalDensity.current) { (below + if (view.typing) row else 0).toDp() }
-            Toolbar(model, remote, view, toolbar, Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = lift), { toolbar = it }, choose) {
+            Toolbar(model, remote, view, toolbar, Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = lift), { toolbar = it }, choose, speak) {
                 toolbar = false
                 help = true
             }
         } else Cover(model, remote)
+        Row(
+            Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(8.dp),
+            Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+        ) {
+            if (usable) when {
+                !model.online -> LinkLine(R.string.no_internet, Bad)
+                remote.speed == Speed.Slow -> LinkLine(R.string.slow, Warning)
+                remote.speed == Speed.VerySlow -> LinkLine(R.string.very_slow, Bad)
+            }
+            // Also while the PC is locked: nobody may be heard without knowing it.
+            if (remote.mic != Mic.Off) MicSign { model.microphone(false) }
+        }
         FileBars(model, remote, if (model.notice == null) 56.dp else 112.dp)
     }
     if (help) Help(model.choices.touchpad) { help = false }
@@ -275,20 +289,32 @@ fun sentence(remote: Remote): Int = when (remote.link) {
 
 /** The PC has its tabs and fields there, so the words do not stay and taps go through. */
 @Composable
-private fun BoxScope.LinkLine(@StringRes text: Int, color: Color) {
+private fun LinkLine(@StringRes text: Int, color: Color) {
     var words by remember(text) { mutableStateOf(true) }
     LaunchedEffect(text) {
         delay(4_000)
         words = false
     }
     Row(
-        Modifier.align(Alignment.TopCenter).padding(8.dp).background(Card.copy(alpha = 0.9f), Corners).border(Edge, Corners)
+        Modifier.background(Card.copy(alpha = 0.9f), Corners).border(Edge, Corners)
             .padding(if (words) 12.dp else 6.dp, 6.dp),
         Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
     ) {
         Symbol(R.drawable.ic_quality, color, 16.dp, if (words) null else stringResource(text))
         if (words) Text(stringResource(text), color = color, style = MaterialTheme.typography.labelMedium)
     }
+}
+
+/** Stays as long as the PC hears this phone. A tap turns the microphone off. */
+@Composable
+private fun MicSign(off: () -> Unit) = Row(
+    Modifier.clip(Corners).background(Accent).clickable(onClickLabel = stringResource(R.string.microphone_turn_off), role = Role.Button, onClick = off)
+        .heightIn(min = 40.dp).padding(12.dp, 6.dp),
+    Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+) {
+    Symbol(R.drawable.ic_speak, OnAccent, 16.dp)
+    Text(stringResource(R.string.microphone_on), color = OnAccent, style = MaterialTheme.typography.labelMedium)
+    Symbol(R.drawable.ic_close, OnAccent, 16.dp)
 }
 
 /** Letters that wait to become Chinese or Japanese characters. */

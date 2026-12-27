@@ -34,6 +34,7 @@ private class FakeEngine(private val account: String) : Engine {
         call("sendFiles ${names.toList()} ${sizes.toList()} ${files.toList()}")
     override fun saveFiles(offer: Int) = call("saveFiles $offer")
     override fun cancelFiles(job: String) = call("cancelFiles $job")
+    override fun microphone(on: Boolean) = call("microphone $on")
     override fun disconnect() = call("disconnect")
     override fun networkChanged(other: Boolean) {}
     private fun call(what: String) { calls += what }
@@ -351,6 +352,79 @@ class ModelTest {
         assertTrue("it is not a choice for ever", Choices(saved).sound)
         model.sound(true)
         assertEquals(listOf(Say.sound(false), Say.sound(true)), engine.calls)
+    }
+
+    @Test
+    fun theMicrophoneIsOnOnlyWhileThePersonWantsItAndSeesThePc() {
+        fun usable(microphone: Boolean = true) {
+            link(LinkState.Connecting)
+            link(LinkState.Connected)
+            model.on(Event.Displays(emptyList(), 1, true, microphone))
+            model.on(Event.Picture(1920, 1080))
+            engine.calls.clear()
+        }
+        fun mic() = model.remote?.mic
+        fun turnOn() {
+            model.microphone(true)
+            model.on(Event.Microphone(true))
+            assertEquals(Mic.On, mic())
+            assertEquals(listOf("microphone true"), engine.calls)
+            assertEquals(R.string.notice_microphone_on, model.notice)
+            engine.calls.clear()
+        }
+        model.on(signedIn)
+        model.microphone(true)
+        model.connect("a")
+        model.microphone(true)
+        usable(microphone = false)
+        model.microphone(true)
+        assertEquals("this PC cannot", Mic.Off, mic())
+        assertEquals(emptyList<String>(), engine.calls)
+        assertNull(model.notice)
+
+        usable()
+        model.microphone(true)
+        model.microphone(true)
+        assertEquals("the PC has not said yet that it listens", Mic.Starting, mic())
+        assertNull(model.notice)
+        model.on(Event.Microphone(true))
+        assertEquals(listOf("microphone true"), engine.calls)
+        model.microphone(false)
+        assertEquals(R.string.notice_microphone_off, model.notice)
+        assertEquals(listOf("microphone true", "microphone false"), engine.calls)
+        model.on(Event.Microphone(true))
+        assertEquals("that was about the time before", Mic.Off, mic())
+        engine.calls.clear()
+
+        turnOn()
+        model.on(Event.Microphone(false))
+        assertEquals(Mic.Off, mic())
+        assertEquals(R.string.notice_microphone_failed, model.notice)
+        assertEquals(listOf("microphone false"), engine.calls)
+        engine.calls.clear()
+
+        turnOn()
+        model.away()
+        assertEquals(Mic.Off, mic())
+        assertEquals(listOf("microphone false", Say.pause(true)), engine.calls.filter { !it.startsWith("look") })
+        model.back()
+        assertEquals("it does not come back by itself", Mic.Off, mic())
+        engine.calls.clear()
+
+        turnOn()
+        model.listen()
+        assertEquals("this is for the phone alone", listOf("microphone false", Say.sound(false)), engine.calls)
+        engine.calls.clear()
+
+        turnOn()
+        link(LinkState.Reconnecting)
+        assertEquals(Mic.Off, mic())
+        assertEquals(listOf("microphone false"), engine.calls)
+
+        usable()
+        turnOn()
+        model.leave()
+        assertEquals("microphone false", engine.calls.first())
     }
 
     @Test

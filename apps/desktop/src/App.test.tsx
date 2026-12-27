@@ -114,6 +114,11 @@ describe('This PC', () => {
     expect(await screen.findByText('Your devices can connect')).toBeVisible()
   })
 
+  it('says that programs hear the microphone of the device', async () => {
+    await show({ connected: 'phone', microphone: true })
+    expect(screen.getByText('My phone is connected, its microphone is on')).toBeVisible()
+  })
+
   it('has words even for a device that is not on the list any more', async () => {
     await show({ connected: 'gone' })
     expect(screen.getByText('A device is connected')).toBeVisible()

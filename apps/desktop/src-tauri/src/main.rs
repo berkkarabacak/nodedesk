@@ -31,6 +31,9 @@ use tokio::time::timeout;
 const NAME: &str = "dev.nodedesk.app";
 
 fn main() {
+    if nodedesk_host::desk::only_waits() {
+        return;
+    }
     let quiet = std::env::args().any(|word| word == autostart::QUIET);
     let mut bell = None;
     if home::test_folder().is_none() {

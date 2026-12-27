@@ -25,6 +25,7 @@ Use your own PC and phone. Use an empty document and harmless text.
 1. **First connection.** Install both apps and sign in on both with the same account. Write down every question that Windows, Android or Google asks. The PC is in the phone's list within 15 seconds. Tap it, and its screen appears within a few seconds.
 2. **Work.** Open a program, type a sentence with capitals and accents, right-click by holding and with two fingers, scroll a long page, move a window, zoom in and out, change to touchpad and back.
 3. **Sound.** Play a video on the PC. Turn sound off and on in the toolbar. Connect headphones to the phone and pull them out again: it is silent then, and the toolbar shows that.
+   Then tap **Microphone** on the phone, if the PC has a virtual microphone, and record a sentence with a program on the PC. Leave NodeDesk on the phone: the PC has its own microphone back.
 4. **Text and files.** Copy text on the PC and paste it on the phone, then the other way round. Send a photo and a large video from the phone while a film plays on the PC. Copy two files on the PC and save them on the phone. Cancel once. Open what arrived.
 5. **Another network.** Turn off Wi-Fi on the phone while connected. The picture comes back within some seconds. End, and connect again over mobile data.
 6. **Closed lid.** Plug the laptop in, close the lid, wait five minutes, connect. Then open the lid while connected. Do it once with a monitor and once without.
@@ -42,6 +43,18 @@ For voice control, follow [its guide](voice.md) with a real headset: start, list
 Write each result into the table below with the date, version, devices, network and what you saw. Leave out names, addresses and pictures of private content.
 
 ## Results
+
+### 28 December 2026, version 2.0.0-preview.10
+
+New is the microphone of the phone for programs on the PC.
+
+- **On a real laptop** with Windows 11 and a virtual cable: a computer voice went through NodeDesk's connection and came out of the virtual microphone. The other program that plays the room's sound into this cable was silent meanwhile. Afterwards everything was as before.
+- **After a crash.** The part on the PC was ended by force while the voice was on. About 5 seconds later the laptop had its own microphone back and the other program its sound, without anybody doing anything.
+- **Skydive** listened to the virtual microphone in the trial before and carried out two spoken orders of a computer voice. That was without NodeDesk's connection, see [the plan](phone-app.md#the-microphone-and-skydive).
+- **A simulated phone** with Android 16 and a pretended PC: the button, the question of Android with **While using the app** and **Don't allow**, the sign on the picture, and turning it off with that sign or by leaving the app. The PC said each time whose microphone the programs hear.
+- **Found and repaired:** if one program played into the cable several times, only one of its sounds came back.
+
+Not tried yet: a real voice. The simulated phone has a broken sound card, so only silence came from its microphone. Also not tried: Skydive with a voice from the phone, starting Skydive from the phone, and a headset at the phone.
 
 ### 27 December 2026, version 2.0.0-preview.9
 

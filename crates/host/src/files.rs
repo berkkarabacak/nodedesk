@@ -2,9 +2,9 @@
 
 use crate::desk::Desk;
 use crate::Log;
-use nodedesk_link::{files, Session};
+use nodedesk_link::{files, Reader, Session};
 use nodedesk_wire::files::{clean, Source};
-use nodedesk_wire::{FileInfo, News, ToViewer, Trouble, FILES, MAX_FILES};
+use nodedesk_wire::{FileInfo, News, ToViewer, Trouble, MAX_FILES};
 use std::collections::VecDeque;
 use std::io::ErrorKind;
 use std::path::PathBuf;
@@ -19,21 +19,19 @@ const QUIET: Duration = Duration::from_millis(1500);
 const WAITING: usize = 4 * MAX_FILES;
 
 /// Saves what the viewer sends, one file after the other, until the connection is over.
-pub async fn receive(session: Session, desk: Arc<dyn Desk>, log: Log, say: UnboundedSender<ToViewer>) {
+pub async fn receive(mut streams: UnboundedReceiver<Reader>, desk: Arc<dyn Desk>, log: Log, say: UnboundedSender<ToViewer>) {
     let mut arrived = vec![];
     loop {
-        let next = session.next_stream();
-        tokio::pin!(next);
-        let next = loop {
-            tokio::select! {
-                next = &mut next => break next,
-                () = sleep(QUIET), if !arrived.is_empty() => desk.arrived(&std::mem::take(&mut arrived)),
+        let mut stream = tokio::select! {
+            next = streams.recv() => match next {
+                Some(stream) => stream,
+                None => break,
+            },
+            () = sleep(QUIET), if !arrived.is_empty() => {
+                desk.arrived(&std::mem::take(&mut arrived));
+                continue;
             }
         };
-        let Ok((kind, mut stream)) = next else { break };
-        if kind != FILES {
-            continue;
-        }
         let Some(head) = files::head(&mut stream).await else { continue };
         let tell = |news| {
             say.send(ToViewer::File { id: head.id, news }).ok();

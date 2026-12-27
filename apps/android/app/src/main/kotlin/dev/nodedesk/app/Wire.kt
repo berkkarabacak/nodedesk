@@ -119,8 +119,16 @@ sealed interface Event {
     data class Changed(val id: String, val problem: Problem?) : Event
     data class Link(val state: LinkState, val why: Why?) : Event
     data class Stats(val ms: Int) : Event
-    /** `files`: the PC knows what to do with files. `null` if that is not said here. */
-    data class Displays(val displays: List<Display>, val display: Long, val files: Boolean? = null) : Event
+    /**
+     * `files`: the PC knows what to do with files. `microphone`: its programs can hear the one of this phone. `null`
+     * if that is not said here.
+     */
+    data class Displays(
+        val displays: List<Display>, val display: Long, val files: Boolean? = null, val microphone: Boolean? = null,
+    ) : Event
+
+    /** The programs on the PC hear this phone now, or they do not although nobody here turned the microphone off. */
+    data class Microphone(val on: Boolean) : Event
     data class Picture(val width: Int, val height: Int) : Event
     data class Screen(val state: ScreenState) : Event
 
@@ -187,7 +195,8 @@ private fun device(it: JSONObject) = Device(
 )
 
 private fun message(it: JSONObject): Event? = when (it.getString("t")) {
-    "welcome" -> Event.Displays(displays(it.getJSONArray("displays")), it.getLong("display"), it.optBoolean("files"))
+    "welcome" -> Event.Displays(displays(it.getJSONArray("displays")), it.getLong("display"), it.optBoolean("files"), it.optBoolean("microphone"))
+    "microphone" -> Event.Microphone(it.getBoolean("on"))
     "displays" -> Event.Displays(displays(it.getJSONArray("displays")), it.getLong("display"))
     "files" -> {
         val list = it.getJSONArray("files")

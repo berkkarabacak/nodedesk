@@ -45,6 +45,10 @@ class WordsTest {
             for (state in listOf(LinkState.Connecting, LinkState.Reconnecting)) put(state.wire, says(sentence(remote.apply { link = state })))
             remote.link = LinkState.Connected
             for (state in listOf(ScreenState.Locked, ScreenState.Off)) put("screen: ${state.wire}", says(sentence(remote.apply { screen = state })))
+            put("microphone: on", says(R.string.notice_microphone_on))
+            put("microphone: off", says(R.string.notice_microphone_off))
+            put("microphone: failed", says(R.string.notice_microphone_failed))
+            put("microphone: not allowed", says(R.string.notice_microphone_refused))
             for (state in HelperState.entries) put("helper: ${state.wire}", says(words(state, "{pc}")))
             put("admin", says(R.string.notice_admin))
             put("admin: all", says(R.string.notice_admin_all))

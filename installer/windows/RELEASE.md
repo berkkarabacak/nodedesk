@@ -11,7 +11,23 @@ Your PC is in the list on the phone. Tap it, and its screen appears. Do the same
 
 You need Windows 10 (64-bit, version 2004) or later and Android 9 or later. The setup is not signed yet. If Windows warns, choose **More info → Run anyway**. Android asks once whether you allow the installation. `SHA256SUMS.txt` has the checksums of both files.
 
-### New in this version: easier to touch
+### New in this version: your phone is the microphone
+
+Programs on your PC can now hear your phone, for example **Skydive** in the ChatGPT app. You speak to your phone, and the PC listens.
+
+1. Connect to the PC, open the toolbar and tap **Microphone**. Android asks for your permission the first time.
+2. Wait for "Programs on the PC hear this phone now". Then start listening in the program on the PC.
+3. When you are done, stop listening in that program first. Then tap **Microphone on** at the top of the picture. The PC has its own microphone back.
+
+Good to know:
+
+- **The button is only there if the PC has a virtual microphone.** Some sound programs bring one. NodeDesk does not bring its own yet.
+- **It is off at the start of every connection.** It also goes off when you leave the app or lose the connection. The phone and the PC both show it while it is on. NodeDesk records nothing.
+- **A program that goes on listening hears the PC's own microphone** as soon as yours is off. That is why you stop the program first.
+
+You need the new version on both, the phone and the PC. Your PCs update themselves. Please install it on the phone.
+
+### New in 2.0.0-preview.9: easier to touch
 
 - **The right-click menu opens reliably.** Press and hold, or tap with two fingers. Both work in **Touch** and in **Touchpad** now, also if your fingers slip a little. The menu opens when you lift your finger.
 - **Press and hold, then drag** moves a window or selects text in **Touch**. A tap and a drag right after it still does the same.
@@ -20,7 +36,7 @@ You need Windows 10 (64-bit, version 2004) or later and Android 9 or later. The 
 - **The toolbar stays open while you use it.** Before, it closed after ten seconds even then.
 - **Help for both ways to use your fingers.** The first time you use **Touch** or **Touchpad**, the phone shows what your fingers do there. The question mark in the toolbar shows it again.
 
-All of this is on the phone, so please install the new version there. Your PCs update themselves, and their log now says why a connection ended.
+All of this is on the phone. The log of the PC now says why a connection ended.
 
 ### New in 2.0.0-preview.8: five repairs
 
@@ -52,7 +68,7 @@ You can click and type in programs such as the Task Manager, if you turn it on.
 Please know this before you turn it on:
 
 - It is off by default. A small part of NodeDesk then runs as administrator while a device is connected.
-- Other programs in your Windows account could misuse that part to get the same rights. So turn it on only if you need it. [What you give up](https://github.com/berkkarabacak/nodedesk/blob/v2.0.0-preview.9/docs/security.md#programs-that-run-as-administrator)
+- Other programs in your Windows account could misuse that part to get the same rights. So turn it on only if you need it. [What you give up](https://github.com/berkkarabacak/nodedesk/blob/v2.0.0-preview.10/docs/security.md#programs-that-run-as-administrator)
 - The AI helper does not get these rights. The lock screen and permission questions of Windows stay out of reach.
 - It needs a Windows account that is an administrator itself. Turning it off removes the part again, and so does uninstalling NodeDesk.
 
@@ -72,7 +88,7 @@ Please know this before you turn it on:
 
 - You use your own account at the AI service and pay for what the helper does. A task with 20 steps costs roughly 2 to 65 US cents, depending on the model. After each task the helper tells you about how much it was.
 - While it works, pictures of the whole screen go to the AI service. At any other time none do. [Privacy](https://berkkarabacak.github.io/nodedesk/privacy.html#helper)
-- It can make mistakes, and websites, mails or documents can try to trick it. It is told to ask before it sends, buys, deletes or installs something and never to type passwords, but that is not certain. Close what it must not see or touch, and watch it. [What to think of](https://github.com/berkkarabacak/nodedesk/blob/v2.0.0-preview.9/docs/security.md#the-ai-helper)
+- It can make mistakes, and websites, mails or documents can try to trick it. It is told to ask before it sends, buys, deletes or installs something and never to type passwords, but that is not certain. Close what it must not see or touch, and watch it. [What to think of](https://github.com/berkkarabacak/nodedesk/blob/v2.0.0-preview.10/docs/security.md#the-ai-helper)
 - It cannot use the lock screen, permission questions or programs that run as administrator.
 - Both devices need 2.0.0-preview.5 or later. With an older one everything else works as before, and the button for the helper is not there.
 
@@ -109,16 +125,16 @@ The first one needs 2.0.0-preview.4 or later on the PC that you control, the oth
 - Run the setup over the old version. It closes NodeDesk, replaces it and opens it again.
 - Sign in on all your devices. Version 2 connects in a new way and does not know the devices of version 1.
 - **Remove the streaming service of version 1.** If you had set it up, it stays and keeps running after the update. Devices that you connected with version 1 can still see and control the PC through it, and NodeDesk 2 neither shows nor stops them. Remove it and the private network under **Windows Settings → Apps → Installed apps**. The [notes of version 1.8](https://github.com/berkkarabacak/nodedesk/releases/tag/v1.8.0-preview.1) name both.
-- Helping someone who uses another account, the file and terminal tools for the local network, and sending your microphone to a stream are gone. Windows Remote Desktop still brings your microphone along.
+- Helping someone who uses another account, the file and terminal tools for the local network, and sending the microphone of one PC to another are gone. Windows Remote Desktop still brings your microphone along.
 
 ### What it cannot do yet
 
 - Use the lock screen or answer permission questions of Windows. After a restart, somebody has to sign in to Windows once.
 - Let two devices connect at the same time. The new one takes over.
-- Send the microphone of the phone to the PC.
+- Send the microphone of the phone to a PC that has no virtual microphone, or the microphone of one PC to another.
 
 ### Tested so far
 
-Signing in with Google, controlling a laptop from an Android phone and from another laptop, and sound work with real devices. The new ways to touch were tried with a simulated phone only. Files were tried with a simulated phone and a pretended PC so far. The AI helper was tried on the real screen of a laptop, but with a program that pretends to be the AI service, not yet with a real AI. The part for programs that run as administrator was tried with the mouse and the keyboard in the real Task Manager of a laptop, but not yet from another device. So begin with something harmless, and [tell us](https://github.com/berkkarabacak/nodedesk/issues) if something is odd. Mobile data, Windows 10, older Android versions and several screens have not been tried yet.
+Signing in with Google, controlling a laptop from an Android phone and from another laptop, and sound work with real devices. The microphone was tried with a computer voice on a real laptop, and the button on a simulated phone, but not yet with a person speaking into a real phone. The new ways to touch were tried with a simulated phone only. Files were tried with a simulated phone and a pretended PC so far. The AI helper was tried on the real screen of a laptop, but with a program that pretends to be the AI service, not yet with a real AI. The part for programs that run as administrator was tried with the mouse and the keyboard in the real Task Manager of a laptop, but not yet from another device. So begin with something harmless, and [tell us](https://github.com/berkkarabacak/nodedesk/issues) if something is odd. Mobile data, Windows 10, older Android versions and several screens have not been tried yet.
 
-Please try it once before you rely on it far from home. [Connections](https://github.com/berkkarabacak/nodedesk/blob/v2.0.0-preview.9/docs/networking.md) helps if something does not work.
+Please try it once before you rely on it far from home. [Connections](https://github.com/berkkarabacak/nodedesk/blob/v2.0.0-preview.10/docs/networking.md) helps if something does not work.

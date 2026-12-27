@@ -4,6 +4,8 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Asked for when somebody turns the microphone on for the first time. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
     <!-- A library brings this pair for receivers. NodeDesk has none. -->
     <permission
@@ -15,6 +17,9 @@
 
     <uses-feature
         android:name="android.hardware.touchscreen"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.microphone"
         android:required="false" />
 
     <application

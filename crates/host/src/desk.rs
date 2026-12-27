@@ -4,7 +4,7 @@ use nodedesk_screen::{Encoded, Part, ScreenError, Still};
 use nodedesk_controls::clipboard::Copied;
 use nodedesk_wire::files::{Landing, Target};
 use nodedesk_wire::{Display, Input, SoundFormat, SoundPacket, ToViewer, MAX_CLIPBOARD};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 /// Called from several threads. What it hands out stays on the thread that asked for it.
@@ -22,6 +22,10 @@ pub trait Desk: Send + Sync + 'static {
     fn still(&self, display: u32, part: Option<Part>) -> Result<Still, ScreenError>;
     fn hands(&self, display: u32) -> Box<dyn Hands>;
     fn sound(&self) -> Result<Box<dyn Sound>, String>;
+    /// The programs here can hear the person at the viewer.
+    fn microphone(&self) -> bool;
+    /// While this exists, they hear what is played into it in place of the PC's own microphone.
+    fn voice(&self, rate: u32) -> Result<Box<dyn Voice>, String>;
     /// The lock or permission screen is showing.
     fn locked(&self) -> bool;
     /// `wanted`: stay reachable at any time. `session`: someone is connected now.
@@ -65,6 +69,12 @@ pub trait Sound {
     fn next(&mut self, wait: Duration) -> Result<Option<SoundPacket>, String>;
 }
 
+/// See [`nodedesk_controls::voice::Voice`].
+pub trait Voice {
+    /// Is called every few milliseconds, also without samples.
+    fn play(&mut self, samples: &[i16]) -> Result<(), String>;
+}
+
 /// Tells the person at this PC about files that arrived.
 type Notice = Box<dyn Fn(&[String]) + Send + Sync>;
 
@@ -72,14 +82,31 @@ type Notice = Box<dyn Fn(&[String]) + Send + Sync>;
 pub struct ThisPc {
     awake: nodedesk_controls::awake::Awake,
     downloads: PathBuf,
+    /// Remembers this PC's own microphone while the one of a viewer is on.
+    own_microphone: PathBuf,
     arrived: Notice,
 }
 
 impl ThisPc {
-    /// Files go to the folder `downloads`, and `arrived` tells the person at this PC about them.
-    pub fn new(downloads: PathBuf, arrived: impl Fn(&[String]) + Send + Sync + 'static) -> Self {
-        Self { awake: nodedesk_controls::awake::Awake::new(), downloads, arrived: Box::new(arrived) }
+    /// `data` is a folder of NodeDesk. Files go to the folder `downloads`, and `arrived` tells the person at this PC
+    /// about them. The program must call [`only_waits`] first of all.
+    pub fn new(data: &Path, downloads: PathBuf, arrived: impl Fn(&[String]) + Send + Sync + 'static) -> Self {
+        let awake = nodedesk_controls::awake::Awake::new();
+        let this = Self { awake, downloads, own_microphone: data.join("microphone"), arrived: Box::new(arrived) };
+        this.mend();
+        this
     }
+
+    /// Usually there is nothing to do. After a crash or without a headset that was in use before there may be.
+    fn mend(&self) {
+        let file = self.own_microphone.clone();
+        std::thread::spawn(move || nodedesk_controls::voice::mend(&file));
+    }
+}
+
+/// True if this process was only there to wait for the end of another one. That is over, and it has to end too.
+pub fn only_waits() -> bool {
+    nodedesk_controls::voice::keeper()
 }
 
 impl Desk for ThisPc {
@@ -117,12 +144,21 @@ impl Desk for ThisPc {
         Ok(Box::new(nodedesk_controls::sound::Sound::open()?))
     }
 
+    fn microphone(&self) -> bool {
+        nodedesk_controls::voice::available()
+    }
+
+    fn voice(&self, rate: u32) -> Result<Box<dyn Voice>, String> {
+        Ok(Box::new(nodedesk_controls::voice::Voice::open(rate, &self.own_microphone)?))
+    }
+
     fn locked(&self) -> bool {
         nodedesk_controls::desk::locked()
     }
 
     fn awake(&self, wanted: bool, session: bool) {
         self.awake.set(wanted, session);
+        self.mend();
     }
 
     fn save(&self, name: &str, size: u64) -> std::io::Result<Box<dyn Target>> {
@@ -224,6 +260,12 @@ impl Hands for PcHands {
 
     fn release(&mut self) {
         self.controls.release();
+    }
+}
+
+impl Voice for nodedesk_controls::voice::Voice {
+    fn play(&mut self, samples: &[i16]) -> Result<(), String> {
+        self.play(samples)
     }
 }
 

@@ -60,6 +60,7 @@ impl Status {
 fn settled(mut host: nodedesk_host::Status, account: &Account) -> nodedesk_host::Status {
     if !host.access || account.state != Signed::In {
         host.connected = None;
+        host.microphone = false;
     }
     host
 }
@@ -125,7 +126,7 @@ pub fn start(app: &AppHandle, home: Home) {
 fn tell(app: &AppHandle, inbox: Receiver<Option<nodedesk_host::Status>>) {
     let remote = app.state::<Remote>();
     let mut visits = Visits::default();
-    let (mut pause, mut signing_in, mut told) = (Duration::MAX, false, None);
+    let (mut pause, mut signing_in, mut told, mut listening) = (Duration::MAX, false, None, false);
     loop {
         let news = match inbox.recv_timeout(pause) {
             Ok(news) => news,
@@ -139,6 +140,12 @@ fn tell(app: &AppHandle, inbox: Receiver<Option<nodedesk_host::Status>>) {
             let title = format!("{guest} connected to this PC");
             toast::show(app, &title, "It can see and control this PC until it leaves.");
         }
+        let listens = status.host.microphone;
+        if let Some(guest) = status.guest().filter(|_| listens && !listening) {
+            let text = "Programs on this PC hear it in place of the PC's own microphone.";
+            toast::show(app, &format!("The microphone of {guest} is on"), text);
+        }
+        listening = listens;
         for device in member.account.newcomers() {
             let title = format!("{} was added to your devices", device.name);
             toast::show(app, &title, newcomer(status.host.access));
@@ -243,7 +250,7 @@ impl Remote {
             let (title, text) = files::arrival(names);
             toast::show(&teller, &title, text);
         };
-        let desk = Arc::new(ThisPc::new(self.home.downloads(&self.app), arrived));
+        let desk = Arc::new(ThisPc::new(&self.home.data, self.home.downloads(&self.app), arrived));
         let log = Log::new(log::say);
         let host = Host::start(link.clone(), &self.home.data, account.clone(), desk, log, changed);
         host.keep_awake(host.keeps_awake());
@@ -303,8 +310,8 @@ impl Remote {
                 let file = std::fs::read(self.home.data.join("devices.json")).unwrap_or_default();
                 let kept: Kept = serde_json::from_slice(&file).unwrap_or_default();
                 // Nobody knows yet whether there is a connection to the internet.
-                let host =
-                    nodedesk_host::Status { name: account.name(), access: kept.access, online: true, connected: None };
+                let (name, access) = (account.name(), kept.access);
+                let host = nodedesk_host::Status { name, access, online: true, connected: None, microphone: false };
                 (host, Overview::of(account), kept.awake)
             }
         };
@@ -642,6 +649,7 @@ pub mod tests {
                 access: true,
                 online: true,
                 connected: Some("b".into()),
+                microphone: true,
             },
             account: Account { state: Signed::In, email: Some("ann@example.com".into()), problem: None },
             devices: vec![
@@ -665,7 +673,7 @@ pub mod tests {
                     { "id": "c", "name": "Laptop", "platform": "windows", "used": 3, "here": "yes" },
                     { "id": "b", "name": "My phone", "platform": "android", "used": null, "here": null },
                 ],
-                "connected": "b",
+                "connected": "b", "microphone": true,
                 "keepAwake": true, "startWithWindows": false, "lidSleeps": true,
             })
         );
@@ -686,7 +694,8 @@ pub mod tests {
         let Status { mut host, mut account, .. } = status();
         assert!(settled(host.clone(), &account).connected.is_some());
         account.state = Signed::Out;
-        assert_eq!(settled(host.clone(), &account).connected, None);
+        let out = settled(host.clone(), &account);
+        assert_eq!((out.connected, out.microphone), (None, false));
         account.state = Signed::In;
         host.access = false;
         assert_eq!(settled(host, &account).connected, None);

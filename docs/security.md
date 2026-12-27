@@ -30,6 +30,8 @@ Files go through the same encrypted connection, and only between a PC and the de
 - **From the PC.** When somebody copies files on the PC during a connection, the other device sees their names and sizes. Their content is sent only after somebody presses **Save** there. A device can only ask for files that were copied, never for a place on the disk. Files that a program marks as private, and those that were copied before the connection, are not offered.
 - Names of files are not written to the log.
 
+The microphone of the phone goes through the same connection. It is off at the start of every connection, and only the person at the phone can turn it on. Then every program on the PC that listens to the usual microphone of Windows hears the phone, because NodeDesk makes a virtual microphone the usual one for that time. The PC shows this with a message, in its window and next to the clock. Nothing is recorded or written to the log. When it ends, the PC gets its own microphone back, also if NodeDesk crashes: a second small process of NodeDesk waits for that.
+
 ## Programs that run as administrator
 
 Some programs, such as the Task Manager, run with the rights of an administrator. Windows keeps clicks and keys of ordinary programs away from them, and NodeDesk is one. If you want to use them from your devices, turn on **Settings → Control programs that run as administrator** on that PC. Windows asks for your approval there.

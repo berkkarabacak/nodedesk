@@ -41,7 +41,7 @@ On the PC, NodeDesk installs new versions by itself while nobody uses it. On the
 | Move a window, select text | Press and hold, then drag | Tap, then drag at once |
 | Zoom | Pinch, then move with two fingers | Pinch, the picture follows the pointer |
 
-The menu of a right-click opens when you lift your finger. The round button opens the toolbar: keyboard, **Right-click** for your next tap, touch or touchpad, the screens of the PC, quality, sound, paste, **Send files**, **AI helper**, help and **Leave**. Text you copy on one device can be pasted on the other.
+The menu of a right-click opens when you lift your finger. The round button opens the toolbar: keyboard, **Right-click** for your next tap, touch or touchpad, the screens of the PC, quality, sound, paste, **Send files**, **AI helper**, help and **Leave**. **Microphone** is there too if the PC has a virtual microphone: programs on the PC then hear your phone. Text you copy on one device can be pasted on the other.
 
 ## Send and save files
 

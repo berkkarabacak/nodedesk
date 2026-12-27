@@ -1,6 +1,6 @@
 # Handover
 
-**27 December 2026 · version 2.0.0-preview.9 · test release, open to every Google account**
+**28 December 2026 · version 2.0.0-preview.10 · test release, open to every Google account**
 
 NodeDesk 2 is one app on the PC and one app on the phone, and people sign in to both with their Google account. Everything that version 1 needed around it is gone: other programs, a private network, services with administrator rights. Read [one app on each device](one-app.md) for the rules and the structure, and [testing](testing.md#results) for what was really tried.
 
@@ -23,7 +23,7 @@ The other goal is to use a PC by talking to it. [Voice control](voice.md) covers
 
 ## Next steps, in this order
 
-1. **The phone app.** The owner wants it to come first (27 December 2026): own gestures, a page for settings, the microphone of the phone for programs on the PC. [Here is the plan](phone-app.md). Its first step, the touch repairs, is in 2.0.0-preview.9. The next one is the microphone, and it begins with a trial on the owner's laptop. That needs a yes.
+1. **The phone app.** The owner wants it to come first (27 December 2026): own gestures, a page for settings, the microphone of the phone for programs on the PC. [Here is the plan](phone-app.md). Its first step, the touch repairs, is in 2.0.0-preview.9. The second, the microphone, is in 2.0.0-preview.10 for PCs with a virtual microphone. The owner has to try it with Skydive and their own voice. Next is the page for settings, and it needs a yes.
 2. **Try the helper with a real AI**, with each service that the owner has a key for. The owner enters a key of their own on a PC, step 13 of [the list](testing.md#try-it-with-real-devices). Nobody else gets to see that key. If something is odd, the log file of that PC says what the AI service answered, without any content. Then correct what the AI is told, [`prompt.txt`](../crates/helper/src/prompt.txt), and the estimates of the cost in [`HelperSettings.tsx`](../apps/desktop/src/pages/HelperSettings.tsx).
 3. **Check what the documentation of OpenAI and Google leaves open**, with that first real try. Google shows no example of a conversation that is sent again as a whole, so `google.rs` puts `user_input` steps between the steps of the model. OpenAI shows `detail` for a picture that answers a call, but its reference does not list it. `whole.rs` leaves such extras away if the service objects.
 4. **Get the name confirmed by Google.** Until then, people see the address of the website in place of the name when they sign in. The second try on 27 December 2026 was refused, because the proof covers only a part of the address. What is missing is one file in another repository of the owner, and that needs a yes: [these steps](releases.md#the-project-at-google). Also look at what happens when two devices sign in at the same moment.
@@ -32,7 +32,7 @@ The other goal is to use a PC by talking to it. [Voice control](voice.md) covers
 7. **The lock screen.** NodeDesk runs without administrator rights. So a phone cannot unlock Windows, answer permission questions, or connect after a restart before somebody signed in. The optional part for programs that run as administrator does not help here, because it runs for a person who is signed in. Programs of this kind solve it with a background service that one administrator approval installs. It should be optional, start with the lock screen, and leave permission questions out until somebody has thought about programs on the PC that would misuse it.
 8. **Own servers for finding and forwarding.** The public ones are free, limited and without a promise. Everything about them is in [`crates/link`](../crates/link/src/lib.rs).
 9. **A page that controls a PC from a browser.** The owner asked for a plan on 25 December 2026: [here it is](browser.md). The trial on one PC is done: a browser is as quick as the app. The next step is the real page, and it needs a yes first.
-10. **A microphone from the phone or the other PC.** Windows needs a virtual microphone for this. Where there is one already, NodeDesk can use it. Everywhere else it means a driver with a signature from Microsoft, see [the plan for the phone app](phone-app.md#the-microphone-and-skydive). Until then, Windows Remote Desktop does it between two PCs.
+10. **A microphone for every PC.** Windows needs a virtual microphone for this. Where there is one already, NodeDesk uses it for the phone since 2.0.0-preview.10. Everywhere else it means a driver with a signature from Microsoft, see [the plan for the phone app](phone-app.md#the-microphone-and-skydive). Between two PCs, Windows Remote Desktop does it.
 11. **iPhone and Mac.** `crates/link` and `crates/viewer` have nothing in them that belongs to Windows or Android.
 
 ## Version 1

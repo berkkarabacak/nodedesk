@@ -22,11 +22,12 @@
 //!   `show` (the pointer), `slow/<milliseconds>` (each picture takes this long),
 //!   `files/<path>|<path>` (somebody copies these files)
 //!
-//! Files from a viewer go to `<folder>/downloads`, never to the real Downloads folder.
+//! Files from a viewer go to `<folder>/downloads`, never to the real Downloads folder. What the person at the
+//! viewer says goes to `<folder>/voice.wav`, a new file each time, or with `--real` to the programs of this PC.
 
 mod shared;
 
-use nodedesk_host::desk::{Desk, Hands, Screen, Sound, ThisPc};
+use nodedesk_host::desk::{only_waits, Desk, Hands, Screen, Sound, ThisPc, Voice};
 use nodedesk_host::helper::{Service, MODELS};
 use nodedesk_host::{Host, Log};
 use nodedesk_screen::{Encoded, Part, ScreenError, Still};
@@ -138,6 +139,16 @@ impl Desk for PretendDesk {
             rest = after;
         }
         Ok(Box::new(PretendSound { frames, sent: 0, begun: Instant::now() }))
+    }
+
+    fn microphone(&self) -> bool {
+        true
+    }
+
+    fn voice(&self, rate: u32) -> Result<Box<dyn Voice>, String> {
+        println!("the microphone is on, {rate} samples per second");
+        let file = self.0.lock().unwrap().folder.join("voice.wav");
+        Ok(Box::new(PretendVoice { file, rate, samples: vec![] }))
     }
 
     fn locked(&self) -> bool {
@@ -312,6 +323,37 @@ impl Hands for PretendHands {
     }
 }
 
+/// Keeps everything, to be listened to later.
+struct PretendVoice {
+    file: PathBuf,
+    rate: u32,
+    samples: Vec<i16>,
+}
+
+impl Voice for PretendVoice {
+    fn play(&mut self, samples: &[i16]) -> Result<(), String> {
+        self.samples.extend_from_slice(samples);
+        Ok(())
+    }
+}
+
+impl Drop for PretendVoice {
+    fn drop(&mut self) {
+        let loudest = self.samples.iter().map(|s| s.unsigned_abs()).max().unwrap_or(0);
+        println!("the microphone is off after {} samples, the loudest is {loudest}", self.samples.len());
+        let size = self.samples.len() as u32 * 2;
+        let mut wav = b"RIFF".to_vec();
+        wav.extend((size + 36).to_le_bytes());
+        wav.extend(b"WAVEfmt \x10\0\0\0\x01\0\x01\0");
+        wav.extend(self.rate.to_le_bytes());
+        wav.extend((self.rate * 2).to_le_bytes());
+        wav.extend(b"\x02\0\x10\0data");
+        wav.extend(size.to_le_bytes());
+        wav.extend(self.samples.iter().flat_map(|s| s.to_le_bytes()));
+        std::fs::write(&self.file, wav).ok();
+    }
+}
+
 struct PretendSound {
     frames: Vec<Vec<u8>>,
     sent: usize,
@@ -339,6 +381,9 @@ impl Sound for PretendSound {
 
 #[tokio::main]
 async fn main() -> Fallible<()> {
+    if only_waits() {
+        return Ok(());
+    }
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     let folder = PathBuf::from(args.first().ok_or("give a folder")?);
     let real = args.iter().any(|a| a == "--real");
@@ -348,7 +393,7 @@ async fn main() -> Fallible<()> {
     let shared = Shared::default();
     shared.lock().unwrap().folder = folder.clone();
     let desk: Arc<dyn Desk> = if real {
-        Arc::new(ThisPc::new(folder.join("downloads"), |names| println!("notice about files: {names:?}")))
+        Arc::new(ThisPc::new(&folder, folder.join("downloads"), |names| println!("notice about files: {names:?}")))
     } else {
         Arc::new(PretendDesk(shared.clone()))
     };

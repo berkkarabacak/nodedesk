@@ -18,6 +18,9 @@ enum class Speed(val below: Int) { Good(150), Slow(400), VerySlow(Int.MAX_VALUE)
 /** The largest picture this phone can use, and how many a second. */
 class Glass(val edge: Int, val fps: Int)
 
+/** Whether the PC hears the microphone of this phone. */
+enum class Mic { Off, Starting, On }
+
 /** So many lines of the conversation with the helper are kept, as on the PC. */
 private const val LINES = 300
 
@@ -34,6 +37,10 @@ class Remote(val id: String, val name: String) {
     /** The PC knows what to do with files. */
     var files by mutableStateOf(false)
     var offer by mutableStateOf<Event.Offer?>(null)
+
+    /** Programs on the PC can hear the microphone of this phone. */
+    var microphone by mutableStateOf(false)
+    var mic by mutableStateOf(Mic.Off)
 
     /** The files of the offer are on their way, so there is nothing to ask. */
     var taken by mutableStateOf(false)
@@ -203,6 +210,7 @@ class Model(
         val name = account.devices.find { it.id == id }?.name ?: remote?.takeIf { it.id == id }?.name ?: return
         val glass = glass()
         val before = remote?.takeIf { it.id == id && it.displays.size > 1 }
+        mute()
         remote = Remote(id, name)
         notice = null
         open(Page.Remote)
@@ -213,6 +221,7 @@ class Model(
 
     fun leave() {
         if (remote == null) return
+        mute()
         remote = null
         notice = null
         engine.disconnect()
@@ -229,6 +238,30 @@ class Model(
     fun sound(on: Boolean) {
         choices.sound(on)
         engine.send(Say.sound(on))
+    }
+
+    /** The programs on the PC hear this phone in place of the PC's own microphone, or not any more. */
+    fun microphone(on: Boolean) {
+        val remote = remote ?: return
+        if (!on) {
+            if (mute()) notice = R.string.notice_microphone_off
+        } else if (remote.microphone && remote.usable && remote.mic == Mic.Off) {
+            remote.mic = Mic.Starting
+            engine.microphone(true)
+        }
+    }
+
+    /** The person did not let NodeDesk use the microphone. */
+    fun microphoneRefused() {
+        notice = R.string.notice_microphone_refused
+    }
+
+    /** False if the microphone was off already. */
+    private fun mute(): Boolean {
+        val remote = remote?.takeIf { it.mic != Mic.Off } ?: return false
+        remote.mic = Mic.Off
+        engine.microphone(false)
+        return true
     }
 
     /** The headphones are gone. Nobody else should hear the PC before the person has turned the sound on again. */
@@ -275,8 +308,11 @@ class Model(
 
     fun stopHelper() = engine.send(Say.stop())
 
-    /** The person speaks to the phone. The sound of the PC would get in between. */
-    fun listen() = engine.send(Say.sound(false))
+    /** The person speaks to the phone. The sound of the PC would get in between, and the PC should not hear it. */
+    fun listen() {
+        mute()
+        engine.send(Say.sound(false))
+    }
 
     /** What the phone has understood, or `null`. The person can still change it. */
     fun heard(text: String?) {
@@ -289,6 +325,7 @@ class Model(
     fun away() {
         seen = false
         look()
+        if (mute()) notice = R.string.notice_microphone_off
         if (remote != null) engine.send(Say.pause(true))
     }
 
@@ -341,9 +378,10 @@ class Model(
                 remote.why = if (event.why == Why.Unreachable && !online) Why.NoInternet else event.why
                 remote.forgetTimes()
                 // What the PC offered is over with the connection.
-                if (event.state != LinkState.Connected) remote.offer = null
-                // The helper tells again what was said.
-                else remote.said = emptyList()
+                if (event.state != LinkState.Connected) {
+                    remote.offer = null
+                    mute()
+                } else remote.said = emptyList() // The helper tells again what was said.
                 if (event.why == Why.Closed) leave()
             }
             is Event.Stats -> remote.measured(event.ms)
@@ -351,6 +389,7 @@ class Model(
                 remote.displays = event.displays
                 remote.display = event.display
                 event.files?.let { remote.files = it }
+                event.microphone?.let { remote.microphone = it }
                 remote.changed()
             }
             is Event.Picture -> {
@@ -358,6 +397,13 @@ class Model(
                 remote.changed()
             }
             is Event.Screen -> remote.screen = event.state
+            is Event.Microphone ->
+                if (!event.on) {
+                    if (mute()) notice = R.string.notice_microphone_failed
+                } else if (remote.mic == Mic.Starting) {
+                    remote.mic = Mic.On
+                    notice = R.string.notice_microphone_on
+                }
             is Event.Admin -> notice = if (event.all) R.string.notice_admin_all else R.string.notice_admin
             is Event.Cursor -> {
                 remote.cursor = event

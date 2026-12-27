@@ -54,8 +54,9 @@ class WireTest {
         val one = """[{"id":1,"name":"Built-in","width":2880,"height":1800,"primary":true}]"""
         val displays = Event.Displays(listOf(Display(1, "Built-in", 2880, 1800)), 1)
         fun said(message: String) = event("""{"e":"message","message":$message}""")
-        assertEquals(displays.copy(files = false), said("""{"t":"welcome","version":1,"name":"PC","displays":$one,"display":1}"""))
-        assertEquals(displays.copy(files = true), said("""{"t":"welcome","displays":$one,"display":1,"files":true}"""))
+        assertEquals(displays.copy(files = false, microphone = false), said("""{"t":"welcome","version":1,"name":"PC","displays":$one,"display":1}"""))
+        assertEquals(displays.copy(files = true, microphone = true), said("""{"t":"welcome","displays":$one,"display":1,"files":true,"microphone":true}"""))
+        assertEquals(Event.Microphone(true), said("""{"t":"microphone","on":true}"""))
         assertEquals(displays, said("""{"t":"displays","displays":$one,"display":1}"""))
         assertEquals(Event.Picture(1920, 1200), said("""{"t":"picture","width":1920,"height":1200}"""))
         assertEquals(Event.Screen(ScreenState.Locked), said("""{"t":"screen","state":"locked"}"""))

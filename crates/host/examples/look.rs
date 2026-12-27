@@ -9,7 +9,8 @@
 //! message is JSON as in `nodedesk-wire`, for example
 //! `{"t":"input","event":{"k":"text","text":"hi"}}`. They are sent half a second
 //! apart. `{"send":"<path>"}` sends a file, and `{"save":<number>}` saves what the PC offers
-//! in `<folder>/downloads`. `folder` keeps the key, so that it is the same device after a restart.
+//! in `<folder>/downloads`. `{"speak":"<path>"}` turns the microphone on and says what is in this WAV file, with
+//! one channel and 16 bits, and `{"wait":<seconds>}` waits. `folder` keeps the key, so that it is the same device after a restart.
 
 mod shared;
 
@@ -85,6 +86,24 @@ impl Stage for Keep {
     }
 }
 
+async fn speak(viewer: &Viewer, wav: &[u8]) -> Fallible<()> {
+    let rate = wav.get(24..28).ok_or("this is no WAV file")?;
+    let rate = u32::from_le_bytes(rate.try_into()?);
+    let begin = wav.windows(4).position(|four| four == b"data").ok_or("this WAV file is empty")? + 8;
+    let samples: Vec<i16> = wav[begin..].chunks_exact(2).map(|s| i16::from_le_bytes([s[0], s[1]])).collect();
+    let voice = viewer.speak(rate);
+    let mut clock = tokio::time::interval(Duration::from_millis(20));
+    for part in samples.chunks(rate as usize / 50) {
+        clock.tick().await;
+        if !voice.say(part) {
+            return Err("the PC does not listen".into());
+        }
+    }
+    // The last words are still on their way.
+    sleep(Duration::from_millis(500)).await;
+    Ok(())
+}
+
 #[tokio::main]
 async fn main() -> Fallible<()> {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
@@ -121,6 +140,11 @@ async fn main() -> Fallible<()> {
             viewer.give(vec![Source::at(path.as_ref())?]);
         } else if let Some(offer) = value["save"].as_u64() {
             viewer.save(offer as u32);
+        } else if let Some(time) = value["wait"].as_f64() {
+            sleep(Duration::from_secs_f64(time)).await;
+        } else if let Some(path) = value["speak"].as_str() {
+            speak(&viewer, &std::fs::read(path)?).await?;
+            keep.say("all was said");
         } else {
             viewer.send(serde_json::from_value(value)?);
         }

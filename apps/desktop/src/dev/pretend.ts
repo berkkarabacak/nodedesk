@@ -21,11 +21,11 @@ const signedIn: Account = { state: 'in', email: 'ann@example.com', problem: null
 
 export const usual: Remote = {
   name: 'Desk PC', access: true, online: true, account: signedIn, devices: [office, phone, living, laptop], connected: null,
-  keepAwake: true, startWithWindows: true, lidSleeps: false,
+  microphone: false, keepAwake: true, startWithWindows: true, lidSleeps: false,
 }
 /** Nobody is signed in on this PC. */
 export const out = (problem: Problem | null = null): Partial<Remote> =>
-  ({ account: { state: 'out', email: null, problem }, devices: [], connected: null })
+  ({ account: { state: 'out', email: null, problem }, devices: [], connected: null, microphone: false })
 
 const models: Record<Maker, { id: string; name: string }[]> = {
   anthropic: [
@@ -68,6 +68,7 @@ const states: Record<string, Partial<Remote>> = {
   offline: { online: false },
   off: { access: false },
   connected: { connected: 'phone' },
+  speaking: { connected: 'phone', microphone: true },
   lid: { lidSleeps: true },
 }
 
@@ -112,8 +113,8 @@ export function pretend(remote = usual, connect?: (args: Args) => Other, signing
     update_status: () => update,
     update_install: () => offer({ ...update, state: 'installing' }),
     remote_status: () => remote,
-    remote_access: ({ on }) => change({ access: on, connected: null }),
-    remote_end: () => change({ connected: null }),
+    remote_access: ({ on }) => change({ access: on, connected: null, microphone: false }),
+    remote_end: () => change({ connected: null, microphone: false }),
     remote_settings: ({ keepAwake, startWithWindows }) => change({ keepAwake, startWithWindows }),
     remote_lid: () => change({ lidSleeps: false }),
     account_sign_in() {

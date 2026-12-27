@@ -12,7 +12,12 @@
 //!   new format starts a new stream;
 //! - one-way streams of files in both directions, if both sides can do that.
 //!   The first byte is [`FILES`] and the first record a [`FileHead`] written by
-//!   [`frame`]. After it come the bytes of the file and nothing else.
+//!   [`frame`]. After it come the bytes of the file and nothing else;
+//! - a one-way stream with what the person at the viewer says, viewer to host, as
+//!   long as their microphone is on and only if the PC has said that it can use
+//!   that. The first byte is [`VOICE`] and the first record a [`SoundFormat`]
+//!   with one channel and without a config. Then come [`SoundPacket`]s of plain
+//!   samples, signed, with 16 bits, the low byte first.
 
 pub mod files;
 pub mod h264;
@@ -37,6 +42,8 @@ pub const PICTURES: u8 = 1;
 pub const SOUND: u8 = 2;
 /// First byte of the one-way stream of a file.
 pub const FILES: u8 = 3;
+/// First byte of the one-way stream with the voice of the person at the viewer.
+pub const VOICE: u8 = 4;
 /// So many files are offered or sent at a time.
 pub const MAX_FILES: usize = 500;
 /// The largest text for the helper and from it, in bytes.
@@ -116,6 +123,9 @@ pub enum ToViewer {
         /// The PC can send and save files.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         files: bool,
+        /// Programs on the PC can hear the microphone of the viewer, see [`VOICE`].
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        microphone: bool,
     },
     /// The size of every picture after this one, in pixels.
     Picture { width: u32, height: u32 },
@@ -158,6 +168,9 @@ pub enum ToViewer {
         who: Who,
         text: String,
     },
+    /// The programs on the PC hear the microphone of the viewer now. Or they do not although the viewer did not
+    /// turn it off, because something went wrong. Then the viewer turns it off too.
+    Microphone { on: bool },
     /// Said once a second as long as something comes in from the viewer. When
     /// the viewer hears nothing at all for a few seconds, one of the two
     /// directions is blocked and a new connection is the quickest way out.
@@ -403,11 +416,11 @@ pub struct Picture {
 pub struct SoundFormat {
     pub rate: u32,
     pub channels: u32,
-    /// The AAC AudioSpecificConfig in base64.
+    /// The AAC AudioSpecificConfig in base64. Empty for plain samples.
     pub config: String,
 }
 
-/// One AAC frame, without any header.
+/// One AAC frame without any header, or some plain samples.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SoundPacket {
     pub at: u64,
@@ -448,6 +461,16 @@ impl Picture {
 }
 
 impl SoundPacket {
+    /// Plain samples, as in a stream of the kind [`VOICE`].
+    pub fn plain(at: u64, samples: &[i16]) -> Self {
+        Self { at, data: samples.iter().flat_map(|sample| sample.to_le_bytes()).collect() }
+    }
+
+    /// The samples of [`Self::plain`].
+    pub fn samples(&self) -> Vec<i16> {
+        self.data.as_chunks().0.iter().map(|sample| i16::from_le_bytes(*sample)).collect()
+    }
+
     pub fn to_bytes(&self) -> Vec<u8> {
         record(&self.at.to_be_bytes(), &self.data)
     }
@@ -558,7 +581,7 @@ mod tests {
         let old = br#"{"t":"hello","version":1,"name":"P","platform":"android","width":9,"height":9,"fps":60,"sound":true}"#;
         assert!(matches!(parse(old), Some(ToHost::Hello { files: false, .. })));
         let old = br#"{"t":"welcome","version":1,"name":"PC","displays":[],"display":1}"#;
-        assert!(matches!(parse(old), Some(ToViewer::Welcome { files: false, .. })));
+        assert!(matches!(parse(old), Some(ToViewer::Welcome { files: false, microphone: false, .. })));
         // A newer one may know more reasons and more to say.
         assert_eq!(parse(br#"{"n":"failed","why":"rain"}"#), Some(News::Failed { why: Trouble::Failed }));
         assert_eq!(parse(br#"{"n":"halfway"}"#), Some(News::Unknown));
@@ -604,6 +627,9 @@ mod tests {
         assert_eq!(Picture::from_body(body(&picture.to_bytes())), Some(picture));
         let sound = SoundPacket { at: 5, data: vec![1, 2, 3] };
         assert_eq!(SoundPacket::from_body(body(&sound.to_bytes())), Some(sound));
+        let voice = SoundPacket::plain(7, &[0, -2, i16::MAX, i16::MIN]);
+        assert_eq!(voice.data, [0, 0, 0xfe, 0xff, 0xff, 0x7f, 0, 0x80]);
+        assert_eq!(voice.samples(), [0, -2, i16::MAX, i16::MIN]);
         assert_eq!(Picture::from_body(&[1, 2, 3]), None);
         assert_eq!(SoundPacket::from_body(&[]), None);
     }

@@ -6,16 +6,17 @@ use crate::hands::{hands, sound, Noise, Touch};
 use crate::late::Late;
 use crate::place::Place;
 use crate::show::{Order, Pulse, Show};
-use crate::Log;
+use crate::{voice, Log};
 use nodedesk_helper::Helper;
 use nodedesk_link::{Reader, Session, Writer};
 use nodedesk_wire::{
-    frame, parse, Display, End, Input, Pace, ToHost, ToViewer, MAX_CLIPBOARD, PICTURES, SOUND, VERSION,
+    frame, parse, Display, End, Input, Pace, ToHost, ToViewer, MAX_CLIPBOARD, FILES, PICTURES, SOUND, VERSION,
+    VOICE,
 };
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::sync::{mpsc as threads, Arc};
 use std::time::{Duration, Instant};
-use tokio::sync::mpsc::{self, UnboundedReceiver};
+use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
 use tokio::time::{interval, timeout};
 
 const GREETING: Duration = Duration::from_secs(10);
@@ -45,7 +46,9 @@ pub async fn greeting(inn: &mut Reader) -> Result<Greeting, End> {
     }
 }
 
-/// Returns when the connection is over and every key is released.
+/// Returns when the connection is over and every key is released. `heard` learns whether the programs here hear
+/// the microphone of the viewer.
+#[allow(clippy::too_many_arguments)]
 pub async fn serve(
     desk: &Arc<dyn Desk>,
     log: &Log,
@@ -54,12 +57,20 @@ pub async fn serve(
     session: &Session,
     hello: Greeting,
     (mut out, mut inn): (Writer, Reader),
+    heard: impl Fn(bool) + Send + 'static,
 ) {
     let Greeting { size, fps, sound: loud, files: with_files, .. } = hello;
     let mut displays = desk.displays();
     let mut display = main_display(&displays);
-    let welcome =
-        ToViewer::Welcome { version: VERSION, name: name.into(), displays: displays.clone(), display, files: true };
+    let microphone = tokio::task::spawn_blocking({ let desk = desk.clone(); move || desk.microphone() });
+    let welcome = ToViewer::Welcome {
+        version: VERSION,
+        name: name.into(),
+        displays: displays.clone(),
+        display,
+        files: true,
+        microphone: microphone.await.unwrap_or(false),
+    };
     if out.send(&frame(&welcome)).await.is_err() {
         return;
     }
@@ -71,6 +82,9 @@ pub async fn serve(
     let (touches, touch_box) = threads::channel();
     let (switch, switch_box) = threads::channel();
     let (counter, counter_box) = mpsc::unbounded_channel();
+    let (file, file_box) = mpsc::unbounded_channel();
+    let (voices, voice_box) = mpsc::unbounded_channel();
+    let (words, word_box) = threads::channel();
     switch.send(loud).ok();
 
     let pulse = Pulse::default();
@@ -99,14 +113,20 @@ pub async fn serve(
             move || hands(desk, display, touch_box, say, &vital.log, copied, || vital.session.over())
         }),
         thread("sound", { let (desk, log) = (desk.clone(), log.clone()); move || sound(desk, log, switch_box, noise) }),
+        thread("voice", {
+            let (desk, log, say) = (desk.clone(), log.clone(), say.clone());
+            move || voice::speak(desk, log, word_box, say, heard)
+        }),
     ];
     let writers = [
         tokio::spawn(tell(out, news)),
         tokio::spawn(send_pictures(session.clone(), picture_records)),
         tokio::spawn(send_sound(session.clone(), noises)),
         tokio::spawn(files::offer(session.clone(), log.clone(), say.clone(), counter.clone(), counter_box)),
+        tokio::spawn(sort(session.clone(), file, voices)),
+        tokio::spawn(voice::listen(voice_box, words)),
     ];
-    let receiving = tokio::spawn(files::receive(session.clone(), desk.clone(), log.clone(), say.clone()));
+    let receiving = tokio::spawn(files::receive(file_box, desk.clone(), log.clone(), say.clone()));
     let place = Arc::new(Place {
         desk: desk.clone(),
         log: log.clone(),
@@ -257,6 +277,17 @@ async fn tell(mut out: Writer, mut news: UnboundedReceiver<ToViewer>) {
             if !old && out.send(&frame(&message)).await.is_err() {
                 return;
             }
+        }
+    }
+}
+
+/// Hands every stream of the viewer to whoever knows what to do with it. A voice must not wait for a file.
+async fn sort(session: Session, files: UnboundedSender<Reader>, voices: UnboundedSender<Reader>) {
+    while let Ok((kind, stream)) = session.next_stream().await {
+        match kind {
+            FILES => drop(files.send(stream)),
+            VOICE => drop(voices.send(stream)),
+            _ => {}
         }
     }
 }

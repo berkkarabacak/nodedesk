@@ -13,7 +13,8 @@ export function ThisPc({ remote, offline }: { remote: Remote; offline: boolean }
   const guest = remote.connected && (remote.devices.find(device => device.id === remote.connected)?.name ?? 'A device')
 
   // One title and one line in every state, so that nothing moves when it changes.
-  const [title, text]: Notice = guest ? [`${guest} is connected`, 'It sees this screen and can use the pointer and the keyboard.']
+  const [title, text]: Notice = guest && remote.microphone ? [`${guest} is connected, its microphone is on`, 'Programs on this PC hear it in place of the PC\'s own microphone.']
+    : guest ? [`${guest} is connected`, 'It sees this screen and can use the pointer and the keyboard.']
     : !remote.access ? ['Connections are turned off', 'No device can connect to this PC.']
     : offline ? ['This PC has no internet connection', 'Your devices can connect again as soon as it is back.']
     : ['Your devices can connect', 'They then see this screen and can use the pointer and the keyboard.']

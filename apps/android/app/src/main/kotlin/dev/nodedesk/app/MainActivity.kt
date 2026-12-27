@@ -1,5 +1,6 @@
 package dev.nodedesk.app
 
+import android.Manifest
 import android.content.Intent
 import android.graphics.Color
 import android.media.AudioManager
@@ -10,6 +11,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments
+import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
 import androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult
 import androidx.compose.runtime.LaunchedEffect
@@ -20,6 +22,9 @@ class MainActivity : ComponentActivity() {
     /** Known from the beginning, so that an answer also finds the page that Android made anew. */
     private val google = registerForActivityResult(StartIntentSenderForResult()) { app.model?.sheetClosed(it) }
     private val files = registerForActivityResult(OpenMultipleDocuments()) { app.send(it) }
+    private val microphone = registerForActivityResult(RequestPermission()) { allowed ->
+        app.model?.run { if (allowed) microphone(true) else microphoneRefused() }
+    }
     private val speech = registerForActivityResult(StartActivityForResult()) {
         app.model?.heard(it.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull())
     }
@@ -30,7 +35,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         volumeControlStream = AudioManager.STREAM_MUSIC
         setContent {
-            Look { Pages(app.model, ::choose, ::listen) }
+            Look { Pages(app.model, ::choose, ::listen) { microphone.launch(Manifest.permission.RECORD_AUDIO) } }
             val sheet = app.model?.sheet
             LaunchedEffect(sheet) {
                 if (sheet != null) {

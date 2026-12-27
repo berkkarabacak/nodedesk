@@ -6,9 +6,11 @@
 
 mod files;
 mod overview;
+mod voice;
 
 pub use files::{Going, Job, Progress};
 pub use overview::{Here, Other, Overview};
+pub use voice::Voice;
 
 use nodedesk_account::Account;
 use nodedesk_link::{ConnectError, Link, Reader, Session, Writer};
@@ -115,6 +117,7 @@ enum Order {
     Give(Vec<Source>),
     Save(u32),
     Stop(Job),
+    Speak(voice::Words),
     Leave,
 }
 
@@ -235,6 +238,13 @@ impl Viewer {
     /// The person does not want the files on their way any more.
     pub fn stop(&self, job: Job) {
         self.order(Order::Stop(job));
+    }
+
+    /// Turns the microphone on, with so many samples per second. A new connection begins without one.
+    pub fn speak(&self, rate: u32) -> Voice {
+        let (voice, words) = voice::pair(rate);
+        self.order(Order::Speak(words));
+        voice
     }
 
     /// The picture with this id is on the screen, and so is everything before it.
@@ -415,7 +425,7 @@ impl Run {
                         // It tells the person that there is no connection.
                         Batch::new(&self.viewer, Job::Send).add(files.iter().map(|file| (file.name.as_str(), file.size)));
                     }
-                    Some(Order::Save(_) | Order::Stop(_)) => {}
+                    Some(Order::Save(_) | Order::Stop(_) | Order::Speak(_)) => {}
                     Some(Order::Leave) | None => return None,
                 },
             }
@@ -449,7 +459,7 @@ impl Run {
             Some(Ok(Err(_))) => return ended(&session).await,
             Some(Err(_)) => None,
         };
-        let Some(message @ ToViewer::Welcome { files: with_files, .. }) = welcome else {
+        let Some(message @ ToViewer::Welcome { files: with_files, microphone, .. }) = welcome else {
             session.end(End::Closed);
             return Outcome::Again(Why::Unreachable);
         };
@@ -468,7 +478,7 @@ impl Run {
         let (coming, streams) = mpsc::unbounded_channel();
         let _media = Helper(tokio::spawn(media(self.viewer.clone(), session.clone(), coming)));
         let files = with_files.then(|| Files::start(&self.viewer, &session, say.clone(), streams));
-        self.talk(&session, &mut out, &mut inn, files, said).await
+        self.talk(&session, &mut out, &mut inn, files, said, microphone).await
     }
 
     async fn talk(
@@ -478,7 +488,10 @@ impl Run {
         inn: &mut Reader,
         files: Option<Files>,
         mut said: mpsc::UnboundedReceiver<ToHost>,
+        microphone: bool,
     ) -> Outcome {
+        // The microphone of this device, as long as it is on.
+        let mut speaking: Option<Helper> = None;
         // The files that the PC offers at the moment.
         let mut offer: Option<(u32, Vec<FileInfo>)> = None;
         let mut second = interval(Duration::from_secs(1));
@@ -494,6 +507,9 @@ impl Run {
                 order = self.inbox.recv() => match order {
                     Some(Order::Say(message)) => {
                         self.wish.note(&message);
+                        if self.wish.paused {
+                            speaking = None;
+                        }
                         if out.send(&frame(&message)).await.is_err() {
                             return ended(session).await;
                         }
@@ -511,6 +527,13 @@ impl Run {
                     Some(Order::Stop(job)) => {
                         if let Some(files) = &files {
                             files.order(job, files::Order::Stop);
+                        }
+                    }
+                    Some(Order::Speak(words)) => {
+                        // The one before ends first.
+                        drop(speaking.take());
+                        if microphone && !self.wish.paused {
+                            speaking = Some(Helper(tokio::spawn(words.send(session.clone()))));
                         }
                     }
                     Some(Order::Leave) | None => {
@@ -539,7 +562,12 @@ impl Run {
                             let message = ToViewer::Files { offer: number, files: list, folders, more };
                             self.viewer.tell(Event::Message { message });
                         }
-                        Some(message) => self.viewer.tell(Event::Message { message }),
+                        Some(message) => {
+                            if message == (ToViewer::Microphone { on: false }) {
+                                speaking = None;
+                            }
+                            self.viewer.tell(Event::Message { message });
+                        }
                     },
                     Err(_) => return ended(session).await,
                 },

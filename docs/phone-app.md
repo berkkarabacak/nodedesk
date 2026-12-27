@@ -1,6 +1,6 @@
 # Plan: a better phone app
 
-The owner asked for this plan on 27 December 2026. Most people will use NodeDesk from a phone, so the phone app comes first. The first of [six steps](#steps) is built and in 2.0.0-preview.9. The rest is not.
+The owner asked for this plan on 27 December 2026. Most people will use NodeDesk from a phone, so the phone app comes first. The first two of [six steps](#steps) are built: touch in 2.0.0-preview.9, the microphone in 2.0.0-preview.10. The rest is not.
 
 For the review, every page, text and gesture of 2.0.0-preview.8 was read as if by somebody who opens the app for the first time. The numbers come from the program itself and from the log of the owner's laptop.
 
@@ -8,7 +8,7 @@ For the review, every page, text and gesture of 2.0.0-preview.8 was read as if b
 
 | What happened | Why | What changes |
 | --- | --- | --- |
-| The PC did not hear a voice from the phone | NodeDesk does not send the microphone, and no update brings it yet. The laptop uses its own | [The microphone](#the-microphone-and-skydive) |
+| The PC did not hear a voice from the phone | NodeDesk did not send the microphone. It does since 2.0.0-preview.10, if the PC has a virtual microphone | [The microphone](#the-microphone-and-skydive) |
 | The pointer is sometimes too large | In **Touchpad** every pointer is drawn 32 dp high. On an upright phone that is about six times as tall as in the picture. Flat pointers are stretched to the same height, so the arrow at the edge of a window gets about 80 dp wide | Done: 24 dp at the longer side, and zooming in does not enlarge it. Later everybody can choose the size |
 | The context menu is hard to open | In **Touch** only holding opens it, in **Touchpad** only a tap with two fingers. A finger that slips by 8 dp while it holds scrolls instead | Done: both ways work in both modes, and a finger may slip. Later time and slip can be chosen |
 | Too little can be adjusted | There is no page for settings. The toolbar has the mode, the quality and the sound | [Settings](#settings) |
@@ -70,7 +70,18 @@ The owner's idea is right: Skydive runs on the laptop, and the phone needs nothi
 
 **Safe without anybody doing anything.** The microphone is off whenever a connection begins. While it is on, the phone and the PC both show it. It goes off with the connection, with the phone's screen and when another app is opened. Nothing is recorded. The PC gets its own microphone back, also after a crash.
 
-**Not known yet**, and the trial answers it: whether Skydive listens to the microphone of Windows, whether it works while somebody controls the PC from elsewhere, and whether a program may change the microphone of Windows without a question. Skydive also needs [a plan that includes it](https://help.openai.com/articles/20001745). A free offer of up to 60 minutes a week ends on 2 January 2027.
+**Since 2.0.0-preview.10 this is built in**, for PCs with a virtual microphone. **Speak** for other PCs is not. Skydive needs [a plan that includes it](https://help.openai.com/articles/20001745). A free offer of up to 60 minutes a week ends on 2 January 2027.
+
+**The trial before that** (27 December 2026, on the owner's laptop):
+
+- A program may change the microphone of Windows without a question. A second program put it back on time by itself.
+- A voice played into the virtual sound cable arrives at its other end.
+- Another program on the laptop already sends the sound of the room into that cable. The voice of the phone would be mixed with it, so NodeDesk makes it silent meanwhile.
+- **Skydive hears it.** It listened to the cable once that was the microphone of Windows. A computer voice asked it to open the Calculator and then to close it. Both worked at the first try, within about 5 seconds of the spoken words. The microphone was switched before Skydive began to listen; a switch while it listens is not tried.
+- Skydive's window is protected by Windows, so the trial's tools could not press its microphone button and the owner did. Whether NodeDesk can press it from the phone is not known.
+- Skydive goes on listening until somebody turns it off. If the PC's own microphone comes back before that, it may hear the room.
+- Later that evening a computer voice came through NodeDesk's connection into the cable, and the laptop's microphone came back afterwards, also after a crash.
+- Still open: a real person's voice from a phone, and whether Skydive works while somebody controls the PC. It can pause when somebody uses the mouse or the keyboard.
 
 ## The first minutes
 
@@ -97,7 +108,7 @@ The owner's idea is right: Skydive runs on the laptop, and the phone needs nothi
 | Step | What | Good when |
 | --- | --- | --- |
 | 1. Touch repairs. **Done**, in 2.0.0-preview.9 | Pointer, both ways to the menu, hold and drag, the button **Right-click**, help for **Touchpad**, the toolbar that closes too early, the reason in the log | On a simulated phone the menu opened 20 times out of 20, both ways in both modes, see [the results](testing.md#results). The owner's fingers decide |
-| 2. Microphone | A short trial with Skydive on the owner's laptop, then built in, with **Speak** for other PCs | Skydive carries out ten spoken orders from the phone, and the laptop has its own microphone back afterwards |
+| 2. Microphone. **Built**, in 2.0.0-preview.10, without **Speak** | A short trial with Skydive on the owner's laptop, then built in, with **Speak** for other PCs | Skydive carries out ten spoken orders from the phone, and the laptop has its own microphone back afterwards |
 | 3. Settings and own gestures | The page, all actions, what says *later* above, the field for trying | Everything is the same after a restart, and one button brings back the start |
 | 4. The first minutes | The table above, with updates | Somebody new gets from the download to the first click without a question |
 | 5. A steady picture | The two repairs above | On a good network the picture never stands still for more than half a second |

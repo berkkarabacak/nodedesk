@@ -169,7 +169,7 @@ object Pretend : Engine {
         after(1200) {
             connected = true
             say("link", "state" to "connected")
-            message("""{"t":"welcome","version":1,"name":"Office","displays":$DISPLAYS,"display":1,"files":true}""")
+            message("""{"t":"welcome","version":1,"name":"Office","displays":$DISPLAYS,"display":1,"files":true,"microphone":true}""")
             message("""{"t":"picture","width":1920,"height":1200}""")
             message("""{"t":"screen","state":"shown"}""")
             message(pointer())
@@ -184,6 +184,11 @@ object Pretend : Engine {
         thread.removeCallbacksAndMessages(this)
         if (connected) say("link", "state" to "ended", "why" to "closed")
         connected = false
+    }
+
+    override fun microphone(on: Boolean) {
+        log("microphone $on")
+        if (on) after(200) { message("""{"t":"microphone","on":true}""") }
     }
 
     override fun surface(surface: Surface?) {
