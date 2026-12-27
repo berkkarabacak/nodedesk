@@ -54,6 +54,7 @@ Easier to touch, tried with a simulated phone with Android 16 and a pretended PC
 - **The pointer** had the same size in the whole picture and zoomed in on the touchpad. In **Touch** it is as small as in the picture and grew no further than that size.
 - **Upright, lying and with letters half as large again**, the whole toolbar was on the screen and the help could be read.
 - **The log of the PC** told four things apart: the phone left, somebody ended it at the PC, the network was gone, and the phone came back by itself.
+- **The published files** have the right checksums and the same signature as before. The phone app of preview 8 was updated to this one and started.
 
 Not tried yet: real fingers on a real phone, and the pointers of a real PC in this size.
 
