@@ -104,8 +104,26 @@ class ViewportTest {
     }
 
     @Test
+    fun thePointerIsEasyToSeeAndNeverInTheWay() {
+        val view = view() // Its pixels are half as large on the phone.
+        fun size(longer: Int, steady: Boolean) = longer * view.pointer(longer, 60f, steady)
+        for (longer in listOf(17, 23, 32, 64)) assertEquals("$longer", 60f, size(longer, true), 0.01f)
+        assertEquals("a pointer that is large on the PC stays large", 128f, size(256, true), 0.01f)
+        assertEquals("a dot stays a dot", 15f, size(4, true), 0.01f)
+        assertEquals("on touch it is as in the picture", 16f, size(32, false), 0.01f)
+        view.zoom(3f, 500f, 1000f)
+        assertEquals("and grows with it", 48f, size(32, false), 0.01f)
+        view.zoom(2f, 500f, 1000f)
+        for (steady in listOf(true, false)) {
+            assertEquals("but not for ever", 60f, size(32, steady), 0.01f)
+            assertEquals(128f, size(256, steady), 0.01f)
+        }
+    }
+
+    @Test
     fun nothingIsStrangeBeforeTheFirstPicture() {
         val view = Viewport()
+        assertEquals("the pointer too", 60f, 32 * view.pointer(32, 60f, true), 0.01f)
         assertEquals(0, view.pcX(300f))
         assertEquals(1f, view.scale, 0f)
         assertFalse(view.contains(Point(0f, 0f), 100f))

@@ -1,6 +1,6 @@
 # Plan: control a PC from a browser
 
-The owner asked for this plan on 25 December 2026. Nothing of it is built, and building it needs a yes.
+The owner asked for this plan on 25 December 2026. Step 1, the trial, was done on the same day and went well, see [below](#what-the-trial-showed). Nothing of it is part of NodeDesk yet, and the next step needs a yes.
 
 ## What it is for
 
@@ -10,9 +10,9 @@ You sit at a computer without NodeDesk. You open the address of NodeDesk, sign i
 
 1. **Signing in.** The page asks Google for the same permission as the apps and reads the same hidden list of devices. Google's yes lasts about an hour, then one more click is needed.
 2. **Finding the PC.** `crates/link` also runs in a browser, but only by way of a forwarding server. That is enough to say hello and to agree on a better way. The page makes a key that lives only in the open tab, and enters it in the list with a time when it ends. So the PC checks a browser like every other device.
-3. **The picture** goes directly between the PC and the browser, over the connection that browsers have built in for video calls. The PC needs a new part for this. The messages stay those of `crates/wire`.
+3. **The picture** goes directly between the PC and the browser, over the connection that browsers have built in for video calls. The PC needs a new part for this. It sends the picture as a film, as in a video call, and not as data that the page decodes itself: the trial showed that data gets stuck on a connection that loses some of it. Everything else goes as data, with the messages of `crates/wire`.
 4. **If the networks allow no direct way**, which studies see in 10 to 25 percent of connections, everything goes through the forwarding server. The free ones are limited, so the picture is worse then, and the page says why.
-5. **The page itself** is mostly there. The viewer of the PC app (`pictures.ts`, `sound.ts`, `hands.ts`, `pointer.ts`, `Viewer.tsx`) already works with what browsers have. Only the way in and out is new.
+5. **The page itself** is mostly there. The viewer of the PC app (`pictures.ts`, `sound.ts`, `hands.ts`, `pointer.ts`, `Viewer.tsx`) already works with what browsers have, the trial used it unchanged. Only the way in and out and the element that shows the film are new.
 
 ## Safe without anybody doing anything
 
@@ -30,11 +30,31 @@ Windows keeps some keys for itself, such as Ctrl+Alt+Del, and the browser others
 
 ## Steps
 
-1. **A trial on one PC, nothing public.** The new part and a bare page on the same PC and in the same network. It answers the open question: is the delay close to that of the app? If it is more than 50 ms worse, stop and think again.
+1. **A trial on one PC, nothing public.** Done on 25 December 2026.
 2. **The real page:** signing in, the list, the viewer, the temporary access, the switch, and tests for each rule above.
 3. **The address and Google.** An address of its own, a server that can send the needed headers, and a third client in the project at Google. After the name is confirmed, so that this does not disturb the check. Needs a yes of the owner.
 4. **Try it** in the usual browsers on Windows, Mac, Android and iPhone, at home and over mobile data. Look for ways to get in without being asked.
 5. **Publish it** as a preview, turned off, with the security and privacy pages brought up to date.
+
+## What the trial showed
+
+Time from a click to the changed picture, on one PC with Edge 131 and version 2.0.0-preview.8 of the app, which uses the same browser part. Both controlled the same pretended PC with a film of 1920 x 1080 at 60 pictures per second. The middle one of 15 to 40 clicks, and of every run where there was more than one.
+
+| Connection | App | Browser, film | Browser, data |
+| --- | --- | --- | --- |
+| Perfect | 16 to 36 ms | 16 ms | 11 to 15 ms |
+| Far away: 50 ms there and back | 66 ms | 67 ms | 64 ms |
+| Mobile: 60 ms, 1 % lost, 15 Mbit/s | 189 and 212 ms | 101 and 133 ms | 404 ms |
+| Weak: 80 ms, 3 % lost, 5 Mbit/s | 452 ms | 295 ms | 1275 ms |
+
+- The limit was 50 ms more than the app. The film was never more than a few milliseconds behind it, and ahead of it when data gets lost. That is worth a look for the app, too.
+- The test film does not get smaller on a slow connection, as the real picture does. So the last two lines compare the ways, and real delays there should be shorter.
+- The real screen of the PC, encoded by its graphics card, was shown in both ways. Clicks were only tried on the pretended PC.
+- For the app, delay and loss were only on the way to it, with the whole delay there. For the browser they were in both directions.
+
+**Not tried:** two different devices, the way through a real router or over mobile data, other browsers than Edge, sound, signing in at Google, and hours of use. In the page, sound has to go as data or in another format, because the film connection of browsers does not take the one that NodeDesk uses.
+
+The library for the new part on the PC is `str0m`. Its makers say that a connection between two devices without a server between them is less tested than its main use. The program of the trial is in `tools/browser-trial` on the owner's PC and is not published.
 
 ## What it costs
 

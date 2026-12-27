@@ -104,10 +104,11 @@ fun RemotePage(model: Model, remote: Remote, choose: () -> Unit, listen: () -> U
         if (!usable) {
             wrote = view.typing
             view.type(false)
+            view.rightNext(false)
             toolbar = false
             help = false
         } else if (wrote) view.type(true) // It was only a short interruption.
-        else if (model.choices.firstTime("fingers")) help = true
+        else if (model.choices.newToFingers()) help = true
     }
     LaunchedEffect(view.typing) { if (view.typing) remote.helperOpen = false }
     LaunchedEffect(remote.link) { view.keepScreenOn = remote.link != LinkState.Ended }
@@ -127,6 +128,7 @@ fun RemotePage(model: Model, remote: Remote, choose: () -> Unit, listen: () -> U
             view.typing -> view.type(false)
             toolbar -> toolbar = false
             talking -> remote.helperOpen = false
+            usable && view.rightNext -> view.rightNext(false)
             !usable || model.notice == R.string.notice_leave -> model.leave()
             else -> model.notice = R.string.notice_leave
         }
@@ -376,15 +378,15 @@ private fun Help(touchpad: Boolean, close: () -> Unit) = Box(
     val lines = if (touchpad) listOf(
         R.string.help_drag to R.string.help_pointer,
         R.string.help_tap to R.string.help_click,
-        R.string.help_two_tap to R.string.help_right_click,
+        R.string.help_two_tap to R.string.right_click,
         R.string.help_two_drag to R.string.help_scroll,
         R.string.help_tap_drag to R.string.help_move,
         R.string.help_two_spread to R.string.help_zoom_only,
     ) else listOf(
         R.string.help_tap to R.string.help_click,
-        R.string.help_hold to R.string.help_right_click,
         R.string.help_drag to R.string.help_scroll,
-        R.string.help_tap_drag to R.string.help_move,
+        R.string.help_hold to R.string.right_click,
+        R.string.help_hold_drag to R.string.help_move,
         R.string.help_two to R.string.help_zoom,
     )
     Surface(Modifier.padding(16.dp).widthIn(max = 460.dp).pointerInput(Unit) { detectTapGestures {} }, Corners, Card, border = Edge) {

@@ -58,6 +58,9 @@ async fn messages_and_pictures_flow_both_ways() {
         }
         assert_eq!(parse::<ToHost>(&inn.next().await.unwrap()), Some(ToHost::Ack { id: 20, bytes: 0, micros: 0 }));
         session.end(End::EndedThere);
+        // What comes later does not count.
+        session.end(End::Closed);
+        assert_eq!(session.fate(), "ended here, EndedThere");
         pc.close().await;
     });
     let (session, mut out, mut inn) = soon(phone.connect(&pc_id)).await.unwrap();
@@ -79,6 +82,8 @@ async fn messages_and_pictures_flow_both_ways() {
     assert!(session.way().direct);
     out.send(&frame(&ToHost::Ack { id: 20, bytes: 0, micros: 0 })).await.unwrap();
     assert_eq!(soon(session.ended()).await, Some(End::EndedThere));
+    session.end(End::Closed);
+    assert_eq!(session.fate(), "the other device ended it");
     assert_eq!(inn.next().await, Err(Gone));
     soon(host).await.unwrap();
 }

@@ -349,12 +349,19 @@ impl World {
         let link = Link::open(key, self.net.clone()).await.unwrap();
         pretend.downloads.at(&self.folder.join(link.id()));
         let account = self.account(&link, "Laptop", "windows", ANN).await;
-        let log = Log::new(|line| println!("PC: {line}"));
+        let said = Arc::new(Mutex::new(vec![]));
+        let log = {
+            let said = said.clone();
+            Log::new(move |line| {
+                println!("PC: {line}");
+                said.lock().unwrap().push(line.to_string());
+            })
+        };
         let latest = Arc::new(Mutex::new(None));
         let changed = { let latest = latest.clone(); move |status: Status| *latest.lock().unwrap() = Some(status) };
         let (folder, desk) = (self.folder.join(link.id()), Arc::new(PretendDesk(pretend.clone())));
         let host = Host::start(link.clone(), &folder, account.clone(), desk, log, changed);
-        Pc { host, link, account, pretend, latest }
+        Pc { host, link, account, pretend, latest, said }
     }
 
     /// A phone of Ann.
@@ -423,6 +430,8 @@ struct Pc {
     account: Account,
     pretend: Arc<Pretend>,
     latest: Arc<Mutex<Option<Status>>>,
+    /// The log.
+    said: Arc<Mutex<Vec<String>>>,
 }
 
 struct Phone {
@@ -1044,6 +1053,29 @@ async fn the_phone_comes_back_after_nodedesk_restarts_on_the_pc() {
     let shown = phone.wait("screen 2", |s| match s { Seen::Picture(p) if p.data[0] == 2 => Some(p.key), _ => None }).await;
     assert!(shown);
     assert!(again.pretend.applied.lock().unwrap().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_log_says_why_a_connection_ended() {
+    let world = World::new().await;
+    let (pc, phone) = world.both().await;
+    let said = &pc.said;
+    let last = |line: &'static str| {
+        until(line, move || {
+            // Other lines come in between.
+            said.lock().unwrap().iter().rfind(|said| said.contains("onnected")).filter(|said| *said == line).map(|_| ())
+        })
+    };
+    let mut one = phone.greet(&pc, false).await;
+    assert!(one.welcomed().await);
+    last("Connected").await;
+    one.session.end(End::Closed);
+    last("Disconnected: the other device ended it").await;
+    let mut two = phone.greet(&pc, true).await;
+    assert!(two.welcomed().await);
+    last("Connected again").await;
+    pc.host.end_session().await;
+    last("Disconnected: ended here, EndedThere").await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

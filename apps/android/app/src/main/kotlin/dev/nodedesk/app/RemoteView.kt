@@ -29,8 +29,8 @@ import kotlin.math.roundToInt
 /** The place of a click stays this far away from the edges, in dp. */
 private const val MARGIN = 56
 
-/** With the touchpad the pointer never looks smaller than this, in dp. */
-private const val POINTER = 32
+/** The longer side of the pointer, in dp. */
+private const val POINTER = 24
 
 /** The screen of the PC. It shows the picture and the pointer and takes fingers, mouse, keys and text. */
 @SuppressLint("ViewConstructor") // It is only made in code.
@@ -60,6 +60,10 @@ class RemoteView(context: Context, private val model: Model, private val remote:
     var hidden by mutableStateOf(false)
         private set
 
+    /** The next tap is a right click. */
+    var rightNext by mutableStateOf(false)
+        private set
+
     private var insets = Box(0f, 0f, 0f, 0f)
     private var covered = 0f
     private var buttons = 0
@@ -84,6 +88,7 @@ class RemoteView(context: Context, private val model: Model, private val remote:
         out.clicked = {
             keys.free()
             writer.forget()
+            rightNext = gestures.rightNext
         }
         remote.changed = ::changed
         changed()
@@ -138,7 +143,8 @@ class RemoteView(context: Context, private val model: Model, private val remote:
     /** Where the pointer of the PC is on the phone. */
     private fun pointer(): Box? {
         val shape = remote.shape?.takeIf { remote.cursor.shown } ?: return null
-        val size = if (gestures.touchpad) max(viewport.scale, POINTER * dp / shape.height) else viewport.scale
+        // With the touchpad it must be easy to see. Otherwise the finger shows the place.
+        val size = viewport.pointer(max(shape.width, shape.height), POINTER * dp, gestures.touchpad)
         val left = viewport.xOf(remote.cursor.x) - shape.hotX * size
         val top = viewport.yOf(remote.cursor.y) - shape.hotY * size
         return Box(left, top, left + shape.width * size, top + shape.height * size)
@@ -189,6 +195,11 @@ class RemoteView(context: Context, private val model: Model, private val remote:
         gestures.touchpad = on
         cancel()
         changed()
+    }
+
+    fun rightNext(on: Boolean) {
+        rightNext = on
+        gestures.rightNext = on
     }
 
     /** The PC lets go of the buttons, but not of the held keys. The key row still shows them. */

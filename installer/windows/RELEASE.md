@@ -11,7 +11,18 @@ Your PC is in the list on the phone. Tap it, and its screen appears. Do the same
 
 You need Windows 10 (64-bit, version 2004) or later and Android 9 or later. The setup is not signed yet. If Windows warns, choose **More info → Run anyway**. Android asks once whether you allow the installation. `SHA256SUMS.txt` has the checksums of both files.
 
-### New in this version: five repairs
+### New in this version: easier to touch
+
+- **The right-click menu opens reliably.** Press and hold, or tap with two fingers. Both work in **Touch** and in **Touchpad** now, also if your fingers slip a little. The menu opens when you lift your finger.
+- **Press and hold, then drag** moves a window or selects text in **Touch**. A tap and a drag right after it still does the same.
+- **Right-click is also a button** in the toolbar. After it, your next tap is a right-click.
+- **The mouse pointer is no longer too large.** It keeps about the same size, whatever its shape and however far you zoom in.
+- **The toolbar stays open while you use it.** Before, it closed after ten seconds even then.
+- **Help for both ways to use your fingers.** The first time you use **Touch** or **Touchpad**, the phone shows what your fingers do there. The question mark in the toolbar shows it again.
+
+All of this is on the phone, so please install the new version there. Your PCs update themselves, and their log now says why a connection ended.
+
+### New in 2.0.0-preview.8: five repairs
 
 - **Unplugged headphones.** The sound of your PC no longer goes on through the loudspeaker of the phone. It turns off, and you can turn it on again in the toolbar.
 - **A second finger on the toolbar** of the phone no longer clicks on the PC.
@@ -19,7 +30,7 @@ You need Windows 10 (64-bit, version 2004) or later and Android 9 or later. The 
 - **Cancel really cancels.** If renaming or removing a device takes long and you cancel, it stops. If Google already has the change, your list shows that soon.
 - **No internet is called no internet.** On a Wi-Fi without internet, the phone says so instead of showing your PCs as offline.
 
-All five are about the phone, so please install the new version there. Cancel is repaired on the PC, too. Your PCs update themselves.
+All five are about the phone. Cancel is repaired on the PC, too.
 
 ### New in 2.0.0-preview.7: more AI services for the helper
 
@@ -41,7 +52,7 @@ You can click and type in programs such as the Task Manager, if you turn it on.
 Please know this before you turn it on:
 
 - It is off by default. A small part of NodeDesk then runs as administrator while a device is connected.
-- Other programs in your Windows account could misuse that part to get the same rights. So turn it on only if you need it. [What you give up](https://github.com/berkkarabacak/nodedesk/blob/v2.0.0-preview.8/docs/security.md#programs-that-run-as-administrator)
+- Other programs in your Windows account could misuse that part to get the same rights. So turn it on only if you need it. [What you give up](https://github.com/berkkarabacak/nodedesk/blob/v2.0.0-preview.9/docs/security.md#programs-that-run-as-administrator)
 - The AI helper does not get these rights. The lock screen and permission questions of Windows stay out of reach.
 - It needs a Windows account that is an administrator itself. Turning it off removes the part again, and so does uninstalling NodeDesk.
 
@@ -61,7 +72,7 @@ Please know this before you turn it on:
 
 - You use your own account at the AI service and pay for what the helper does. A task with 20 steps costs roughly 2 to 65 US cents, depending on the model. After each task the helper tells you about how much it was.
 - While it works, pictures of the whole screen go to the AI service. At any other time none do. [Privacy](https://berkkarabacak.github.io/nodedesk/privacy.html#helper)
-- It can make mistakes, and websites, mails or documents can try to trick it. It is told to ask before it sends, buys, deletes or installs something and never to type passwords, but that is not certain. Close what it must not see or touch, and watch it. [What to think of](https://github.com/berkkarabacak/nodedesk/blob/v2.0.0-preview.8/docs/security.md#the-ai-helper)
+- It can make mistakes, and websites, mails or documents can try to trick it. It is told to ask before it sends, buys, deletes or installs something and never to type passwords, but that is not certain. Close what it must not see or touch, and watch it. [What to think of](https://github.com/berkkarabacak/nodedesk/blob/v2.0.0-preview.9/docs/security.md#the-ai-helper)
 - It cannot use the lock screen, permission questions or programs that run as administrator.
 - Both devices need 2.0.0-preview.5 or later. With an older one everything else works as before, and the button for the helper is not there.
 
@@ -108,6 +119,6 @@ The first one needs 2.0.0-preview.4 or later on the PC that you control, the oth
 
 ### Tested so far
 
-Signing in with Google, controlling a laptop from an Android phone and from another laptop, and sound work with real devices. Files were tried with a simulated phone and a pretended PC so far. The AI helper was tried on the real screen of a laptop, but with a program that pretends to be the AI service, not yet with a real AI. The part for programs that run as administrator was tried with the mouse and the keyboard in the real Task Manager of a laptop, but not yet from another device. So begin with something harmless, and [tell us](https://github.com/berkkarabacak/nodedesk/issues) if something is odd. Mobile data, Windows 10, older Android versions and several screens have not been tried yet.
+Signing in with Google, controlling a laptop from an Android phone and from another laptop, and sound work with real devices. The new ways to touch were tried with a simulated phone only. Files were tried with a simulated phone and a pretended PC so far. The AI helper was tried on the real screen of a laptop, but with a program that pretends to be the AI service, not yet with a real AI. The part for programs that run as administrator was tried with the mouse and the keyboard in the real Task Manager of a laptop, but not yet from another device. So begin with something harmless, and [tell us](https://github.com/berkkarabacak/nodedesk/issues) if something is odd. Mobile data, Windows 10, older Android versions and several screens have not been tried yet.
 
-Please try it once before you rely on it far from home. [Connections](https://github.com/berkkarabacak/nodedesk/blob/v2.0.0-preview.8/docs/networking.md) helps if something does not work.
+Please try it once before you rely on it far from home. [Connections](https://github.com/berkkarabacak/nodedesk/blob/v2.0.0-preview.9/docs/networking.md) helps if something does not work.

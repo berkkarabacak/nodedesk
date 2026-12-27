@@ -67,7 +67,7 @@
     <string name="replaced">Another device is connected to %s now.</string>
     <string name="ended_there">The connection was ended on %s.</string>
     <string name="locked">%s is locked or Windows asks for permission. Only someone at the PC can continue here.</string>
-    <string name="no_screen">%s has no screen to show right now. Trying again…</string>
+    <string name="no_screen">%s has no screen to show right now. If it is a laptop with a closed lid, open the lid or connect a monitor. Trying again…</string>
     <string name="try_again">Try again</string>
     <string name="to_computers">Back to your PCs</string>
     <string name="slow">Slow connection</string>
@@ -79,6 +79,7 @@
     <string name="notice_admin">Windows does not let NodeDesk click or type in this window, because its program runs as administrator. You can change that in NodeDesk on the PC, under Settings.</string>
     <string name="notice_admin_all">Windows does not let NodeDesk click or type while a program that runs as administrator is in front. Someone at the PC has to close it.</string>
     <string name="notice_unplugged">The headphones are gone, so the sound is off. You can turn it on again in the toolbar.</string>
+    <string name="notice_right_click">Your next tap is a right-click.</string>
     <string name="notice_touch">Touch: tap where you want to click.</string>
     <string name="notice_touchpad">Touchpad: move the pointer with one finger, then tap.</string>
 
@@ -125,6 +126,7 @@
     <string name="files">Send files</string>
     <string name="toolbar_open">Open the toolbar</string>
     <string name="keyboard">Keyboard</string>
+    <string name="right_click">Right-click</string>
     <string name="touch">Touch</string>
     <string name="touchpad">Touchpad</string>
     <string name="screens">Screens</string>
@@ -147,15 +149,15 @@
     <string name="help_touch">Your fingers on the picture</string>
     <string name="help_touchpad">Your phone as a touchpad</string>
     <string name="help_tap">Tap</string>
-    <string name="help_hold">Press and hold</string>
+    <string name="help_hold">Press and hold, or tap with two fingers</string>
+    <string name="help_hold_drag">Press and hold, then drag</string>
     <string name="help_drag">Drag</string>
     <string name="help_tap_drag">Tap, then drag at once</string>
     <string name="help_two">Two fingers</string>
-    <string name="help_two_tap">Tap with two fingers</string>
+    <string name="help_two_tap">Tap with two fingers, or press and hold</string>
     <string name="help_two_drag">Drag with two fingers</string>
     <string name="help_two_spread">Spread two fingers</string>
     <string name="help_click">Click</string>
-    <string name="help_right_click">Right-click</string>
     <string name="help_scroll">Scroll</string>
     <string name="help_move">Move a window, select text</string>
     <string name="help_pointer">Move the pointer</string>

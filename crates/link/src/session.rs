@@ -9,7 +9,7 @@ use iroh::{EndpointId, Watcher};
 pub use nodedesk_wire::Way;
 use nodedesk_wire::{End, Pace, FILES, MAX_MESSAGE, MAX_PICTURE, PICTURES};
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 use tokio::time::{sleep, timeout};
 
@@ -49,6 +49,8 @@ pub struct Session {
     connection: Connection,
     /// Counts what the other side said, in any stream.
     heard: Arc<AtomicU64>,
+    /// How it ended, in words for the log.
+    fate: Arc<OnceLock<String>>,
 }
 
 /// Sends records. Not cancel-safe: do not drop a `send` before it is done.
@@ -225,7 +227,7 @@ impl Knock {
 
 impl Session {
     fn new(connection: Connection, send: SendStream, receive: RecvStream) -> (Self, Writer, Reader) {
-        let session = Self { connection, heard: Arc::default() };
+        let session = Self { connection, heard: Arc::default(), fate: Arc::default() };
         let reader = session.reader(receive, MAX_MESSAGE);
         (session, Writer(send), reader)
     }
@@ -278,7 +280,19 @@ impl Session {
     }
 
     pub fn end(&self, why: End) {
+        // Closing hides what happened before.
+        self.fate.set(match self.connection.close_reason() {
+            None => format!("ended here, {why:?}"),
+            Some(ConnectionError::ApplicationClosed(_)) => "the other device ended it".into(),
+            Some(ConnectionError::TimedOut) => "nothing was heard any more".into(),
+            Some(_) => "the connection broke".into(),
+        }).ok();
         self.connection.close(VarInt::from_u32(why.code()), b"");
+    }
+
+    /// How the connection ended, in words for the log. It is known after the first [`Self::end`].
+    pub fn fate(&self) -> &str {
+        self.fate.get().map_or("not yet", String::as_str)
     }
 
     /// The connection has ended, on this side or on the other one.

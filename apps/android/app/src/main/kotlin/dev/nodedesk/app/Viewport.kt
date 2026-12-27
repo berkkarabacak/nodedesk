@@ -1,10 +1,14 @@
 package dev.nodedesk.app
 
 import kotlin.math.abs
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
 const val MAX_ZOOM = 6f
+
+/** Pointers with fewer pixels than this are small on purpose, such as the dot of a pencil. */
+private const val DOT = 16
 
 /** A rectangle in pixels of the phone. */
 data class Box(val left: Float, val top: Float, val right: Float, val bottom: Float) {
@@ -44,6 +48,16 @@ class Viewport {
 
     /** What the keyboard leaves of it. */
     private var open = whole
+
+    /**
+     * How large a pixel of the pointer is on the phone, if its longer side has this many. That side gets `size`, or
+     * what it has in the whole picture if that is more. Zooming in does not enlarge it any further. If it is not
+     * `steady` it may also be smaller, as the picture has it.
+     */
+    fun pointer(longer: Int, size: Float, steady: Boolean): Float {
+        val most = max(scale / zoom, size / max(longer, DOT))
+        return if (steady) most else min(scale, most)
+    }
 
     fun screen(width: Int, height: Int) {
         pcWidth = width

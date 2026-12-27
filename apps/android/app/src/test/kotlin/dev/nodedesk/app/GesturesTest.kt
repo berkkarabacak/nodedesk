@@ -97,14 +97,141 @@ class GesturesTest {
     }
 
     @Test
-    fun aRestingFingerIsARightClick() {
+    fun aRestingFingerIsARightClickWhenItIsLifted() {
         down(250, 875)
-        pass(600)
+        slide(255, 875, 80) // Fingers slip while they come down
+        pass(500)
         assertEquals(1, buzzed)
-        slide(400, 1000, 200)
+        assertEquals("it may still become a drag", emptyList<Input>(), took())
+        slide(263, 881, 40) // and while they are lifted.
         up()
         pass(500)
         assertEquals(listOf(place(250, 875)) + RIGHT_CLICK, took())
+        assertEquals(1, buzzed)
+    }
+
+    @Test
+    fun aRestingFingerThatMovesDrags() {
+        down(250, 875)
+        pass(500)
+        slide(400, 1000, 200)
+        assertEquals(listOf(place(250, 875), DOWN), sent.take(2))
+        assertTrue(took().drop(2).run { isNotEmpty() && all { it is Input.Move } })
+        pass(2000)
+        slide(420, 1000, 40)
+        up()
+        val end = took()
+        assertEquals(listOf(place(420, 1000), UP), end.takeLast(2))
+        assertEquals(1, end.count { it is Input.Press })
+        assertEquals("text is typed where the drag began", place(250, 875), Input.Move(gestures.clickX, gestures.clickY))
+        pass(500)
+        tap(250, 875)
+        pass(300)
+        assertEquals("the next tap is a click of its own", listOf(place(250, 875), DOWN, UP), took())
+    }
+
+    @Test
+    fun aLongHoldThatNobodyNoticedInTimeIsARightClickToo() {
+        down(250, 875)
+        now += 700 // The phone was busy and drew no picture.
+        up()
+        assertEquals(listOf(place(250, 875)) + RIGHT_CLICK, took())
+        down(250, 875)
+        now += 700
+        slide(400, 1000, 200)
+        up()
+        assertEquals("and a drag", listOf(place(250, 875), DOWN, UP), took().run { take(2) + last() })
+    }
+
+    @Test
+    fun twoFingersTapForARightClickBetweenThem() {
+        down(200, 900, 0)
+        pass(30)
+        down(300, 1000, 1)
+        pass(40)
+        slide(309, 1008, 24, 1) // They slip a little.
+        pass(30)
+        up(0)
+        pass(20)
+        up(1)
+        pass(500)
+        assertEquals(listOf(place(250, 950)) + RIGHT_CLICK, took())
+        assertEquals("the picture stays where it is", 1f, view.zoom, 0f)
+        assertEquals(0, buzzed)
+    }
+
+    @Test
+    fun twoFingersThatStayAreNoTap() {
+        down(200, 900, 0)
+        down(300, 1000, 1)
+        pass(700)
+        up(0)
+        up(1)
+        pass(500)
+        down(200, 900, 0)
+        pass(600)
+        assertEquals("the first one has rested already", 1, buzzed)
+        down(300, 1000, 1)
+        pass(60)
+        up(1)
+        up(0)
+        pass(500)
+        down(200, 900, 0)
+        down(500, 1800, 1) // This one is beside the picture.
+        pass(60)
+        up(1)
+        up(0)
+        pass(500)
+        assertEquals(emptyList<Input>(), took())
+    }
+
+    @Test
+    fun aFingerThatOnlyPassesByOpensNoMenu() {
+        down(500, 1200, 0)
+        slide(500, 1000, 240, 0)
+        assertTrue("one finger scrolls", took().any { it is Input.Wheel })
+        down(300, 1000, 1)
+        pass(60)
+        up(1)
+        up(0)
+        pass(500)
+        down(200, 900, 0)
+        down(300, 1000, 1)
+        slide(600, 1200, 240, 1)
+        assertTrue("two fingers zoom", view.zoom > 1.5f)
+        down(800, 1000, 2)
+        pass(60)
+        up(2)
+        up(1)
+        up(0)
+        pass(500)
+        assertEquals(emptyList<Input>(), took().filter { it is Input.Press })
+        assertEquals(0, buzzed)
+    }
+
+    @Test
+    fun theNextTapCanBeARightClick() {
+        gestures.rightNext = true
+        down(500, 1000)
+        slide(500, 900, 240)
+        pass(100)
+        up()
+        assertTrue("scrolling is no tap", gestures.rightNext && took().none { it is Input.Press })
+        tap(500, 200)
+        assertTrue("beside the picture is no tap either", gestures.rightNext && took().isEmpty())
+        tap(250, 875)
+        assertEquals(listOf(place(250, 875)) + RIGHT_CLICK, took())
+        assertTrue(!gestures.rightNext)
+        pass(100)
+        tap(250, 875)
+        pass(300)
+        assertEquals(listOf(place(250, 875), DOWN, UP), took())
+        gestures.rightNext = true
+        down(250, 875)
+        pass(600)
+        up()
+        assertEquals(listOf(place(250, 875)) + RIGHT_CLICK, took())
+        assertTrue("one is enough", !gestures.rightNext)
     }
 
     @Test
@@ -343,12 +470,13 @@ class GesturesTest {
         up(0)
         down(600, 1100, 0)
         pass(600)
-        assertEquals(listOf(place(600, 1100)) + RIGHT_CLICK, took())
-        down(250, 875, 1)
-        pass(60)
-        up(1)
-        pass(300)
-        assertEquals(listOf(place(250, 875), DOWN, UP), took())
+        repeat(2) {
+            down(250, 875, 1)
+            pass(60)
+            up(1)
+            pass(300)
+        }
+        assertEquals("the same with one that rests on the picture", listOf(place(250, 875), DOWN, UP), took())
     }
 
     @Test
@@ -373,6 +501,60 @@ class GesturesTest {
     private fun pad(run: () -> Unit) {
         gestures.touchpad = true
         run()
+    }
+
+    @Test
+    fun aRestingFingerOnTheTouchpadIsARightClickAtThePointer() = pad {
+        down(500, 1900)
+        slide(504, 1902, 96) // It slips while it comes down.
+        pass(400)
+        assertEquals(1, buzzed)
+        slide(508, 1902, 24)
+        up()
+        assertEquals("without moving the pointer", RIGHT_CLICK, took())
+        gestures.rightNext = true
+        down(500, 1900)
+        pass(60)
+        up()
+        pass(300)
+        assertEquals(RIGHT_CLICK, took())
+    }
+
+    @Test
+    fun slowAndExactMovesOnTheTouchpadNeverClick() = pad {
+        for (far in listOf(3, 6, 12)) {
+            down(500, 1000)
+            slide(500 + far, 1000, 300 + far * 50)
+            pass(500)
+            up()
+            pass(500)
+            assertTrue("$far", took().run { isNotEmpty() && all { it is Input.Nudge } })
+        }
+        assertEquals(0, buzzed)
+    }
+
+    @Test
+    fun aSmallCorrectionAfterARestIsNoRightClick() = pad {
+        down(500, 1000)
+        pass(600)
+        slide(503, 1000, 56)
+        pass(200)
+        up()
+        pass(500)
+        val all = took()
+        assertTrue("$all", all.isNotEmpty() && all.all { it is Input.Nudge })
+        assertEquals(6, all.filterIsInstance<Input.Nudge>().sumOf { it.dx })
+    }
+
+    @Test
+    fun aFingerThatSlippedDoesNotMakeThePointerJump() = pad {
+        down(500, 1000)
+        slide(506, 1000, 96)
+        pass(200)
+        slide(510, 1000, 400)
+        up()
+        val way = took().filterIsInstance<Input.Nudge>().sumOf { it.dx }
+        assertTrue("$way pixels of the PC for 4 of the phone", way in 7..10)
     }
 
     @Test
@@ -464,7 +646,7 @@ class GesturesTest {
         pass(60)
         up(1)
         pass(300)
-        assertEquals("two fingers tapped", RIGHT_CLICK, took())
+        assertEquals("two fingers, but one was there for long", emptyList<Input>(), took())
         down(500, 300, 1)
         pass(600) // It may wait before it moves.
         slide(700, 300, 200, 1)
@@ -479,12 +661,17 @@ class GesturesTest {
     }
 
     @Test
-    fun aRestingFingerOnTheTouchpadDoesNothing() = pad {
+    fun aFingerThatRestsForLongOnTheTouchpadDoesNothing() = pad {
         down(500, 300)
-        pass(900)
+        pass(1600)
         up()
         pass(500)
         assertEquals(emptyList<Input>(), took())
-        assertEquals(0, buzzed)
+        down(500, 300)
+        pass(1600)
+        slide(504, 300, 200)
+        up()
+        pass(500)
+        assertTrue("but it can still move the pointer", took().run { isNotEmpty() && all { it is Input.Nudge } })
     }
 }

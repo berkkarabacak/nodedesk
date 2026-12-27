@@ -52,6 +52,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -84,7 +85,7 @@ fun Toolbar(
     val right = model.choices.buttonRight
     // Larger letters need more room.
     val letters = LocalDensity.current.fontScale.coerceAtLeast(1f)
-    val width = if (lying) 232.dp * letters else 460.dp
+    val width = if (lying) 256.dp * letters else 460.dp
     val columns = ((width.coerceAtMost(maxWidth) - 16.dp) / (78.dp * letters)).toInt().coerceIn(1, 4)
     if (open) {
         // A touch beside the toolbar closes it and does not reach the PC.
@@ -104,7 +105,8 @@ fun Toolbar(
 
 /**
  * It can be dragged out of the way, sticks to the nearest side and fades when it is not used. It fades even more
- * when the pointer is below it, so that the person sees what a tap would hit.
+ * when the pointer is below it, so that the person sees what a tap would hit. It also shows that the next tap is a
+ * right click.
  */
 @Composable
 private fun RoundButton(choices: Choices, view: RemoteView, width: Int, height: Int, click: () -> Unit) {
@@ -123,7 +125,9 @@ private fun RoundButton(choices: Choices, view: RemoteView, width: Int, height: 
     val place by animateIntOffsetAsState(
         IntOffset(at.x.roundToInt(), at.y.roundToInt()), if (held == null) spring() else snap(),
     )
-    val alpha by animateFloatAsState(if (held != null) 1f else if (view.hidden) 0.15f else if (faded) 0.45f else 1f)
+    val alpha by animateFloatAsState(
+        if (held != null) 1f else if (view.hidden) 0.15f else if (faded && !view.rightNext) 0.45f else 1f,
+    )
     Box(
         // A drag of the button must not be the system's gesture for going back.
         Modifier.offset { place }.size(ROUND)
@@ -143,7 +147,10 @@ private fun RoundButton(choices: Choices, view: RemoteView, width: Int, height: 
             }
             .clickable(role = Role.Button, onClick = click),
         Alignment.Center,
-    ) { Symbol(R.drawable.ic_menu, label = stringResource(R.string.toolbar_open)) }
+    ) {
+        val (symbol, color) = if (view.rightNext) R.drawable.ic_right_click to Accent else R.drawable.ic_menu to Ink
+        Symbol(symbol, color, label = stringResource(R.string.toolbar_open))
+    }
 }
 
 @Composable
@@ -152,11 +159,19 @@ private fun Panel(
 ) {
     var part by remember { mutableStateOf(Part.Main) }
     val patience = LocalAccessibilityManager.current?.calculateRecommendedTimeoutMillis(10_000, containsControls = true) ?: 10_000
-    LaunchedEffect(part) {
+    var touched by remember { mutableStateOf(false) }
+    // It closes when nobody has touched it for a while.
+    LaunchedEffect(part, touched) {
+        if (touched) return@LaunchedEffect
         delay(patience)
         close()
     }
-    Surface(Modifier.widthIn(max = width).fillMaxWidth(), Corners, Card, border = Edge) {
+    val fingers = Modifier.pointerInput(Unit) {
+        awaitPointerEventScope {
+            while (true) touched = awaitPointerEvent(PointerEventPass.Initial).changes.any { it.pressed }
+        }
+    }
+    Surface(Modifier.widthIn(max = width).fillMaxWidth().then(fingers), Corners, Card, border = Edge) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(8.dp)) {
             when (part) {
                 Part.Main -> Main(model, remote, view, columns, close, choose, help) { part = it }
@@ -205,8 +220,10 @@ private fun Main(
                 Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp)).background(if (on) Accent else Color.Transparent)
                     .selectable(on, role = Role.RadioButton) {
                         choices.touchpad(touchpad)
-                        model.notice = if (touchpad) R.string.notice_touchpad else R.string.notice_touch
-                        close()
+                        if (choices.newToFingers()) help() else {
+                            model.notice = if (touchpad) R.string.notice_touchpad else R.string.notice_touch
+                            close()
+                        }
                     }.padding(6.dp),
                 Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
             ) {
@@ -217,6 +234,15 @@ private fun Main(
     }
     val tiles = buildList<@Composable (Modifier) -> Unit> {
         add { ToolTile(R.drawable.ic_keyboard, R.string.keyboard, it) { close(); view.type(!view.typing) } }
+        add {
+            val on = view.rightNext
+            val switch = it.toggleable(on, role = Role.Switch) { on ->
+                view.rightNext(on)
+                model.notice = R.string.notice_right_click.takeIf { on }
+                close()
+            }
+            Tool(R.drawable.ic_right_click, R.string.right_click, switch, if (on) Accent else Ink)
+        }
         add { ToolTile(R.drawable.ic_paste, R.string.paste, it) { close(); model.notice = paste(context, model, view) } }
         if (remote.files) add { ToolTile(R.drawable.ic_files, R.string.files, it) { close(); choose() } }
         if (remote.helper != null) add { ToolTile(R.drawable.ic_helper, R.string.helper, it) { close(); view.type(false); remote.helperOpen = true } }

@@ -20,6 +20,12 @@ private const val SLOP = 8f
 /** The least movement of a finger on the touchpad. */
 private const val SLIP = 1.5f
 
+/** Fingers slip while they are lifted. After a hold only a movement longer than this is a drag. */
+private const val GRIP = 12f
+
+/** On the touchpad a movement after a hold counts if it is not over within this time. */
+private const val LEAVING = 100
+
 /** Two taps this close to each other mean the same place. */
 private const val NEAR = 24f
 
@@ -37,6 +43,12 @@ private const val SAME_PLACE = 450
 
 /** A touch this short is a tap, even if it moved the pointer a little. */
 private const val QUICK = 250
+
+/** Two fingers may take this long for a tap. */
+private const val PAIR_TAP = 500
+
+/** A finger that goes on resting on the touchpad for this long after a hold wants nothing. */
+private const val RESTS = 1100
 
 /** One of two fingers may come back within this time and go on. */
 private const val COME_BACK = 1000
@@ -65,6 +77,9 @@ class Gestures(
     /** The phone is a touchpad for the pointer. Otherwise the fingers touch the picture itself. */
     var touchpad = false
 
+    /** The next tap is a right click. */
+    var rightNext = false
+
     /** Where the PC's pointer is, 0 to [EDGE]. */
     var pointerX = 0
         private set
@@ -77,12 +92,15 @@ class Gestures(
         /** One finger is down and may tap, rest or move. */
         Deciding,
 
+        /** It rested. A right click follows when it is lifted, and a drag when it moves. */
+        Held,
+
         /** The finger moves the pointer of the PC. */
         Pointing,
         Scrolling,
         Dragging,
 
-        /** Two fingers are down on the touchpad and may tap, scroll or zoom. */
+        /** Two fingers are down and may tap, scroll or zoom. */
         Two,
         Zooming,
 
@@ -103,6 +121,12 @@ class Gestures(
     private var startAt = 0L
     private var last = start
     private var lastAt = 0L
+
+    /** Where one finger rests. It may have slipped a little since it came down. */
+    private var rests = start
+
+    /** When a finger that held began to move, or 0. */
+    private var leavesAt = 0L
 
     /** The distance of two fingers. */
     private var gap = 1f
@@ -134,7 +158,7 @@ class Gestures(
     private var speed = start
     private var rolling = false
 
-    /** This finger came down to stop the momentum. */
+    /** This finger came down to stop the momentum, or for something else that is no click. */
     private var caught = false
     private var tickAt = 0L
 
@@ -149,6 +173,7 @@ class Gestures(
 
     /** All fingers that are down now. Call it whenever one of them changes. */
     fun touch(now: Long, all: Map<Int, Point>) {
+        rest(now)
         resting.retainAll(all.keys)
         // A new finger does not wait for one that only holds the phone.
         if (doing == Doing.Waiting && now - pairAt > COME_BACK && all.keys.any { it !in own && it !in resting }) {
@@ -165,7 +190,9 @@ class Gestures(
             count == 0 -> lift(now)
             before == 0 -> fingers.entries.first().let { main = it.key; land(now, it.value) }
             doing == Doing.Dragging -> if (finger != null) drag(now, finger) else drop()
-            count > before -> two(fingers) { middle, distance -> landTwo(now, middle, distance) }
+            count > before -> two(fingers) { middle, distance ->
+                landTwo(now, middle, distance, touchpad || fingers.values.all { view.contains(it, REACH * dp) })
+            }
             count < before -> liftOne(now)
             count > 1 -> two(fingers) { middle, distance -> slideTwo(now, middle, distance) }
             finger != null -> slide(now, finger)
@@ -184,7 +211,8 @@ class Gestures(
     fun tick(now: Long): Boolean {
         val passed = (now - tickAt).coerceIn(0, 50).toFloat()
         tickAt = now
-        if (doing == Doing.Deciding && now - startAt >= hold && (again || !touchpad)) rest(now)
+        rest(now)
+        if (doing == Doing.Held && leavesAt > 0) leaveHold(now, last)
         if (doing == Doing.Nothing && pressed && now - tapAt >= DRAG_WAIT) drop()
         if (doing == Doing.Dragging && !touchpad) followDrag(now, passed)
         if (rolling) {
@@ -215,6 +243,7 @@ class Gestures(
     private fun begin(now: Long, at: Point) {
         start = at
         startAt = now
+        rests = at
         trail.clear()
         follow(now, at)
     }
@@ -234,6 +263,7 @@ class Gestures(
     private fun slide(now: Long, at: Point) {
         when (doing) {
             Doing.Deciding -> decide(now, at)
+            Doing.Held -> leaveHold(now, at)
             Doing.Pointing -> point(now, at)
             Doing.Scrolling -> scroll(now, at)
             else -> {}
@@ -241,16 +271,20 @@ class Gestures(
     }
 
     private fun decide(now: Long, at: Point) {
-        val way = (at - start).length
-        // A short touch may slip a little without moving the pointer.
-        val still = if (touchpad && now - startAt > QUICK / 2) SLIP else SLOP
-        if (way < still * dp) return
+        // A finger slips a little while it comes down. On the touchpad only what follows moves the pointer.
+        val settled = touchpad && now - startAt > QUICK / 2
+        val still = if (settled) (at - rests).length < SLIP * dp else (at - start).length < SLOP * dp
+        if (still) {
+            if (!settled) rests = at
+            return
+        }
         when {
             again -> {
                 doing = Doing.Dragging
                 drag(now, at)
             }
             touchpad -> {
+                if (settled) last = rests
                 doing = Doing.Pointing
                 point(now, at)
             }
@@ -261,10 +295,29 @@ class Gestures(
         }
     }
 
+    /** The finger rested and moves again. */
+    private fun leaveHold(now: Long, at: Point) {
+        val way = (at - rests).length
+        last = at
+        if (touchpad) {
+            if (way < SLIP * dp) leavesAt = 0 else if (leavesAt == 0L) leavesAt = now
+            if (way < SLOP * dp && (leavesAt == 0L || now - leavesAt < LEAVING)) return
+            last = rests
+            doing = Doing.Pointing
+            return point(now, at)
+        }
+        if (way < GRIP * dp) return
+        aim()
+        press(now)
+        doing = Doing.Dragging
+        drag(now, at)
+    }
+
     private fun lift(now: Long) {
         val quick = now - startAt < QUICK && (last - start).length < SLOP * dp
         when (doing) {
-            Doing.Deciding -> if (now - startAt < hold) tap(now) else if (!touchpad) rest(now)
+            Doing.Deciding -> tap(now)
+            Doing.Held -> if (!touchpad || now - startAt < hold + RESTS) rightClick(now)
             Doing.Pointing -> if (quick) tap(now)
             Doing.Scrolling -> roll(now)
             Doing.Dragging -> drop()
@@ -282,22 +335,40 @@ class Gestures(
             tapAt = now
             return
         }
+        if (rightNext) return rightClick(now)
         if (touchpad) {
             clickX = pointerX
             clickY = pointerY
-        } else {
-            if (now - tapAt > SAME_PLACE || (start - tap).length > NEAR * dp) {
-                if (!view.contains(start, REACH * dp)) return
-                clickX = view.pcX(start.x)
-                clickY = view.pcY(start.y)
-                tap = start
-            }
-            out.move(now, clickX, clickY)
+        } else if (now - tapAt > SAME_PLACE || (start - tap).length > NEAR * dp) {
+            if (!view.contains(start, REACH * dp)) return
+            aim()
         }
+        press(now)
+    }
+
+    /** The next click is where the finger came down. */
+    private fun aim() {
+        clickX = view.pcX(start.x)
+        clickY = view.pcY(start.y)
+        tap = start
+    }
+
+    private fun press(now: Long) {
+        if (!touchpad) out.move(now, clickX, clickY)
         clicked = true
         pressed = true
         tapAt = now
         out.press(Button.Left, true)
+    }
+
+    /** With two fingers it is in the middle between them. */
+    private fun rightClick(now: Long) {
+        if (!touchpad) {
+            if (!view.contains(start, REACH * dp)) return
+            out.move(now, view.pcX(start.x), view.pcY(start.y))
+        }
+        rightNext = false
+        out.click(Button.Right)
     }
 
     private fun drop() {
@@ -309,18 +380,18 @@ class Gestures(
         out.press(Button.Left, false)
     }
 
+    /** Looks whether the finger has rested long enough. The phone may be too busy to draw at that moment. */
     private fun rest(now: Long) {
-        // It only stopped the page from rolling on, and may scroll next.
-        if (caught) return
+        // One that only stopped the page from rolling on may scroll next.
+        if (doing != Doing.Deciding || now - startAt < hold || caught) return
         if (again) {
             doing = Doing.Dragging
             return buzz()
         }
-        doing = Doing.Waiting
-        if (!view.contains(start, REACH * dp)) return
-        buzz()
-        out.move(now, view.pcX(start.x), view.pcY(start.y))
-        out.click(Button.Right)
+        // Beside the picture there is nothing to click on.
+        doing = if (touchpad || view.contains(start, REACH * dp)) Doing.Held else Doing.Waiting
+        leavesAt = 0
+        if (doing == Doing.Held) buzz()
     }
 
     private fun point(now: Long, at: Point) {
@@ -372,14 +443,15 @@ class Gestures(
 
     // Two fingers
 
-    private fun landTwo(now: Long, middle: Point, distance: Float) {
-        // One of two fingers is back. It goes on, but does not click.
-        if (doing == Doing.Waiting) caught = true
+    /** `both`: none of them is beside the picture. */
+    private fun landTwo(now: Long, middle: Point, distance: Float, both: Boolean) {
+        // Fingers that did something else before go on, but do not click.
+        if (!both || doing != Doing.Deciding && doing != Doing.Pointing && doing != Doing.Two) caught = true
         rolling = false
         if (pressed) drop()
         gap = distance
         pinching = false
-        doing = if (touchpad) Doing.Two else Doing.Zooming
+        doing = Doing.Two
         begin(now, middle)
     }
 
@@ -388,8 +460,12 @@ class Gestures(
             Doing.Two -> {
                 val way = (middle - start).length
                 val spread = abs(distance - gap)
-                if (max(way, spread) < SLOP * dp) return
-                if (spread > way) zoom(middle, distance) else startScroll(now, middle)
+                // Two fingers never come down and leave at the same moment, so a short touch slips more than one finger.
+                val still = if (now - startAt < QUICK) 2 * SLOP else SLOP
+                if (max(way, spread) < still * dp) return
+                if (touchpad && spread <= way) return startScroll(now, middle)
+                last = middle
+                zoom(middle, distance)
             }
             Doing.Scrolling -> scroll(now, middle)
             Doing.Zooming -> zoom(middle, distance)
@@ -416,10 +492,9 @@ class Gestures(
     }
 
     private fun liftOne(now: Long) {
-        val far = pinching || (last - start).length > SLOP * dp
-        if (doing == Doing.Scrolling || doing == Doing.Zooming && far) pairAt = now
+        if (doing == Doing.Scrolling || doing == Doing.Zooming) pairAt = now
         when (doing) {
-            Doing.Two -> if (now - startAt < QUICK && !caught) out.click(Button.Right)
+            Doing.Two -> if (now - startAt < PAIR_TAP && !caught) rightClick(now)
             Doing.Scrolling -> roll(now)
             // Almost the whole picture is meant to be the whole picture.
             Doing.Zooming -> if (view.zoom < 1.06f) {

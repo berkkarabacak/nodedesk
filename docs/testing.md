@@ -23,11 +23,11 @@
 Use your own PC and phone. Use an empty document and harmless text.
 
 1. **First connection.** Install both apps and sign in on both with the same account. Write down every question that Windows, Android or Google asks. The PC is in the phone's list within 15 seconds. Tap it, and its screen appears within a few seconds.
-2. **Work.** Open a program, type a sentence with capitals and accents, right-click, scroll a long page, move a window, zoom in and out, change to touchpad and back.
+2. **Work.** Open a program, type a sentence with capitals and accents, right-click by holding and with two fingers, scroll a long page, move a window, zoom in and out, change to touchpad and back.
 3. **Sound.** Play a video on the PC. Turn sound off and on in the toolbar. Connect headphones to the phone and pull them out again: it is silent then, and the toolbar shows that.
 4. **Text and files.** Copy text on the PC and paste it on the phone, then the other way round. Send a photo and a large video from the phone while a film plays on the PC. Copy two files on the PC and save them on the phone. Cancel once. Open what arrived.
 5. **Another network.** Turn off Wi-Fi on the phone while connected. The picture comes back within some seconds. End, and connect again over mobile data.
-6. **Closed lid.** Plug the laptop in, close the lid, wait five minutes, connect. Then open the lid while connected.
+6. **Closed lid.** Plug the laptop in, close the lid, wait five minutes, connect. Then open the lid while connected. Do it once with a monitor and once without.
 7. **Lock.** Lock Windows while connected. The phone says so. Unlock at the PC, and the picture returns.
 8. **Restart.** Restart the PC and sign in. NodeDesk runs next to the clock without being opened. Connect.
 9. **Signing in.** Stop halfway once on each device: close the page of Google, and refuse the permission. Sign out and in again. Sign in with another account on the phone: the two devices do not see each other any more. Each time, the app says what to do.
@@ -42,6 +42,20 @@ For voice control, follow [its guide](voice.md) with a real headset: start, list
 Write each result into the table below with the date, version, devices, network and what you saw. Leave out names, addresses and pictures of private content.
 
 ## Results
+
+### 27 December 2026, version 2.0.0-preview.9
+
+Easier to touch, tried with a simulated phone with Android 16 and a pretended PC that lists what it receives. Places, times and slips of the fingers were chosen at random, but not on the round button, which opens the toolbar.
+
+- **Right-click.** Holding and a tap with two fingers were tried 20 times each in both modes, and holding on the touchpad 20 times more. Every one arrived once and nothing else did. In **Touch** it was exactly under the finger, in **Touchpad** the pointer did not move.
+- **Hold, then drag** pressed the button where the finger had rested and let go at the end. Taps, double taps, scrolling and zooming work as before.
+- **The button Right-click** counted for one tap in both modes. The round button showed it until then, and Back turned it off.
+- **The toolbar** stayed open for 15 seconds under a resting finger and closed about ten seconds after it was lifted.
+- **The pointer** had the same size in the whole picture and zoomed in on the touchpad. In **Touch** it is as small as in the picture and grew no further than that size.
+- **Upright, lying and with letters half as large again**, the whole toolbar was on the screen and the help could be read.
+- **The log of the PC** told four things apart: the phone left, somebody ended it at the PC, the network was gone, and the phone came back by itself.
+
+Not tried yet: real fingers on a real phone, and the pointers of a real PC in this size.
 
 ### 25 December 2026, version 2.0.0-preview.8
 
@@ -120,7 +134,7 @@ Not tried yet: files between real devices, the window for choosing files and dro
 | 3. Sound | Not tried, because both copies share the speaker | The phone played the sound of a pretended PC |
 | 4. Text, without files | Not tried, because both copies share the clipboard | Text copied on a pretended PC was on the phone |
 | 5. Another network | Only an interruption: NodeDesk was ended on the controlled PC. The other one said after 4 s that the connection was lost and tried again by itself. The picture was back 7 s after NodeDesk had been started again | Without a network the phone said so after 2 s. When the network was back, the picture was back within 5 s |
-| 6. Closed lid | The lid was closed all the time. Windows itself draws only about 30 pictures a second then | The same |
+| 6. Closed lid | The lid was closed all the time, with a 4K monitor connected. Windows itself draws only about 30 pictures a second then | The same |
 | 7. Lock | Only with a pretended PC | With the real lock screen: the phone said after 4 s that only someone at the PC can continue, and a tap changed nothing |
 | 8. Restart | NodeDesk was ended and started again, and was signed in without a question. Windows was not restarted | After Android had ended the app it opened with the list, without signing in again |
 | 9. Signing in | Worked again after signing out and after a removal. While Google did not answer, the PCs still connected, with the picture after 1 to 2 s. A PC with another account saw nothing and was refused | Now and then the simulated network cut off an answer, and the phone said that there was no internet. NodeDesk asks again since then |

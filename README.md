@@ -36,12 +36,12 @@ On the PC, NodeDesk installs new versions by itself while nobody uses it. On the
 | You want to | Touch | Touchpad |
 | --- | --- | --- |
 | Click | Tap it | Move the pointer with one finger, then tap |
-| Right-click | Press and hold | Tap with two fingers |
+| Right-click | Press and hold, or tap with two fingers | Tap with two fingers, or press and hold |
 | Scroll | Drag with one finger | Drag with two fingers |
-| Move a window, select text | Tap and drag at once | Tap and drag at once |
+| Move a window, select text | Press and hold, then drag | Tap, then drag at once |
 | Zoom | Pinch, then move with two fingers | Pinch, the picture follows the pointer |
 
-The round button opens the toolbar: keyboard, touch or touchpad, the screens of the PC, quality, sound, paste, **Send files**, **AI helper**, help and **Leave**. Text you copy on one device can be pasted on the other.
+The menu of a right-click opens when you lift your finger. The round button opens the toolbar: keyboard, **Right-click** for your next tap, touch or touchpad, the screens of the PC, quality, sound, paste, **Send files**, **AI helper**, help and **Leave**. Text you copy on one device can be pasted on the other.
 
 ## Send and save files
 
@@ -67,6 +67,7 @@ The AI is Claude by Anthropic, GPT by OpenAI or Gemini by Google. You pay that c
 - Leave it plugged in and signed in to Windows. NodeDesk starts with Windows and keeps running next to the clock.
 - NodeDesk keeps the laptop awake while it is plugged in. If it would sleep when you close the lid, NodeDesk shows a button that changes this.
 - After a restart, somebody has to sign in to Windows once. NodeDesk cannot use the lock screen or answer permission questions of Windows.
+- Some laptops have no screen at all while the lid is closed. Then leave the lid open or connect a monitor.
 - Try it once before you leave: close the lid and connect over mobile data.
 
 If something does not work, see [Connections](docs/networking.md).

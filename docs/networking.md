@@ -23,6 +23,7 @@ The directory and the forwarding servers are public ones that another company ru
 | **Google asks you to sign in again** | Google ends a sign-in when nobody used NodeDesk for half a year, or when you took the permission back. Choose **Sign in with Google**. |
 | **Signing in did not work** | Google may be busy. Try again after a minute. If you use an account of your company or school, its administrator may have to allow NodeDesk. |
 | **Connections are turned off** | Turn on **Allow connections to this PC** in NodeDesk there. |
+| It ends by itself and comes back after some seconds | The log file of the PC says why, in `%LOCALAPPDATA%\dev.nodedesk.app\logs`. **Nothing was heard any more** means that the network of one of the two was gone for a moment. |
 | The picture is slow or blurred | Choose **Quality → Save data** in the toolbar of the phone, or **Less data** in place of **Automatic quality** at the top on a PC. A better network helps more. NodeDesk lowers the quality before it lets pictures pile up. |
 
 ## Keeping a laptop reachable
@@ -31,4 +32,5 @@ The directory and the forwarding servers are public ones that another company ru
 - **Closed lid.** Windows normally sleeps when the lid closes. NodeDesk shows a hint with a button that changes this for the time it is plugged in. To undo it, open Control Panel, then Power Options, then "Choose what closing the lid does".
 - **Open lid.** Many laptops lock themselves when the screen goes off, and then a phone cannot use them. Close the lid, or choose **Never** for "If you've been away, when should Windows require you to sign in again?" in the settings of Windows under Accounts, Sign-in options.
 - **Sign in once after a restart.** NodeDesk starts with Windows, but only after the sign-in.
+- **Closed lid without a monitor.** Some laptops then have no screen at all, and NodeDesk says that there is nothing to show. Open the lid or connect a monitor, and the picture comes by itself.
 - **Try it before you leave.** Close the lid, wait five minutes, turn off Wi-Fi on the phone and connect over mobile data.

@@ -106,7 +106,7 @@ The person writes what they want, and an AI does it on the PC that they watch. I
 
 The public functions, types and their comments in these two crates are the contract. `crates/host/src/desk.rs` uses all of them.
 
-- Capture with Windows.Graphics.Capture for a monitor, `CreateFreeThreaded`, no border, no cursor in the picture. This is the method that keeps working with a closed lid, at about 20 pictures per second. Desktop duplication does not.
+- Capture with Windows.Graphics.Capture for a monitor, `CreateFreeThreaded`, no border, no cursor in the picture. This is the method that keeps working with a closed lid while a monitor is connected, at about 20 pictures per second. Desktop duplication does not. With a closed lid and no monitor, some laptops have no screen at all, and then nothing can be captured.
 - Encode with a Media Foundation H.264 encoder on the graphics adapter that owns the monitor. Fall back to another hardware encoder, then to the Windows software encoder.
 - Every call to `Screen::next` that returns a picture returns the encoding of the newest screen content: one in, one out, with no picture held back. It returns nothing while the screen does not change.
 - `still` makes one sharp picture of a screen or of a part of it, for the helper. It works next to a running `Screen`.
@@ -284,7 +284,7 @@ Both apps use these sentences, so that phone and PC say the same. `{pc}` is the 
 | `ended: replaced` | Another device is connected to {pc} now. |
 | `ended: endedThere` | The connection was ended on {pc}. |
 | `screen: locked` | {pc} is locked or Windows asks for permission. Only someone at the PC can continue here. |
-| `screen: off` | {pc} has no screen to show right now. Trying again… |
+| `screen: off` | {pc} has no screen to show right now. If it is a laptop with a closed lid, open the lid or connect a monitor. Trying again… |
 | `admin` | Windows does not let NodeDesk click or type in this window, because its program runs as administrator. You can change that in NodeDesk on the PC, under Settings. |
 | `admin: all` | Windows does not let NodeDesk click or type while a program that runs as administrator is in front. Someone at the PC has to close it. |
 | `helper: off` | The helper is turned off on {pc}. Turn it on in NodeDesk there, under Settings. |
@@ -312,6 +312,8 @@ When Android itself reports no network, the phone says "This phone has no intern
 **Look.** Dark on both devices. Background `#09090b`, cards `#18181b`, lines `#27272a`, text `#fafafa`, quiet text `#a1a1aa`, one accent `#6ee7b7` with `#022c22` on it, warnings `#fcd34d`, errors `#fca5a5`. Corners 16. The PC uses Segoe UI, the phone its own font. The button for signing in follows the rules of Google and looks the same on both: white `#ffffff`, edge `#747775`, text `#1f1f1f`, the coloured letter in front of the text.
 
 **The PC app** has one main page. Signed out, it shows the button for signing in and one sentence. Signed in, it shows two things. First this PC: its name, whether the others can connect to it, and which device is connected now, with a button to end that. Then one list with the other devices of the account: name, whether it is there, and for PCs the button Connect. Each has a menu with Rename and Remove. The e-mail address of the account is on the page, signing out is in the settings. Settings hold the switches, and a page of their own for the helper, where the person puts in the key for the AI service. Next to the picture of another PC there is a place to talk to the helper there. Two extra tools stay because nothing needs to be installed for them: voice control, and opening Windows Remote Desktop. Closing the window leaves NodeDesk running next to the clock, because the phone could not connect otherwise. Removed in version 2: the account and private network, the separate streaming programs, internet support with its relay, the local network tools, and microphone forwarding.
+
+**Fingers.** Both ways to a right-click work in both modes: holding, and a tap with two fingers. The phone buzzes when the finger has rested long enough, and the click comes when it is lifted, because holding and then moving means something else: a drag on the picture, the pointer on the touchpad. What a finger slips on the way does not count. On the touchpad, a finger that lies there longer wants nothing. The pointer of the PC keeps one size on the phone, whatever its shape, and zooming in does not enlarge it.
 
 **The phone app** shows the same button first. Signed in, it has the list with the PCs, where a tap connects, and below them the other phones. Next to it there are the remote screen and a page about NodeDesk with the account and signing out. The toolbar of the remote screen has a button for the helper. It opens below the picture, or beside it when the phone lies, and the picture gets the rest. Instead of typing, people can speak: the phone's own page for that turns it into text, which can be changed before it is sent.
 

@@ -327,11 +327,11 @@ impl Host {
             finish(old, End::Replaced).await;
         }
         let turn = self.0.turn.fetch_add(1, Relaxed) + 1;
-        let (host, id, line) = (self.clone(), device.clone(), session.clone());
+        let (host, id, line, again) = (self.clone(), device.clone(), session.clone(), hello.again);
         let task = tokio::spawn(async move {
             host.0.desk.awake(host.0.settings.awake(), true);
             *hold(&host.0.connected) = Some(id.clone());
-            host.0.log.say("Connected");
+            host.0.log.say(if again { "Connected again" } else { "Connected" });
             host.tell();
             let known = host.clone();
             // Saving takes a moment that the first picture should not wait for.
@@ -339,7 +339,7 @@ impl Host {
             let Inner { desk, log, helper, account, .. } = &*host.0;
             serve::serve(desk, log, helper, &account.name(), &line, hello, (out, inn)).await;
             line.end(End::Closed);
-            host.0.log.say("Disconnected");
+            host.0.log.say(&format!("Disconnected: {}", line.fate()));
             if host.0.turn.load(Relaxed) == turn {
                 host.0.desk.awake(host.0.settings.awake(), false);
                 *hold(&host.0.connected) = None;

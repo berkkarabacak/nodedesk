@@ -73,7 +73,7 @@ describe('Another PC', () => {
   it('gets no keys while a sentence covers it', async () => {
     show()
     await connect()
-    const states: [ScreenState, string][] = [['locked', 'Office is locked or Windows asks for permission.'], ['off', 'Office has no screen to show right now.']]
+    const states: [ScreenState, string][] = [['locked', 'Office is locked or Windows asks for permission.'], ['off', 'Office has no screen to show right now. If it is a laptop with a closed lid, open the lid or connect a monitor.']]
     for (const [state, sentence] of states) {
       await message({ t: 'screen', state })
       expect(card()).toHaveTextContent(sentence)

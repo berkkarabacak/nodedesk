@@ -48,6 +48,9 @@ class Choices(private val saved: SharedPreferences) {
         saved.edit { putBoolean("buttonRight", right).putFloat("buttonDown", down) }
     }
 
+    /** True if nobody has explained yet what the fingers do in the present mode. */
+    fun newToFingers() = firstTime(if (touchpad) "touchpad" else "touch")
+
     /** True only the first time. */
     fun firstTime(what: String): Boolean {
         val first = !saved.getBoolean("knows.$what", false)
