@@ -32,7 +32,7 @@ try {
       await page.getByRole('link', { name: 'FAQ' }).click()
     }
     await page.getByText('Can I close the lid?', { exact: true }).click()
-    await page.getByText('while the laptop is plugged in').waitFor()
+    await page.getByText('On many laptops, while they are plugged in').waitFor()
     assert.deepEqual(errors, [])
     await page.close()
   }
