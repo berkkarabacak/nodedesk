@@ -87,9 +87,11 @@ object Pretend : Engine {
     private var frame = 0
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 
-    /** With a [scene] the account is there from the first moment, as after a restart. */
-    fun begin(scene: String) {
+    /** With the name of a scene the account is there from the first moment, as after a restart. [newer] may follow. */
+    fun begin(orders: String) {
         on = true
+        val (scene, news) = orders.split(' ', limit = 2) + ""
+        if (news.isNotEmpty()) newer = news
         if (scene.isNotEmpty()) scene(scene)
         thread.post(::draw)
     }

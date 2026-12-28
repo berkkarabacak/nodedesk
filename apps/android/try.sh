@@ -9,27 +9,12 @@
 # phones. APK names another file than the one that Gradle has just built.
 set -euo pipefail
 cd "$(dirname "$0")"
-export MSYS_NO_PATHCONV=1 # On Windows, Git's shell would change the paths of the phone.
-
-app=dev.nodedesk.app
-keyboard=$app/.PretendKeyboard
 apk=${APK:-app/build/outputs/apk/debug/app-debug.apk}
 seen=${1:-app/build/reports/phone}
 file=nodedesk-try.txt # goes to the pretended PC
 mkdir -p "$seen"
-
-fail() {
-  echo "FAILED: $*"
-  exit 1
-}
-
-# What happens next. The phone's log gets it too, so that what the PC would get can be told apart.
-steps=0
-step() {
-  steps=$((steps + 1))
-  echo "$steps. $*"
-  adb shell log -t Step "$steps"
-}
+. ./phone.sh
+keyboard=$app/.PretendKeyboard
 
 keep() {
   look || true
@@ -40,47 +25,12 @@ keep() {
   adb shell rm -f "/sdcard/Download/$file" || true
 }
 
-# The names of the pages and the buttons, as a screen reader gets them.
-look() { adb shell "uiautomator dump /sdcard/page.xml > /dev/null 2>&1 && cat /sdcard/page.xml" | tr '<' '\n' > "$seen/page.txt"; }
-
-# The middle of what has this name.
-place() {
-  local at
-  at=$(grep -m1 -F -e " text=\"$1\"" -e " content-desc=\"$1\"" "$seen/page.txt") || return 1
-  sed -E 's/.* bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/' <<< "$at" | awk '{ print int(($1 + $3) / 2), int(($2 + $4) / 2) }'
-}
-
-# The app is the one that was started, and did not end or hang in between.
-pid=
-alive() {
-  local bad
-  bad=$(adb logcat -b crash,main,system -d | grep -E "Process: $app|>>> $app <<<|ANR in $app" || true)
-  [ -z "$bad" ] || fail "the app crashed. FATAL EXCEPTION or signal 11 in log.txt says more: $bad"
-  [ "$(adb shell pidof $app | tr -d '\r')" = "$pid" ] || fail "the app is gone"
-}
-
-# Waits until something with this name is on the page.
-sees() {
-  local end=$((SECONDS + 40))
-  until look && place "$1" > /dev/null; do
-    alive
-    [ $SECONDS -lt $end ] || fail "\"$1\" is not on the page"
-  done
-}
-
 # A screen reader does not find it. The other checks also get what is there but hidden from screen readers.
 hidden() {
   local names
   names=$(adb shell "uiautomator dump --compressed /sdcard/page.xml > /dev/null 2>&1 && cat /sdcard/page.xml")
   [ -n "$names" ] || fail "nobody can say what a screen reader finds"
   ! grep -q -F -e " text=\"$1\"" -e " content-desc=\"$1\"" <<< "$names" || fail "a screen reader finds \"$1\" behind the card"
-}
-
-sees_not() {
-  local end=$((SECONDS + 20))
-  until look && ! place "$1" > /dev/null; do
-    [ $SECONDS -lt $end ] || fail "\"$1\" is still on the page"
-  done
 }
 
 # The PC hears the phone. The dot has this name for a screen reader, and nothing is written there.
@@ -121,11 +71,6 @@ mouse() {
   } | adb shell uinput - > /dev/null
 }
 
-tap() {
-  sees "$1"
-  adb shell input tap $(place "$1")
-}
-
 # How often the PC would have got this since the last step.
 count() { adb logcat -d -v raw -s Step Pretend | tr -d '\r' | awk -v step=$steps '$0 == step { on = 1 } on' | grep -c -F -e "$1" || true; }
 
@@ -149,18 +94,6 @@ gets_keys() {
     alive
     [ $SECONDS -lt $end ] || fail "the PC got the keys \"$(pressed)\" and not \"$1\""
   done
-}
-
-# Pulls the page up until this is on it, and not at the very bottom, where Android's own bar is.
-finds() {
-  local wide high at
-  read -r wide high <<< "$(adb shell wm size | tr -d '\r' | sed -n 's/^Physical size: \([0-9]*\)x\([0-9]*\)$/\1 \2/p')"
-  for _ in 1 2 3 4 5 6 7 8; do
-    look && at=$(place "$1") && [ "${at#* }" -lt $((high * 9 / 10)) ] && return
-    adb shell input swipe 20 $((high * 7 / 10)) 20 $((high * 4 / 10)) 500
-    sleep 1
-  done
-  fail "\"$1\" is not on the page"
 }
 
 settings() {
@@ -189,13 +122,6 @@ chooses() {
   adb shell input tap $(place "$1")
 }
 
-start() {
-  adb shell am start -W -n $app/.MainActivity > /dev/null
-  sleep 1
-  pid=$(adb shell pidof $app | tr -d '\r')
-  [ -n "$pid" ] || { pid=none; alive; }
-}
-
 order() { adb shell "am broadcast -n $app/.Orders --es $1 '$2'" > /dev/null; }
 # Some phones only listen to the order, others only to the setting.
 turn() {
@@ -215,16 +141,15 @@ turn() {
     sleep 1
   done
 }
-key() { adb shell input keyevent "$@"; }
 
-# It removes everything that NodeDesk keeps on the phone, so nobody's own phone may be used.
-adb shell 'getprop ro.boot.qemu; getprop ro.kernel.qemu' | grep -q 1 || fail "this is not a simulated phone"
+simulated
 trap keep EXIT
 
 step "Install the app"
 adb install -r -g "$apk" > /dev/null
 adb shell pm clear $app > /dev/null
 adb shell pm grant $app android.permission.RECORD_AUDIO
+adb shell appops set $app REQUEST_INSTALL_PACKAGES deny # Later this would end the app.
 adb logcat -G 16M
 adb logcat -b crash,main,system -c
 adb shell settings put system accelerometer_rotation 0
@@ -475,6 +400,51 @@ sees "Screen of Office"
 key KEYCODE_BACK KEYCODE_BACK
 sees "Your PCs"
 sees "Office"
+alive
+
+step "The list tells about a new version, and nothing is loaded before the person says so"
+order newer half
+tap "Settings"
+finds "New versions"
+tap "New versions"
+sees "You have the newest version."
+tap "Look now"
+sees "There is a new version"
+key KEYCODE_BACK
+sees "Version 2.9.0 is available"
+key KEYCODE_BACK
+sees "Settings. There is a new version."
+finds "Update"
+tap "Update"
+sees "Let NodeDesk update itself"
+tap "Not now"
+sees_not "Let NodeDesk update itself"
+[ "$(count 'fetchNews')" = 0 ] || fail "something was loaded without a yes"
+# Many Androids end the app when it gets the permission. Then people open it again, and it has to be there again.
+adb shell "run-as $app sh -c 'echo some half > files/pretend'"
+adb shell appops set $app REQUEST_INSTALL_PACKAGES allow
+sleep 2
+start
+finds "Update"
+tap "Update"
+hears 'fetchNews'
+sees "Loading the new version"
+
+step "Loading a new version stops for a PC and goes on after it"
+finds "Connect to Office"
+tap "Connect to Office"
+hears 'stopNews false'
+sees "Screen of Office"
+order event '{"e":"link","state":"ended","why":"off"}'
+hears 'fetchNews'
+tap "Back to your PCs"
+finds "Cancel"
+tap "Cancel"
+hears 'stopNews true'
+finds "Later"
+tap "Later"
+sees_not "There is a new version"
+sees "Settings. There is a new version."
 alive
 
 step "Without the permission of Android a question comes first, and after Not now it never comes again"

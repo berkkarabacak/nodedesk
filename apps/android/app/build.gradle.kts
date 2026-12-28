@@ -30,8 +30,8 @@ android {
         applicationId = "dev.nodedesk.app"
         minSdk = 28
         targetSdk = 36
-        versionCode = 20012
-        versionName = "2.0.0-preview.12"
+        versionCode = 20013
+        versionName = "2.0.0-preview.13"
         newer?.let { versionName = it; versionCode = it.split('.').fold(0) { all, part -> all * 100 + part.toInt() } }
         // Those the engine is built for. An older phone must not get an app without it.
         ndk.abiFilters += Engine.TARGETS.keys

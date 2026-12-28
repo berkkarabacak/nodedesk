@@ -212,6 +212,9 @@ class Updates(
     /** The person has touched it although the network costs. */
     private var paid = false
 
+    /** The person has touched it, and it only stopped because the network began to cost. */
+    private var saves = false
+
     /** So many bytes of the newer version are on this phone. */
     var loaded by mutableLongStateOf(0)
         private set
@@ -280,6 +283,7 @@ class Updates(
             return
         }
         offer?.let { choices.newsQuiet = "${it.version} ${clock.today + QUIET}" }
+        saves = false
         if (state is Update.Failed) state = if (offer == null) Update.Unknown else Update.There()
     }
 
@@ -330,11 +334,13 @@ class Updates(
             Tidings.None -> {
                 looked(true)
                 offer = null
+                saves = false
                 state = Update.Newest
             }
             Tidings.TooNew -> {
                 looked(true)
                 offer = null
+                saves = false
                 state = Update.TooNew(event.version)
             }
             Tidings.There -> {
@@ -385,6 +391,7 @@ class Updates(
         }
         stayed = true
         paid = costs
+        saves = false
         tries = 0
         told = false
         choices.newsQuiet = null
@@ -451,7 +458,8 @@ class Updates(
     private fun goOn() {
         if (state !is Update.Waits) return
         // It was no question of money when the person touched it. Now it is.
-        state = if (costs && !paid) Update.There() else if (!installs.allowed()) Update.There(refused = true) else return load()
+        saves = costs && !paid
+        state = if (saves) Update.There() else if (!installs.allowed()) Update.There(refused = true) else return load()
     }
 
     /** The person does not want to load it after all. */
@@ -619,9 +627,15 @@ class Updates(
 
     fun costs(on: Boolean) {
         costs = on
-        if (!on || paid || state !is Update.Loading && state != Update.Waits(Until.Net)) return
-        end(false)
-        state = Update.There()
+        if (paid) return
+        if (!on) {
+            if (saves && state is Update.There && installs.allowed()) load()
+            saves = false
+        } else if (state is Update.Loading || state == Update.Waits(Until.Net)) {
+            end(false)
+            saves = true
+            state = Update.There()
+        }
     }
 
     fun network(there: Boolean) {

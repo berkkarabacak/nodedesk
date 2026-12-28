@@ -74,6 +74,17 @@ Write each result into the table below with the date, version, devices, network 
 
 ## Results
 
+### 28 December 2026, version 2.0.0-preview.13
+
+New is that the phone app says when there is a new version, loads it and installs it.
+
+- **A simulated phone** with Android 16 and a pretended PC: all 26 steps of `apps/android/try.sh`. Two are new: nothing is loaded without a yes, and loading stops while a PC is open and goes on afterwards.
+- **A look at every state** of the message there: 20 pictures, also with letters at 200 %, with the phone on its side, before signing in, and after a connection that ended because one side was too old.
+- **Android ends the app** at the moment in which it gets the permission to install. Seen with Android 16. The message is there again at the next start, and the text before that page of Android says so.
+- **Found and repaired:** loading that had stopped because the phone was on mobile data for a moment did not go on when Wi-Fi was back.
+
+Not tried yet: a real phone, and other makers' pages for installing, such as those of Xiaomi and Samsung.
+
 ### 28 December 2026, version 2.0.0-preview.12
 
 New are files and folders without the screen of the other PC, and the new look of the Windows app with its settings.

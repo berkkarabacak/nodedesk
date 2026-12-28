@@ -363,6 +363,45 @@ class UpdatesTest {
     }
 
     @Test
+    fun itGoesOnWhenTheNetworkCostsNothingAnyMore() {
+        loading()
+        updates.costs(true)
+        updates.costs(false)
+        assertEquals("the person has said yes to it before", Update.Loading(500), updates.state)
+        assertEquals(listOf("stop", "load"), calls())
+        // A moment without any network, with one that costs, and then the old one again.
+        fail(Fault.NoInternet)
+        updates.network(true)
+        updates.costs(true)
+        updates.costs(false)
+        assertEquals(listOf("load", "stop", "load"), calls())
+        // Out of the house, and back only in the evening.
+        close()
+        updates.costs(true)
+        open()
+        assertEquals(Update.There(), updates.state)
+        close()
+        updates.costs(false)
+        assertEquals("not while nobody sees the app", Update.Waits(Until.Back), updates.state)
+        calls()
+        open()
+        assertEquals(listOf("load"), calls())
+    }
+
+    @Test
+    fun itDoesNotGoOnWhenThePersonDoesNotWantItAnyMore() {
+        loading()
+        updates.costs(true)
+        updates.later()
+        updates.costs(false)
+        assertEquals(Update.There(), updates.state)
+        assertEquals(listOf("stop"), calls())
+        updates.costs(true)
+        updates.costs(false)
+        assertEquals("nobody has touched it", emptyList<String>(), calls())
+    }
+
+    @Test
     fun whoeverComesBackWithACostlyNetworkIsAskedAgain() {
         loading()
         close()

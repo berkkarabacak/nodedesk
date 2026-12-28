@@ -10,7 +10,7 @@ The PC updates itself ([ADR 0004](0004-automatic-updates.md)). Until 2.0.0-previ
 ## Decision
 
 - **Same list, same key.** The phone reads the same `latest.json` in the release `updates`. Its entry has the size, the lowest Android and a signature by the key of the project over the file and its name with the version. The name is proved before anything is offered, the file before Android gets it ([`crates/news`](../../crates/news/)).
-- **It only looks, it never loads by itself.** It looks one second after somebody opens the app, at most once an hour, and not while a PC is on the screen. It loads after a touch on **Update**, and says before that how large the file is and whether the network costs money.
+- **It only looks, it never loads by itself.** It looks one second after somebody opens the app, at most once an hour, and not while a PC is on the screen. It loads after a touch on **Update**, and says before that how large the file is and whether the network costs money. If the network begins to cost money while it loads, it stops and asks again. If the old network comes back first, it goes on by itself.
 - **A PC on the screen always comes first.** Loading stops for it and goes on afterwards at the same byte. It also stops while nobody sees the app.
 - **The app never closes under somebody who does something else.** If the person has stayed since the touch, the installation follows by itself. Otherwise a button **Install** waits.
 - **Only published copies do this.** Android refuses a file from another maker, so a copy that somebody has built on their own has no updates and never looks.

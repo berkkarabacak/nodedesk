@@ -54,6 +54,7 @@ For looking at pages and states, debug builds can also pretend everything inside
 ```bash
 adb shell run-as dev.nodedesk.app touch files/pretend   # and start the app again; rm files/pretend ends it
 adb shell "run-as dev.nodedesk.app sh -c 'echo remembered > files/pretend'"   # starts with this scene, as after a restart
+adb shell "run-as dev.nodedesk.app sh -c 'echo some half > files/pretend'"   # and with this answer about newer versions, see below
 ```
 
 What the PC would get is in the log under `Pretend`. What the pages get can be decided by hand:
