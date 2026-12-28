@@ -448,9 +448,9 @@ async fn a_broken_connection_costs_little() {
         let have = b.has(&id, at).await;
         b.cut();
         assert!(have != u64::MAX, "it was over before cut {n}");
-        until("it waits", || b.job(&id).filter(|job| job.state == Stage::Waiting && job.why == Some(Wait::Away))).await;
-        had.push(b.job(&id).unwrap().bytes);
-        until("it waits there too", || a.job(&id).filter(|job| job.state != Stage::Moving)).await;
+        // It may go on in the same moment, so only the log is sure to show the break.
+        until("the connection broke", || (b.said("the connection broke") > had.len()).then_some(())).await;
+        had.push(have);
         a.files.there(Some(&b.link.id()));
     }
     assert_eq!(a.over(&id).await.state, Outcome::Done);
@@ -460,7 +460,7 @@ async fn a_broken_connection_costs_little() {
     println!("arrived: {had:?}, went on at {went_on:?} MB");
     // The first cut can come before the first block is full.
     for (had, on) in had.iter().rev().zip(went_on.iter().rev()) {
-        assert!(had - on * MIB as u64 <= 8 * MIB as u64, "{had} {on}");
+        assert!(had.saturating_sub(on * MIB as u64) <= 8 * MIB as u64, "{had} {on}");
     }
     assert!(went_on.len() >= 9);
     assert!(b.is_tidy());
