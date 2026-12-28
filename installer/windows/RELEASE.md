@@ -23,6 +23,8 @@ For example a backup of hundreds of GB from one laptop to another.
 
 Both devices need this version for the second reading. Pause and the direct way need it only on the device that sends. On the phone, keep NodeDesk open until the files are sent.
 
+**Signing out without internet:** the device used to stay in the list of your other devices until you removed it there. Now it says so and leaves the list by itself as soon as there is internet again. Until then it lets nobody in.
+
 ### New in 2.0.0-preview.15: several devices on one PC at the same time
 
 - **Nobody is thrown out any more.** Your phone, your laptop and up to six more of your devices can use the same PC together. Before, the newest one took the place of the one before.
