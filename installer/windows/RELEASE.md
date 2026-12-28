@@ -21,6 +21,7 @@ From now on:
 - **Nothing is loaded before you say so.** You see how large it is, and whether your network may cost money.
 - **It never gets in your way.** Loading stops while you use a PC, and goes on afterwards where it was. **Later** puts the message away for three days.
 - **Each file is checked.** The phone takes only a file that was signed by NodeDesk. Android checks it once more.
+- **Google may recommend a scan** of a version that it does not know yet. It gets a copy of NodeDesk then, and nothing of yours. If you do not want that, choose **More details → Install without scanning**.
 - **Settings → New versions** shows which version you have. You can look at any time, or turn off looking.
 
 **If the versions on phone and PC do not fit together,** the phone now says which one of the two is old.

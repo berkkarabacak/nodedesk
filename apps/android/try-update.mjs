@@ -4,6 +4,7 @@
 //
 // A file named `slow` in the folder holds how many bytes a second it may be at most. Every request is one line of
 // output: the file, and the byte it begins with.
+import { once } from 'node:events'
 import { createServer } from 'node:http'
 import { existsSync, openSync, closeSync, readFileSync, readSync, statSync } from 'node:fs'
 import { basename, join } from 'node:path'
@@ -31,7 +32,7 @@ createServer(async (request, answer) => {
     for (let at = from; at < size && !answer.destroyed;) {
       const read = readSync(file, piece, 0, piece.length, at)
       at += read
-      if (!answer.write(Buffer.from(piece.subarray(0, read)))) await Promise.race([new Promise(done => answer.once('drain', done)), wait(1000)])
+      if (!answer.write(Buffer.from(piece.subarray(0, read)))) await once(answer, 'drain', { signal: AbortSignal.timeout(1000) }).catch(() => {})
       if (existsSync(slow)) await wait((read / Number(readFileSync(slow, 'utf8'))) * 1000)
     }
   } finally {

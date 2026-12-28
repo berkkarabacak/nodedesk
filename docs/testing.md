@@ -80,6 +80,8 @@ New is that the phone app says when there is a new version, loads it and install
 
 - **A simulated phone** with Android 16 and a pretended PC: all 26 steps of `apps/android/try.sh`. Two are new: nothing is loaded without a yes, and loading stops while a PC is open and goes on afterwards.
 - **A look at every state** of the message there: 20 pictures, also with letters at 200 %, with the phone on its side, before signing in, and after a connection that ended because one side was too old.
+- **From version to version** on the same phone, with `apps/android/try-update.sh` and copies of the released kind: 9.9.8 loaded 9.9.9 and installed it, and 9.9.9 did the same with 9.9.10. In between, the internet was gone and came back, the version was taken back while it loaded, and one byte of the file was wrong. It went on at the same byte, stopped, and deleted the file. Afterwards the person was still signed in.
+- **Google's scan.** Google Play Protect did not know these copies and recommended to send them to Google. **More details → Install without scanning** goes on without that. Android itself did not ask anything more.
 - **Android ends the app** at the moment in which it gets the permission to install. Seen with Android 16. The message is there again at the next start, and the text before that page of Android says so.
 - **Found and repaired:** loading that had stopped because the phone was on mobile data for a moment did not go on when Wi-Fi was back.
 

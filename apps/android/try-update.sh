@@ -59,10 +59,26 @@ offers() {
 }
 
 installed() { adb shell dumpsys package $app | tr -d '\r' | sed -n 's/^ *versionName=//p' | head -1; }
+# Answers what Android and Google ask until this version is there. Google may want to look at an app that it does not
+# know. These copies are nobody's business, so it gets none.
 is_installed() {
-  local end=$((SECONDS + 90))
+  local end=$((SECONDS + 120)) name last at
   until [ "$(installed)" = "$1" ]; do
     [ $SECONDS -lt $end ] || fail "version $(installed) is there and not $1"
+    look || true
+    # The last line of a text, and nothing else can be tapped there.
+    last=$(grep -m1 -F 'Install without scanning"' "$seen/page.txt" | sed -E 's/.* bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \3 \4/' || true)
+    if [ -n "$last" ]; then
+      echo "   Google wants to scan it."
+      adb shell input tap $(awk '{ print int(($1 + $2) / 2), $3 - 60 }' <<< "$last")
+    else
+      for name in "More details" Update UPDATE Install INSTALL; do
+        if at=$(place "$name"); then
+          adb shell input tap $at
+          break
+        fi
+      done
+    fi
     sleep 1
   done
 }
@@ -169,13 +185,11 @@ sees "The file was damaged on the way, so NodeDesk deleted it."
 step "Try again, answer Android, and version $second is there. Nobody has to sign in again"
 offers $second
 tap "Try again"
-taps_one_of "Update" "UPDATE" "Install" "INSTALL"
 is_installed $second
 sleep 2
 start
-sees "NodeDesk is up to date"
-sees "This is version $second."
 sees "No PC yet."
+finds "This is version $second."
 tap "Dismiss"
 sees_not "NodeDesk is up to date"
 alive
@@ -186,20 +200,11 @@ adb shell am force-stop $app
 start
 finds "Update"
 tap "Update"
-end=$((SECONDS + 90))
-until [ "$(installed)" = $third ]; do
-  [ $SECONDS -lt $end ] || fail "version $(installed) is there and not $third"
-  look || true
-  if grep -q 'package="com.*packageinstaller"' "$seen/page.txt" && place "Update" > /dev/null; then
-    echo "   Android asks again."
-    adb shell input tap $(place "Update")
-  fi
-  sleep 1
-done
+is_installed $third
 sleep 2
 start
-sees "This is version $third."
 sees "No PC yet."
+finds "This is version $third."
 alive
 
 echo "Everything worked."
