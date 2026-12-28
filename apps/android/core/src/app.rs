@@ -446,6 +446,9 @@ mod tests {
         }
         fn hide(&self, _: &Path) {}
         fn busy(&self, _: bool) {}
+        fn alone(&self) -> bool {
+            true
+        }
         fn changed(&self) {}
         fn over(&self, _: &nodedesk_files::Past) {}
     }
