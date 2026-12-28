@@ -173,8 +173,9 @@ for pc in Office Laptop "Living room" Workshop; do sees "$pc"; done
 step "A tap in the moment in which the list appears opens the PC"
 connect=$(place "Connect to Office") || fail "\"Connect to Office\" is not on the page"
 adb shell am force-stop $app
-# On the phone itself, because the way from here takes too long.
-adb shell "am start -W -n $app/.MainActivity > /dev/null; input tap $connect"
+# On the phone itself, because the way from here takes too long. For some milliseconds after the first picture, Android
+# gives no touch to any app. After that none may be lost.
+adb shell "am start -W -n $app/.MainActivity > /dev/null; until dumpsys input | grep -A2 '^ *FocusedWindows:' | grep -q $app || [ \$SECONDS -gt 60 ]; do :; done; input tap $connect"
 pid=$(adb shell pidof $app | tr -d '\r')
 hears 'connect '
 adb shell am force-stop $app
