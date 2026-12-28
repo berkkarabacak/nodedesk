@@ -217,11 +217,11 @@ fn clicks_double_clicks_and_the_wheel_arrive() {
         pause();
     }
 
-    // Two taps of a finger, 30 pixels apart.
+    // Two taps of a finger, 30 pixels apart. A slow PC needs some of the 300 ms for itself.
     clear();
     hand.go(x, y);
     hand.click();
-    std::thread::sleep(Duration::from_millis(150));
+    std::thread::sleep(Duration::from_millis(50));
     hand.go(x + 30, y + 20);
     hand.click();
     settle();

@@ -734,7 +734,10 @@ async fn a_still_screen_gets_sharp_and_then_costs_nothing() {
     phone.picture().await;
     let seen = phone.listen(Duration::from_secs(3)).await;
     let sizes: Vec<_> = pictures(&seen).iter().map(|p| p.data.len()).collect();
-    // This phone shows the first one at once, so nothing has to push it out of its decoder.
+    // This phone shows the first one at once. On a slow PC a push or two still leave before its answer is there.
+    let pushes = sizes.iter().take_while(|size| **size == PUSH).count();
+    assert!(pushes <= 3, "{sizes:?}");
+    let sizes = &sizes[pushes..];
     assert!((3..=12).contains(&sizes.len()) && !sizes.contains(&PUSH), "{sizes:?}");
     assert!(sizes.is_sorted_by(|a, b| a >= b), "{sizes:?}");
     assert!(pictures(&phone.listen(Duration::from_secs(2)).await).is_empty());

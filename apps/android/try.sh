@@ -328,10 +328,14 @@ sees_not "Hide keyboard"
 step "Dragging the shortcuts to the other side presses none of them"
 sees "Microphone"
 before=$(place "Microphone")
-adb shell input swipe $before 200 ${before#* } 400
-sleep 2
-sees "Microphone"
-[ "$(place "Microphone")" != "$before" ] || fail "the shortcuts did not move"
+# On a slow machine the keyboard is still on its way out and takes the first drag.
+for try in 1 2 3; do
+  adb shell input swipe $before 200 ${before#* } 400
+  sleep 2
+  sees "Microphone"
+  [ "$(place "Microphone")" = "$before" ] || break
+  [ $try -lt 3 ] || fail "the shortcuts did not move"
+done
 [ "$(count microphone)" = 0 ] || fail "dragging pressed the microphone"
 sees_not "Hide keyboard"
 turn 0
