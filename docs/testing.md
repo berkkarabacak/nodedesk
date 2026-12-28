@@ -95,6 +95,7 @@ New are very large files: read again at the end, pause, and no slow detour witho
 
 - 10,000 small files took 44 seconds. Without reading them again it would have been 34.
 - **On a simulated phone** with Android 16, **Pause**, **Go on** and **Send anyway** reached the engine, and all 26 steps of `try.sh` worked.
+- **Signing out without internet**, on the same simulated phone with the pretended Google: the sentence was there after 4 seconds and again after a restart of the app. 3 seconds after the internet was back, the phone was off the list and the sentence gone.
 - **Found in the trial itself:** a simulated phone that has run for hours is short of memory, freezes for up to 25 seconds and loses touches. Start it anew then.
 
 Not tried: two real devices, Wi-Fi, a cable, a network that breaks off, and a connection without a direct way outside of the automatic tests.
