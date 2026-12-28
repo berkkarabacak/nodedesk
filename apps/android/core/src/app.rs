@@ -3,7 +3,9 @@
 
 use crate::key;
 use crate::log::say;
+use crate::post::Desk;
 use nodedesk_account::{Account, Google, Me, Problem, State as Signed, Status, Tokens};
+use nodedesk_files::{Files, Thing};
 use nodedesk_link::{id_of, Link, Net};
 use nodedesk_viewer::{Event, Job, Memory, Overview, Stage, Viewer, Want};
 use nodedesk_wire::files::Source;
@@ -14,11 +16,11 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 use tokio::runtime::{Builder, Runtime};
 
-type Call = Box<dyn FnOnce(&Account, &Viewer) + Send>;
+type Call = Box<dyn FnOnce(&Account, &Viewer, &Files) + Send>;
 
 enum State {
     Opening(Vec<Call>),
-    Open(Viewer),
+    Open(Viewer, Files),
 }
 
 /// What the engine gets from the app.
@@ -102,27 +104,34 @@ impl App {
         };
         say("The link is open");
         tokio::spawn(turn_away(link.clone()));
+        let desk = Arc::new(Desk::new(self.outside.stage.clone()));
+        let files = Files::start(link.clone(), account.clone(), &self.outside.folder, desk.clone(), say);
+        desk.open(files.clone());
         let mut state = hold(&self.state);
-        let viewer = Viewer::open(link, account.clone(), memory.clone(), self.outside.stage.clone());
-        if let State::Opening(calls) = std::mem::replace(&mut *state, State::Open(viewer.clone())) {
-            calls.into_iter().for_each(|call| call(account, &viewer));
+        let viewer = Viewer::open(link, account.clone(), memory.clone(), desk);
+        if let State::Opening(calls) = std::mem::replace(&mut *state, State::Open(viewer.clone(), files.clone())) {
+            calls.into_iter().for_each(|call| call(account, &viewer, &files));
         }
     }
 
     pub fn when_open(&self, call: impl FnOnce(&Account, &Viewer) + Send + 'static) {
+        self.when_all(|account, viewer, _| call(account, viewer));
+    }
+
+    fn when_all(&self, call: impl FnOnce(&Account, &Viewer, &Files) + Send + 'static) {
         let _inside = self.runtime.enter();
         match (&mut *hold(&self.state), self.account.get()) {
-            (State::Open(viewer), Some((account, _))) => call(account, viewer),
+            (State::Open(viewer, files), Some((account, _))) => call(account, viewer, files),
             (State::Opening(calls), _) => calls.push(Box::new(call)),
             // Without an account there is no viewer.
-            (State::Open(_), None) => {}
+            (State::Open(..), None) => {}
         }
     }
 
     /// What the event `account` says.
     pub fn account(&self) -> String {
         let overview = match (&*hold(&self.state), self.account.get()) {
-            (State::Open(viewer), _) => viewer.overview(),
+            (State::Open(viewer, _), _) => viewer.overview(),
             (State::Opening(_), Some((account, memory))) => Overview::of(account, memory),
             (State::Opening(_), None) => Overview {
                 account: Status { state: Signed::Out, email: None, problem: None },
@@ -148,7 +157,12 @@ impl App {
 
     /// Somebody can see the list of devices, or cannot any more.
     pub fn look(&self, yes: bool) {
-        self.when_open(move |_, viewer| viewer.watched(yes));
+        self.when_all(move |_, viewer, files| {
+            viewer.watched(yes);
+            if yes {
+                files.there(None);
+            }
+        });
     }
 
     /// Reads the list now and asks all PCs again. `asking` in the event `account` says how long that takes.
@@ -199,14 +213,39 @@ impl App {
         self.when_open(move |_, viewer| viewer.stop(job));
     }
 
+    /// Sends files to a PC whose screen does not have to be shown. How that goes is in the event `post`.
+    pub fn give_files(&self, to: String, things: Vec<Thing>) {
+        self.when_all(move |_, _, files| {
+            if let Err(why) = files.send(&to, things) {
+                say(&format!("Files: not taken: {why:?}"));
+            }
+        });
+    }
+
+    pub fn cancel_giving(&self, id: String) {
+        self.when_all(move |_, _, files| files.cancel(&id));
+    }
+
+    pub fn give_again(&self, id: String) {
+        self.when_all(move |_, _, files| files.again(&id));
+    }
+
+    /// Empties the list of what was sent.
+    pub fn clear_files(&self) {
+        self.when_all(|_, _, files| files.clear());
+    }
+
     pub fn disconnect(&self) {
         self.when_open(|_, viewer| viewer.disconnect());
     }
 
     pub fn network_changed(&self, other: bool) {
-        self.when_open(move |_, viewer| {
-            let viewer = viewer.clone();
-            tokio::spawn(async move { viewer.network_changed(other).await });
+        self.when_all(move |_, viewer, files| {
+            let (viewer, files) = (viewer.clone(), files.clone());
+            tokio::spawn(async move {
+                viewer.network_changed(other).await;
+                files.there(None);
+            });
         });
     }
 }
@@ -243,6 +282,10 @@ mod tests {
 
     /// A phone of Ann that nobody has signed in yet, and what it says.
     fn phone(folder: &Path, google: Google) -> (&'static App, Receiver<String>) {
+        phone_in(folder, google, Net::Only(Default::default()))
+    }
+
+    fn phone_in(folder: &Path, google: Google, net: Net) -> (&'static App, Receiver<String>) {
         let (sender, events) = channel();
         let app = App::start(Outside {
             folder: folder.into(),
@@ -250,7 +293,7 @@ mod tests {
             machine: "m1".into(),
             google,
             tokens: Arc::new(Person("ann@example.com".into())),
-            net: Net::Only(Default::default()),
+            net,
             stage: Arc::new(Notes(Mutex::new(sender))),
         });
         (app.unwrap(), events)
@@ -370,6 +413,93 @@ mod tests {
         assert_eq!(account["devices"].take(), json!(expected));
         assert_eq!(next(&events, "account")["devices"], json!(expected), "the first event says the same");
         std::fs::remove_dir_all(&folder).ok();
+    }
+
+    /// Downloads of a pretended PC.
+    struct Pc(PathBuf);
+
+    impl nodedesk_files::Place for Pc {
+        fn downloads(&self) -> Option<PathBuf> {
+            Some(self.0.clone())
+        }
+        fn free(&self, _: &Path) -> Option<u64> {
+            Some(1 << 40)
+        }
+        fn hide(&self, _: &Path) {}
+        fn busy(&self, _: bool) {}
+        fn changed(&self) {}
+        fn over(&self, _: &nodedesk_files::Past) {}
+    }
+
+    /// An open file as Android hands it over.
+    fn open(folder: &Path, name: &str, content: &[u8]) -> Thing {
+        let path = folder.join(String::from_utf8_lossy(content).as_ref());
+        std::fs::write(&path, content).unwrap();
+        let file = std::fs::File::open(&path).unwrap();
+        Thing::Open { name: name.into(), size: content.len() as u64, file }
+    }
+
+    #[test]
+    fn a_phone_sends_files_to_a_pc_that_it_does_not_show() {
+        let (folder, home) = (folder("gives"), folder("gives-pc"));
+        let downloads = home.join("Downloads");
+        std::fs::create_dir_all(&downloads).unwrap();
+        let runtime = Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
+        let _inside = runtime.enter();
+        let server = runtime.block_on(Server::start(0)).unwrap();
+        let net = Net::Only(Default::default());
+        let link = runtime.block_on(Link::open(&nodedesk_link::new_key(), net.clone())).unwrap();
+        let id = link.id();
+        let me = Me { id: id.clone(), name: "Office".into(), platform: "windows".into(), version: "2".into(), machine: "m2".into() };
+        let account = runtime.block_on(server.sign_in(&home, me, "ann@example.com"));
+
+        let (app, events) = phone_in(&folder, server.google(), net);
+        app.sign_in();
+        until(&events, |account| account["state"] == "in" && account["devices"] != json!([]));
+        let post = |right: &dyn Fn(&Value) -> bool| loop {
+            let post = next(&events, "post");
+            if right(&post) {
+                return post;
+            }
+        };
+        // The PC is not there yet. The files wait, and one of them is not wanted any more.
+        app.give_files(id.clone(), vec![open(&folder, "a.txt", b"first"), open(&folder, "a.txt", b"second")]);
+        let waiting = post(&|post| post["jobs"][0]["state"] == "waiting" && post["jobs"][0]["why"] != Value::Null);
+        assert_eq!((&waiting["jobs"][0]["with"]["name"], &waiting["jobs"][0]["files"]), (&json!("Office"), &json!(2)));
+        app.give_files(id.clone(), vec![open(&folder, "b.txt", b"never")]);
+        let two = post(&|post| post["jobs"].as_array().is_some_and(|jobs| jobs.len() == 2 && jobs[1]["state"] == "waiting"));
+        app.cancel_giving(two["jobs"][1]["id"].as_str().unwrap().into());
+        let cancelled = post(&|post| post["past"] != json!([]));
+        assert_eq!((&cancelled["past"][0]["name"], &cancelled["past"][0]["state"]), (&json!("b.txt"), &json!("cancelled")));
+
+        let files = Files::start(link.clone(), account.clone(), &home, Arc::new(Pc(downloads.clone())), say);
+        let door = link.clone();
+        runtime.spawn(async move {
+            while let Some(arrival) = door.accept().await {
+                let Some(knock) = arrival.knock().await else { continue };
+                if !knock.brings_files() || !(account.knows(&knock.id()) || account.finds(&knock.id()).await) {
+                    knock.end(nodedesk_wire::End::Removed);
+                } else if let Ok((session, out, inn)) = knock.welcome().await {
+                    files.came(session, out, inn);
+                }
+            }
+        });
+        app.network_changed(true);
+        let done = post(&|post| post["past"].as_array().is_some_and(|past| past.len() == 2));
+        assert_eq!((&done["jobs"], &done["past"][0]["state"], &done["past"][0]["failed"]), (&json!([]), &json!("done"), &json!(0)));
+        assert_eq!(std::fs::read(downloads.join("a.txt")).unwrap(), b"first");
+        assert_eq!(std::fs::read(downloads.join("a (2).txt")).unwrap(), b"second");
+        app.clear_files();
+        assert_eq!(post(&|post| post["past"] == json!([]))["jobs"], json!([]));
+
+        // Nobody has this one, and nothing begins.
+        app.give_files("nobody".into(), vec![open(&folder, "c.txt", b"lost")]);
+        app.give_again("0".repeat(32));
+        app.sign_out();
+        until(&events, |account| account["state"] == "out");
+        for folder in [folder, home] {
+            std::fs::remove_dir_all(folder).ok();
+        }
     }
 
     #[test]

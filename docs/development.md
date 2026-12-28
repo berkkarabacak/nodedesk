@@ -21,7 +21,19 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 ```
 
-`crates/host/tests/whole.rs` connects real viewers to a real host with a pretended PC. Run it after every change to `wire`, `link`, `viewer` or `host`. Some of its tests measure time, so do not run them at low priority. `Net::Slow` in `crates/link` (feature `pretend`) is a line that carries only so many bytes a second. Tests that need a real screen, a microphone or the internet are marked `ignored`, and the text next to them says what they need.
+Every folder keeps what it built in its own `target`, and that takes several GB each. If the disk is small, `crates/files` can use the one of its neighbour: set `CARGO_TARGET_DIR=../viewer/target`.
+
+`crates/host/tests/whole.rs` connects real viewers to a real host with a pretended PC. Run it after every change to `wire`, `link`, `viewer`, `files` or `host`. Its part `whole/files.rs` puts the host and `crates/files` together as the Windows app does and sends files from PC to PC. Some of its tests measure time, so do not run them at low priority. `Net::Slow` in `crates/link` (feature `pretend`) is a line that carries only so many bytes a second. Tests that need a real screen, a microphone or the internet are marked `ignored`, and the text next to them says what they need.
+
+Two tests measure how files go from PC to PC, and what that does to the picture. Run them after a change to `Window` in `crates/wire` or to `crates/files`. Nothing else may run on the PC meanwhile, and they need up to 2 GB of the disk until they are over:
+
+```bash
+cd crates/host
+cargo test --locked --release --test whole pictures_stay_smooth -- --ignored --nocapture
+cargo test --locked --release --test whole a_gigabyte -- --ignored --nocapture
+```
+
+The first one fails if a click takes longer to show beside a file, or if pictures are missing. The second one only prints how fast 1 GB goes in both ways. Both PCs of these tests are on the same computer, so they say nothing about a slow line. The test for that is `a_film_stays_fluent_beside_a_file` in `crates/wire/src/pacer.rs`. `Net::Slow` cannot show it, because it slows down each connection alone.
 
 ## Signing in without Google
 

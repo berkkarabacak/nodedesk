@@ -4,17 +4,19 @@
 use crate::home::Home;
 use crate::signin::{sentence, Membership};
 use crate::vault::{Vault, KEY};
-use crate::{autostart, files, helper, key, log, toast, tray, window};
+use crate::{autostart, files, helper, key, log, post, toast, tray, window};
 use nodedesk_account::{Device, Problem, Safe, State as Signed, Status as Account};
 use nodedesk_controls::{clipboard, desk};
+use nodedesk_files::Files;
 use nodedesk_host::desk::ThisPc;
 use nodedesk_host::{Host, Log};
 use nodedesk_link::{id_of, Link, Net};
-use nodedesk_viewer::{Other, Overview, Stage, Viewer, Want};
+use nodedesk_viewer::{Here, Other, Overview, Stage, Viewer, Want};
 use nodedesk_wire::files::{Landing, Target};
 use nodedesk_wire::{Picture, SoundFormat, SoundPacket, ToHost, MAX_CLIPBOARD};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::HashSet;
 use std::io::ErrorKind;
 use std::path::Path;
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
@@ -76,6 +78,7 @@ struct Engine {
     link: Link,
     host: Host,
     viewer: Viewer,
+    files: Files,
 }
 
 /// The two ways into the page that shows another PC.
@@ -102,6 +105,8 @@ pub struct Remote {
     seen: Arc<Mutex<Option<clipboard::Watch>>>,
     /// Whoever holds this may tell the host about the helper.
     helping: Mutex<()>,
+    /// The one before NodeDesk ends.
+    pub question: post::Question,
 }
 
 /// A panic in one place must not take the whole app down with it.
@@ -123,6 +128,7 @@ pub fn start(app: &AppHandle, home: Home) {
         copied: Mutex::new(None),
         seen: Arc::default(),
         helping: Mutex::default(),
+        question: post::Question::default(),
     });
     let (teller, opener) = (app.clone(), app.clone());
     std::thread::Builder::new().name("news".into()).spawn(move || tell(&teller, inbox)).ok();
@@ -132,7 +138,7 @@ pub fn start(app: &AppHandle, home: Home) {
 /// Passes on every change, in order, to the window, the icon and the person.
 fn tell(app: &AppHandle, inbox: Receiver<Option<nodedesk_host::Status>>) {
     let remote = app.state::<Remote>();
-    let mut visits = Visits::default();
+    let (mut visits, mut reach) = (Visits::default(), Reach::default());
     let (mut pause, mut signing_in, mut told) = (Duration::MAX, false, None);
     loop {
         let news = match inbox.recv_timeout(pause) {
@@ -142,6 +148,9 @@ fn tell(app: &AppHandle, inbox: Receiver<Option<nodedesk_host::Status>>) {
             Err(RecvTimeoutError::Disconnected) => return,
         };
         let (Some(member), Some(status)) = (remote.member.get(), remote.status(news)) else { continue };
+        if let Ok(files) = remote.files() {
+            reach.wakes(&status, |device| files.there(device));
+        }
         let begins = visits.begins(status.host.connected.as_deref(), Instant::now());
         if let Some(guest) = status.guest().filter(|_| begins) {
             let title = format!("{guest} connected to this PC");
@@ -180,6 +189,28 @@ fn newcomer(access: bool) -> &'static str {
         "It can control this PC now. If this was not you, remove it in NodeDesk and secure your Google account."
     } else {
         "If this was not you, remove it in NodeDesk and secure your Google account."
+    }
+}
+
+/// Which devices can be reached, so that files that wait for one go on at once.
+#[derive(Default)]
+struct Reach {
+    online: bool,
+    there: HashSet<String>,
+}
+
+impl Reach {
+    /// Tells about every device that was not there before. `None`: it may be any.
+    fn wakes(&mut self, status: &Status, mut tell: impl FnMut(Option<&str>)) {
+        if !std::mem::replace(&mut self.online, status.host.online) && status.host.online {
+            tell(None);
+        }
+        let there = status.devices.iter().filter(|other| other.here == Some(Here::Yes)).map(|other| other.device.id.clone());
+        let there: HashSet<_> = there.chain(status.host.connected.clone()).collect();
+        for device in there.difference(&self.there) {
+            tell(Some(device));
+        }
+        self.there = there;
     }
 }
 
@@ -267,17 +298,24 @@ impl Remote {
         let teller = self.app.clone();
         let known = account.clone();
         let arrived = move |device: &str, names: &[String]| {
-            let (title, text) = files::arrival(names, &sender(&known.devices(), device));
-            toast::show_with(&teller, &title, text, files::show_downloads);
+            let home = &teller.state::<Remote>().home;
+            if home.settings().quiet {
+                return;
+            }
+            let (title, text) = files::arrival(names, &sender(&known.devices(), device), &home.downloads_name());
+            toast::show_with(&teller, &title, &text, files::show_downloads);
         };
-        let desk = Arc::new(ThisPc::new(&self.home.data, self.home.downloads(&self.app), arrived));
+        let app = self.app.clone();
+        let downloads = move || app.state::<Remote>().home.downloads(&app);
+        let desk = Arc::new(ThisPc::new(&self.home.data, downloads, arrived));
         let log = Log::new(log::say);
         let host = Host::start(link.clone(), &self.home.data, account.clone(), desk, log, changed);
         host.keep_awake(host.keeps_awake());
+        let files = post::start(&self.app, link.clone(), account.clone(), &host);
         // The window may have been open for a while.
         let looking = hold(&self.looking);
         viewer.watched(*looking);
-        self.engine.set(Engine { link, host, viewer }).ok();
+        self.engine.set(Engine { link, host, viewer, files }).ok();
         self.help();
         self.refresh();
     }
@@ -313,6 +351,15 @@ impl Remote {
 
     pub fn viewer(&self) -> Answer<&Viewer> {
         Ok(&self.engine()?.viewer)
+    }
+
+    pub fn files(&self) -> Answer<&Files> {
+        Ok(&self.engine()?.files)
+    }
+
+    /// The other devices of the account.
+    pub fn devices(&self) -> Vec<Device> {
+        self.member.get().map(|member| member.account.devices()).unwrap_or_default()
     }
 
     fn engine(&self) -> Answer<&Engine> {
@@ -360,11 +407,19 @@ impl Remote {
         signing_in || connected
     }
 
+    /// Files moved in the last minute. They go on by themselves after a restart, so they hold less up than a screen.
+    pub fn moves_files(&self) -> bool {
+        self.engine.get().is_some_and(|engine| engine.files.moving())
+    }
+
     fn look(&self, yes: bool) {
         let mut looking = hold(&self.looking);
-        *looking = yes;
+        let before = std::mem::replace(&mut *looking, yes);
         if let Some(engine) = self.engine.get() {
             engine.viewer.watched(yes);
+            if yes && !before {
+                engine.files.there(None);
+            }
         }
     }
 
@@ -395,9 +450,10 @@ impl Remote {
 
     /// Ends all connections within three seconds. The other sides learn why.
     pub async fn goodbye(&self) {
-        let Some(Engine { link, host, viewer }) = self.engine.get() else { return };
+        let Some(Engine { link, host, viewer, files }) = self.engine.get() else { return };
         viewer.disconnect();
-        timeout(Duration::from_millis(1500), host.stop()).await.ok();
+        // Beside each other, because there is not enough time for one after the other.
+        tokio::join!(timeout(Duration::from_millis(1500), host.stop()), files.stop()).0.ok();
         timeout(Duration::from_millis(1000), link.close()).await.ok();
     }
 
@@ -518,7 +574,8 @@ impl Stage for Screen {
 }
 
 #[tauri::command]
-pub async fn remote_status(remote: State<'_, Remote>) -> Answer<Status> {
+pub async fn remote_status(app: AppHandle, remote: State<'_, Remote>) -> Answer<Status> {
+    post::page_listens(&app);
     // The key of this PC is found within milliseconds, unless something is wrong.
     for _ in 0..100 {
         if let Some(status) = remote.status(None) {
@@ -653,7 +710,7 @@ pub fn computer_disconnect(remote: State<'_, Remote>) -> Answer {
 #[cfg(test)]
 pub mod tests {
     use super::*;
-    use nodedesk_viewer::{Event, Here, Last, State as Is, Why};
+    use nodedesk_viewer::{Event, Last, State as Is, Why};
     use nodedesk_wire::ToViewer;
     use serde_json::json;
 
@@ -717,6 +774,32 @@ pub mod tests {
         assert_eq!(now.guest(), Some("A device"));
         now.host.connected = None;
         assert_eq!(now.guest(), None);
+    }
+
+    #[test]
+    fn files_go_on_as_soon_as_a_device_can_be_reached() {
+        let (mut reach, mut now) = (Reach::default(), status());
+        let mut wakes = |status: &Status| {
+            let mut told = vec![];
+            reach.wakes(status, |device| told.push(device.map(String::from)));
+            told.sort();
+            told
+        };
+        now.host.connected = None;
+        assert_eq!(wakes(&now), [None, Some("c".into())], "this PC has just come online");
+        assert!(wakes(&now).is_empty(), "nothing is different");
+        now.host.connected = Some("b".into());
+        assert_eq!(wakes(&now), [Some("b".into())]);
+        for here in [Some(Here::Off), Some(Here::No), None] {
+            now.devices[0].here = here;
+            assert!(wakes(&now).is_empty());
+        }
+        now.devices[0].here = Some(Here::Yes);
+        assert_eq!(wakes(&now), [Some("c".into())]);
+        now.host.online = false;
+        assert!(wakes(&now).is_empty());
+        now.host.online = true;
+        assert_eq!(wakes(&now), [None]);
     }
 
     #[test]

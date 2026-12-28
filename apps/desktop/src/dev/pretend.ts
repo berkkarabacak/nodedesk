@@ -199,7 +199,9 @@ export function pretend(remote = usual, connect?: (args: Args) => Other, signing
     update = next
     return emit('update-changed', update)
   }
-  let choices: Choices = { folder: null, tell: true, lidRead: false, pcs: {} }
+  let choices: Choices = {
+    folder: null, tell: true, lidRead: false, quality: 'auto', sound: true, keys: true, touchpad: false, pcs: {},
+  }
   const choose = (patch: Partial<Choices>) => {
     choices = { ...choices, ...patch, pcs: { ...choices.pcs, ...patch.pcs } }
     return emit('choices-changed', choices)
@@ -308,6 +310,7 @@ export function pretend(remote = usual, connect?: (args: Args) => Other, signing
     voice_stop: () => void (voice = { phase: 'idle', message: '' }),
     'plugin:window|is_visible': () => true,
     'plugin:window|is_minimized': () => false,
+    'plugin:window|set_title': () => null,
     'plugin:app|version': () => '2.0.0',
   }
   mockWindows('main')
@@ -352,7 +355,10 @@ export async function start(address: string) {
     void pc.deliver({ jobs: [job({ id, out, with: from, name, files: count, nth: count, size, bytes: size * 0.95, left: 1 })], past: list })
     setTimeout(() => void pc.deliver({ jobs: [], past: [end, ...list] }), 1500)
   }
-  void use(asked.getAll('press'), word('held'), word('then') === 'dropped')
+  // look/look.mjs waits for this. Some things come only after a while.
+  const moment = word('then') ? 3500 : end || word('other') ? 2500 : 0
+  void Promise.all([use(asked.getAll('press'), word('held'), word('then') === 'dropped'), new Promise(done => setTimeout(done, moment))])
+    .then(() => Object.assign(window, { used: true }))
   if (word('then') === 'quit') setTimeout(() => void emit('files-quit'), 3000)
   const happens = later[word('then')]
   if (happens) setTimeout(() => void pc.change(happens(remote)), 3000)

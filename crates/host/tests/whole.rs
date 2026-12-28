@@ -37,7 +37,8 @@ const WANT: Want = Want { width: 2712, height: 2712, fps: 60, sound: true };
 /// The id, the largest picture and the pictures per second of an opened screen.
 type Opened = (u32, (u32, u32), u32);
 
-/// A PC with two screens. Every byte of a picture is the id of its screen.
+/// A PC with two screens. Every byte of a picture is the id of its screen. Only in the last byte of one that shows
+/// something is the number of clicks and turns that it shows.
 #[derive(Default)]
 struct Pretend {
     locked: AtomicBool,
@@ -288,7 +289,9 @@ impl Screen for PretendScreen {
         self.again = false;
         let size = if self.key { 30_000 } else { 12_000 >> self.drawn.min(8) };
         let (key, at) = (std::mem::take(&mut self.key), nodedesk_screen::now());
-        Ok(Some(Encoded { key, new: changed, at, data: vec![self.id as u8; size.max(200)] }))
+        let mut data = vec![self.id as u8; size.max(200)];
+        *data.last_mut().unwrap() = reactions as u8;
+        Ok(Some(Encoded { key, new: changed, at, data }))
     }
 
     fn refresh(&mut self, key: bool) {

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Question } from './components/parts'
+import { useChoices } from './lib/choices'
 import { files, thisPc, type Remote } from './lib/remote'
 import { useShowing } from './lib/showing'
 import { quitting } from './lib/words'
@@ -25,6 +26,8 @@ function Pages() {
   const remote = useRemote()
   const offline = useLasting(remote?.online === false, PATIENCE)
   const showing = useShowing()
+  // Asked for on the start page already, so that connecting to a PC never waits for it.
+  const kept = useChoices()
   const [place, setPlace] = useState<Place>('home')
   const home = useCallback(() => setPlace('home'), [])
   const settings = () => setPlace('settings')
@@ -49,7 +52,7 @@ function Pages() {
     case 'licences':
       return <Licences onBack={settings} />
     default:
-      return <Viewer pc={place.pc} showing={showing} onLeave={home} />
+      return <Viewer pc={place.pc} showing={showing} kept={kept} onLeave={home} />
   }
 }
 

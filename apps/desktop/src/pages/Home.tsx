@@ -53,7 +53,7 @@ function Start({ remote, offline, onSettings, onOpen }: Omit<Props, 'remote' | '
   const many = devices.length >= MANY
   // As soon as files can go there, there is nothing to explain any more.
   const about = devices.find(({ id }) => id === asked?.id)
-  const why = about ? grey(about, { offline, older: move.about(about).older }) : null
+  const why = about ? grey(about, { ...move.about(about), offline }) : null
   const { problem } = move
   // Who pressed something far down has to see the answer too. Each press counts, also the second one on the same button.
   useLayoutEffect(() => {
@@ -68,7 +68,8 @@ function Start({ remote, offline, onSettings, onOpen }: Omit<Props, 'remote' | '
 
   return (
     <div className="flex h-screen flex-col overflow-hidden">
-      <main className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
+      {/* What gets the focus keeps a little room above and below, for the line around it. */}
+      <main className="min-h-0 flex-1 scroll-py-3 overflow-y-auto overflow-x-hidden">
         {/* As wide as the window, also beside a scrollbar. So the edges stay those of the rows below. */}
         <div className="flex min-h-full w-screen flex-col">
           <div className="flex flex-1 animate-page flex-col px-6 pb-6 wide:px-page low:pb-4">
@@ -96,7 +97,7 @@ function Start({ remote, offline, onSettings, onOpen }: Omit<Props, 'remote' | '
             />
             {devices.length === 0 ? <Nobody email={account.email} /> : (
               <div className="full:grid full:grid-cols-[minmax(0,1fr)_440px] full:items-start full:gap-6">
-                <Devices remote={remote} offline={offline} find={many ? text : ''} move={move} onOpen={onOpen} onWhy={id => setAsked({ id })} />
+                <Devices remote={remote} offline={offline} find={many ? text : ''} move={move} onOpen={onOpen} onWhy={id => { move.dismiss(); setAsked({ id }) }} />
                 {move.list}
               </div>
             )}

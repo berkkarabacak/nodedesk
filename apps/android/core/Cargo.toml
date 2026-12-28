@@ -14,6 +14,7 @@ crate-type = ["cdylib"]
 [dependencies]
 data-encoding = "2"
 nodedesk-account = { path = "../../../crates/account" }
+nodedesk-files = { path = "../../../crates/files" }
 nodedesk-link = { path = "../../../crates/link" }
 nodedesk-viewer = { path = "../../../crates/viewer" }
 nodedesk-wire = { path = "../../../crates/wire" }

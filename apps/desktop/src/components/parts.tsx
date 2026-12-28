@@ -103,7 +103,7 @@ export function Toggle({ on, onChange, className = '', ...rest }: Omit<Component
   )
 }
 
-type SwitchProps = { label: string; hint?: string; on: boolean; onChange: (on: boolean) => void; inside?: boolean }
+type SwitchProps = { label: string; hint?: ReactNode; on: boolean; onChange: (on: boolean) => void; inside?: boolean }
 
 /** A row with a switch. A click anywhere on it counts. `inside`: in a group whose title has a symbol. */
 export function Switch({ label, hint, on, onChange, inside = false }: SwitchProps) {
@@ -114,7 +114,7 @@ export function Switch({ label, hint, on, onChange, inside = false }: SwitchProp
         <span id={id} className="block font-semibold">{label}</span>
         {hint && <span id={id + 'hint'} className="mt-0.5 block max-w-[64ch] text-pretty text-note text-quiet">{hint}</span>}
       </span>
-      <Toggle on={on} onChange={onChange} aria-labelledby={id} aria-describedby={hint && id + 'hint'} />
+      <Toggle on={on} onChange={onChange} aria-labelledby={id} aria-describedby={hint ? id + 'hint' : undefined} />
     </label>
   )
 }
@@ -173,7 +173,7 @@ export function Dialog({ title, onClose, children, ...rest }: DialogProps) {
     <dialog
       ref={box} aria-labelledby={heading} {...rest}
       onCancel={event => { event.preventDefault(); onClose() }}
-      className="raised m-auto w-[26rem] max-w-[calc(100vw-3rem)] rounded-card border border-transparent bg-high p-5 text-ink shadow-over"
+      className="raised !m-auto w-[26rem] max-w-[calc(100vw-3rem)] rounded-card border border-transparent bg-high p-5 text-ink shadow-over"
     >
       <h2 id={heading} className="break-words text-head font-semibold">{title}</h2>
       {children}
@@ -230,13 +230,15 @@ export function Title({ children, ...rest }: ComponentProps<'h1'> & { children: 
   return <h1 ref={title} tabIndex={-1} {...rest}>{children}</h1>
 }
 
-/** Everything on a page scrolls, also what only a screen reader sees, and nothing moves aside when it begins to. */
+/** Everything on a page scrolls, also what only a screen reader sees. It is as wide as the window, so nothing moves aside for a scrollbar. */
 export function Sheet({ header, children }: { header: ReactNode; children: ReactNode }) {
   return (
-    <div className="relative h-screen overflow-y-auto" style={{ scrollbarGutter: 'stable both-edges' }}>
-      <div className="mx-auto max-w-[864px] px-6 pb-10 wide:px-8">
-        <header className="flex min-h-16 items-center gap-2 py-2 wide:min-h-20 low:min-h-14 low:py-1">{header}</header>
-        {children}
+    <div className="relative h-screen overflow-y-auto overflow-x-hidden">
+      <div className="w-screen">
+        <div className="mx-auto max-w-[864px] px-6 pb-10 wide:px-8">
+          <header className="flex items-start gap-2 pb-4 pt-4 wide:pb-5 wide:pt-6 low:pb-1.5 low:pt-2">{header}</header>
+          {children}
+        </div>
       </div>
     </div>
   )
@@ -256,8 +258,8 @@ export function Page({ title, onBack, children }: { title: string; onBack: () =>
   }, [onBack])
   return (
     <Sheet header={<>
-      <Icon icon={ArrowLeft} label="Back" onClick={onBack} className="-ml-2.5" />
-      <Title className="min-w-0 truncate font-display text-title font-semibold tracking-tight">{title}</Title>
+      <Icon icon={ArrowLeft} label="Back" onClick={onBack} className="-ml-2.5 -mt-0.5" />
+      <Title className="min-w-0 font-display text-title font-semibold tracking-tight">{title}</Title>
     </>}>
       <main className="animate-page space-y-6">{children}</main>
     </Sheet>

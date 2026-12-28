@@ -81,6 +81,7 @@ send person ben@example.com                                                  # w
 | `checking` | Nobody knows anything about the PCs yet, and they are asked |
 | `remembered`, `asking` | What the PCs said last time, without and with questions on their way |
 | `silent` | Two PCs answer at once, the third one never |
+| `files` | Files on their way to PCs, files that wait, and a list of those that were sent |
 | `offline`, `fresh` | This phone has no internet connection. With `fresh` Google cannot be reached, but one PC answers |
 
 The pretended PC has a window with a page of text and a line for searching at the bottom. A tap on one of them answers with `field`, so the phone's keyboard opens. A simulated phone usually says that it has a real keyboard, and then it stays closed.
@@ -92,7 +93,7 @@ adb shell "ime enable dev.nodedesk.app/.PretendKeyboard && ime set dev.nodedesk.
 send type "h i +SHIFT_LEFT -SHIFT_LEFT a l +SHIFT_LEFT DPAD_LEFT -SHIFT_LEFT"   # after the keyboard was opened in the app
 ```
 
-`bash try.sh` uses the debug app on a simulated phone in this way from the list to a connection and back, in 22 steps, and fails if something is missing or if the app crashed. It takes about six minutes, removes everything that NodeDesk keeps on that phone, and refuses a real one. The last page, a picture and the log are in `app/build/reports/phone` then.
+`bash try.sh` uses the debug app on a simulated phone in this way from the list to a connection and back, in 24 steps, and fails if something is missing or if the app crashed. It takes about seven minutes, removes everything that NodeDesk keeps on that phone, and refuses a real one. The last page, a picture and the log are in `app/build/reports/phone` then.
 
 ## Where to find what
 
@@ -101,6 +102,7 @@ send type "h i +SHIFT_LEFT -SHIFT_LEFT a l +SHIFT_LEFT DPAD_LEFT -SHIFT_LEFT"   
 | `NodeDesk`, `Networks`, `MainActivity` | Start the engine, follow the network, leave after ten minutes in the background |
 | `Core`, `Wire` | The other half: its methods, its events and the messages to the PC |
 | `Files` | Opens files that the person chose, and puts others into Downloads |
+| `Post` | Files that go to a PC without its screen: the bars about those on their way, and the list of those that were sent |
 | `SignIn`, `Google` | Signing in. `Google` exists twice, `src/google` is the real one |
 | `Model` | What the pages show and what a person can do there |
 | `Pages`, `SignInPage`, `DevicesPage`, `SettingsPage`, `AboutPage` | The pages |
@@ -117,4 +119,4 @@ send type "h i +SHIFT_LEFT -SHIFT_LEFT a l +SHIFT_LEFT DPAD_LEFT -SHIFT_LEFT"   
 | `Fields` | When the keyboard opens by itself |
 | `Writer`, `Typing`, `Keys` | From the phone's keyboard, or a real one, to keys and text on the PC |
 
-Gestures, zoom, typing, the rules of the microphone, the place of the buttons, signing in and messages do not need Android and have tests in `app/src/test`. `GesturesPropertyTest` makes up movements of fingers and checks rules that always hold. If one is broken, it prints the shortest movement that breaks it and the number to repeat it with: `NODEDESK_SEED=5 NODEDESK_ROUNDS=100000 ./gradlew testDebugUnitTest --rerun` tries others. All sentences are in `strings.xml`. A test compares them with the table in [one app on each device](../../docs/one-app.md), so change both.
+Gestures, zoom, typing, the rules of the microphone, the place of the buttons, signing in and messages do not need Android and have tests in `app/src/test`. `GesturesPropertyTest` makes up movements of fingers and checks rules that always hold. If one is broken, it prints the shortest movement that breaks it and the number to repeat it with: `NODEDESK_SEED=5 NODEDESK_ROUNDS=100000 ./gradlew testDebugUnitTest --rerun` tries others. All sentences are in `strings.xml`. A test compares them with the two tables in [one app on each device](../../docs/one-app.md), so change both.

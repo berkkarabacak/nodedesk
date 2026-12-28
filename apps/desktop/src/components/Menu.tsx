@@ -1,4 +1,4 @@
-import type { LucideIcon } from 'lucide-react'
+import { Check, type LucideIcon } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from 'react'
 
 /** So far it stays away from the edge of the window. */
@@ -25,6 +25,8 @@ type PopupProps = {
  */
 export function Popup({ label, at, from, role = 'dialog', onClose, onKeyDown, className = '', children }: PopupProps) {
   const box = useRef<HTMLDivElement>(null)
+  /** The focus goes back by itself. While developing, React does that once right after the start. */
+  const returning = useRef(false)
   const ours = useCallback((target: EventTarget | null) =>
     target instanceof Node && !!(box.current?.contains(target) || from.current?.contains(target)), [from])
 
@@ -45,7 +47,9 @@ export function Popup({ label, at, from, role = 'dialog', onClose, onKeyDown, cl
     return () => {
       // Whoever pressed something else has the focus there already.
       const lost = popup.contains(document.activeElement) || document.activeElement === document.body
+      returning.current = true
       if (lost && before instanceof HTMLElement) before.focus({ preventScroll: true })
+      returning.current = false
     }
   }, [])
 
@@ -76,7 +80,7 @@ export function Popup({ label, at, from, role = 'dialog', onClose, onKeyDown, cl
       }}
       onClick={event => event.stopPropagation()}
       onContextMenu={event => { event.preventDefault(); event.stopPropagation() }}
-      onBlur={event => event.relatedTarget && !ours(event.relatedTarget) && onClose()}
+      onBlur={event => event.relatedTarget && !returning.current && !ours(event.relatedTarget) && onClose()}
       className={`raised fixed z-20 max-h-[calc(100vh-16px)] max-w-[calc(100vw-16px)] animate-menu overflow-y-auto rounded-tile bg-high p-1.5 text-ink shadow-over ${className}`}
     >
       {children}
@@ -84,24 +88,27 @@ export function Popup({ label, at, from, role = 'dialog', onClose, onKeyDown, cl
   )
 }
 
-export type Item = { icon: LucideIcon; label: string; bad?: boolean; onSelect: () => void }
+/** `chosen`: whether this is the one of several that counts now. */
+export type Item = { icon?: LucideIcon; label: string; bad?: boolean; chosen?: boolean; onSelect: () => void }
 
 function Items({ items, onClose }: { items: Item[]; onClose: () => void }) {
-  return items.map(({ icon: Symbol, label, bad, onSelect }) => (
+  return items.map(({ icon: Symbol = Check, label, bad, chosen, onSelect }, n) => (
     <button
-      key={label} type="button" role="menuitem"
+      key={n} type="button" role={chosen === undefined ? 'menuitem' : 'menuitemradio'} aria-checked={chosen}
+      // The menu opens with the focus on what counts now.
+      tabIndex={chosen === false ? -1 : undefined}
       // First closed, so that a question that comes now gives the focus back to the button and not to this.
       onClick={() => { onClose(); onSelect() }}
       className={`flex h-10 w-full items-center gap-3 rounded-key px-3 text-left hover:bg-top focus-visible:bg-top focus-visible:-outline-offset-2 ${bad ? 'text-fail' : ''}`}
     >
-      <Symbol aria-hidden="true" size={17} className="shrink-0" />{label}
+      <Symbol aria-hidden="true" size={17} className={`shrink-0 ${chosen === false ? 'invisible' : ''}`} /><span className="truncate">{label}</span>
     </button>
   ))
 }
 
 /** The arrows go from line to line, and from the last one to the first. */
 function walk(event: KeyboardEvent) {
-  const lines = [...event.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+  const lines = [...event.currentTarget.querySelectorAll<HTMLElement>('[role^="menuitem"]')]
   const here = lines.indexOf(document.activeElement as HTMLElement)
   const next = {
     ArrowDown: (here + 1) % lines.length, ArrowUp: (Math.max(here, 0) + lines.length - 1) % lines.length, Home: 0, End: lines.length - 1,

@@ -15,6 +15,7 @@ app=dev.nodedesk.app
 keyboard=$app/.PretendKeyboard
 apk=${APK:-app/build/outputs/apk/debug/app-debug.apk}
 seen=${1:-app/build/reports/phone}
+file=nodedesk-try.txt # goes to the pretended PC
 mkdir -p "$seen"
 
 fail() {
@@ -36,6 +37,7 @@ keep() {
   adb logcat -d > "$seen/log.txt" || true
   adb shell settings put system accelerometer_rotation 1 || true
   adb shell ime disable $keyboard > /dev/null || true
+  adb shell rm -f "/sdcard/Download/$file" || true
 }
 
 # The names of the pages and the buttons, as a screen reader gets them.
@@ -100,8 +102,8 @@ two_fingers() {
   at() { echo "EV_ABS:ABS_MT_POSITION_X:$(($1 * 32767 / wide)) EV_ABS:ABS_MT_POSITION_Y:$(($2 * 32767 / high)) EV_ABS:ABS_MT_PRESSURE:512"; }
   touch 0 EV_ABS:ABS_MT_TRACKING_ID:1 EV_KEY:BTN_TOUCH:1 $(at "$1" "$2")
   sleep 1
-  touch 1 EV_ABS:ABS_MT_TRACKING_ID:2 $(at "$3" "$4")
-  touch 1 EV_ABS:ABS_MT_TRACKING_ID:-1
+  # Down and up in one order. With two, a busy computer lets so much time pass that the tap becomes holding.
+  touch 1 EV_ABS:ABS_MT_TRACKING_ID:2 $(at "$3" "$4") EV_SYN:0:0 EV_ABS:ABS_MT_SLOT:1 EV_ABS:ABS_MT_TRACKING_ID:-1
   sleep 1
   touch 0 EV_ABS:ABS_MT_TRACKING_ID:-1 EV_KEY:BTN_TOUCH:0
 }
@@ -162,13 +164,29 @@ finds() {
 }
 
 settings() {
-  # The menu closes by itself, and a slow machine needs some time to look at it.
-  for _ in 1 2 3; do
-    look && place "Settings" > /dev/null && break
-    tap "Open the toolbar"
+  # The menu closes by itself, and on a slow machine that can be before the tap.
+  for _ in 1 2 3 4 5 6; do
+    look
+    if place "Fingers" > /dev/null; then return; fi
+    if place "Settings" > /dev/null; then adb shell input tap $(place "Settings"); else tap "Open the toolbar"; fi
   done
-  tap "Settings"
   sees "Fingers"
+}
+
+# Android's own page for choosing files. It opens where somebody was last, so the file may be somewhere else.
+chooses() {
+  local end=$((SECONDS + 60))
+  until look && place "$1" > /dev/null; do
+    alive
+    [ $SECONDS -lt $end ] || fail "Android does not show the file $1"
+    if place "Show roots" > /dev/null; then
+      adb shell input tap $(place "Show roots")
+      sleep 2
+      look && place "Downloads" > /dev/null && adb shell input tap $(place "Downloads")
+    fi
+    sleep 2
+  done
+  adb shell input tap $(place "$1")
 }
 
 start() {
@@ -188,6 +206,12 @@ turn() {
     [ -n "$now" ] && [ "$([ "${now% *}" -gt "${now#* }" ] && echo 1 || echo 0)" = "$1" ]
   do
     [ $SECONDS -lt $end ] || fail "the phone did not turn"
+    sleep 1
+  done
+  # A slow phone goes on for seconds. Until then Android covers the page with a picture of it and drops every touch.
+  end=$((SECONDS + 40))
+  while [[ "$(adb shell dumpsys SurfaceFlinger --list)" == *RotationLayer* ]]; do
+    [ $SECONDS -lt $end ] || fail "the phone did not finish turning"
     sleep 1
   done
 }
@@ -221,9 +245,41 @@ adb shell "run-as $app sh -c 'mkdir -p files; echo remembered > files/pretend'"
 start
 for pc in Office Laptop "Living room" Workshop; do sees "$pc"; done
 
+step "A tap in the moment in which the list appears opens the PC"
+connect=$(place "Connect to Office") || fail "\"Connect to Office\" is not on the page"
+adb shell am force-stop $app
+# On the phone itself, because the way from here takes too long.
+adb shell "am start -W -n $app/.MainActivity > /dev/null; input tap $connect"
+pid=$(adb shell pidof $app | tr -d '\r')
+hears 'connect '
+adb shell am force-stop $app
+start
+
 step "The PCs answer"
 order scene some
 sees "Online"
+
+step "Send a file to a PC that is not open, and turn the phone meanwhile"
+printf 'Hello from the phone' > "$seen/$file"
+adb push "$seen/$file" "/sdcard/Download/$file" > /dev/null
+rm "$seen/$file"
+adb shell content call --uri content://media --method scan_file --arg "/sdcard/Download/$file" > /dev/null
+tap "Send files to Office"
+sleep 2
+turn 1
+sleep 2
+turn 0
+sleep 2
+chooses "$file"
+hears 'giveFiles 1 1 20'
+sees "Sent"
+sees "$file to Office"
+[ "$(count 'giveFiles')" = 1 ] || fail "the file was sent more than once"
+[ "$(count 'connect ')" = 0 ] || fail "sending a file has opened the PC"
+tap "Clear"
+hears 'clearFiles'
+sees_not "Sent"
+adb shell rm -f "/sdcard/Download/$file"
 
 step "Open a PC and close the help for the touchpad. Then the PC hears the phone, and a sign says so"
 tap "Connect to Office"

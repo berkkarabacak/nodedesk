@@ -1,5 +1,7 @@
+import { fireEvent } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { pretend, usual, type Args } from '../dev/pretend'
+import type { View as Look } from './choices'
 import type { Display, RemoteEvent, ToHost } from './remote'
 import { beginning, follow, open, type News } from './session'
 
@@ -80,10 +82,12 @@ describe('A connection', () => {
   const enlarge = (width: number, height: number) => {
     room.getBoundingClientRect = () => ({ width, height, left: 0, top: 0 }) as DOMRect
   }
-  function begin() {
+  let field: HTMLTextAreaElement
+  function begin(look: Look = { quality: 'auto', sound: true }) {
+    field = document.createElement('textarea')
     const element = <K extends keyof HTMLElementTagNameMap>(name: K) => document.createElement(name)
-    const parts = { room, frame: element('div'), canvas: element('canvas'), field: element('textarea'), arrow: element('img') }
-    return open('office', parts, () => false, news => told.push(news))
+    const parts = { room, frame: element('div'), canvas: element('canvas'), field, arrow: element('img') }
+    return open('office', parts, { whole: () => false, touchpad: () => false, look }, news => told.push(news))
   }
 
   beforeEach(() => {
@@ -167,12 +171,49 @@ describe('A connection', () => {
     expect(sent).toHaveLength(1)
   })
 
-  it('turns the sound off and on', async () => {
+  it('begins with the picture and the sound that somebody chose before', async () => {
+    begin({ quality: 'saver', sound: false })
+    await connected()
+    expect(other.sound).toBe(false)
+    await vi.waitFor(() => expect(sent).toEqual([{ t: 'quality', level: 'saver' }]))
+    // The other PC hears of it before anything else happens.
+    expect(pc.calls.map(([name]) => name).slice(0, 2)).toEqual(['computer_connect', 'computer_send'])
+  })
+
+  it('says only what is different now', async () => {
     const session = begin()
     await connected()
-    session.sound(false)
-    session.sound(true)
-    await vi.waitFor(() => expect(sent).toEqual([{ t: 'sound', on: false }, { t: 'sound', on: true }]))
+    session.look({ quality: 'auto', sound: true })
+    session.look({ quality: 'auto', sound: false })
+    session.look({ quality: 'sharp', sound: false })
+    session.look({ quality: 'sharp', sound: true })
+    await vi.waitFor(() => expect(sent).toEqual([{ t: 'sound', on: false }, { t: 'quality', level: 'sharp' }, { t: 'sound', on: true }]))
+  })
+
+  it('lets go of keys and buttons when it breaks and when the person leaves', async () => {
+    const session = begin()
+    await connected()
+    other.events.onmessage(connecting)
+    other.events.onmessage({ e: 'link', state: 'connected' })
+    sent.length = 0
+    const down = () => {
+      fireEvent.pointerDown(field, { buttons: 1 })
+      fireEvent.keyDown(field, { key: 'Tab', code: 'Tab', keyCode: 9 })
+    }
+    const events = () => sent.flatMap(message => (message.t === 'input' ? [message.event] : []))
+    down()
+    other.events.onmessage({ e: 'link', state: 'reconnecting' })
+    await vi.waitFor(() => expect(events().at(-1)).toEqual({ k: 'release' }))
+    // What was down is forgotten, so lifting it later says nothing.
+    other.events.onmessage({ e: 'link', state: 'connected' })
+    const before = events().length
+    fireEvent.keyUp(field, { key: 'Tab', code: 'Tab', keyCode: 9 })
+    down()
+    await vi.waitFor(() => expect(events().at(-1)).toMatchObject({ k: 'key', down: true }))
+    expect(events().slice(before).filter(event => 'down' in event && !event.down)).toEqual([])
+    session.close()
+    await vi.waitFor(() => expect(events().at(-1)).toEqual({ k: 'release' }))
+    await vi.waitFor(() => expect(pc.calls.at(-1)?.[0]).toBe('computer_disconnect'))
   })
 
   it('is over when the person leaves', async () => {

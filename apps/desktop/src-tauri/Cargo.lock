@@ -2911,6 +2911,7 @@ dependencies = [
  "nodedesk-account",
  "nodedesk-admin",
  "nodedesk-controls",
+ "nodedesk-files",
  "nodedesk-helper",
  "nodedesk-host",
  "nodedesk-link",
@@ -2965,6 +2966,19 @@ dependencies = [
  "nodedesk-wire",
  "windows",
  "windows-core",
+]
+
+[[package]]
+name = "nodedesk-files"
+version = "2.0.0"
+dependencies = [
+ "nodedesk-account",
+ "nodedesk-link",
+ "nodedesk-wire",
+ "ring",
+ "serde",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]

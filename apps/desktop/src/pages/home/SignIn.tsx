@@ -1,10 +1,12 @@
 import { ShieldCheck } from 'lucide-react'
 import type { MouseEvent } from 'react'
 import { useAttempt } from '../../components/attempt'
+import { Group } from '../../components/Group'
 import { Button, buttonLook, Title } from '../../components/parts'
 import { account, PRIVACY, WEBSITE, type Account, type Problem } from '../../lib/remote'
-import { signingIn } from '../../lib/words'
+import { first, signingIn } from '../../lib/words'
 import { Drawing } from './Drawing'
+import { LinkStep, Step } from './Steps'
 import { Update } from './Update'
 
 /** Everything else is news and no reason for a colour. */
@@ -15,6 +17,8 @@ export function SignIn({ now }: { now: Account }) {
   const { problem, busy, attempt } = useAttempt()
   const [title, text] = signingIn(now)
   const opening = now.state === 'opening'
+  const google = !opening && now.problem !== 'unavailable'
+  const [here, there] = first
   const colour = (!opening && now.problem && colours[now.problem]) || ''
 
   /** The second click of a double click was meant for the button that was in this place before. */
@@ -23,27 +27,38 @@ export function SignIn({ now }: { now: Account }) {
   }
 
   return (
-    <main className="mx-auto grid min-h-[calc(100vh-6rem)] max-w-xl content-center justify-items-center pb-8 text-center">
-      <Drawing busy={opening} className="mb-9 w-60 [@media(max-height:400px)]:hidden" />
-      <Title aria-describedby="next" className={`text-balance text-2xl font-semibold leading-8 ${colour}`}>{title}</Title>
-      <p id="next" role={problem ? 'alert' : undefined} className={`mt-2.5 min-h-12 max-w-md text-balance text-base ${problem ? 'text-fail' : 'text-quiet'}`}>{problem || text}</p>
-      <div className="mt-6 flex min-h-10 flex-wrap justify-center gap-2">
-        {opening ? <>
-          <Button onClick={once(account.signIn)} className="!h-10">Show the page again</Button>
-          <Button onClick={once(account.cancel)} className="!h-10">Cancel</Button>
-        </> : now.problem === 'unavailable' ? <>
-          <a href={WEBSITE} target="_blank" rel="noreferrer" className={buttonLook('main', '!h-10')}>Get the newest NodeDesk</a>
-          <Button busy={busy} onClick={once(account.signIn)} className="!h-10">Try again</Button>
-        </> : <GoogleButton busy={busy} onClick={once(account.signIn)} />}
+    // As much room below as the button for the settings has above, so that all this stands in the middle of the window.
+    <main className="mx-auto mb-4 grid min-h-[calc(100vh-7rem)] max-w-[544px] content-center">
+      <Drawing busy={opening} className="mx-auto mb-8 w-60 high:mb-10 high:w-72 low:mb-4 low:w-36 [@media(max-height:400px)]:hidden" />
+      <Title aria-describedby="next" className={`text-balance text-center font-display text-title font-semibold tracking-tight ${colour}`}>{title}</Title>
+      <p id="next" role={problem ? 'alert' : undefined} className={`mx-auto mt-2 min-h-12 max-w-md text-balance text-center text-base low:min-h-10 low:text-sm ${problem ? 'text-fail' : 'text-soft'}`}>{problem || text}</p>
+      <Update className="mt-6 low:mt-3" />
+      <div className="mt-8 low:mt-5">
+        <Group list>
+          {google
+            ? <Step n={1} title={here[0]} text={here[1]} end={<GoogleButton busy={busy} onClick={once(account.signIn)} />} />
+            // The title of the page says what to do now. The row stays as high as it was.
+            : <Step n={1} title={here[0]} end={
+              <div className="flex min-h-10 flex-wrap gap-2">
+                {opening ? <>
+                  <Button onClick={once(account.signIn)}>Show the page again</Button>
+                  <Button look="text" onClick={once(account.cancel)}>Cancel</Button>
+                </> : <>
+                  <a href={WEBSITE} target="_blank" rel="noreferrer" className={buttonLook('main')}>Get the newest NodeDesk</a>
+                  <Button busy={busy} onClick={once(account.signIn)}>Try again</Button>
+                </>}
+              </div>
+            } />}
+          <LinkStep n={2} words={there} />
+        </Group>
       </div>
-      <p className="mt-10 flex items-start gap-2 text-balance text-left text-[13px] text-quiet">
-        <ShieldCheck aria-hidden="true" size={16} className="mt-0.5 shrink-0" />
+      <p className="mt-6 flex items-start gap-2.5 px-5 text-note text-quiet low:mt-4">
+        <ShieldCheck aria-hidden="true" size={16} className="mt-px shrink-0" />
         <span>
           NodeDesk sees only your e-mail address and its own list of your devices. Nothing else in your Google account.{' '}
-          <a href={PRIVACY} target="_blank" rel="noreferrer" className="text-accent hover:underline">Privacy</a>
+          <a href={PRIVACY} target="_blank" rel="noreferrer" className="text-accent underline-offset-2 hover:underline">Privacy</a>
         </span>
       </p>
-      <Update className="mt-6 text-left" />
     </main>
   )
 }

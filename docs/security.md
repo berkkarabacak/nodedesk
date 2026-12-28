@@ -10,11 +10,12 @@ Every device that is signed in to NodeDesk with the same Google account as the P
 - Every PC shows a notification when a device was added to the account. If it was not you, remove the device at once and change the password of the account. Then [take the permission of NodeDesk back](https://myaccount.google.com/connections), because a new password alone does not end a sign-in. This signs out all your devices too. Sign in again on your own ones, remove every device from the list that is not yours, and look for strangers under [your devices](https://myaccount.google.com/device-activity) at Google.
 - **Every device on the list can control every PC on it.** If a harmful program or a stranger takes over one of your PCs, they can use NodeDesk there to get to your other PCs. So sign in only on devices that you trust as much as your most important PC, remove those you no longer use, and turn **Allow connections to this PC** off on PCs that you never control from elsewhere. Such a PC can still control the others.
 - The PC checks the device before it reads anything else it sends. Unknown devices are refused.
-- One device can be connected at a time. A new connection replaces the old one.
+- One device can see the screen of a PC at a time. A new one takes the place of the old one.
+- Files that are sent to a PC have a connection of their own. The PC asks the same questions before it lets one in. Up to eight can be open, and none of them sees the screen. A PC that only receives files does not count as connected: there is no other icon, only a message when the files are there.
 
-**To remove a device**, open NodeDesk on any of your devices and choose **Remove** in its menu. It is signed out and cannot connect until somebody signs in there again. On the PC where you do this, a running connection ends at once. Your other PCs notice it when the removed device tries to connect, and after five minutes at the latest.
+**To remove a device**, open NodeDesk on any of your devices and choose **Remove** in its menu. It is signed out and cannot connect until somebody signs in there again. On the PC where you do this, a running connection ends at once, also in the middle of a file. Your other PCs notice it when the removed device tries to connect, and after five minutes at the latest.
 
-**Allow connections to this PC** under **Settings** turns everything off for one PC without removing a device. **Sign out** does the same and takes the PC off the list. Without internet it stays on the list, so remove it on one of your other devices then.
+**Allow connections to this PC** under **Settings** turns everything off for one PC without removing a device: nobody sees its screen, and no file comes in. What this PC itself sends to others still goes out. **Sign out** does the same and takes the PC off the list. Without internet it stays on the list, so remove it on one of your other devices then.
 
 While a device is connected, the PC shows a notification and a different icon next to the clock. **End connection** is on the main page.
 
@@ -26,13 +27,17 @@ Plain text on the clipboard goes both ways while a device is connected. Text tha
 
 A phone can open its keyboard by itself when you tap a field for text on the PC. For that the PC tells it that the tap went into such a field and where the field is. It never sends what the field is called or what is written in it, does not even ask programs for that, and writes nothing about it to the log. If this is turned off on the phone, the PC asks nothing.
 
-Files go through the same encrypted connection, and only between a PC and the device that is connected to it.
+Files are encrypted on the whole way and go only from one device of your account to another.
 
-- **To the PC.** A connected device can put files into the Downloads folder of the PC without a question there, because it can control the PC anyway. The PC shows a message with the name. NodeDesk never opens a file, never replaces one that is there, and cleans the name, so that a file cannot get into another folder. Windows treats it like a file from the internet and may warn before it opens.
-- **From the PC.** When somebody copies files on the PC during a connection, the other device sees their names and sizes. Their content is sent only after somebody presses **Save** there. A device can only ask for files that were copied, never for a place on the disk. Files that a program marks as private, and those that were copied before the connection, are not offered.
-- Names of files are not written to the log.
+- **To a PC.** Every device on your list can put files and folders into the Downloads folder of a PC, or into the one that somebody chose for this at the PC, without a question there. It does not have to see the screen for that, and it does not matter whether somebody is at the PC or whether the window of NodeDesk is open. It could control the PC anyway. The PC shows a message with the name of the device.
+- **What that means for a stolen device.** As long as it is signed in, it can put files into Downloads on your PCs. **Remove** ends that: at once on the PC where you do it, and after five minutes at the latest on the others. **Allow connections to this PC** ends it too when you turn it off.
+- **What NodeDesk does with them.** It never opens a file by itself and never replaces one that is there. It cleans every name, so that nothing can get into another folder, and writes only into folders that it made for this delivery. Windows treats the files like those from the internet and may warn before it opens them.
+- **Room.** 500 MB of the disk always stay free. What is not complete yet lies in the hidden folder `NodeDesk unfinished` in Downloads. NodeDesk deletes it when nothing more has come for seven days, when the device is removed, and when the PC signs out.
+- **Nobody can fetch files this way.** Whoever calls can only give, and whoever is called can only take.
+- **From a PC whose screen is shown.** When somebody copies files on that PC during a connection, the other device sees their names and sizes. Their content is sent only after somebody presses **Save** there. A device can only ask for files that were copied, never for a place on the disk. Files that a program marks as private, and those that were copied before the connection, are not offered.
+- **What stays written down.** Names of files are not written to the log. The PC keeps a list of the last 30 deliveries with their names, and of what still waits, in its own folder for data. **Clear** empties the list of what is over, and signing out deletes both.
 
-The microphone of the phone goes through the same connection, if the PC has a virtual microphone.
+The microphone of the phone goes through the same connection as the picture, if the PC has a virtual microphone.
 
 - **It is on by itself** while the phone shows such a PC, like the microphone of a laptop. The phone says once what that means, and nobody is heard before Android has the permission. Whoever gave it to an older version is not asked again. The microphone goes off when the page of the PC is left, the phone is locked or the connection breaks, and comes back with the page. It stays on when the PC gets locked. If the PC is locked when the page comes back, it waits until the PC is unlocked.
 - **Who hears it.** Every program on the PC that listens to the usual microphone of Windows, because NodeDesk makes the virtual one the usual one for that time. So whatever can be heard near the phone can be heard there. NodeDesk itself records nothing. The log of the PC says when the microphone went on and off, and nothing about what was said.
@@ -101,7 +106,7 @@ This page of NodeDesk only starts the remote desktop program that belongs to Win
 - Nobody outside the project has reviewed the code for security.
 - The streaming service of version 1 stays on a PC after the update and keeps running. Devices that were connected with version 1 can still see and control the PC through it, and NodeDesk 2 neither shows nor stops them. Remove it under **Windows Settings → Apps → Installed apps**. The [notes of version 1.8](https://github.com/berkkarabacak/nodedesk/releases/tag/v1.8.0-preview.1) name it.
 - There is no list of past connections. Each device remembers when it was last connected to another one and when it last reached each PC. That stays on the device and is forgotten when it signs out.
-- A stolen phone that is unlocked can control your PC. Removing it in NodeDesk is not enough, because whoever has it can sign in there again without a password. First [sign the phone out at Google](https://myaccount.google.com/device-activity), then remove it in NodeDesk. Until then, turn connections off on the PC.
+- A stolen phone that is unlocked can control your PC and send files to it. Removing it in NodeDesk is not enough, because whoever has it can sign in there again without a password. First [sign the phone out at Google](https://myaccount.google.com/device-activity), then remove it in NodeDesk. Until then, turn connections off on the PC.
 - Google could add a device to the list, because it keeps the list. Your PCs would show a notification. If you do not want to trust Google with this, do not use NodeDesk.
 
 ## Reporting a problem

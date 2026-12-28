@@ -290,6 +290,18 @@ fn windows_says_how_much_space_is_left() {
 }
 
 #[test]
+fn an_update_waits_a_day_for_files_and_not_longer() {
+    let (mut patience, start) = (Patience::default(), Instant::now());
+    let at = |hours: u64| start + Duration::from_secs(hours * 60 * 60);
+    assert!(!patience.waits(false, at(0)));
+    assert!(patience.waits(true, at(1)) && patience.waits(true, at(24)));
+    assert!(!patience.waits(true, at(25)) && !patience.waits(true, at(26)));
+    assert!(!patience.waits(false, at(27)), "they are done");
+    assert!(patience.waits(true, at(28)) && patience.waits(true, at(51)), "others have a day of their own");
+    assert!(include_str!("../../../../../docs/one-app.md").contains(FILES));
+}
+
+#[test]
 fn a_running_setup_is_noticed() {
     let folder = Folder::new("running");
     assert!(!runs_in(&folder.0) && !runs_in(&folder.0.join("missing")));

@@ -1,78 +1,47 @@
 import { getVersion } from '@tauri-apps/api/app'
-import { ChevronRight, Mic, Monitor, Sparkles, type LucideIcon } from 'lucide-react'
+import { Files, Info, Mic, Monitor, MonitorSmartphone, Sparkles, User } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useAttempt } from '../components/attempt'
-import { Button, card, Page, Question, Switch } from '../components/parts'
-import { account, admin, helper, PRIVACY, thisPc, type Remote } from '../lib/remote'
+import { useFocusKept } from '../components/focus'
+import { Fold, Group, Row, Way } from '../components/Group'
+import { Button, Halves, Page, Question, Switch } from '../components/parts'
+import { useChoices } from '../lib/choices'
+import { account, admin, choices, helper, PRIVACY, thisPc, type Choices, type Remote } from '../lib/remote'
+import { DOWNLOADS, LID, PICTURES, reachable, received, SAVE_IN, TELL } from '../lib/words'
+import { LID_DONE } from './home/Notice'
+import { useUpdate } from './home/Update'
 
 const SOURCE = 'https://github.com/berkkarabacak/nodedesk'
+const link = 'text-accent underline-offset-2 hover:underline'
+const HERE = 'This PC'
+const ABOUT = 'About NodeDesk'
+/** The button that opens and closes this group. */
+const headOf = (group: string) => `section[aria-label="${group}"] [aria-expanded]`
 
 type Props = { remote: Remote | null; onBack: () => void; onOpen: (page: 'helper' | 'voice' | 'desktop' | 'licences') => void }
 
 export default function Settings({ remote, onBack, onOpen }: Props) {
-  const { problem, attempt } = useAttempt()
-  const [version, setVersion] = useState('')
+  const kept = useChoices()
   const [helping, setHelping] = useState(false)
-  const [reaching, setReaching] = useState(false)
-  const [asked, setAsked] = useState(false)
-  /** What is shown is what really holds, also after something went wrong. */
-  const reach = (on: boolean) => admin.change(on).finally(async () => setReaching(await admin.status()))
-  useEffect(() => {
-    void getVersion().then(setVersion, () => {})
-    void helper.status().then(({ on }) => setHelping(on), () => {})
-    void admin.status().then(setReaching, () => {})
-  }, [])
+  useEffect(() => void helper.status().then(({ on }) => setHelping(on), () => {}), [])
 
   return (
     <Page title="Settings" onBack={onBack}>
-      {remote?.account.state === 'in' && <Account email={remote.account.email} />}
-      {remote && (
-        <Group title="This PC">
-          <Switch
-            label="Allow connections to this PC" hint="When this is off, no device can connect. Your devices stay in the list."
-            on={remote.access} onChange={on => attempt(() => thisPc.access(on))}
+      <div className="space-y-2">
+        {remote?.account.state === 'in' && <Account email={remote.account.email} />}
+        {remote && <ThisPc remote={remote} />}
+        {kept && <Received kept={kept} />}
+        {kept && <OtherPc kept={kept} />}
+        <Group>
+          <Way
+            icon={Sparkles} title="AI helper" onClick={() => onOpen('helper')}
+            text={`${helping ? 'On.' : 'Off.'} Say what you want done on this PC, and an AI does it while you watch.`}
           />
-          <Switch
-            label="Start with Windows" hint="When Windows starts, NodeDesk waits next to the clock for your devices."
-            on={remote.startWithWindows} onChange={on => attempt(() => thisPc.settings(remote.keepAwake, on))}
-          />
-          <Switch
-            label="Stay awake while plugged in" hint="Your devices cannot use a PC that is asleep or locked. Many laptops lock themselves when the screen goes off. With the lid closed, NodeDesk keeps the screen on, so the PC stays unlocked."
-            on={remote.keepAwake} onChange={on => attempt(() => thisPc.settings(on, remote.startWithWindows))}
-          />
-          <Switch
-            label="Control programs that run as administrator" hint="Your devices can then click and type in windows such as the Task Manager. Windows asks for your approval here."
-            on={reaching} onChange={on => (on ? setAsked(true) : attempt(() => reach(false)))}
-          />
-          <Entry
-            icon={Sparkles} label="AI helper" onClick={() => onOpen('helper')}
-            hint={`${helping ? 'On.' : 'Off.'} Say what you want done on this PC, and an AI does it while you watch.`}
-          />
+          <Way icon={Mic} title="Voice control" text="Use this PC with spoken English commands." onClick={() => onOpen('voice')} />
+          <Way icon={Monitor} title="Windows Remote Desktop" text="Open a connection with the program that is part of Windows." onClick={() => onOpen('desktop')} />
         </Group>
-      )}
-      {asked && (
-        <Question
-          title="Control programs that run as administrator?"
-          text="A small part of NodeDesk then runs as administrator while a device is connected. Other programs in your Windows account could misuse it to get the same rights, so turn this on only if you need it. It counts from the next connection on. The lock screen, permission questions and the AI helper stay without it."
-          no="Cancel" yes="Turn on" doing="Waiting for Windows…" action={() => reach(true)} onClose={() => setAsked(false)}
-        />
-      )}
-      {problem && <p role="alert" className="px-1 text-fail">{problem}</p>}
-      <Group title="More tools">
-        <Entry icon={Mic} label="Voice control" hint="Use this PC with spoken English commands." onClick={() => onOpen('voice')} />
-        <Entry icon={Monitor} label="Windows Remote Desktop" hint="Open a connection with the program that is part of Windows." onClick={() => onOpen('desktop')} />
-      </Group>
-      <Group title="About">
-        <div className="px-5 py-3.5">
-          <p className="font-medium">NodeDesk {version}</p>
-          <p className="mt-0.5 text-[13px] text-quiet">
-            Free software under the licence GPL-3.0. Here is its{' '}
-            <a href={SOURCE} target="_blank" rel="noreferrer" className="text-accent hover:underline">source code</a>, and this is what NodeDesk knows about you:{' '}
-            <a href={PRIVACY} target="_blank" rel="noreferrer" className="text-accent hover:underline">privacy</a>.
-          </p>
-        </div>
-        <Entry label="Licences" onClick={() => onOpen('licences')} />
-      </Group>
+        <About onLicences={() => onOpen('licences')} />
+      </div>
     </Page>
   )
 }
@@ -80,14 +49,10 @@ export default function Settings({ remote, onBack, onOpen }: Props) {
 function Account({ email }: { email: string | null }) {
   const [asked, setAsked] = useState(false)
   return (
-    <Group title="Account">
-      <div className="flex items-center gap-6 px-5 py-3.5">
-        <div className="mr-auto min-w-0">
-          <p className="break-words font-medium">{email ?? 'Your Google account'}</p>
-          <p className="mt-0.5 text-[13px] text-quiet">Signed in with Google.</p>
-        </div>
-        <Button onClick={() => setAsked(true)}>Sign out</Button>
-      </div>
+    <section aria-label="Account">
+      <Group>
+        <Row icon={User} title={email ?? 'Your Google account'} text="Signed in with Google." end={<Button onClick={() => setAsked(true)}>Sign out</Button>} />
+      </Group>
       {asked && (
         <Question
           title="Sign out on this PC?"
@@ -95,28 +60,138 @@ function Account({ email }: { email: string | null }) {
           no="Stay signed in" yes="Sign out" doing="Signing out…" action={account.signOut} onClose={() => setAsked(false)}
         />
       )}
-    </Group>
-  )
-}
-
-function Group({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section aria-label={title}>
-      <h2 className="mb-2 px-1 font-semibold text-quiet">{title}</h2>
-      <div className={`${card} divide-y divide-line overflow-hidden`}>{children}</div>
     </section>
   )
 }
 
-function Entry({ icon: Icon, label, hint, onClick }: { icon?: LucideIcon; label: string; hint?: string; onClick: () => void }) {
+function ThisPc({ remote }: { remote: Remote }) {
+  const { access, keepAwake, startWithWindows, lidSleeps } = remote
+  const [reaching, setReaching] = useState(false)
+  const [asked, setAsked] = useState(false)
+  const lid = useAttempt()
+  const [pressed, setPressed] = useState(false)
+  const kept = useFocusKept(headOf(HERE))
+  /** What is shown is what really holds, also after something went wrong. */
+  const reach = (on: boolean) => admin.change(on).finally(async () => setReaching(await admin.status()))
+  useEffect(() => void admin.status().then(setReaching, () => {}), [])
+
   return (
-    <button type="button" onClick={onClick} className="flex w-full items-center gap-4 px-5 py-3.5 text-left hover:bg-line focus-visible:-outline-offset-2">
-      {Icon && <Icon aria-hidden="true" size={18} className="shrink-0 text-quiet" />}
-      <span className="flex-1">
-        <span className="block font-medium">{label}</span>
-        {hint && <span className="mt-0.5 block text-[13px] text-quiet">{hint}</span>}
-      </span>
-      <ChevronRight aria-hidden="true" size={17} className="shrink-0 text-quiet" />
-    </button>
+    <div {...kept}>
+      <Fold start icon={Monitor} title={HERE} text={reachable({ ...remote, connected: null })[2] ?? ''}>
+        <Setting
+          label="Allow connections to this PC" hint="When this is off, no device can connect. Your devices stay in the list."
+          on={access} change={thisPc.access}
+        />
+        <Setting
+          label="Start with Windows" hint="NodeDesk then waits next to the clock for your devices."
+          on={startWithWindows} change={on => thisPc.settings(keepAwake, on)}
+        />
+        <Setting
+          label="Stay awake while plugged in" on={keepAwake} change={on => thisPc.settings(on, startWithWindows)}
+          // Whoever turned it off has to know what is missing now.
+          hint={`Your devices cannot use a PC that is asleep or locked.${keepAwake ? '' : ' Many laptops lock themselves when the screen goes off. When this is on, NodeDesk keeps the screen on with the lid closed, so the PC stays unlocked.'}`}
+        />
+        {(lidSleeps || pressed) && (
+          <Row
+            inside title={LID[0]} text={<Says problem={lid.problem}>{lidSleeps ? LID[1] : LID_DONE}</Says>}
+            end={lidSleeps && <Button busy={lid.busy} onClick={() => { setPressed(true); void lid.attempt(thisPc.lid) }}>Keep it on while plugged in</Button>}
+          />
+        )}
+        <Setting
+          label="Control programs that run as administrator" hint="For windows such as the Task Manager. Windows asks for your approval here."
+          on={reaching} change={async on => (on ? setAsked(true) : reach(false))}
+        />
+      </Fold>
+      {asked && (
+        <Question
+          title="Control programs that run as administrator?"
+          text="A small part of NodeDesk then runs as administrator while a device is connected. Other programs in your Windows account could misuse it to get the same rights, so turn this on only if you need it. It counts from the next connection on. The lock screen, permission questions and the AI helper stay without it."
+          no="Cancel" yes="Turn on" doing="Waiting for Windows…" action={() => reach(true)} onClose={() => setAsked(false)}
+        />
+      )}
+    </div>
   )
+}
+
+/** Files from other devices. */
+function Received({ kept }: { kept: Choices }) {
+  const { problem, busy, attempt } = useAttempt()
+  const folder = kept.folder ?? DOWNLOADS
+  return (
+    <Fold start icon={Files} title="Files" text={received(folder)}>
+      <Row
+        inside title={SAVE_IN} text={<Says problem={problem}>{folder}</Says>}
+        end={<Button busy={busy} aria-label="Change the folder for received files" onClick={() => attempt(choices.folder)}>Change</Button>}
+      />
+      <Setting label={TELL[0]} hint={TELL[1]} on={kept.tell} change={tell => choices.change({ tell })} />
+    </Fold>
+  )
+}
+
+const fingers = [['touch', 'Touch'], ['touchpad', 'Touchpad']] as const
+
+function OtherPc({ kept: { quality, sound, keys, touchpad } }: { kept: Choices }) {
+  const picture = useAttempt()
+  const finger = useAttempt()
+  const seen = { auto: 'Automatic picture', saver: 'Less data', sharp: 'Sharpest picture' }[quality]
+  return (
+    <Fold icon={MonitorSmartphone} title="Using another PC" text={`${seen}, sound ${sound ? 'on' : 'off'}, ${touchpad ? 'touchpad' : 'touch'}`}>
+      <Row
+        inside title="Picture" text={<Says problem={picture.problem}>You can change it for each PC while you use it.</Says>}
+        end={<Halves small label="Picture" options={PICTURES} value={quality} onChange={quality => picture.attempt(() => choices.change({ quality }))} />}
+      />
+      <Setting
+        label="Play the sound of the other PC" hint="You can also turn it off for one PC while you use it."
+        on={sound} change={sound => choices.change({ sound })}
+      />
+      <Setting
+        label="Windows key and Alt+Tab go to the other PC" hint="In full screen. Otherwise they stay on this PC."
+        on={keys} change={keys => choices.change({ keys })}
+      />
+      <Row
+        inside title="Fingers on this screen" text={<Says problem={finger.problem}>Touch presses what is under the finger. Touchpad moves the pointer.</Says>}
+        end={<Halves small label="Fingers on this screen" options={fingers} value={touchpad ? 'touchpad' : 'touch'} onChange={way => finger.attempt(() => choices.change({ touchpad: way === 'touchpad' }))} />}
+      />
+    </Fold>
+  )
+}
+
+function About({ onLicences }: { onLicences: () => void }) {
+  const [version, setVersion] = useState('')
+  const update = useUpdate()
+  const kept = useFocusKept(headOf(ABOUT))
+  useEffect(() => void getVersion().then(setVersion, () => {}), [])
+  const title = `Version ${version}`.trim()
+  return (
+    <div {...kept}>
+      <Fold icon={Info} title={ABOUT} text={update?.text ?? title}>
+        {/* Nobody knows here whether there is a newer version, only whether one was fetched. */}
+        <Row
+          inside title={title} end={update?.end}
+          text={<Says problem={update?.tone === 'fail' ? update.text : ''}>{update?.text ?? 'NodeDesk updates itself.'}</Says>}
+        />
+        <Row
+          inside title="Free software"
+          text={<>
+            Under the licence GPL-3.0. Here is its <a href={SOURCE} target="_blank" rel="noreferrer" className={link}>source code</a>, and this is what
+            NodeDesk knows about you: <a href={PRIVACY} target="_blank" rel="noreferrer" className={link}>privacy</a>.
+          </>}
+        />
+        <Way inside title="Licences" onClick={onLicences} />
+      </Fold>
+    </div>
+  )
+}
+
+type SettingProps = { label: string; hint: string; on: boolean; change: (on: boolean) => Promise<unknown> }
+
+/** A switch that says itself when it did not work. */
+function Setting({ label, hint, on, change }: SettingProps) {
+  const { problem, attempt } = useAttempt()
+  return <Switch inside label={label} hint={<Says problem={problem}>{hint}</Says>} on={on} onChange={on => attempt(() => change(on))} />
+}
+
+/** The second line of a row. This page is long, so what went wrong stands where somebody pressed. A change is read out. */
+function Says({ problem, children }: { problem: string; children: ReactNode }) {
+  return <span role="status" className={`break-words ${problem ? 'text-fail' : ''}`}>{problem || children}</span>
 }

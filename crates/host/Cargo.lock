@@ -1922,6 +1922,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "nodedesk-files"
+version = "2.0.0"
+dependencies = [
+ "nodedesk-account",
+ "nodedesk-link",
+ "nodedesk-wire",
+ "ring",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "nodedesk-helper"
 version = "2.0.0"
 dependencies = [
@@ -1943,6 +1956,7 @@ dependencies = [
  "iroh",
  "nodedesk-account",
  "nodedesk-controls",
+ "nodedesk-files",
  "nodedesk-helper",
  "nodedesk-link",
  "nodedesk-screen",

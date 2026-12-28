@@ -66,7 +66,7 @@ Whoever gets into the Google account of the person can add a device and control 
 - **Connecting.** `nodedesk/session/1`. The viewer connects to the PC's id. One viewer at a time: a new one takes over.
 - **Asking whether a PC is there.** `nodedesk/here/1`. The viewer connects, sends nothing and waits for the end of the connection. The reason is the answer: `closed` means that the PC can be controlled now, `off` that connections are turned off, `removed` that the PC does not know this device. No answer within six seconds means that the PC is not there. Viewers ask only while the list can be seen, every 30 seconds. A PC that is suddenly silent is asked once more at once, because perhaps only the way there was slow to open.
   - An answer also carries the text `answer`. A connection that merely breaks off ends with the code of `closed` too, and must not count as an answer.
-  - `closing` is no answer either: the PC has too many unknown devices at its door, and the viewer asks again after a second.
+  - `closing` is no answer either: the PC has too many unknown devices at its door or could not read its settings yet, and the viewer asks again after a second.
   - The PC looks at Google only for an unknown id, and then for at most four seconds, because the viewer waits for six.
   - A PC of the list that answers `removed` is on, but has not heard of this device yet. The viewer shows nothing about it and asks again after five seconds.
 - **Ending.** The reason travels as the close code of the connection, see `End` in `crates/wire`.
@@ -84,7 +84,7 @@ Whoever gets into the Google account of the person can add a device and control 
 
 ## Files
 
-There are two ways: through the connection that shows the screen, and through [a door of their own](#the-second-door), which is being built. Whatever the way, nothing about files happens before the PC has let the device in.
+There are two ways: through the connection that shows the screen, and through [a door of their own](#the-second-door). Whatever the way, nothing about files happens before the PC has let the device in.
 
 ### Through the connection of the screen
 
@@ -96,12 +96,12 @@ There are two ways: through the connection that shows the screen, and through [a
 - **Nothing is trusted.** Of a name only the last part counts. Names that Windows reserves, control characters, `:` and dots at the end are taken out, and it is cut to 180 bytes. An existing file is never overwritten, the new one gets " (2)". A file has a temporary name until its last byte is written, and is deleted if that never happens. More or fewer bytes than announced are a failure. On Windows it gets the mark of files from another computer (`Zone.Identifier`). NodeDesk never opens a file by itself.
 - **When something fails,** the rest of the same selection is not sent either, and the person reads which file it was. Files before it are complete. After a lost connection nothing goes on by itself.
 - **On Android 9** the phone can send files but not save them, because Downloads would need a permission for the whole storage there. So it shows no offers.
-- **The second door.** `welcome` has a field `door`, false when it is missing. It says that the PC takes files through a connection of their own. It is true as soon as the app takes such files, and no version does that yet.
+- **The second door.** `welcome` has a field `door`, false when it is missing. It says that the PC takes files through a connection of their own. It is true as soon as the app takes such files. 2.0.0-preview.11 and older ones do not.
 - Folders do not work this way. At most 500 files at a time. Log files never contain names of files.
 
 ### The second door
 
-This is being built. Until a PC says `door: true` in `welcome`, everything above is the only way. The way above stays for older versions and does not change.
+2.0.0-preview.11 and older versions do not have it. For a PC that does not say `door: true` in `welcome`, everything above is the only way. The way above stays for older versions and does not change.
 
 Files get a connection of their own, `nodedesk/files/1`. It needs no open screen, and nobody who is connected has to go for it. The **giver** sends and the **taker** receives. A **batch** is what a person sent at once, for example 12 files or one folder. An **item** is one file or one folder in it. The words are in `crates/wire/src/post.rs`, the work is done in `crates/files`.
 
@@ -367,7 +367,6 @@ computer_give({ paths })                                   // sends files that w
 computer_save({ offer })                                   // saves everything in this offer in the Downloads folder
 computer_stop({ job })                                     // 'send' or 'save'
 computer_disconnect()
-files_open()                                               // opens the Downloads folder in Explorer
 files_hint(): boolean                                      // whether to say that files can be dropped. True only the first time
 type Helper = { on: boolean; key: boolean; model: string; models: { id: string; name: string }[] }   // of this PC. The key itself never gets to the window
 helper_status(): Helper
@@ -381,7 +380,7 @@ update_status(): Update                                    // also sent as the e
 update_install()                                           // closes NodeDesk, so it only answers if it did not work
 ```
 
-For files through [the second door](#the-second-door). They are being built. `computer_pick` and `computer_give` stay for older PCs. The window gets names and numbers, never a path.
+For files through [the second door](#the-second-door). `computer_pick` and `computer_give` stay for older PCs. The window gets names and numbers, never a path.
 
 ```ts
 type Why = 'cancelled' | 'full' | 'gone' | 'changed' | 'inUse' | 'denied' | 'long' | 'many' | 'folders' | 'anew' | 'failed'
@@ -417,6 +416,23 @@ files_again({ id })
 files_clear()                                              // empties the list of what is over, deletes no received file
 files_open({ id })                                         // opens the folder and marks what arrived. id null: opens Downloads
 files_quit()                                               // the answer "Quit" to the question that the event "files-quit" asks for
+```
+
+What somebody chose on this PC. It is in `settings.json`, beside what the native half needs for itself.
+
+```ts
+type Choices = {
+  folder: string | null                                    // the name of the folder for received files. null: Downloads
+  tell: boolean                                            // Windows says when files arrive
+  lidRead: boolean                                         // somebody closed the line about the lid
+  quality: 'auto' | 'saver' | 'sharp'; sound: boolean      // of every PC that is not in pcs
+  keys: boolean                                            // the Windows key and Alt+Tab go to the other PC in full screen
+  touchpad: boolean                                        // fingers on this screen move the pointer. false: they press what is under them
+  pcs: { [id: string]: { quality: 'auto' | 'saver' | 'sharp'; sound: boolean } }   // of each PC for which somebody chose something
+}
+choices_status(): Choices                                  // also sent as the event "choices-changed" with a Choices
+choices_change({ patch })                                  // everything but the folder, and of pcs only those that are different now
+choices_folder()                                           // asks for another folder in a window of Windows. Counts for the next files
 ```
 
 On the phone the same `Post` comes as the event `post`, with these functions beside those above:
@@ -487,6 +503,10 @@ Both apps use these sentences, so that phone and PC say the same. `{pc}` is the 
 | connections are off, card of this PC, PC | Connections are turned off. No device can connect to this PC or send files to it. |
 | where received files are, PC | Files you receive are in Downloads. With the button Open folder |
 | the folder does not open, PC | The Downloads folder could not be opened. |
+| the window for another folder, PC | Save received files in |
+| NodeDesk may not write in it, PC | NodeDesk may not save files in {folder}. Choose another folder. |
+| a choice is not kept, PC | This could not be saved. |
+| somebody chose another folder, PC | Its name stands wherever these sentences say Downloads and mean this PC. |
 | the first picture of a PC that takes files, once, PC | You can drop files here to send them. |
 | files held over the picture, PC | Let go to send the files to {pc}. |
 | a folder in it | Folders do not work yet. Pack them into a zip file first. |
@@ -505,7 +525,7 @@ Both apps use these sentences, so that phone and PC say the same. `{pc}` is the 
 
 ### Files through the second door
 
-These sentences are for what is [being built](#the-second-door). They have a table of their own, because the tests of the phone compare the first one with what the phone says today. `{what}` is the name of the one file or folder, otherwise "12 files". `{device}` is the name on the person's list. On the phone "this PC" is "this phone".
+These sentences are for [the second door](#the-second-door). They have a table of their own, because the tests of the phone compare the first one with what the phone says today. `{what}` is the name of the one file or folder, otherwise "12 files". `{device}` is the name on the person's list. On the phone "this PC" is "this phone".
 
 Buttons: Send files · Choose files · Choose a folder · Open folder · Open Downloads · Try again · Clear · Cancel · Dismiss · Show all · Quit · Keep running
 
@@ -520,6 +540,7 @@ Buttons: Send files · Choose files · Choose a folder · Open folder · Open Do
 | `post: held`, over a PC, on it | Let go to send |
 | `post: held`, over a PC, or beside with one PC | Let go to send the files to {pc}. |
 | `post: held`, beside, with several PCs | Let go and choose a PC. |
+| `post: held`, below it | They land in the Downloads folder there. |
 | `post: held`, over a phone | Files cannot go to a phone yet. |
 | `post: dropped`, with several PCs | Send to which PC? |
 | `post: dropped`, no PC is there | None of your PCs is there at the moment. |
@@ -539,6 +560,7 @@ Buttons: Send files · Choose files · Choose a folder · Open folder · Open Do
 | `post: moving`, several | {nth} of {count} files to {pc}, {time} or {nth} of {count} files from {device}, {time} |
 | `post: time` | less than a minute left, a minute left, {n} minutes left, an hour left, {n} hours left, more than a day left |
 | `post: how much` | {bytes} of {size} |
+| `post: more than three` | and {count} more |
 | `post: no direct way` | This can take longer, there is no direct way between the devices. |
 | `post: moving`, phone | Keep NodeDesk open until it is done. |
 | `post: on the card of the PC` | Online · sending {nth} of {count} files or Online · receiving {nth} of {count} files |
@@ -583,6 +605,9 @@ This is being built too. These words are new, all others stay.
 | `look: connections are off, below it` | No device can connect to this PC or send files to it. |
 | `look: no internet` | No internet connection |
 | `look: a new device` | Added just now |
+| `look: this one is here` | Connected to this PC now |
+| `look: an older one` | Online, NodeDesk there is older |
+| `look: somebody is here` | {device} is connected to this PC |
 | `look: many devices` | Find a device |
 | `look: full screen` | Exit full screen |
 | `look: an offer of files` | Copied on {pc}. Save it on this PC? |
@@ -592,6 +617,7 @@ This is being built too. These words are new, all others stay.
 | `look: folder`, setting | Save received files in |
 | `look: message`, setting | Tell me when files arrive. A message of Windows says who sent them. A click on it opens the folder. |
 | `look: lid`, setting | Stay on with the lid closed. Now this PC sleeps when you close the lid, and your devices cannot reach it. |
+| `look: picture`, setting | Automatic, Less data or Sharpest |
 
 ### More about what people see
 
@@ -603,7 +629,7 @@ When Android itself reports no network, the phone says "This phone has no intern
 
 **The PC app** has one main page. Signed out, it shows the button for signing in and one sentence. Signed in, it shows two things. First this PC: its name, whether the others can connect to it, and which device is connected now, with a button to end that. Then one list with the other devices of the account: name, whether it is there, and for PCs the button Connect. Each has a menu with Rename and Remove. The e-mail address of the account is on the page, signing out is in the settings. Settings hold the switches, and a page of their own for the helper, where the person puts in the key for the AI service. Next to the picture of another PC there is a place to talk to the helper there. Two extra tools stay because nothing needs to be installed for them: voice control, and opening Windows Remote Desktop. Closing the window leaves NodeDesk running next to the clock, because the phone could not connect otherwise. Removed in version 2: the account and private network, the separate streaming programs, internet support with its relay, the local network tools, and sending the microphone of one PC to another.
 
-**Fingers.** A phone begins as a **Touchpad**: the pointer can be seen there, and no finger hides it. Whoever would rather tap on the picture itself chooses **Touch**. The PC app has no such choice. From PC to PC the pointer goes straight to the place where the person's own mouse is, or their finger on a touch screen.
+**Fingers.** A phone begins as a **Touchpad**: the pointer can be seen there, and no finger hides it. Whoever would rather tap on the picture itself chooses **Touch**. The PC app begins with **Touch**: the pointer goes straight to the place where the person's own mouse is, or their finger on a touch screen. In its settings, **Fingers on this screen** can be changed to **Touchpad**. A mouse always works the same.
 
 Both ways to a right-click work in both modes: holding, and a tap with two fingers. The phone buzzes when the finger has rested long enough, and the click comes when it is lifted, because holding and then moving means something else: a drag on the picture, the pointer on the touchpad. What a finger slips on the way does not count. On the touchpad, a finger that lies there longer wants nothing. The pointer of the PC keeps one size on the phone, whatever its shape, and zooming in does not enlarge it.
 

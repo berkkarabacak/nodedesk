@@ -1,8 +1,13 @@
 //! What was sent and received, for the page and for the message of Windows. The last 30 are in `files/past.json`.
 
+use crate::walk::Plan;
 use crate::With;
 use nodedesk_wire::post::Why;
 use serde::{Deserialize, Serialize};
+use std::sync::Arc;
+
+/// The page shows no more.
+pub(crate) const MOST: usize = 30;
 
 /// A batch that is over.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -70,4 +75,46 @@ pub enum Over {
     Late,
     /// The app was closed, and with it the files that Android had opened for it.
     Closed,
+}
+
+/// A line of the list with everything that its buttons need.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub(crate) struct Kept {
+    pub past: Past,
+    /// What lies directly in Downloads.
+    #[serde(default)]
+    pub paths: Vec<String>,
+    #[serde(default)]
+    pub retry: Option<Retry>,
+    #[serde(default)]
+    pub folders: u32,
+    /// Only for files that another app has opened. All others are in a list on the disk.
+    #[serde(skip)]
+    pub plan: Option<Arc<Plan>>,
+}
+
+/// What "Try again" does.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum Retry {
+    /// The same batch goes on where it was.
+    Same,
+    /// A new one with these files only.
+    Files(Vec<u32>),
+    /// A new one with everything from this item on.
+    From(u32),
+}
+
+impl PartialEq for Kept {
+    /// Whether the same would be written.
+    fn eq(&self, other: &Self) -> bool {
+        (&self.past, &self.paths, &self.retry, self.folders) == (&other.past, &other.paths, &other.retry, other.folders)
+    }
+}
+
+impl Kept {
+    /// There is nothing left that could be sent again.
+    pub fn give_up(&mut self) {
+        (self.past.again, self.retry, self.plan) = (false, None, None);
+    }
 }

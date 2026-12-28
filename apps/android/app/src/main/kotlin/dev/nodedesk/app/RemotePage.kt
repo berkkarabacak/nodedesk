@@ -594,6 +594,8 @@ private fun Unfinished(letters: String) {
 /** What the PC offers, and how far files are. */
 @Composable
 private fun FileBars(model: Model, remote: Remote) = Column(Modifier.widthIn(max = 480.dp), Arrangement.spacedBy(8.dp)) {
+    // The picture needs the room, so there is one line until the person wants to see more.
+    PostBars(model, remote.id, 1)
     remote.unread?.let { Bar(stringResource(R.string.files_not_sent, it), R.string.dismiss, { remote.unread = null }) }
     for (files in remote.jobs.values) key(files.job) { Progress(model, remote, files) }
     remote.offer?.takeIf { !remote.taken }?.let { offer ->

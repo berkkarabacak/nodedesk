@@ -9,18 +9,22 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -36,6 +40,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
@@ -49,6 +54,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -67,6 +73,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -95,7 +102,7 @@ fun find(pcs: List<Device>, text: String) = text.trim().let { sought -> pcs.filt
 /** The other devices of the account. A tap on a PC connects. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DevicesPage(model: Model, account: Event.Account) {
+fun DevicesPage(model: Model, account: Event.Account, choose: (String) -> Unit) {
     val (pcs, phones) = account.devices.partition { it.pc }
     var now by remember { mutableLongStateOf(System.currentTimeMillis() / 1000) }
     LaunchedEffect(account) {
@@ -119,7 +126,10 @@ fun DevicesPage(model: Model, account: Event.Account) {
     LaunchedEffect(large) { if (large != null) kept = large.id }
     val others = if (finding) find(pcs, sought) else pcs - setOfNotNull(large)
     val edge = LocalRoom.current.edge
+    val past = if (finding) emptyList() else model.post.past
+    var all by rememberSaveable { mutableStateOf(false) }
     val seen = { pc: Device -> Seen(status(pc, model.online, internet), internet, account.asking, now) }
+    val send = { pc: Device, seen: Seen -> Send(grey(pc, seen.status, pc.id in model.post.older)) { choose(pc.id) } }
     // Pulling is nothing for people who cannot see the page.
     val refresh = stringResource(R.string.refresh)
     val spoken = Modifier.semantics { customActions = listOf(CustomAccessibilityAction(refresh) { model.refresh(); true }) }
@@ -131,26 +141,36 @@ fun DevicesPage(model: Model, account: Event.Account) {
             roles.surfaceContainerHigh, roles.primary,
         )
     }) {
-        Sheet(stringResource(R.string.computers), corner = { SettingsButton(model) }) { bottom ->
+        Sheet(stringResource(R.string.computers), corner = { SettingsButton(model) }) { edgeBelow ->
+            // The bars about files are then below the list and keep the distance to the edge themselves.
+            val bars = !typing && model.saysAbout(null)
+            val bottom = if (bars) 0.dp else edgeBelow
             BoxWithConstraints(if (typing) Modifier.weight(1f).imePadding() else Modifier.weight(1f)) {
                 val room = maxHeight - 32.dp - bottom
                 LazyColumn(Modifier, contentPadding = PaddingValues(edge, 8.dp, edge, 24.dp + bottom), verticalArrangement = Arrangement.spacedBy(GAP)) {
                     if (!internet) item("offline") { NoInternet(Modifier.padding(bottom = 12.dp).animateItem()) }
                     if (pcs.isEmpty()) item("none") {
-                        NoPc(account.email, Modifier.heightIn(min = if (phones.isEmpty()) room else 0.dp).animateItem().then(spoken))
+                        NoPc(account.email, Modifier.heightIn(min = if (phones.isEmpty() && past.isEmpty()) room else 0.dp).animateItem().then(spoken))
                     }
                     if (pcs.size >= MANY) item("find") { Find(sought, { sought = it }, { typing = it }, Modifier.padding(bottom = 12.dp).animateItem()) }
-                    if (large != null) item(large.id) { LargeCard(model, large, seen(large), now, Modifier.padding(bottom = 12.dp).animateItem(), spoken) }
+                    if (large != null) item(large.id) { LargeCard(model, large, seen(large), send(large, seen(large)), now, Modifier.padding(bottom = 12.dp).animateItem(), spoken) }
                     itemsIndexed(others, { _, it -> it.id }) { place, it ->
-                        ComputerRow(model, it, seen(it), below(corner(place, others.size)), Modifier.animateItem(), spoken)
+                        ComputerRow(model, it, seen(it), send(it, seen(it)), below(corner(place, others.size)), Modifier.animateItem(), spoken)
                     }
                     if (finding && others.isEmpty()) item("nobody") {
                         Text(stringResource(R.string.find_none), Modifier.padding(16.dp).animateItem(), roles.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
+                    }
+                    if (past.isNotEmpty()) item("sent") { SentTitle(model, Modifier.padding(top = 24.dp).animateItem()) }
+                    val some = if (all) past else past.take(FEW_SENT)
+                    itemsIndexed(some, { _, it -> "sent ${it.id}" }) { place, it -> SentRow(model, it, now, below(corner(place, some.size)), Modifier.animateItem()) }
+                    if (some.size < past.size) item("all") {
+                        TextButton({ all = true }, Modifier.fillMaxWidth().animateItem()) { Text(stringResource(R.string.post_all)) }
                     }
                     if (phones.isNotEmpty()) item("phones") { GroupTitle(stringResource(R.string.phones), Modifier.padding(top = 24.dp).animateItem()) }
                     itemsIndexed(phones, { _, it -> it.id }) { place, it -> PhoneRow(model, it, below(corner(place, phones.size)), Modifier.animateItem()) }
                 }
             }
+            if (bars) PostBars(model, null, if (LocalRoom.current.low) 1 else 3, Modifier.padding(edge, 8.dp, edge, 8.dp + edgeBelow))
         }
     }
     model.wish?.let { WishDialog(model, it) }
@@ -208,6 +228,9 @@ private fun NoPc(email: String?, modifier: Modifier) {
     }
 }
 
+/** The way for files to a PC. [grey]: why there is none at the moment. */
+private class Send(val grey: Words?, val choose: () -> Unit)
+
 /** What is known about a PC, ready to be shown. */
 private class Seen(val status: Status?, val internet: Boolean, val asking: Boolean, val now: Long) {
     val online get() = status?.mark == Mark.Online
@@ -252,10 +275,12 @@ private fun PcTile(online: Boolean, size: Int) = Tile(
 
 /** The PC that was used last. The whole card connects, not only the button. */
 @Composable
-private fun LargeCard(model: Model, pc: Device, seen: Seen, now: Long, modifier: Modifier, spoken: Modifier) {
+private fun LargeCard(model: Model, pc: Device, seen: Seen, send: Send, now: Long, modifier: Modifier, spoken: Modifier) {
     val room = LocalRoom.current
     val connect = { model.connect(pc.id) }
     val label = stringResource(R.string.connect_to, pc.name)
+    val sendTo = stringResource(R.string.post_send, pc.name)
+    val grey = send.grey?.text()
     val text = @Composable {
         Text(pc.name, color = roles.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.headlineSmall)
         StatusSign(seen, pill = true)
@@ -263,9 +288,17 @@ private fun LargeCard(model: Model, pc: Device, seen: Seen, now: Long, modifier:
             pc.used?.let { stringResource(R.string.used, ago(it, now)) } ?: stringResource(R.string.used_never),
             color = roles.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
         )
+        // The sign says the other reasons.
+        if (grey != null && !seen.away) Text(grey, color = roles.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
     }
     val button = @Composable { width: Modifier ->
         MainButton(R.string.connect, width.semantics { contentDescription = label }, quiet = seen.away, onClick = connect)
+    }
+    val files = @Composable { width: Modifier ->
+        MainButton(
+            R.string.files, width.semantics { contentDescription = sendTo; if (grey != null) stateDescription = grey },
+            quiet = true, enabled = grey == null, onClick = send.choose,
+        )
     }
     Surface(
         connect, modifier.fillMaxWidth().semantics { onClick(label, null) }.then(spoken),
@@ -276,7 +309,10 @@ private fun LargeCard(model: Model, pc: Device, seen: Seen, now: Long, modifier:
         ) {
             PcTile(seen.online, 56)
             Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) { text() }
-            button(Modifier)
+            Column(Modifier.width(IntrinsicSize.Max), Arrangement.spacedBy(8.dp)) {
+                button(Modifier.fillMaxWidth())
+                files(Modifier.fillMaxWidth())
+            }
             Menu(model, pc)
         } else Column(Modifier.padding(20.dp), Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
@@ -285,13 +321,19 @@ private fun LargeCard(model: Model, pc: Device, seen: Seen, now: Long, modifier:
                 Menu(model, pc)
             }
             text()
-            button(Modifier.padding(top = 8.dp).fillMaxWidth())
+            if (room.large) {
+                button(Modifier.padding(top = 8.dp).fillMaxWidth())
+                files(Modifier.fillMaxWidth())
+            } else Row(Modifier.padding(top = 8.dp).height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) {
+                button(Modifier.weight(1f).fillMaxHeight())
+                files(Modifier.weight(1f).fillMaxHeight())
+            }
         }
     }
 }
 
 @Composable
-private fun ComputerRow(model: Model, pc: Device, seen: Seen, shape: Shape, modifier: Modifier, spoken: Modifier) {
+private fun ComputerRow(model: Model, pc: Device, seen: Seen, send: Send, shape: Shape, modifier: Modifier, spoken: Modifier) {
     val label = stringResource(R.string.connect_to, pc.name)
     Surface(
         { model.connect(pc.id) }, modifier.fillMaxWidth().semantics { onClick(label, null) }.then(spoken),
@@ -303,7 +345,7 @@ private fun ComputerRow(model: Model, pc: Device, seen: Seen, shape: Shape, modi
                 Text(pc.name, color = roles.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
                 StatusSign(seen, pill = false)
             }
-            Menu(model, pc)
+            Menu(model, pc, send)
         }
     }
 }
@@ -322,10 +364,20 @@ private fun PhoneRow(model: Model, phone: Device, shape: Shape, modifier: Modifi
 }
 
 @Composable
-private fun Menu(model: Model, device: Device) = Box {
+private fun Menu(model: Model, device: Device, send: Send? = null) = Box {
     var open by remember { mutableStateOf(false) }
     SymbolButton(R.drawable.ic_more, stringResource(R.string.options, device.name)) { open = true }
     DropdownMenu(open, { open = false }, shape = MaterialTheme.shapes.medium, containerColor = roles.surfaceContainerHigh) {
+        if (send != null) DropdownMenuItem(
+            {
+                Column(Modifier.padding(end = 24.dp).alpha(if (send.grey == null) 1f else 0.6f)) {
+                    Text(stringResource(R.string.files), color = roles.onSurface, style = MaterialTheme.typography.bodyLarge)
+                    send.grey?.let { Text(it.text(), Modifier.padding(bottom = 8.dp), roles.onSurfaceVariant, style = MaterialTheme.typography.bodySmall) }
+                }
+            },
+            { open = false; send.choose() }, enabled = send.grey == null,
+            leadingIcon = { Symbol(R.drawable.ic_files, roles.onSurface.copy(alpha = if (send.grey == null) 1f else 0.6f), 20.dp) },
+        )
         for (remove in listOf(false, true)) {
             val color = if (remove) roles.error else roles.onSurface
             DropdownMenuItem(

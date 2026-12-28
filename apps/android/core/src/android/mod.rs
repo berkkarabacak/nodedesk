@@ -18,6 +18,7 @@ use jni::objects::{Global, JIntArray, JLongArray, JObject, JObjectArray, JString
 use jni::sys::jint;
 use jni::{jni_sig, jni_str, Env, EnvUnowned, JavaVM, Outcome};
 use nodedesk_account::Google;
+use nodedesk_files::Thing;
 use nodedesk_link::Net;
 use nodedesk_viewer::{Event, Job, Stage, Viewer, Want};
 use nodedesk_wire::files::{clean, Source, Target};
@@ -356,7 +357,23 @@ extern "system" fn Java_dev_nodedesk_app_Core_send<'l>(env: EnvUnowned<'l>, _: J
     });
 }
 
-/// Everything in `files` belongs to this side now, whatever else goes wrong.
+/// The names, sizes and open files of a call. Everything in `files` belongs to this side now, whatever else goes wrong.
+fn opened(
+    env: &mut Env, names: &JObjectArray<JString>, sizes: &JLongArray, files: &JIntArray,
+) -> jni::errors::Result<Vec<(String, u64, File)>> {
+    let mut numbers = vec![0; files.len(env)?];
+    files.get_region(env, 0, &mut numbers)?;
+    // SAFETY: the app has let go of these open files, so nobody else closes them.
+    let files: Vec<_> = numbers.into_iter().map(|file| unsafe { File::from_raw_fd(file) }).collect();
+    let mut bytes = vec![0; files.len()];
+    sizes.get_region(env, 0, &mut bytes)?;
+    let mut opened = vec![];
+    for (n, (file, size)) in files.into_iter().zip(bytes).enumerate() {
+        opened.push((clean(&names.get_element(env, n)?.try_to_string(env)?), size.max(0) as u64, file));
+    }
+    Ok(opened)
+}
+
 #[no_mangle]
 extern "system" fn Java_dev_nodedesk_app_Core_sendFiles<'l>(
     env: EnvUnowned<'l>,
@@ -366,25 +383,62 @@ extern "system" fn Java_dev_nodedesk_app_Core_sendFiles<'l>(
     files: JIntArray<'l>,
 ) {
     call(env, |env| {
-        let mut numbers = vec![0; files.len(env)?];
-        files.get_region(env, 0, &mut numbers)?;
-        // SAFETY: the app has let go of these open files, so nobody else closes them.
-        let files: Vec<_> = numbers.into_iter().map(|file| unsafe { File::from_raw_fd(file) }).collect();
-        let mut bytes = vec![0; files.len()];
-        sizes.get_region(env, 0, &mut bytes)?;
-        let mut sources = vec![];
-        for (n, (file, size)) in files.into_iter().zip(bytes).enumerate() {
-            let name = clean(&names.get_element(env, n)?.try_to_string(env)?);
-            let size = size.max(0) as u64;
+        let sources = opened(env, &names, &sizes, &files)?.into_iter().map(|(name, size, file)| {
             let open = move || {
                 // It has to be what was announced.
                 if file.metadata()?.len() == size { Ok(file) } else { Err(ErrorKind::InvalidData.into()) }
             };
-            sources.push(Source { name, size, open: Box::new(open) });
-        }
+            Source { name, size, open: Box::new(open) }
+        });
+        let sources = sources.collect();
         if let Some(app) = APP.get() {
             app.give(sources);
         }
+        Ok(())
+    });
+}
+
+/// The PC does not have to be shown. Its NodeDesk gives every file its final name.
+#[no_mangle]
+extern "system" fn Java_dev_nodedesk_app_Core_giveFiles<'l>(
+    env: EnvUnowned<'l>,
+    _: JObject<'l>,
+    to: JString<'l>,
+    names: JObjectArray<'l, JString<'l>>,
+    sizes: JLongArray<'l>,
+    files: JIntArray<'l>,
+) {
+    call(env, |env| {
+        // First the files, because they are closed only then.
+        let opened = opened(env, &names, &sizes, &files)?;
+        let to = to.try_to_string(env)?;
+        if let Some(app) = APP.get() {
+            app.give_files(to, opened.into_iter().map(|(name, size, file)| Thing::Open { name, size, file }).collect());
+        }
+        Ok(())
+    });
+}
+
+#[no_mangle]
+extern "system" fn Java_dev_nodedesk_app_Core_cancelGiving<'l>(env: EnvUnowned<'l>, _: JObject<'l>, id: JString<'l>) {
+    with_app(env, |app, env| {
+        app.cancel_giving(id.try_to_string(env)?);
+        Ok(())
+    });
+}
+
+#[no_mangle]
+extern "system" fn Java_dev_nodedesk_app_Core_giveAgain<'l>(env: EnvUnowned<'l>, _: JObject<'l>, id: JString<'l>) {
+    with_app(env, |app, env| {
+        app.give_again(id.try_to_string(env)?);
+        Ok(())
+    });
+}
+
+#[no_mangle]
+extern "system" fn Java_dev_nodedesk_app_Core_clearFiles<'l>(env: EnvUnowned<'l>, _: JObject<'l>) {
+    with_app(env, |app, _| {
+        app.clear_files();
         Ok(())
     });
 }

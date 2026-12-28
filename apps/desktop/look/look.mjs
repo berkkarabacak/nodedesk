@@ -1,0 +1,130 @@
+// Opens the pages of the app in a hidden browser, with a pretended PC and in windows of many sizes, and looks for text
+// that is cut off, too small or hard to read, for buttons without a name, and for errors of the page.
+//
+//   npm run look                      everything
+//   npm run look -- settings          only pages with this in their name
+//   npm run look -- "" C:/pictures    also saves a picture of each
+
+import { spawn } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { createServer } from 'vite'
+import { probe } from './probe.mjs'
+
+const EDGE = process.env.EDGE ?? 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'
+const [only = '', pictures] = process.argv.slice(2)
+const wait = ms => new Promise(done => setTimeout(done, ms))
+
+const small = [720, 520]
+const usual = [1100, 760]
+const wide = [1600, 1000]
+/** The smallest window at 200 percent, and the usual one. */
+const large = [360, 260, 2]
+const larger = [550, 380, 2]
+const all = [small, usual, wide, large, larger]
+
+const settings = 'pc=lid&press=Settings'
+const open = '&press=Using another PCAutomatic picture, sound on, touch&press=About NodeDeskVersion 2.0.0'
+/** The window of another PC. `then` is what gets pressed there. */
+const other = (more = '', then = '') => `pc=two&press=Connect to Office PC${more}${then && `&press=${then}`}`
+
+/** Name, what the page is asked for, and sizes. What there is to ask for stands in src/dev/pretend.ts. */
+const pages = [
+  ['home', '', all],
+  ['home-long', 'pc=long', all],
+  ['home-many', 'pc=many&files=several', all],
+  ['home-remembered', 'pc=remembered', [small]],
+  ['home-connected', 'pc=speaking&files=many', [small, usual, larger]],
+  ['home-lid', 'pc=lid&update=ready', [small, larger]],
+  ['home-offline', 'pc=offline', [small]],
+  ['home-off', 'pc=off', [small]],
+  ['first-start', 'pc=out', all],
+  ['first-start-problem', 'pc=noInternet', [small, larger]],
+  ['no-other-devices', 'pc=alone', all],
+  ['files-failed', 'files=failed-full', [small, larger]],
+  ['files-held', 'held=Office PC', [small]],
+  ['quit', 'files=sending&then=quit', [small, larger]],
+  ['settings', settings + open, all],
+  ['settings-out', 'pc=out&press=Settings', [small, larger]],
+  ['licences', `${settings}&press=About NodeDeskVersion 2.0.0&press=Licences`, [small]],
+  ['pc', other(), [small, [1008, 700], [1280, 768], larger]],
+  ['pc-long', other().replace('pc=two', 'pc=two&files=several&other=offer'), [small, [1280, 768], larger]],
+  ['pc-more', other('', 'More'), [small, larger]],
+  ['pc-helper', other('&other=helper-works', 'AI helper'), [[1280, 768]]],
+  ['pc-locked', other('&other=locked'), [small, larger]],
+  ['pc-lost', other('&other=lost'), [small, larger]],
+]
+
+const server = await createServer({ root: join(dirname(fileURLToPath(import.meta.url)), '..'), logLevel: 'error', server: { port: 14700, strictPort: false } })
+await server.listen()
+const profile = mkdtempSync(join(tmpdir(), 'nodedesk-look-'))
+const edge = spawn(EDGE, [
+  '--headless=new', '--disable-gpu', '--mute-audio', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync',
+  '--disable-background-networking', '--disable-component-update', `--user-data-dir=${profile}`, '--remote-debugging-port=0', 'about:blank',
+], { stdio: 'ignore' })
+let bad = 0
+let socket
+try {
+  const where = join(profile, 'DevToolsActivePort')
+  for (let n = 0; n < 240 && !(existsSync(where) && readFileSync(where, 'utf8').includes('\n')); n++) await wait(250)
+  const [port] = readFileSync(where, 'utf8').split('\n')
+  const tab = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find(({ type }) => type === 'page')
+  socket = new WebSocket(tab.webSocketDebuggerUrl)
+  await new Promise((done, failed) => Object.assign(socket, { onopen: done, onerror: failed }))
+  const waiting = new Map()
+  let errors = []
+  socket.onmessage = ({ data }) => {
+    const { id, method, result, params } = JSON.parse(data)
+    if (id) waiting.get(id)?.(result)
+    else if (method === 'Runtime.exceptionThrown') errors.push(`ERROR ${params.exceptionDetails.exception?.description}`)
+    else if (method === 'Runtime.consoleAPICalled' && ['warning', 'error'].includes(params.type)) errors.push(params.args.map(({ value, description }) => value ?? description).join(' '))
+  }
+  let last = 0
+  const send = (method, params = {}) => new Promise(done => {
+    waiting.set(++last, done)
+    socket.send(JSON.stringify({ id: last, method, params }))
+  })
+  const ask = async expression => (await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }))?.result?.value
+  /** The page stands still when nothing in it has changed for a moment. Progress bars and pictures do not count. */
+  const settled = async () => {
+    let [before, still] = ['', 0]
+    for (const end = Date.now() + 20_000; Date.now() < end && still < 4; await wait(200)) {
+      const now = await ask('window.used && document.body.innerText.trim() + document.querySelectorAll("*").length')
+      still = now && now === before ? still + 1 : 0
+      before = now
+    }
+    return still >= 4
+  }
+
+  await Promise.all([send('Page.enable'), send('Runtime.enable')])
+  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
+  if (pictures) mkdirSync(pictures, { recursive: true })
+  for (const [name, asked, sizes] of pages) {
+    if (!name.includes(only)) continue
+    for (const [width, height, scale = 1] of sizes) {
+      errors = []
+      await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: scale, mobile: false })
+      await send('Page.navigate', { url: `http://localhost:${server.config.server.port}/?${encodeURI(asked)}` })
+      const problems = (await settled()) ? JSON.parse(await ask(`(${probe})()`)) : ['NEVER STANDS STILL']
+      problems.push(...errors)
+      bad += problems.length
+      const size = `${width}x${height}${scale > 1 ? ` at ${scale * 100} percent` : ''}`
+      console.log(`${name} ${size}: ${problems.length ? '\n  ' + problems.join('\n  ') : 'good'}`)
+      if (pictures) writeFileSync(join(pictures, `${name}-${width}x${height}.png`), (await send('Page.captureScreenshot', { format: 'png' })).data, 'base64')
+    }
+  }
+} finally {
+  // Whoever only stops the first process leaves the others of the browser behind.
+  const over = new Promise(done => edge.once('exit', done))
+  if (socket) socket.send(JSON.stringify({ id: 0, method: 'Browser.close' }))
+  else edge.kill()
+  await Promise.race([over, wait(10_000)])
+  await server.close()
+  for (let n = 0; n < 20 && existsSync(profile); n++) {
+    try { rmSync(profile, { recursive: true, force: true }) } catch { await wait(500) }
+  }
+}
+console.log(bad ? `${bad} to look at.` : 'All good.')
+process.exit(bad ? 1 : 0)

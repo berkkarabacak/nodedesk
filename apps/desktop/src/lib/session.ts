@@ -1,5 +1,6 @@
+import type { View as Look } from './choices'
 import { fit, place, type Size } from './geometry'
-import { hands } from './hands'
+import { hands, type Around } from './hands'
 import { read } from './media'
 import { Pictures } from './pictures'
 import { Pointer } from './pointer'
@@ -44,6 +45,8 @@ export type View = {
   failed: string | null
   /** The other PC knows what to do with files. */
   files: boolean
+  /** It also takes them without an open screen. */
+  door: boolean
   offer: Offer | null
   /** The files of the offer are on their way, so there is nothing to ask. */
   taken: boolean
@@ -56,7 +59,7 @@ export type View = {
 
 export const beginning: View = {
   link: { state: 'connecting' }, screen: 'shown', displays: [], display: 0, seen: false, failed: null,
-  files: false, offer: null, taken: false, jobs: {}, admin: null, helper: null,
+  files: false, door: false, offer: null, taken: false, jobs: {}, admin: null, helper: null,
 }
 
 export function follow(view: View, news: News): View {
@@ -93,8 +96,8 @@ export function follow(view: View, news: News): View {
         return { ...view, helper: { state: 'ready', ...view.helper, lines } }
       }
       if (!('displays' in message)) return view
-      const files = message.t === 'welcome' ? message.files === true : view.files
-      return { ...view, displays: message.displays, display: message.display, files }
+      const { files, door } = message.t === 'welcome' ? message : view
+      return { ...view, displays: message.displays, display: message.display, files: files === true, door: door === true }
     }
     default:
       return view
@@ -107,11 +110,13 @@ function pixels(element: HTMLElement): Size {
   return { width: Math.round(width * devicePixelRatio), height: Math.round(height * devicePixelRatio) }
 }
 
-/**
- * Connects to a PC, shows it and passes on what the person does. `whole` tells
- * if even the Windows key belongs to the other PC.
- */
-export function open(id: string, parts: Parts, whole: () => boolean, tell: (news: News) => void) {
+type Wishes = Pick<Around, 'whole' | 'touchpad'> & {
+  /** How the person wants to see and hear this PC. The first picture is so already. */
+  look: Look
+}
+
+/** Connects to a PC, shows it and passes on what the person does. */
+export function open(id: string, parts: Parts, { whole, touchpad, look }: Wishes, tell: (news: News) => void) {
   const { room, frame, canvas, field, arrow } = parts
   const send = (message: ToHost) => void otherPc.send(message).catch(() => {})
   const sound = new Sound()
@@ -156,15 +161,17 @@ export function open(id: string, parts: Parts, whole: () => boolean, tell: (news
   // This box also changes when the window moves to a screen with another scaling.
   observer.observe(room, { box: 'device-pixel-content-box' })
 
-  const letGo = hands(field, () => frame.getBoundingClientRect(), input => {
-    if (input.k === 'move') pointer.sent(input)
+  const { letGo, end } = hands(field, () => frame.getBoundingClientRect(), (input, afar) => {
+    if (input.k === 'move') pointer.sent({ x: input.x, y: input.y }, afar)
     send({ t: 'input', event: input })
-  }, whole)
+  }, { whole, touchpad, pointer: () => pointer.place, density: () => (display && frame.clientWidth ? display.width / frame.clientWidth : 1) })
 
   function onEvent(event: RemoteEvent) {
     // The last word of an earlier connection can still arrive here.
     begun ||= event.e === 'link' && event.state === 'connecting'
     if (over || !begun) return
+    // Without a connection, nobody there would hear that something was lifted.
+    if (event.e === 'link' && (event.state === 'reconnecting' || event.state === 'ended')) letGo()
     if (event.e !== 'message') return tell(event)
     const { message } = event
     if (message.t === 'cursor') return pointer.moved(message)
@@ -184,18 +191,25 @@ export function open(id: string, parts: Parts, whole: () => boolean, tell: (news
     else if (media?.kind === 'restart') pictures.restart()
   }
 
-  otherPc.connect(id, { ...area, fps: 60, sound: true }, onEvent, onMedia)
+  otherPc.connect(id, { ...area, fps: 60, sound: look.sound }, onEvent, onMedia)
     .catch(error => over || tell({ e: 'failed', sentence: sentence(error) }))
+  // The native half keeps this for the connection that it is making.
+  if (look.quality !== 'auto') send({ t: 'quality', level: look.quality })
 
   return {
     send,
-    sound(on: boolean) {
-      if (!on) sound.close()
-      send({ t: 'sound', on })
+    /** The person wants to see or hear it in another way. */
+    look(next: Look) {
+      if (next.quality !== look.quality) send({ t: 'quality', level: next.quality })
+      if (next.sound !== look.sound) {
+        if (!next.sound) sound.close()
+        send({ t: 'sound', on: next.sound })
+      }
+      look = next
     },
     close() {
       over = true
-      letGo()
+      end()
       observer.disconnect()
       clearTimeout(settling)
       pictures.close()

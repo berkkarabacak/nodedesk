@@ -24,6 +24,17 @@ it('says on the card what happens with files, and "Send files" asks for this PC'
   expect(onWhy).toHaveBeenCalledExactlyOnceWith('living')
 })
 
+it('treats a PC as there while files move to it, also if its last answer is older', async () => {
+  const { cards, send, onWhy, user } = show({ living: { job: job() } })
+  expect(cards[2]).toBe('Living roomOnline · sending 3 of 12 filesConnectSend files')
+  const connect = (name: string) => screen.getByRole('button', { name: `Connect to ${name}` }).className
+  expect(connect('Living room')).toBe(connect('Office PC'))
+  expect(connect('Travel laptop')).not.toBe(connect('Office PC'))
+  await user.click(screen.getByRole('button', { name: 'Send files to Living room' }))
+  expect(send).toHaveBeenCalledExactlyOnceWith(usual.devices[2])
+  expect(onWhy).not.toHaveBeenCalled()
+})
+
 it('sends nothing to an older NodeDesk, but still connects', async () => {
   const { cards, onOpen, onWhy, user } = show({ office: { older: true } })
   expect(cards[0]).toContain('Online, NodeDesk there is older')

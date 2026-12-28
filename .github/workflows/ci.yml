@@ -71,6 +71,17 @@ jobs:
       # The version for trying things out without an account at Google.
       - run: cargo clippy --locked --all-targets --features pretend -- -D warnings
         working-directory: apps/desktop/src-tauri
+      # Opens every page in a hidden browser, in windows of many sizes.
+      - run: npm run look -- "" "$env:RUNNER_TEMP/look"
+        working-directory: apps/desktop
+      - name: Keep the pictures if something is wrong
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pages
+          path: ${{ runner.temp }}/look
+          if-no-files-found: ignore
+          retention-days: 7
 
   phone:
     name: Android app (lint · test · build)

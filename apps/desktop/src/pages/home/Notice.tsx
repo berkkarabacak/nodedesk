@@ -1,9 +1,10 @@
 import { Info, Laptop, TriangleAlert, WifiOff, X, type LucideIcon } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useAttempt } from '../../components/attempt'
 import { useFocusKept } from '../../components/focus'
 import { Button, Icon } from '../../components/parts'
-import { choices, thisPc, type Choices, type Remote } from '../../lib/remote'
+import { useChoices } from '../../lib/choices'
+import { choices, thisPc, type Remote } from '../../lib/remote'
 import { useUpdate } from './Update'
 
 export type Line = { tone?: 'plain' | 'warn' | 'fail'; icon: LucideIcon; text: string; end?: ReactNode }
@@ -69,22 +70,6 @@ function useLid({ access, lidSleeps }: Remote): Line | null {
       {kept && <Dismiss onClick={() => attempt(() => choices.change({ lidRead: true }))} />}
     </>,
   }
-}
-
-/** Undefined until the native half has answered, and null if it cannot keep anything. */
-function useChoices(): Choices | null | undefined {
-  const [kept, setKept] = useState<Choices | null>()
-  useEffect(() => {
-    let here = true
-    const tell = (next: Choices | null) => here && setKept(next)
-    const listening = choices.onChange(tell)
-    void listening.then(choices.status).then(tell, () => tell(null))
-    return () => {
-      here = false
-      void listening.then(stop => stop(), () => {})
-    }
-  }, [])
-  return kept
 }
 
 const Dismiss = ({ onClick }: { onClick: () => void }) => <Icon icon={X} label="Dismiss" onClick={onClick} />

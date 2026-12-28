@@ -205,7 +205,14 @@ export type Choices = {
   tell: boolean
   /** Somebody closed the line about the lid. */
   lidRead: boolean
-  /** Picture and sound of each PC, by its id. */
+  /** Of every PC that is not in `pcs`. */
+  quality: Quality
+  sound: boolean
+  /** The Windows key and Alt+Tab go to the other PC in full screen. */
+  keys: boolean
+  /** Fingers on this screen move the pointer. Otherwise they press what is under them. */
+  touchpad: boolean
+  /** Picture and sound of each PC for which somebody chose something, by its id. */
   pcs: Record<string, { quality: Quality; sound: boolean }>
 }
 

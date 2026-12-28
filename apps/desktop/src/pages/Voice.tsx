@@ -1,8 +1,11 @@
 import { invoke } from '@tauri-apps/api/core'
 import { Mic, Square } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Button, card, Page } from '../components/parts'
+import { Group, Row } from '../components/Group'
+import { Button, Page, Tile } from '../components/parts'
 import { sentence } from '../lib/remote'
+
+const row = 'border border-transparent bg-card px-5 py-3'
 
 const labels = {
   idle: 'Off', starting: 'Starting…', listening: 'Listening',
@@ -97,43 +100,40 @@ export default function Voice({ onBack }: { onBack: () => void }) {
   const warning = error || (status.phase === 'error' && status.message)
   return (
     <Page title="Voice control" onBack={onBack}>
-      <section aria-label="Microphone" className={`${card} p-6`}>
-        <div className="flex items-center gap-4">
-          <Mic aria-hidden="true" size={22} className={active ? 'text-accent' : 'text-quiet'} />
-          <p aria-live="polite" className="mr-auto text-base font-semibold">{labels[status.phase]}</p>
-          <kbd className="text-[13px] text-quiet" style={{ fontFamily: 'inherit' }}>Ctrl+Alt+F9</kbd>
-          <Button
-            look={active ? 'plain' : 'main'} disabled={pending} onClick={toggle}
-            aria-keyshortcuts="Control+Alt+F9" aria-describedby="voice-notice" className="min-w-44"
-          >
-            {active && <Square aria-hidden="true" fill="currentColor" size={11} />}
-            {pending ? (active ? 'Stopping…' : 'Starting…') : (active ? 'Stop voice control' : 'Start voice control')}
-          </Button>
-        </div>
-        {active && (
-          <div role="status" className="mt-4 rounded-xl bg-ground px-4 py-3">
-            {status.message && <p className="break-words">{status.message}</p>}
-            <p className="text-quiet">
-              {next[status.phase as keyof typeof next] ?? 'Say “Computer help” to hear the commands.'} Say “Stop listening” to turn the microphone off.
-            </p>
+      <section aria-label="Microphone">
+        <Group>
+          <div className={`${row} flex min-h-16 flex-wrap items-center gap-x-4 gap-y-2`}>
+            <Tile small icon={Mic} lit={active} />
+            <div className="min-w-0 flex-1 basis-40">
+              <p aria-live="polite" className="font-semibold">{labels[status.phase]}</p>
+              <kbd className="mt-0.5 block font-sans text-note text-quiet">Ctrl+Alt+F9</kbd>
+            </div>
+            <Button
+              look={active ? 'plain' : 'main'} busy={pending} onClick={toggle}
+              aria-keyshortcuts="Control+Alt+F9" aria-describedby="voice-notice" className="min-w-44"
+            >
+              {active && <Square aria-hidden="true" fill="currentColor" size={11} />}
+              {pending ? (active ? 'Stopping…' : 'Starting…') : (active ? 'Stop voice control' : 'Start voice control')}
+            </Button>
           </div>
-        )}
-        {warning && <p role="alert" className="mt-4 break-words text-warn">{warning}</p>}
-        <p id="voice-notice" className="mt-4 leading-relaxed text-quiet">
-          It understands English and works without the internet. It uses the default microphone of this PC and answers
-          through its speakers. It stops when you leave this page.
-        </p>
+          {active && (
+            <div role="status" className={row}>
+              {status.message && <p className="break-words">{status.message}</p>}
+              <p className="text-pretty text-soft">
+                {next[status.phase as keyof typeof next] ?? 'Say “Computer help” to hear the commands.'} Say “Stop listening” to turn the microphone off.
+              </p>
+            </div>
+          )}
+          {warning && <p role="alert" className={`${row} break-words !bg-warn-deep text-warn`}>{warning}</p>}
+          <p id="voice-notice" className={`${row} text-pretty text-note text-quiet`}>
+            It understands English and works without the internet. It uses the default microphone of this PC and answers
+            through its speakers. It stops when you leave this page.
+          </p>
+        </Group>
       </section>
       <section aria-labelledby="commands">
-        <h2 id="commands" className="mb-2 px-1 font-semibold text-quiet">What you can say</h2>
-        <dl className={`${card} divide-y divide-line`}>
-          {commands.map(([what, how]) => (
-            <div key={what} className="grid grid-cols-[10rem_1fr] gap-4 px-5 py-3.5">
-              <dt className="font-medium">{what}</dt>
-              <dd className="leading-relaxed text-quiet">{how}</dd>
-            </div>
-          ))}
-        </dl>
+        <h2 id="commands" className="mb-2 text-head font-semibold">What you can say</h2>
+        <Group>{commands.map(([what, how]) => <Row key={what} title={what} text={how} />)}</Group>
       </section>
     </Page>
   )

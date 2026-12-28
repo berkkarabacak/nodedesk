@@ -1,15 +1,15 @@
-import { X } from 'lucide-react'
+import { Sparkles, X } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
-import { Button, Spinner } from '../components/parts'
+import { Button, Icon, Spinner } from '../components/parts'
+import { Strip } from '../components/Strip'
 import type { HelperLine, HelperState, Order } from '../lib/remote'
 import { asks, helping } from '../lib/words'
-import { Bar } from './Files'
 
 const looks: Record<HelperLine['who'], string> = {
-  person: 'ml-auto w-fit max-w-[85%] rounded-xl bg-line px-3 py-2',
-  helper: 'leading-relaxed',
-  step: 'text-[13px] text-quiet',
-  problem: 'leading-relaxed text-warn',
+  person: 'ml-auto w-fit max-w-[85%] rounded-tile bg-high px-3 py-2',
+  helper: '',
+  step: 'text-note text-quiet',
+  problem: 'text-warn',
 }
 
 type Props = {
@@ -44,26 +44,26 @@ export function Helper({ pc, state, lines, there, give, onClose, onDone }: Props
   return (
     <aside
       aria-label="AI helper" onKeyDown={event => event.key === 'Escape' && onDone()}
-      className="flex w-80 shrink-0 flex-col border-l border-line bg-card"
+      className="flex w-80 shrink-0 flex-col border-l border-line bg-low"
     >
-      <div className="flex items-center gap-2 py-1.5 pl-4 pr-1.5">
-        <h2 className="mr-auto font-medium">AI helper</h2>
-        <Button look="text" aria-label="Close" title="Close" onClick={onClose} className="!px-2.5"><X size={17} /></Button>
+      <div className="flex items-center gap-2 py-1 pl-4 pr-1.5">
+        <h2 className="mr-auto text-head font-semibold">AI helper</h2>
+        <Icon icon={X} label="Close" onClick={onClose} />
       </div>
-      <div ref={list} role="log" tabIndex={0} className="min-h-0 flex-1 space-y-2.5 overflow-y-auto px-4 py-2">
+      <div ref={list} role="log" tabIndex={0} className="min-h-0 flex-1 space-y-2.5 overflow-y-auto px-4 py-2 focus-visible:-outline-offset-2">
         {lines.map(({ who, text }, n) => (
           <p key={n} className={`cursor-text select-text whitespace-pre-wrap break-words ${looks[who] ?? looks.helper}`}>{text}</p>
         ))}
         {(state === 'off' || !lines.length) && (
-          <p className="leading-relaxed text-quiet">{helping(state === 'off' ? state : 'ready', pc)}</p>
+          <p className="text-pretty text-soft">{helping(state === 'off' ? state : 'ready', pc)}</p>
         )}
       </div>
       {state !== 'off' && (
-        <form onSubmit={send} className="space-y-2.5 border-t border-line p-3">
+        <form onSubmit={send} className="space-y-2.5 border-t border-line p-3 low:space-y-2 low:p-2">
           {(state === 'working' || state === 'paused') && (
             <div className="flex items-center gap-2">
               {state === 'working' && <Spinner />}
-              <p role="status" className="mr-auto text-quiet">{helping(state, pc)}</p>
+              <p role="status" className="mr-auto min-w-0 text-soft">{helping(state, pc)}</p>
               {state === 'paused' && <Button disabled={!there} onClick={() => give({ k: 'go' })}>Continue</Button>}
               <Button look="danger" disabled={!there} onClick={() => give({ k: 'stop' })}>Stop</Button>
             </div>
@@ -77,7 +77,7 @@ export function Helper({ pc, state, lines, there, give, onClose, onDone }: Props
           <textarea
             autoFocus rows={3} maxLength={4000} value={text} onChange={event => setText(event.target.value)} onKeyDown={onKey}
             aria-label="What the helper should do" placeholder="For example: Open the newest file in Downloads"
-            className="block w-full cursor-text select-text resize-none rounded-lg border border-zinc-700 bg-ground px-3 py-2 placeholder:text-zinc-500"
+            className="block w-full cursor-text select-text resize-none rounded-key border border-edge bg-ground px-3 py-2 placeholder:text-quiet"
           />
           <Button look="main" type="submit" disabled={!there || !text.trim()} className="w-full">Send</Button>
         </form>
@@ -91,11 +91,12 @@ export function HelperBar({ pc, state, lines, there, give, onOpen }: Props & { o
   if (state !== 'working' && state !== 'paused') return null
   const last = lines[lines.length - 1]
   return (
-    <Bar end={<>
-      <Button look="text" onClick={onOpen}>Show</Button>
-      <Button look="danger" disabled={!there} onClick={() => give({ k: 'stop' })}>Stop</Button>
-    </>}>
-      AI helper: {state === 'working' && last?.who === 'step' ? last.text : helping(state, pc)}
-    </Bar>
+    <Strip
+      over sign={Sparkles} words={['AI helper', state === 'working' && last?.who === 'step' ? last.text : helping(state, pc)]}
+      end={<>
+        <Button look="text" onClick={onOpen}>Show</Button>
+        <Button look="danger" disabled={!there} onClick={() => give({ k: 'stop' })}>Stop</Button>
+      </>}
+    />
   )
 }

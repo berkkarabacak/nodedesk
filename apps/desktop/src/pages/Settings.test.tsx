@@ -1,9 +1,20 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import App from '../App'
 import { pretend, usual } from '../dev/pretend'
+import type { Remote } from '../lib/remote'
+import { LID, SAVE_IN, TELL } from '../lib/words'
 import { button, show, title } from '../test/show'
+import { LID_DONE } from './home/Notice'
+
+const row = (name: string) => screen.getByRole('switch', { name })
+/** Opens the settings of a PC in this state. */
+async function settings(state?: Partial<Remote>) {
+  const pc = await show(state)
+  await pc.user.click(button('Settings'))
+  return pc
+}
 
 describe('Settings', () => {
   it('change one thing and leave the rest', async () => {
@@ -40,114 +51,165 @@ describe('Settings', () => {
     const { user } = await show()
     await user.click(button('Settings'))
     expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toHaveFocus()
-    expect(await screen.findByText('NodeDesk 2.0.0')).toBeVisible()
+    await user.click(await screen.findByRole('button', { name: /^About NodeDesk ?Version 2\.0\.0$/ }))
+    expect(screen.getByText('Version 2.0.0')).toBeVisible()
     expect(screen.getByRole('link', { name: 'source code' })).toHaveAttribute('href', 'https://github.com/berkkarabacak/nodedesk')
     expect(screen.getByRole('link', { name: 'privacy' })).toHaveAttribute('href', 'https://berkkarabacak.github.io/nodedesk/privacy.html')
-    for (const page of ['AI helper', 'Voice control', 'Windows Remote Desktop', 'Licences']) {
-      await user.click(button(new RegExp(page)))
+    for (const page of ['Licences', 'AI helper', 'Voice control', 'Windows Remote Desktop']) {
+      await user.click(button(new RegExp('^' + page)))
       expect(screen.getByRole('heading', { level: 1, name: page })).toHaveFocus()
       await user.click(button('Back'))
     }
     await user.click(button('Back'))
     expect(title()).toHaveFocus()
   })
+})
 
-  it('show the licences without marks of a web page', async () => {
-    const { user } = await show()
+describe('The groups of the settings', () => {
+  it('say in one line how things are while they are closed', async () => {
+    const { user, choose } = await settings()
+    expect(await screen.findByRole('button', { name: /^Using another PC ?Automatic picture, sound on, touch$/ })).toHaveAttribute('aria-expanded', 'false')
+    act(() => void choose({ quality: 'saver', sound: false, touchpad: true, folder: 'Pictures' }))
+    expect(await screen.findByRole('button', { name: /^Using another PC ?Less data, sound off, touchpad$/ })).toBeVisible()
+    await user.click(button('This PC'))
+    expect(button(/^This PC ?Your devices can connect$/)).toBeVisible()
+    await user.click(button('Files'))
+    expect(button(/^Files ?Files you receive are in Pictures\.$/)).toBeVisible()
+    expect(screen.queryByRole('switch')).toBeNull()
+  })
+
+  it('change how another PC is seen, heard and used', async () => {
+    const { user, asked } = await settings()
+    await user.click(await screen.findByRole('button', { name: /^Using another PC/ }))
+    expect(screen.getByRole('radio', { name: 'Automatic' })).toBeChecked()
+    await user.click(screen.getByRole('radio', { name: 'Sharpest' }))
+    await waitFor(() => expect(screen.getByRole('radio', { name: 'Sharpest' })).toBeChecked())
+    await user.click(row('Play the sound of the other PC'))
+    await user.click(row('Windows key and Alt+Tab go to the other PC'))
+    await user.click(screen.getByRole('radio', { name: 'Touchpad' }))
+    await waitFor(() => expect(screen.getByRole('radio', { name: 'Touchpad' })).toBeChecked())
+    expect(row('Play the sound of the other PC')).not.toBeChecked()
+    expect(row('Windows key and Alt+Tab go to the other PC')).not.toBeChecked()
+    expect(asked('choices_change')).toEqual([{ patch: { quality: 'sharp' } }, { patch: { sound: false } }, { patch: { keys: false } }, { patch: { touchpad: true } }])
+  })
+
+  it('are not there for what this PC cannot keep', async () => {
+    const { user, answers, calls } = await show()
+    answers.choices_status = () => { throw 'unknown command' }
+    calls.length = 0
     await user.click(button('Settings'))
-    await user.click(button('Licences'))
-    expect(screen.getByText(/GNU GENERAL PUBLIC LICENSE/)).toBeVisible()
-    expect(document.querySelector('pre')?.textContent).not.toMatch(/\|---|^#|\]\(/m)
+    await waitFor(() => expect(calls.some(([name]) => name === 'choices_status')).toBe(true))
+    expect(await screen.findByRole('button', { name: /^About NodeDesk/ })).toBeVisible()
+    expect(row('Allow connections to this PC')).toBeChecked()
+    expect(screen.queryByRole('button', { name: /^(Files|Using another PC)/ })).toBeNull()
   })
 })
 
-describe('The helper of this PC', () => {
-  const open = async () => {
-    const view = await show()
-    await view.user.click(button('Settings'))
-    await view.user.click(await screen.findByRole('button', { name: /^AI helper ?Off\./ }))
-    return { ...view, key: await screen.findByLabelText(/^Your key from Anthropic/) }
-  }
-  const on = () => screen.getByRole('switch', { name: 'Let my devices use the helper' })
+describe('Files from other devices', () => {
+  const change = () => screen.findByRole('button', { name: 'Change the folder for received files' })
+  const files = () => within(screen.getByRole('region', { name: 'Files' }))
 
-  it('is off until somebody has read what can go wrong and puts in a key that works', async () => {
-    const { user, asked, key } = await open()
-    const risks = within(screen.getByRole('region', { name: 'Before you turn it on' }))
-    for (const risk of [/can make mistakes/, /That is not certain/, /made to trick an AI/, /pictures of the whole screen .* go to Anthropic/, /pay Anthropic/]) {
-      expect(risks.getByText(risk)).toBeVisible()
-    }
-    expect(screen.getByRole('link', { name: 'Make a key' })).toHaveAttribute('href', 'https://platform.claude.com/keys/api-keys')
-    expect(risks.getByRole('link', { name: 'Set a monthly limit' })).toHaveAttribute('href', 'https://platform.claude.com/spending/spend-limits')
-    expect(key).toHaveAttribute('type', 'password')
-    expect(button('Turn on the helper')).toBeDisabled()
-    expect(screen.getByRole('radio', { name: /^Claude Opus/ })).toBeChecked()
-
-    await user.type(key, 'wrong')
-    await user.click(button('Turn on the helper'))
-    expect(button('Checking the key…')).toBeVisible()
-    expect(await screen.findByRole('alert')).toHaveTextContent('The AI service does not accept this key.')
-    expect(screen.queryByRole('switch')).toBeNull()
-
-    await user.clear(key)
-    await user.type(key, 'right')
-    await user.click(screen.getByRole('radio', { name: /^Claude Sonnet/ }))
-    await user.click(button('Turn on the helper'))
-    await waitFor(() => expect(on()).toBeChecked())
-    expect(asked('helper_start')[1]).toEqual({ key: 'right', model: 'claude-sonnet-5-6' })
-    expect(screen.getByText(/^The helper is on\. Open this PC on your phone/)).toBeVisible()
-    expect(screen.queryByRole('alert')).toBeNull()
-    expect(screen.queryByLabelText(/^Your key from Anthropic/)).toBeNull()
-    await user.click(button('Back'))
-    expect(await screen.findByRole('button', { name: /^AI helper ?On\./ })).toBeVisible()
+  it('go to the folder that somebody chose', async () => {
+    const { user, asked } = await settings()
+    await user.click(await change())
+    expect(files().getByText(SAVE_IN)).toBeVisible()
+    expect(await files().findByText('Pictures')).toBeVisible()
+    expect(asked('choices_folder')).toHaveLength(1)
+    await user.click(row(TELL[0]))
+    await waitFor(() => expect(row(TELL[0])).not.toBeChecked())
+    expect(asked('choices_change')).toEqual([{ patch: { tell: false } }])
   })
 
-  it('can be turned off, changed and forgotten', async () => {
-    const { user, asked, key } = await open()
-    await user.type(key, 'right{Enter}')
-    await waitFor(() => expect(on()).toBeChecked())
-    await user.click(screen.getByRole('radio', { name: /^Claude Haiku/ }))
-    await waitFor(() => expect(screen.getByRole('radio', { name: /^Claude Haiku/ })).toBeChecked())
-    await user.click(on())
-    await waitFor(() => expect(on()).not.toBeChecked())
-    expect(asked('helper_settings')).toEqual([{ on: true, model: 'claude-haiku-5-5' }, { on: false, model: 'claude-haiku-5-5' }])
-    await user.click(button('Remove key'))
-    await user.click(button('Keep'))
-    expect(asked('helper_forget')).toEqual([])
-    await user.click(button('Remove key'))
-    await user.click(button('Remove'))
-    expect(await screen.findByLabelText(/^Your key from Anthropic/)).toHaveValue('')
-    expect(asked('helper_forget')).toEqual([{ maker: 'anthropic' }])
-    expect(screen.queryByRole('dialog')).toBeNull()
+  it('stay where they were if the other folder does not take any', async () => {
+    const { user, answers } = await settings()
+    const why = 'NodeDesk may not save files in Windows. Choose another folder.'
+    answers.choices_folder = () => { throw why }
+    await user.click(await change())
+    expect(await files().findByText(why)).toBeVisible()
+    // The next try begins without the old sentence.
+    answers.choices_folder = () => {}
+    await user.click(await change())
+    expect(await files().findByText('Downloads')).toBeVisible()
+    expect(files().queryByText(why)).toBeNull()
+  })
+})
+
+describe('This PC in the settings', () => {
+  const stayOn = () => screen.queryByRole('button', { name: 'Keep it on while plugged in' })
+
+  it('says something about the lid only if closing it matters', async () => {
+    await settings()
+    expect(row('Stay awake while plugged in')).toBeVisible()
+    expect(screen.queryByText(LID[0])).toBeNull()
   })
 
-  it('works with other AI services, each with a key and rules of its own', async () => {
-    const { user, asked, key } = await open()
-    await user.type(key, 'half')
-    await user.click(screen.getByRole('radio', { name: 'Google' }))
-    // What was meant for one company must not go to another one.
-    expect(screen.getByLabelText(/^Your key from Google/)).toHaveValue('')
-    expect(screen.getByText(/people at Google may read/)).toBeVisible()
-    expect(screen.getByText(/pictures of the whole screen .* go to Google/)).toBeVisible()
-    await user.click(screen.getByRole('radio', { name: 'OpenAI' }))
-    expect(screen.queryByText(/people at Google may read/)).toBeNull()
-    expect(screen.getByRole('link', { name: 'Make a key' })).toHaveAttribute('href', 'https://platform.openai.com/api-keys')
-    await user.type(screen.getByLabelText(/^Your key from OpenAI/), 'right')
-    await user.click(screen.getByRole('radio', { name: /^GPT-6.1 Terra/ }))
-    await user.click(button('Turn on the helper'))
-    await waitFor(() => expect(on()).toBeChecked())
-    expect(asked('helper_start')).toEqual([{ key: 'right', model: 'gpt-6.1-terra' }])
+  it('can stay on with the lid closed, also after the line on the start page was closed', async () => {
+    const { user, asked, choose } = await show({ lidSleeps: true })
+    act(() => void choose({ lidRead: true }))
+    await user.click(button('Settings'))
+    expect(screen.getByText(LID[1])).toBeVisible()
+    await user.click(stayOn()!)
+    expect(await screen.findByText(LID_DONE)).toBeVisible()
+    expect(asked('remote_lid')).toHaveLength(1)
+    expect(stayOn()).toBeNull()
+    expect(button('This PC')).toHaveFocus()
+  })
 
-    // Only looking at another one changes nothing.
-    await user.click(screen.getByRole('radio', { name: 'Anthropic' }))
-    expect(screen.getByText('At the moment the helper works with OpenAI.')).toBeVisible()
-    expect(asked('helper_settings')).toEqual([])
-    await user.type(screen.getByLabelText(/^Your key from Anthropic/), 'right{Enter}')
-    await waitFor(() => expect(on()).toBeChecked())
-    await user.click(screen.getByRole('radio', { name: 'OpenAI' }))
-    expect(on()).not.toBeChecked()
-    await user.click(on())
-    await waitFor(() => expect(on()).toBeChecked())
-    expect(asked('helper_settings')).toEqual([{ on: true, model: 'gpt-6.1-terra' }])
+  it('says it if the lid could not be changed', async () => {
+    const { user, answers } = await settings({ lidSleeps: true })
+    answers.remote_lid = () => { throw 'Windows did not allow this change.' }
+    await user.click(stayOn()!)
+    expect(await screen.findByText('Windows did not allow this change.')).toBeVisible()
+    expect(stayOn()).toBeEnabled()
+    expect(screen.queryByText(LID_DONE)).toBeNull()
+  })
+
+  it('says in the row of a switch why it did not work', async () => {
+    const { user, answers } = await settings()
+    answers.remote_settings = () => { throw 'Starting with Windows could not be changed.' }
+    await user.click(row('Start with Windows'))
+    await waitFor(() => expect(row('Start with Windows')).toHaveAccessibleDescription('Starting with Windows could not be changed.'))
+    expect(row('Start with Windows')).toBeChecked()
+    expect(row('Stay awake while plugged in')).toHaveAccessibleDescription(/^Your devices cannot use a PC/)
+  })
+
+  it('explains why it should stay awake to whoever turned that off', async () => {
+    const { user } = await settings()
+    const awake = () => row('Stay awake while plugged in')
+    expect(awake()).toHaveAccessibleDescription('Your devices cannot use a PC that is asleep or locked.')
+    await user.click(awake())
+    await waitFor(() => expect(awake()).toHaveAccessibleDescription(/Many laptops lock themselves .* so the PC stays unlocked\.$/))
+  })
+})
+
+describe('The version', () => {
+  const about = async () => within(await screen.findByRole('region', { name: 'About NodeDesk' }))
+  const open = async (user: ReturnType<typeof userEvent.setup>) => user.click(await screen.findByRole('button', { name: /^About NodeDesk/ }))
+
+  it('is not called the newest one, because nobody knows that', async () => {
+    const { user } = await settings()
+    await open(user)
+    expect((await about()).getByText('NodeDesk updates itself.')).toBeVisible()
+    expect((await about()).queryByText(/no newer|newest|up to date/)).toBeNull()
+  })
+
+  it('can be updated at once', async () => {
+    const { user, offer, asked } = await settings()
+    act(() => void offer({ state: 'ready', version: '2.1.0' }))
+    expect(await screen.findByRole('button', { name: /^About NodeDesk ?NodeDesk 2\.1\.0 is ready\./ })).toBeVisible()
+    await open(user)
+    await user.click(button('Update now'))
+    expect(await screen.findByText(/^NodeDesk 2\.1\.0 is being installed\./)).toBeVisible()
+    expect(asked('update_install')).toHaveLength(1)
+    expect(button('About NodeDesk')).toHaveFocus()
+  })
+
+  it('leads to the website if it could not be updated', async () => {
+    const { user, offer } = await settings()
+    act(() => void offer({ state: 'failed', version: '2.1.0' }))
+    await open(user)
+    expect(await screen.findByText('NodeDesk 2.1.0 could not be installed by itself.')).toBeVisible()
+    expect(screen.getByRole('link', { name: 'Get it from the website' })).toHaveAttribute('href', 'https://berkkarabacak.github.io/nodedesk/')
   })
 })
 

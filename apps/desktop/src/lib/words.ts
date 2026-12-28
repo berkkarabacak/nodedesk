@@ -2,11 +2,11 @@
 
 import {
   WEBSITE, type Account, type Device, type Files, type HelperLine, type HelperState, type Link, type Offer, type PostJob, type PostPast,
-  type PostWhy, type Remote, type ScreenState, type Why,
+  type PostWhy, type Quality, type Remote, type ScreenState, type Why,
 } from './remote'
 
 const DAY = 86_400_000
-const DOWNLOADS = 'Downloads'
+export const DOWNLOADS = 'Downloads'
 const SIGN_IN = 'Sign in with the same Google account on all your devices. They find each other by themselves.'
 
 /** A title and what belongs below it. */
@@ -67,12 +67,19 @@ export type Light = 'on' | 'warn' | 'ring' | 'asking'
 /** What else the page knows about a device. `job`: files that go there or come from there. */
 export type Around = { connected?: boolean; added?: boolean; asking?: boolean; offline?: boolean; older?: boolean; job?: PostJob }
 
-/** Without internet, silence says nothing about the others. An answer still does. */
-const answer = ({ here }: Device, offline = false) => (offline && here === 'no' ? null : here)
+/**
+ * Whether a device is there, as far as this PC knows now. Without internet, silence says nothing about the others,
+ * but an answer still does. A PC that files go to or come from is there, whatever was known before.
+ */
+export function answer({ platform, here }: Device, { offline, job }: Around = {}): Device['here'] {
+  if (platform === 'windows' && job?.state === 'moving' && here !== 'off') return 'yes'
+  return offline && here === 'no' ? null : here
+}
 
 /** The dot and the words on the card of a device. A phone that is not connected has no dot, because nobody asks it. */
-export function standing(device: Device, { connected, added, asking, offline, older, job }: Around = {}, now = Date.now()): [Light | undefined, string] {
-  const here = answer(device, offline)
+export function standing(device: Device, around: Around = {}, now = Date.now()): [Light | undefined, string] {
+  const { connected, added, asking, offline, older, job } = around
+  const here = answer(device, around)
   const light = connected || here === 'yes' ? 'on' : device.platform !== 'windows' ? undefined
     : here === 'off' ? 'warn' : here === null && asking ? 'asking' : 'ring'
   if (added) return [light, 'Added just now']
@@ -83,12 +90,12 @@ export function standing(device: Device, { connected, added, asking, offline, ol
 }
 
 /** Why files cannot go to this device now. Null if they can, or if they wait there until they can. */
-export function grey(device: Device, { offline, older }: Around = {}): string | null {
+export function grey(device: Device, around: Around = {}): string | null {
   if (device.platform !== 'windows') return 'Files cannot go to a phone yet.'
-  const here = answer(device, offline)
+  const here = answer(device, around)
   if (here === 'no') return `${device.name} is not there at the moment.`
   if (here === 'off') return ended('off', device.name)
-  return older ? `NodeDesk on ${device.name} is older. It updates itself.` : null
+  return around.older ? `NodeDesk on ${device.name} is older. It updates itself.` : null
 }
 
 /** The row of this PC: a title, a line below it, and what stands beside the switch. That is null while a device is connected. */
@@ -124,6 +131,8 @@ export const APPEARS = 'The other device appears here by itself.'
 export const SAVE_IN = 'Save received files in'
 export const TELL: Notice = ['Tell me when files arrive', 'A message of Windows says who sent them. A click on it opens the folder.']
 export const LID: Notice = ['Stay on with the lid closed', 'Now this PC sleeps when you close the lid, and your devices cannot reach it.']
+/** What somebody can choose for the picture of another PC. */
+export const PICTURES: [Quality, string][] = [['auto', 'Automatic'], ['saver', 'Less data'], ['sharp', 'Sharpest']]
 
 /** What went wrong. Null if the person left. */
 function ended(why: Why, pc: string): string | null {
@@ -237,12 +246,12 @@ export function offered({ files, folders, more }: Offer): [string | null, string
   return [files.length ? what : null, folders ? FOLDERS : more ? `Only the first ${files.length} files.` : null]
 }
 
-/** What happens with files, or how it ended. */
-export function progress(files: Files, pc: string): string {
+/** What happens with files, or how it ended. `folder` is where this PC saves them. */
+export function progress(files: Files, pc: string, folder = DOWNLOADS): string {
   const { job, name, nth, count } = files
   const send = job === 'send'
   if (files.state === 'moving') return `${send ? 'Sending' : 'Saving'} ${count > 1 ? `file ${nth} of ${count}` : name}…`
-  if (files.state === 'done') return `${count > 1 ? `${count} files are` : `${name} is`} in ${send ? `the Downloads folder of ${pc}` : 'your Downloads folder'}.`
+  if (files.state === 'done') return `${count > 1 ? `${count} files are` : `${name} is`} in ${send ? `the Downloads folder of ${pc}` : `your ${folder} folder`}.`
   switch (files.why) {
     case 'full':
       return send ? `${pc} has no space left for ${name}.` : `There is no space left for ${name}.`
@@ -294,6 +303,9 @@ function waiting({ why, with: { name } }: PostJob): string {
 
 /** What waits behind the one that moves. */
 export const next = (job: PostJob) => `Next: ${what(job)} ${toward(job)}`
+
+/** So many have no line of their own. */
+export const more = (count: number) => `and ${count} more`
 
 /** Files on their way, in two lines. `behind` is what comes after them. */
 export function underway(job: PostJob, behind?: PostJob): Notice {
@@ -374,6 +386,7 @@ export const sending = (pc: string, inside = false): [title: string, text: strin
 export const HERE = 'Let go to send'
 export const letGo = (pc: string) => `Let go to send the files to ${pc}.`
 export const BESIDE = 'Let go and choose a PC.'
+export const LAND = 'They land in the Downloads folder there.'
 /** After files were dropped beside the PCs. */
 export const WHICH = 'Send to which PC?'
 export const NONE = 'None of your PCs is there at the moment.'

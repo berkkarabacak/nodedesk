@@ -54,7 +54,8 @@ const copied = [{ name: 'report.pdf', size: 2_100_000 }, { name: 'The minutes of
 const troubles: Trouble[] = ['full', 'gone', 'changed', 'lost', 'failed']
 
 /**
- * `state` is a screen state, a link state, a reason for the end (`ended-off`), something about files: `offer`,
+ * `state` is a screen state, a link state, a reason for the end (`ended-off`), `lost` for an end after
+ * a while, something about files: `offer`,
  * `offers`, `folder`, `older` for a PC that takes files only through its screen, or why files fail half-way there,
  * something about the helper: `helper-off`, `helper-works`, or `single` for a PC with one screen: ?other=…
  */
@@ -177,6 +178,7 @@ export function desktop(state: string, want: Want & { events: Channel<RemoteEven
     setInterval(picture, 33),
     setTimeout(() => {
       if (state === 'reconnecting') events.onmessage({ e: 'link', state })
+      if (state === 'lost') events.onmessage({ e: 'link', state: 'ended', why: 'unreachable' })
       const count = ['folder', 'offer', 'offers'].indexOf(state)
       if (count >= 0) tell({ t: 'files', offer: 1, files: copied.slice(0, count), folders: state !== 'offer' })
       if (state === 'helper-works') order({ k: 'say', text: 'Open the letter to Ada' })

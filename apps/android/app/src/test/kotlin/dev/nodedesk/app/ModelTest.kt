@@ -35,6 +35,11 @@ class FakeEngine(private val account: String) : Engine {
         call("sendFiles ${names.toList()} ${sizes.toList()} ${files.toList()}")
     override fun saveFiles(offer: Int) = call("saveFiles $offer")
     override fun cancelFiles(job: String) = call("cancelFiles $job")
+    override fun giveFiles(to: String, names: Array<String>, sizes: LongArray, files: IntArray) =
+        call("giveFiles $to ${names.toList()} ${sizes.toList()} ${files.toList()}")
+    override fun cancelGiving(id: String) = call("cancelGiving $id")
+    override fun giveAgain(id: String) = call("giveAgain $id")
+    override fun clearFiles() = call("clearFiles")
     override fun microphone(on: Boolean) = call("microphone $on")
 
     /** On its own, because it belongs to every connection. */
@@ -146,6 +151,70 @@ class ModelTest {
         model.sendFiles(emptyList(), null)
         assertEquals(1, engine.calls.size)
         assertNull(model.remote!!.unread)
+    }
+
+    @Test
+    fun filesGoToAPcThatIsNotShown() {
+        val files = listOf(Opened("a.txt", 5, 40))
+        assertTrue(model.giveFiles("a", files, "c.txt", more = true))
+        assertEquals(listOf("giveFiles a [a.txt] [5] [40]"), engine.calls)
+        assertEquals(listOf(R.string.files_not_sent, R.string.files_many), model.unsent.map { it.id })
+        assertTrue(model.giveFiles("a", files, null, more = false))
+        assertEquals("the new ones count", emptyList<Words>(), model.unsent)
+        engine.calls.clear()
+        assertFalse("nothing could be opened", model.giveFiles("a", emptyList(), "c.txt", more = false))
+        assertFalse("it is gone from the list, so the caller closes the files", model.giveFiles("z", files, null, more = false))
+        assertEquals(R.string.failed, model.unsent.single().id)
+        model.on(Event.Post(List(MAX_WAITING) { giving("$it") }))
+        assertFalse(model.giveFiles("a", files, null, more = false))
+        assertEquals(R.string.post_busy, model.unsent.single().id)
+        assertEquals(emptyList<String>(), engine.calls)
+        model.on(signedOut)
+        assertEquals("the next person is told nothing", emptyList<Words>(), model.unsent)
+    }
+
+    @Test
+    fun filesForThePcOnTheScreenAlsoTakeTheSecondDoorIfItHasOne() {
+        model.connect("a")
+        link(LinkState.Connecting)
+        link(LinkState.Connected)
+        model.on(Event.Displays(emptyList(), 1, files = true, door = true))
+        model.on(Event.Displays(emptyList(), 1))
+        engine.calls.clear()
+        assertTrue(model.sendFiles(listOf(Opened("a.txt", 5, 40)), null))
+        assertEquals(listOf("giveFiles a [a.txt] [5] [40]"), engine.calls)
+        model.leave()
+        assertFalse("no PC is shown any more", model.sendFiles(listOf(Opened("a.txt", 5, 40)), null))
+    }
+
+    private fun giving(id: String) = Giving(id, Goal("a", "Office"), Phase.Moving, null, "a.txt", 1, 1, 0, 5, null, null)
+    private fun given(id: String, end: End = End.Done, why: Reason? = null) =
+        Given(id, Goal("a", "Office"), 7, end, why, "a.txt", 1, 5, 0, null, 0, again = end == End.Failed)
+
+    @Test
+    fun onlyWhatEndsWhileTheAppIsThereIsNews() {
+        val old = given("1", End.Failed, Reason.Closed)
+        model.on(Event.Post(listOf(giving("2"), giving("3"), giving("4")), listOf(old)))
+        assertEquals(emptySet<String>(), model.ends)
+        val here = given("3", End.Cancelled)
+        val there = given("4", End.Cancelled, Reason.Cancelled)
+        model.on(Event.Post(emptyList(), listOf(there, here, given("2"), old)))
+        assertEquals("whoever cancelled it here knows it", setOf("2", "4"), model.ends)
+        assertEquals("another page or a turned phone finds the same", listOf("2", "4"), model.post.past.filter { it.id in model.ends }.map { it.id }.sorted())
+        model.putAway("4")
+        model.on(Event.Post(emptyList(), listOf(there, here, given("2"), old)))
+        assertEquals("it does not come back", setOf("2"), model.ends)
+
+        engine.calls.clear()
+        model.giveAgain("1")
+        model.on(Event.Post(listOf(giving("1")), listOf(given("2"))))
+        model.on(Event.Post(emptyList(), listOf(given("1", End.Failed, Reason.Full), given("2"))))
+        assertEquals("the same one ended again", setOf("1", "2"), model.ends)
+        model.cancelGiving("5")
+        model.clearFiles()
+        model.on(Event.Post())
+        assertEquals(emptySet<String>(), model.ends)
+        assertEquals(listOf("giveAgain 1", "cancelGiving 5", "clearFiles"), engine.calls)
     }
 
     private fun line(who: Who, text: String, first: Boolean = false) = Event.HelperLine(first, who, text)
