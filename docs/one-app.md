@@ -44,7 +44,7 @@ There is no server of NodeDesk. The list of devices is in the Google account of 
 
 - **The list.** One empty file for each device. Its `properties` are the entry: `id` (the public key of the device), `name` (what the device calls itself), `called` (a name that a person gave it, if any), `platform` (`windows` or `android`), `version`, `machine`. A property has at most 124 bytes together with its key. A name is cut after 64 bytes. `machine` is a short hash that stays the same when NodeDesk is installed again. One request returns the whole list. Each device writes its own entry. Others only write `called` and delete.
 - **Signing in** removes older entries of the same machine and writes the own entry.
-- **Signing out** deletes the own entry and what lets this device into the account. So does stopping a sign-in that has already begun to write. It never takes back the permission at Google, because that would sign out all other devices too. If Google does not answer within ten seconds, the entry stays: the others go on showing this device, and their PCs would let it in, until somebody removes it on one of them.
+- **Signing out** deletes the own entry and what lets this device into the account. So does stopping a sign-in that has already begun to write. It never takes back the permission at Google, because that would sign out all other devices too. If Google does not answer within ten seconds, the entry stays for now: the others go on showing this device. The device says so (`leaving`), keeps what it needs to delete the entry, and tries again until that worked, also after a restart. Meanwhile it is signed out: it knows no other device, connects to none and lets none in.
 - **Removing** a device deletes its entry. A device whose entry is gone signs itself out as soon as it notices. Only a successful answer counts: the list without the entry, and then "not found" for the file itself. No answer changes nothing.
 - **On a PC** the person signs in with their browser. NodeDesk listens on `127.0.0.1` with a random port, opens the page of Google, and gets the answer back there (PKCE with S256, and a random `state`). The refresh token is in the credential store of Windows. When Google does not accept it any more, the PC is signed out and lets nobody in.
 - **On a phone** Android does the asking. The app gets a token for an hour from the services of Google on the phone and asks again when it needs a new one. Nothing is stored.
@@ -322,7 +322,7 @@ Events are JSON objects with the field `e`:
 
 | Event | Fields |
 | --- | --- |
-| `account` | `state`: `out`, `opening`, `in`; `email` or null; `problem`: null, `noInternet`, `cancelled`, `ended`, `removed`, `unavailable` (this copy of NodeDesk cannot sign in), `full` (the account has no space left), `failed`; `name`: what the others call this device; `devices`: the others, last used first: `id`, `name`, `platform`, `used` (unix seconds or null), `here`: `yes`, `off`, `no`, or null if nothing was proven in the last 60 seconds, also because this device has no internet connection; `last`: null or the last proven answer, `here` with `at` (unix seconds); `seen`: null or when the PC could be reached last (unix seconds). For phones these three are null. `asking`: the list was opened or refreshed just now and not all PCs have answered yet, see [below](#what-the-pcs-answered-last). Comes after `listen`, after every change, after `refresh`, and when an attempt to sign in ends, also if everything is as it was before |
+| `account` | `state`: `out`, `opening`, `in`; `email` or null; `problem`: null, `noInternet`, `cancelled`, `ended`, `removed`, `unavailable` (this copy of NodeDesk cannot sign in), `full` (the account has no space left), `leaving` (signed out, but Google has not heard of it yet), `failed`; `name`: what the others call this device; `devices`: the others, last used first: `id`, `name`, `platform`, `used` (unix seconds or null), `here`: `yes`, `off`, `no`, or null if nothing was proven in the last 60 seconds, also because this device has no internet connection; `last`: null or the last proven answer, `here` with `at` (unix seconds); `seen`: null or when the PC could be reached last (unix seconds). For phones these three are null. `asking`: the list was opened or refreshed just now and not all PCs have answered yet, see [below](#what-the-pcs-answered-last). Comes after `listen`, after every change, after `refresh`, and when an attempt to sign in ends, also if everything is as it was before |
 | `changed` | the answer to `rename` and `remove`: `id`, `problem`: null, or one of those above. The app has sentences for `noInternet` and `full`, everything else is `failed`. `cancelled` answers a change that `cancelChange` ended: what Google has not heard by then does not happen. If it has, the list shows it soon |
 | `link` | `state`: `connecting`, `connected`, `reconnecting`, `ended`; for `ended` also `why`: `closed`, `unreachable`, `noInternet`, `removed`, `oldVersion`, `off`, `replaced`, `endedThere` |
 | `message` | `message`: a wire `ToViewer` message: `welcome`, `picture`, `displays`, `screen`, `cursor`, `cursorShape`, `clipboard`, `files`, `admin`, `helper`, `helperLine`, `microphone`, `field` |
@@ -350,7 +350,7 @@ type Remote = {
   access: boolean; online: boolean
   account: {
     state: 'out' | 'opening' | 'in'; email: string | null
-    problem: null | 'noInternet' | 'cancelled' | 'ended' | 'removed' | 'unavailable' | 'full' | 'failed'
+    problem: null | 'noInternet' | 'cancelled' | 'ended' | 'removed' | 'unavailable' | 'full' | 'leaving' | 'failed'
   }
   devices: {                                               // the other devices of the account, last used first
     id: string; name: string; platform: 'windows' | 'android'; used: number | null
@@ -486,6 +486,7 @@ Both apps use these sentences, so that phone and PC say the same. `{pc}` is the 
 | `problem: unavailable` | This copy of NodeDesk cannot sign in. Install the newest one. |
 | `problem: noServices`, phone | The services of Google are missing on this phone or too old. NodeDesk needs them to sign in. |
 | `problem: full` | Your Google account has no space left. Free some up there and try again. |
+| `problem: leaving` | You are signed out. This phone stays in your list of devices until it has internet again. |
 | `problem: failed` | Signing in did not work. Try again in a moment. |
 | `changed: failed` | That did not work. Try again in a moment. |
 | `here: yes` | Online |

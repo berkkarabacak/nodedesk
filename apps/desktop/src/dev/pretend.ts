@@ -54,7 +54,7 @@ const models: Record<Maker, { id: string; name: string }[]> = {
 const makers = Object.keys(models) as Maker[]
 const maker = (model: string) => makers.find(id => models[id].some(({ id }) => id === model))
 
-const problems: Problem[] = ['noInternet', 'cancelled', 'ended', 'removed', 'unavailable', 'full', 'failed']
+const problems: Problem[] = ['noInternet', 'cancelled', 'ended', 'removed', 'unavailable', 'full', 'leaving', 'failed']
 
 /** What this PC can look like: ?pc=… */
 const states: Record<string, Partial<Remote>> = {

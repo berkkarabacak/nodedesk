@@ -22,6 +22,7 @@
     <string name="out_unavailable">This copy of NodeDesk cannot sign in. Install the newest one.</string>
     <string name="out_no_services">The services of Google are missing on this phone or too old. NodeDesk needs them to sign in.</string>
     <string name="out_full">Your Google account has no space left. Free some up there and try again.</string>
+    <string name="out_leaving">You are signed out. This phone stays in your list of devices until it has internet again.</string>
     <string name="out_failed">Signing in did not work. Try again in a moment.</string>
     <string name="no_internet">This phone has no internet connection.</string>
 

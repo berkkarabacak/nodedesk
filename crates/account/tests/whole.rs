@@ -1,7 +1,7 @@
 //! Several devices and a pretended Google.
 
 use nodedesk_account::pretend::{allow, Fault, Person, Server};
-use nodedesk_account::{Account, Browser, Client, Google, Me, Problem, Safe, State, Tokens, Wait};
+use nodedesk_account::{Account, Browser, Client, Google, Me, Problem, Safe, State, Status, Tokens, Wait};
 use serde_json::json;
 use std::future::Future;
 use std::path::PathBuf;
@@ -240,9 +240,12 @@ impl Door {
 }
 
 impl Tokens for Door {
-    fn token<'a>(&'a self, _: Option<&'a str>, _: Option<&'a str>) -> Wait<'a, Result<String, Problem>> {
+    fn token<'a>(&'a self, _: Option<&'a str>, refused: Option<&'a str>) -> Wait<'a, Result<String, Problem>> {
         Box::pin(async move {
             self.open.subscribe().wait_for(|open| *open).await.ok();
+            if refused.is_some() {
+                return Err(Problem::Ended);
+            }
             self.person.lock().unwrap().map(|person| format!("person:{person}")).ok_or(Problem::Ended)
         })
     }
@@ -290,6 +293,70 @@ async fn whoever_changes_the_account_while_google_is_slow_is_gone_from_the_old_o
     }
     sleep(Duration::from_millis(500)).await;
     assert_eq!((a.status().state, a.status().problem), (State::In, None), "the entry is not the deleted one");
+}
+
+/// Signs in and out again while Google does not hear it.
+async fn leaves_unheard(google: &Server, folder: &Folder, door: &Arc<Door>) -> Account {
+    google.fault(Fault::None);
+    let a = Account::open(&folder.0, pc('a'), google.google(), door.clone(), |_| ());
+    door.enter(&a, ANN);
+    soon(&a, "signed in", |a| a.status().state == State::In).await;
+    google.fault(Fault::Broken);
+    a.sign_out();
+    signed_out(&a, None).await;
+    soon(&a, "says so", |a| a.status().problem == Some(Problem::Leaving)).await;
+    assert!(door.person.lock().unwrap().is_some() && google.entries(ANN).len() == 1);
+    a
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn whoever_signs_out_without_google_is_gone_as_soon_as_it_is_back() {
+    let (folder, door) = (Folder::new(), Door::new());
+    let google = Server::start(0).await.unwrap();
+    let a = leaves_unheard(&google, &folder, &door).await;
+    assert!(!a.knows(&id('b')) && a.devices().is_empty(), "it lets nobody in meanwhile");
+    // Somebody begins to sign in and does not want to after all.
+    a.sign_in(std::future::pending());
+    assert_eq!((a.status().state, a.status().problem), (State::Opening, None));
+    a.cancel();
+    soon(&a, "still says so", |a| a.status() == Status { state: State::Out, email: None, problem: Some(Problem::Leaving) }).await;
+    drop(a);
+
+    // It knows it after a restart too, and does it by itself.
+    let a = Account::open(&folder.0, pc('a'), google.google(), door.clone(), |_| ());
+    assert_eq!((a.status().state, a.status().problem), (State::Out, Some(Problem::Leaving)));
+    google.fault(Fault::None);
+    soon(&a, "gone", |a| a.status().problem.is_none()).await;
+    assert!(google.entries(ANN).is_empty());
+    assert!(door.person.lock().unwrap().is_none(), "nothing lets it into the account any more");
+    drop(a);
+    let a = Account::open(&folder.0, pc('a'), google.google(), door, |_| ());
+    signed_out(&a, None).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn whoever_signs_in_again_before_it_was_heard_leaves_nothing_behind() {
+    let (folder, door) = (Folder::new(), Door::new());
+    let google = Server::start(0).await.unwrap();
+    for person in [BOB, ANN] {
+        let a = leaves_unheard(&google, &folder, &door).await;
+        google.fault(Fault::None);
+        door.enter(&a, person);
+        soon(&a, "signed in again", |a| a.status().state == State::In).await;
+        let there = |who| google.entries(who).len();
+        assert_eq!((a.status().problem, there(ANN) + there(BOB), there(person)), (None, 1, 1));
+        a.sign_out();
+        let end = Instant::now() + Duration::from_secs(15);
+        while there(person) > 0 || door.person.lock().unwrap().is_some() {
+            assert!(Instant::now() < end, "{:?}", google.entries(person));
+            sleep(Duration::from_millis(20)).await;
+        }
+    }
+    // Google has ended the sign-in meanwhile. Then there is nothing left that this device could do.
+    let a = leaves_unheard(&google, &folder, &door).await;
+    google.fault(Fault::Refuse);
+    a.refresh();
+    soon(&a, "gives up", |a| a.status().problem.is_none()).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

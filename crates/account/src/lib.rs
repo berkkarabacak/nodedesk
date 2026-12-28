@@ -15,7 +15,7 @@ pub use google::{web, Google};
 
 use data_encoding::HEXLOWER;
 use google::{File, Trouble, Web};
-use list::{describe, Saved};
+use list::{describe, Leaving, Saved};
 use nodedesk_wire::store::Store;
 use ring::digest::{digest, SHA256};
 use serde::{Deserialize, Serialize};
@@ -104,6 +104,8 @@ pub enum Problem {
     Unavailable,
     /// The Google account has no space left.
     Full,
+    /// This device is signed out, but Google has not heard of it. It is still in the list of the others.
+    Leaving,
     /// The log says more.
     Failed,
 }
@@ -171,6 +173,8 @@ struct Moment {
     /// Counts what the person did about signing in and out. Only the last thing counts.
     turns: u64,
     problem: Option<Problem>,
+    /// Google did not answer while this device was leaving the account.
+    late: bool,
     newcomers: Vec<Device>,
     /// Files that were deleted here. Google may still show them for a moment.
     gone: Vec<String>,
@@ -197,7 +201,9 @@ impl Account {
             runtime: Handle::current(),
             log: Box::new(log),
         });
-        if inner.signed_in() {
+        let leaving = inner.leaving().is_some();
+        inner.moment().late = leaving;
+        if inner.signed_in() || leaving {
             inner.wanted.notify_one();
         } else if inner.saved.is_read() {
             // Signing out may have been cut off.
@@ -224,7 +230,14 @@ impl Account {
             (None, true) => State::In,
             (None, false) => State::Out,
         };
-        Status { state, email: saved.email.clone(), problem: moment.problem }
+        let problem = match moment.problem {
+            // More important than that the person did not want to sign in again.
+            None | Some(Problem::Cancelled) if state == State::Out && moment.late && saved.leaving.is_some() => {
+                Some(Problem::Leaving)
+            }
+            other => other,
+        };
+        Status { state, email: saved.email.clone(), problem }
     }
 
     /// False as long as another program holds the saved list since the start. Until then nobody can tell whether
@@ -319,14 +332,17 @@ impl Account {
         let Some(asking) = moment.asking.take() else { return };
         asking.abort();
         moment.turns += 1;
-        let turn = moment.turns;
+        self.inner.saved.change(|saved| {
+            // If this is still there, the person has not allowed anything new.
+            saved.leaving.get_or_insert_with(|| Leaving { cut_off: true, ..Leaving::default() });
+        });
         drop(moment);
         self.inner.tell();
-        self.leave(Saved::default(), true, turn);
+        self.leave();
     }
 
-    /// Takes effect at once. The entry at Google is deleted in the background, which takes ten seconds at most.
-    /// If Google cannot be reached, it stays until somebody removes it on another device.
+    /// Takes effect at once. The entry at Google is deleted in the background. If Google does not answer within ten
+    /// seconds, the status says [`Problem::Leaving`], and this device tries again until it is gone.
     pub fn sign_out(&self) {
         let inner = &self.inner;
         let mut moment = inner.moment();
@@ -335,26 +351,23 @@ impl Account {
             asking.abort();
         }
         moment.turns += 1;
-        let turn = moment.turns;
-        let before = inner.clear(&mut moment, None);
+        inner.clear(&mut moment, None, |before| {
+            let new = Leaving { email: before.email, own: before.own, cut_off: asking.is_some() };
+            Some(before.leaving.unwrap_or(new))
+        });
         drop(moment);
         inner.say("Signed out");
         inner.tell();
-        self.leave(before, asking.is_some(), turn);
+        self.leave();
     }
 
-    /// Deletes what is left at Google and lets go of the permission. `cut_off` if this device was just signing in.
-    fn leave(&self, before: Saved, cut_off: bool, turn: u64) {
+    fn leave(&self) {
         let inner = self.inner.clone();
         self.inner.runtime.spawn(async move {
             let _turn = inner.turn.lock().await;
-            // Somebody was quicker and needs both. Whoever still waits to sign in again gets both anew.
-            if inner.signed_in() {
-                return;
-            }
-            timeout(LEAVE, inner.delete_own(before, cut_off)).await.ok();
-            if inner.moment().turns == turn {
-                inner.tokens.forget();
+            // Somebody was quicker and needs the entry.
+            if !inner.signed_in() && !inner.finish_leaving().await {
+                inner.wanted.notify_one();
             }
         });
     }
@@ -409,6 +422,10 @@ impl Inner {
 
     fn signed_in(&self) -> bool {
         self.saved.read().signed_in
+    }
+
+    fn leaving(&self) -> Option<Leaving> {
+        self.saved.read().leaving.clone()
     }
 
     fn knows(&self, id: &str) -> bool {
@@ -466,17 +483,42 @@ impl Inner {
         Ok(())
     }
 
+    /// Deletes what is left at Google and only then lets go of the permission. False if it has to be tried again.
+    /// To be called while this device is signed out.
+    async fn finish_leaving(&self) -> bool {
+        let Some(leaving) = self.leaving() else { return true };
+        let turns = self.moment().turns;
+        let done = timeout(LEAVE, self.delete_own(&leaving)).await.unwrap_or(Err(Problem::NoInternet));
+        let mut moment = self.moment();
+        // Without the permission there is nothing that this device could still do.
+        let over = matches!(done, Ok(()) | Err(Problem::Ended | Problem::Unavailable));
+        let told = moment.late != !over;
+        moment.late = !over;
+        if over {
+            self.saved.change(|saved| saved.leaving = None);
+            // Whoever waits to sign in again gets a new one.
+            if moment.turns == turns {
+                self.tokens.forget();
+            }
+        }
+        drop(moment);
+        if told {
+            self.say(if over { "Gone from the account" } else { "Still in the account, because Google does not answer" });
+            self.tell();
+        }
+        over
+    }
+
     /// Deletes the entry of this device in the account that it has left.
-    async fn delete_own(&self, before: Saved, cut_off: bool) -> Result<(), Problem> {
-        let mut own: Vec<_> = before.own.into_iter().collect();
-        if cut_off {
-            // Nobody has heard whether Google made the entry, and there may be two.
+    async fn delete_own(&self, leaving: &Leaving) -> Result<(), Problem> {
+        let mut own: Vec<_> = leaving.own.iter().cloned().collect();
+        if leaving.cut_off {
             let files = self.files().await?;
             own.extend(files.into_iter().filter(|file| file.device() == Some(self.me.id.as_str())).map(|file| file.id));
         }
         for own in own {
             let file = &own;
-            self.ask_as(before.email.as_deref(), |token| async move { self.web.delete(&token, file).await }).await?;
+            self.ask_as(leaving.email.as_deref(), |token| async move { self.web.delete(&token, file).await }).await?;
             // Google may still show it to somebody who signs in again at once.
             self.moment().gone.push(own);
         }
@@ -485,8 +527,13 @@ impl Inner {
 
     async fn enter(&self, ask: impl Future<Output = Result<(), Problem>>, turn: u64) {
         let _turn = self.turn.lock().await;
+        // The new permission takes the place of the old one, so this is the last chance.
+        self.finish_leaving().await;
         let done = match ask.await {
-            Ok(()) => self.join().await,
+            Ok(()) => {
+                self.saved.change(|saved| saved.leaving = None);
+                self.join().await
+            }
             Err(problem) => Err(problem),
         };
         let mut moment = self.moment();
@@ -500,7 +547,7 @@ impl Inner {
         drop(moment);
         if signed_in {
             self.wanted.notify_one();
-        } else {
+        } else if self.leaving().is_none() {
             self.tokens.forget();
         }
         self.say(if signed_in { "Signed in" } else { "Signing in did not work" });
@@ -614,18 +661,19 @@ impl Inner {
         Ok(())
     }
 
-    /// Forgets the account on this device, and returns what was known about it.
-    fn clear(&self, moment: &mut Moment, problem: Option<Problem>) -> Saved {
+    /// Forgets the account on this device. `leaving` says what is left to do at Google.
+    fn clear(&self, moment: &mut Moment, problem: Option<Problem>, leaving: impl FnOnce(Saved) -> Option<Leaving>) {
         moment.problem = problem;
+        moment.late = false;
         moment.newcomers.clear();
-        self.saved.change(std::mem::take)
+        self.saved.change(|saved| saved.leaving = leaving(std::mem::take(saved)));
     }
 
     /// One look at the list, with everything that can follow from it. False if it has to be tried again soon.
     async fn look_and_follow(&self) -> bool {
         let _turn = self.turn.lock().await;
         if !self.signed_in() {
-            return true;
+            return self.finish_leaving().await;
         }
         let problem = self.look().await.err();
         let mut moment = self.moment();
@@ -634,7 +682,7 @@ impl Inner {
             return true;
         }
         if let Some(Problem::Ended | Problem::Removed) = problem {
-            self.clear(&mut moment, problem);
+            self.clear(&mut moment, problem, |_| None);
             drop(moment);
             self.say(if problem == Some(Problem::Removed) { "This device was removed" } else { "Google ended the sign-in" });
             self.tokens.forget();
@@ -665,7 +713,7 @@ async fn keep_up(account: Arc<Inner>) {
     loop {
         // A phone does not need it while nobody looks, because nobody connects to a phone.
         let pause = if *seen.borrow_and_update() { SEEN } else if guard { UNSEEN } else { Duration::MAX };
-        let pause = if guard && failed > 0 { pause.min(SEEN * failed) } else { pause };
+        let pause = if (guard || account.leaving().is_some()) && failed > 0 { pause.min(SEEN * failed) } else { pause };
         let next = last.unwrap_or_else(Instant::now).checked_add(pause);
         let regular = async {
             match next {
