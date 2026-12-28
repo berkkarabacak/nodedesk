@@ -39,7 +39,7 @@ describe('This PC', () => {
   })
 
   it('says who is connected and can end it', async () => {
-    const { user, asked } = await show({ connected: 'phone' })
+    const { user, asked } = await show({ connected: ['phone'] })
     expect(here().getByText('My phone is connected to this PC')).toBeVisible()
     expect(here().getByText('It sees this screen and can use the pointer and the keyboard.')).toBeVisible()
     expect(rows()[1]).toBe('My phoneConnected to this PC now' + PHONE)
@@ -49,12 +49,34 @@ describe('This PC', () => {
   })
 
   it('says that programs hear the microphone of the device', async () => {
-    await show({ connected: 'phone', microphone: true })
+    await show({ connected: ['phone'], microphone: 'phone' })
     expect(screen.getByText('My phone is connected to this PC, its microphone is on')).toBeVisible()
   })
 
+  it('shows several devices and lets one of them go', async () => {
+    const { user, asked } = await show({ connected: ['phone', 'office'], microphone: 'phone' })
+    expect(here().getByText('My phone and Office PC are connected to this PC')).toBeVisible()
+    expect(here().getByText('Programs on this PC hear the microphone of My phone.')).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'End connection' })).toBeNull()
+    await user.click(button('Disconnect'))
+    expect(screen.getAllByRole('menuitem').map(line => line.textContent)).toEqual(['Disconnect My phone', 'Disconnect Office PC', 'Disconnect all'])
+    await user.click(screen.getByRole('menuitem', { name: 'Disconnect My phone' }))
+    expect(asked('remote_end')).toEqual([{ device: 'phone' }])
+    expect(await here().findByText('Office PC is connected to this PC')).toBeVisible()
+    expect(here().getByText('It sees this screen and can use the pointer and the keyboard.')).toBeVisible()
+  })
+
+  it('lets all devices go at once', async () => {
+    const { user, asked } = await show({ connected: ['phone', 'office', 'laptop'] })
+    expect(here().getByText('3 devices are connected to this PC')).toBeVisible()
+    await user.click(button('Disconnect'))
+    await user.click(screen.getByRole('menuitem', { name: 'Disconnect all' }))
+    expect(asked('remote_end')).toEqual([{ device: null }])
+    expect(await screen.findByText('Your devices can connect')).toBeVisible()
+  })
+
   it('has words even for a device that is not on the list any more', async () => {
-    await show({ connected: 'gone' })
+    await show({ connected: ['gone'] })
     expect(screen.getByText('A device is connected to this PC')).toBeVisible()
   })
 
@@ -87,7 +109,7 @@ describe('This PC', () => {
   })
 
   it('shows what went wrong in the words of the native half', async () => {
-    const { user, answers } = await show({ connected: 'phone' })
+    const { user, answers } = await show({ connected: ['phone'] })
     answers.remote_end = () => { throw 'NodeDesk is still starting. Try again in a moment.' }
     await user.click(button('End connection'))
     expect(await screen.findByText('NodeDesk is still starting. Try again in a moment.')).toBeVisible()
@@ -190,7 +212,7 @@ describe('This PC', () => {
   })
 
   it('does not lose the focus when the button that was pressed goes away', async () => {
-    const { user, offer } = await show({ lidSleeps: true, connected: 'phone' })
+    const { user, offer } = await show({ lidSleeps: true, connected: ['phone'] })
     const press = async (name: string) => {
       act(() => button(name).focus())
       await user.keyboard('{Enter}')
@@ -283,7 +305,7 @@ describe('The other devices', () => {
   it('keep their places while somebody looks at them', async () => {
     const { user, change } = await show()
     const [office, phone, ...rest] = usual.devices
-    await act(() => change({ connected: 'phone', devices: [phone, office, ...rest] }))
+    await act(() => change({ connected: ['phone'], devices: [phone, office, ...rest] }))
     expect(rows().slice(0, 2)).toEqual(['Office PCOnline' + BUTTONS, 'My phoneConnected to this PC now' + PHONE])
     await user.click(button('Settings'))
     await user.click(button('Back'))

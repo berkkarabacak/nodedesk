@@ -42,6 +42,8 @@ const pages = [
   ['home-many', 'pc=many&files=several', all],
   ['home-remembered', 'pc=remembered', [small]],
   ['home-connected', 'pc=speaking&files=many', [small, usual, larger]],
+  ['home-both', 'pc=both', [small, large, larger]],
+  ['home-crowd', 'pc=crowd&press=Disconnect', [small, usual, larger]],
   ['home-lid', 'pc=lid&update=ready', [small, larger]],
   ['home-offline', 'pc=offline', [small]],
   ['home-off', 'pc=off', [small]],

@@ -44,7 +44,7 @@ impl Place for Shelf {
     }
 
     fn alone(&self) -> bool {
-        self.host.status().connected.is_none()
+        self.host.status().connected.is_empty()
     }
 
     fn changed(&self) {}
@@ -293,7 +293,7 @@ async fn files_go_from_pc_to_pc_while_a_phone_watches_the_screen() {
     assert!(beside > 0);
     let left = seen.iter().find(|seen| matches!(seen, Seen::Event(e) if e["e"] == "link"));
     assert!(left.is_none(), "the phone stays connected: {left:?}");
-    assert_eq!(b.pc.host.status().connected, Some(phone.link.id()));
+    assert_eq!(b.pc.host.status().connected, [phone.link.id()]);
     phone.picture().await;
 
     let (sent, got) = (a.done(&out).await, b.done(&out).await);
@@ -408,14 +408,14 @@ async fn a_film_goes_on_when_connections_are_on_again() {
     let (a, b) = world.apps().await;
     let id = a.send(&b.id(), &[&world.film("film.mp4", SIZE)]);
     b.has(&id, 12 * MIB).await;
-    b.pc.host.allow(false).await;
+    b.pc.host.allow(false);
     later("it waits", || a.job(&id).filter(|job| job.why == Some(Wait::Off))).await;
     let waits = later("it waits there too", || b.job(&id).filter(|job| job.state == At::Waiting)).await;
     assert!(!b.landed().contains(&"film.mp4".into()), "only complete files get their name");
     sleep(Duration::from_secs(2)).await;
     assert_eq!(b.job(&id).map(|job| job.bytes), Some(waits.bytes), "nothing comes in while it is off");
 
-    b.pc.host.allow(true).await;
+    b.pc.host.allow(true);
     let begun = Instant::now();
     later("it goes on", || (a.says("go on with item 1, ") > 0).then_some(())).await;
     let after = begun.elapsed();
@@ -481,7 +481,7 @@ async fn whoever_signs_in_again_begins_with_nothing() {
     for (from, to, film) in &half {
         let id = from.send(&to.id(), &[film]);
         to.has(&id, 10 * MIB).await;
-        to.pc.host.allow(false).await;
+        to.pc.host.allow(false);
         later("it waits", || from.job(&id).filter(|job| job.why == Some(Wait::Off))).await;
         later("it waits there too", || to.job(&id).filter(|job| job.state == At::Waiting)).await;
         assert_eq!(to.landed(), ["NodeDesk unfinished", "done.txt"]);
@@ -496,8 +496,8 @@ async fn whoever_signs_in_again_begins_with_nothing() {
         later("no plan is left", || (!app.notes().iter().any(|name| name.ends_with(".list"))).then_some(())).await;
     }
     // Nothing of before comes back, and new files arrive.
-    a.pc.host.allow(true).await;
-    b.pc.host.allow(true).await;
+    a.pc.host.allow(true);
+    b.pc.host.allow(true);
     a.knows(&b.id()).await;
     b.knows(&a.id()).await;
     let new = world.film("new.txt", 2000);

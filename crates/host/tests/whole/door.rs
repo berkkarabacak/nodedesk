@@ -99,11 +99,11 @@ async fn the_door_for_files_opens_only_for_devices_that_may_come() {
     assert!(matches!(screen.hear().await, ToViewer::Welcome { door: true, .. }));
 
     assert_eq!(turned_away(&stranger.link, &pc).await, Some(End::Removed));
-    pc.host.allow(false).await;
+    pc.host.allow(false);
     assert_eq!(turned_away(&phone.link, &pc).await, Some(End::Off));
     assert_eq!(turned_away(&stranger.link, &pc).await, Some(End::Removed));
     assert_eq!(taker.count(), 0, "nobody was handed over");
-    pc.host.allow(true).await;
+    pc.host.allow(true);
     let there = { let _files = knock(&phone.link, &pc).await.unwrap(); taker.has(1).await };
     assert_eq!(there.id(), phone.link.id());
 
@@ -150,7 +150,7 @@ async fn ends_a_running_file(change: Change, why: End, limit: f32) {
     let doing = tokio::spawn(async move {
         match change {
             Change::Remove => account.remove(&id).await.unwrap(),
-            Change::Off => host.allow(false).await,
+            Change::Off => host.allow(false),
             Change::SignOut => account.sign_out(),
             Change::Stop => host.stop().await,
         }
@@ -163,7 +163,8 @@ async fn ends_a_running_file(change: Change, why: End, limit: f32) {
     let whole = timeout(SOON, doing).await.unwrap().unwrap();
     println!("{change:?}: the file ended after {took} s, all of it was over after {whole:?}");
     assert!(took < limit, "{change:?}: {took} s");
-    if matches!(change, Change::Off | Change::Stop) {
+    // Only whoever closes NodeDesk waits until all is over.
+    if change == Change::Stop {
         assert!(whole > Duration::from_secs(2), "the screen should have been slow: {whole:?}");
     }
     // What had arrived before may still be in the memory of the PC, and a slow one needs a moment to read that.
@@ -273,7 +274,7 @@ async fn the_pc_looks_again_before_it_lets_a_device_in() {
     // By now the PC waits for the first word of both.
     sleep(Duration::from_millis(500)).await;
     pc.account.remove(&tablet.link.id()).await.unwrap();
-    pc.host.allow(false).await;
+    pc.host.allow(false);
     for ((session, out, _), why) in [(&mut removed, End::Removed), (&mut off, End::Off)] {
         assert!(!session.over());
         out.send(&frame(&Post::Hello { version: post::VERSION, folders: true })).await.unwrap();
@@ -305,14 +306,14 @@ async fn whoever_sees_the_screen_does_not_notice_files() {
             assert_eq!(picture.id, last + 1, "one is missing");
             last = picture.id;
         }
-        assert_eq!(pc.host.status().connected.as_ref(), Some(&id));
+        assert_eq!(pc.host.status().connected, std::slice::from_ref(&id));
     }
     assert_eq!(kept[0].refused().await, Some(End::Replaced));
     // To Windows and to the start page it is still the same one visit.
     assert_eq!(pc.pretend.awake.lock().unwrap().len(), visits);
 
     let pouring = pour(&kept[1].session);
-    pc.host.end_session().await;
+    pc.host.end_session(None).await;
     assert_eq!(phone.link("ended").await.as_deref(), Some("endedThere"));
     taker.moves().await;
     assert!(!kept[1].session.over() && !kept[2].session.over());

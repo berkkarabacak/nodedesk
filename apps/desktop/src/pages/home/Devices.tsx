@@ -56,7 +56,7 @@ export function Devices({ remote: { devices, connected, asking }, offline, find,
           return (
             <Card
               key={one.id} device={one} held={held} big={devices.length < 3} open={open.includes(one.id)}
-              around={{ ...files, connected: one.id === connected, added: added.includes(one), asking, offline }}
+              around={{ ...files, connected: connected.includes(one.id), added: added.includes(one), asking, offline }}
               onOpen={() => onOpen(one)} onSend={() => move.send(one)} onWhy={() => onWhy(one.id)}
               onRename={() => setQuestion({ id: one.id, remove: false })} onRemove={() => setQuestion({ id: one.id, remove: true })}
             />

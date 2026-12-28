@@ -27,12 +27,12 @@ export const tablet: Device = { id: 'tablet', name: 'Kitchen tablet', platform: 
 const signedIn: Account = { state: 'in', email: 'ann@example.com', problem: null }
 
 export const usual: Remote = {
-  name: 'Desk PC', access: true, online: true, account: signedIn, devices: [office, phone, living, laptop], asking: false, connected: null,
-  microphone: false, keepAwake: true, startWithWindows: true, lidSleeps: false,
+  name: 'Desk PC', access: true, online: true, account: signedIn, devices: [office, phone, living, laptop], asking: false, connected: [],
+  microphone: null, keepAwake: true, startWithWindows: true, lidSleeps: false,
 }
 /** Nobody is signed in on this PC. */
 export const out = (problem: Problem | null = null): Partial<Remote> =>
-  ({ account: { state: 'out', email: null, problem }, devices: [], asking: false, connected: null, microphone: false })
+  ({ account: { state: 'out', email: null, problem }, devices: [], asking: false, connected: [], microphone: null })
 
 const models: Record<Maker, { id: string; name: string }[]> = {
   anthropic: [
@@ -76,9 +76,11 @@ const states: Record<string, Partial<Remote>> = {
   remembered: { asking: true, devices: usual.devices.map(device => ({ ...device, here: null })) },
   offline: { online: false },
   off: { access: false },
-  connected: { connected: 'phone' },
-  visited: { connected: 'office' },
-  speaking: { connected: 'phone', microphone: true },
+  connected: { connected: ['phone'] },
+  visited: { connected: ['office'] },
+  speaking: { connected: ['phone'], microphone: 'phone' },
+  both: { connected: ['phone', 'office'] },
+  crowd: { connected: ['phone', 'office', 'laptop'], microphone: 'phone' },
   lid: { lidSleeps: true },
 }
 
@@ -88,7 +90,8 @@ const later: Record<string, (remote: Remote) => Partial<Remote>> = {
   'added-pc': ({ devices }) => ({ devices: [...devices, { ...office, id: 'studio', name: 'Studio' }] }),
   offline: ({ devices }) => ({ devices: devices.map(device => (device.here ? { ...device, ...says('no') } : device)) }),
   gone: ({ devices }) => ({ devices: devices.slice(1) }),
-  connected: () => ({ connected: 'phone' }),
+  connected: () => ({ connected: ['phone'] }),
+  second: ({ connected }) => ({ connected: [...connected, 'office'] }),
   removed: () => out('removed'),
 }
 
@@ -167,7 +170,7 @@ const ends: Record<string, PostPast> = {
 }
 
 export type Args = Want & {
-  tab: number; to: string; folder: boolean; patch: Partial<Choices>
+  tab: number; to: string; device: string | null; folder: boolean; patch: Partial<Choices>
   id: string; name: string; pc: string | null; on: boolean; keepAwake: boolean; startWithWindows: boolean
   key: string; model: string; maker: Maker; paths: string[]; offer: number; job: Job; message: ToHost; events: Channel<RemoteEvent>; media: Channel<ArrayBuffer>
 }
@@ -264,8 +267,11 @@ export function pretend(remote = usual, connect?: (args: Args) => Other, signing
     update_status: () => update,
     update_install: () => offer({ ...update, state: 'installing' }),
     remote_status: () => remote,
-    remote_access: ({ on }) => change({ access: on, connected: null, microphone: false }),
-    remote_end: () => change({ connected: null, microphone: false }),
+    remote_access: ({ on }) => change({ access: on, connected: [], microphone: null }),
+    remote_end({ device }) {
+      const connected = device ? remote.connected.filter(id => id !== device) : []
+      return change({ connected, microphone: connected.find(id => id === remote.microphone) ?? null })
+    },
     remote_settings: ({ keepAwake, startWithWindows }) => change({ keepAwake, startWithWindows }),
     remote_lid: () => change({ lidSleeps: false }),
     account_sign_in() {

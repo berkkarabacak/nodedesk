@@ -56,11 +56,9 @@ pub struct Status {
 }
 
 impl Status {
-    /// The name of the device that is connected now.
-    pub fn guest(&self) -> Option<&str> {
-        let id = self.host.connected.as_ref()?;
-        let other = self.devices.iter().find(|other| other.device.id == *id);
-        Some(other.map_or("A device", |other| &other.device.name))
+    /// What the person calls a device that is connected now. It may have been removed a moment ago.
+    pub fn guest(&self, id: &str) -> &str {
+        self.devices.iter().find(|other| other.device.id == id).map_or("A device", |other| &other.device.name)
     }
 }
 
@@ -72,8 +70,8 @@ fn sender(devices: &[Device], id: &str) -> String {
 /// The goodbye to a device takes a moment, but it can do nothing here any more.
 fn settled(mut host: nodedesk_host::Status, account: &Account) -> nodedesk_host::Status {
     if !host.access || account.state != Signed::In {
-        host.connected = None;
-        host.microphone = false;
+        host.connected.clear();
+        host.microphone = None;
     }
     host
 }
@@ -186,15 +184,13 @@ fn tell(app: &AppHandle, inbox: Receiver<Option<nodedesk_host::Status>>) {
         if let Ok(files) = remote.files() {
             reach.wakes(&status, |device| files.there(device));
         }
-        let begins = visits.begins(status.host.connected.as_deref(), Instant::now());
-        if let Some(guest) = status.guest().filter(|_| begins) {
-            let title = format!("{guest} connected to this PC");
+        for id in visits.begin(&status.host.connected, Instant::now()) {
+            let title = format!("{} connected to this PC", status.guest(id));
             toast::show(app, &title, "It can see and control this PC until it leaves.");
         }
-        let speaks = visits.speaks(status.host.microphone);
-        if let Some(guest) = status.guest().filter(|_| speaks) {
+        if let Some(id) = status.host.microphone.as_deref().filter(|id| visits.speaks(id)) {
             let text = "Programs on this PC hear it in place of the PC's own microphone.";
-            toast::show(app, &format!("The microphone of {guest} is on"), text);
+            toast::show(app, &format!("The microphone of {} is on", status.guest(id)), text);
         }
         for device in member.account.newcomers() {
             let title = format!("{} was added to your devices", device.name);
@@ -251,36 +247,35 @@ impl Reach {
 
 /// Remembers who was here, so that a short break is not announced as a new visit.
 #[derive(Default)]
-struct Visits {
-    now: Option<Visit>,
-    left: Option<(Visit, Instant)>,
-}
+struct Visits(HashMap<String, Visit>);
 
+#[derive(Default)]
 struct Visit {
-    id: String,
+    /// Since when the device is not here any more.
+    left: Option<Instant>,
     /// The person knows already that programs hear this device.
     heard: bool,
 }
 
 impl Visits {
-    fn begins(&mut self, connected: Option<&str>, at: Instant) -> bool {
-        if self.now.as_ref().map(|visit| visit.id.as_str()) == connected {
-            return false;
-        }
-        if let Some(before) = self.now.take() {
-            self.left = Some((before, at));
-        }
-        let Some(id) = connected else { return false };
-        let back = self.left.take_if(|(visit, left)| visit.id == id && at.saturating_duration_since(*left) < SHORT_BREAK);
-        let begins = back.is_none();
-        self.now = Some(back.map_or_else(|| Visit { id: id.into(), heard: false }, |(visit, _)| visit));
-        begins
+    /// Whose visit has just begun.
+    fn begin<'a>(&mut self, connected: &'a [String], at: Instant) -> Vec<&'a str> {
+        self.0.retain(|id, visit| {
+            if !connected.contains(id) {
+                return at.saturating_duration_since(*visit.left.get_or_insert(at)) < SHORT_BREAK;
+            }
+            visit.left.take().is_none_or(|left| at.saturating_duration_since(left) < SHORT_BREAK)
+        });
+        let fresh = connected.iter().filter(|id| !self.0.contains_key(*id));
+        let fresh: Vec<_> = fresh.map(String::as_str).collect();
+        self.0.extend(fresh.iter().map(|id| ((*id).into(), Visit::default())));
+        fresh
     }
 
-    /// Whether to say that programs hear the device. The microphone goes off and on again with every pause of the
+    /// Whether to say that programs hear this device. The microphone goes off and on again with every pause of the
     /// phone, so this is true only once in a visit.
-    fn speaks(&mut self, microphone: bool) -> bool {
-        self.now.as_mut().is_some_and(|visit| microphone && !std::mem::replace(&mut visit.heard, true))
+    fn speaks(&mut self, id: &str) -> bool {
+        self.0.get_mut(id).is_some_and(|visit| !std::mem::replace(&mut visit.heard, true))
     }
 }
 
@@ -418,7 +413,7 @@ impl Remote {
                 let kept: Kept = serde_json::from_slice(&file).unwrap_or_default();
                 // Nobody knows yet whether there is a connection to the internet.
                 let (name, access) = (account.name(), kept.access);
-                let host = nodedesk_host::Status { name, access, online: true, connected: None, microphone: false };
+                let host = nodedesk_host::Status { name, access, online: true, connected: vec![], microphone: None };
                 (host, Overview::of(account, memory), kept.awake)
             }
         };
@@ -442,7 +437,7 @@ impl Remote {
     pub fn in_use(&self) -> bool {
         let signing_in = self.member.get().is_some_and(|member| member.account.status().state == Signed::Opening);
         let connected = self.engine.get().is_some_and(|engine| {
-            engine.host.status().connected.is_some() || engine.viewer.any_connected_or_trying()
+            !engine.host.status().connected.is_empty() || engine.viewer.any_connected_or_trying()
         });
         signing_in || connected
     }
@@ -472,8 +467,9 @@ impl Remote {
     }
 
     /// Shows the change at once and not only after the goodbye to a device.
-    async fn allow(&self, host: &Host, on: bool) {
-        tokio::join!(host.allow(on), async { self.refresh() });
+    fn allow(&self, host: &Host, on: bool) {
+        host.allow(on);
+        self.refresh();
     }
 
     pub fn switch_access(&self) {
@@ -481,7 +477,7 @@ impl Remote {
         tauri::async_runtime::spawn(async move {
             let remote = app.state::<Self>();
             if let Some(engine) = remote.engine.get() {
-                remote.allow(&engine.host, !engine.host.status().access).await;
+                remote.allow(&engine.host, !engine.host.status().access);
             }
             // The click has already changed the check mark, whether it worked or not.
             remote.refresh();
@@ -684,13 +680,13 @@ pub async fn device_cancel(remote: State<'_, Remote>) -> Answer {
 
 #[tauri::command]
 pub async fn remote_access(remote: State<'_, Remote>, on: bool) -> Answer {
-    remote.allow(&remote.engine()?.host, on).await;
+    remote.allow(&remote.engine()?.host, on);
     Ok(())
 }
 
 #[tauri::command]
-pub async fn remote_end(remote: State<'_, Remote>) -> Answer {
-    remote.engine()?.host.end_session().await;
+pub async fn remote_end(remote: State<'_, Remote>, device: Option<String>) -> Answer {
+    remote.engine()?.host.end_session(device.as_deref()).await;
     Ok(())
 }
 
@@ -802,8 +798,8 @@ pub mod tests {
                 name: "Desk".into(),
                 access: true,
                 online: true,
-                connected: Some("b".into()),
-                microphone: true,
+                connected: vec!["b".into()],
+                microphone: Some("b".into()),
             },
             account: Account { state: Signed::In, email: Some("ann@example.com".into()), problem: None },
             devices: vec![
@@ -835,7 +831,7 @@ pub mod tests {
                     },
                 ],
                 "asking": true,
-                "connected": "b", "microphone": true,
+                "connected": ["b"], "microphone": "b",
                 "keepAwake": true, "startWithWindows": false, "lidSleeps": true,
             })
         );
@@ -844,11 +840,9 @@ pub mod tests {
     #[test]
     fn the_connected_device_has_a_name_even_after_it_was_removed() {
         let mut now = status();
-        assert_eq!(now.guest(), Some("My phone"));
+        assert_eq!(now.guest("b"), "My phone");
         now.devices.clear();
-        assert_eq!(now.guest(), Some("A device"));
-        now.host.connected = None;
-        assert_eq!(now.guest(), None);
+        assert_eq!(now.guest("b"), "A device");
     }
 
     #[test]
@@ -860,10 +854,10 @@ pub mod tests {
             told.sort();
             told
         };
-        now.host.connected = None;
+        now.host.connected.clear();
         assert_eq!(wakes(&now), [None, Some("c".into())], "this PC has just come online");
         assert!(wakes(&now).is_empty(), "nothing is different");
-        now.host.connected = Some("b".into());
+        now.host.connected = vec!["b".into()];
         assert_eq!(wakes(&now), [Some("b".into())]);
         for here in [Some(Here::Off), Some(Here::No), None] {
             now.devices[0].here = here;
@@ -887,13 +881,13 @@ pub mod tests {
     #[test]
     fn nobody_is_connected_while_connections_are_off_or_this_pc_is_signed_out() {
         let Status { mut host, mut account, .. } = status();
-        assert!(settled(host.clone(), &account).connected.is_some());
+        assert_eq!(settled(host.clone(), &account).connected, ["b"]);
         account.state = Signed::Out;
         let out = settled(host.clone(), &account);
-        assert_eq!((out.connected, out.microphone), (None, false));
+        assert_eq!((out.connected, out.microphone), (vec![], None));
         account.state = Signed::In;
         host.access = false;
-        assert_eq!(settled(host, &account).connected, None);
+        assert!(settled(host, &account).connected.is_empty());
     }
 
     #[test]
@@ -906,45 +900,54 @@ pub mod tests {
         assert!(without_length(&[1, 2]).is_empty());
     }
 
+    /// What the person hears: whose visit begins, and whether they are told about the microphone.
+    fn visits() -> impl FnMut(&str, Option<&str>, u64) -> (String, bool) {
+        let (mut visits, start) = (Visits::default(), Instant::now());
+        move |connected, microphone, seconds| {
+            let connected: Vec<_> = connected.chars().map(String::from).collect();
+            let begun = visits.begin(&connected, start + Duration::from_secs(seconds)).concat();
+            (begun, microphone.is_some_and(|id| visits.speaks(id)))
+        }
+    }
+
     #[test]
     fn a_visit_is_announced_once() {
-        let (mut visits, start) = (Visits::default(), Instant::now());
-        let at = |seconds| start + Duration::from_secs(seconds);
-        assert!(!visits.begins(None, at(0)));
-        assert!(visits.begins(Some("a"), at(1)));
-        assert!(!visits.begins(Some("a"), at(2)));
-        assert!(!visits.begins(None, at(100)));
-        assert!(!visits.begins(Some("a"), at(110)), "a short break");
-        assert!(visits.begins(Some("b"), at(120)), "somebody else");
-        assert!(!visits.begins(None, at(130)));
-        assert!(visits.begins(Some("b"), at(190)), "a new visit");
+        let mut now = visits();
+        let mut begins = |connected, seconds| now(connected, None, seconds).0;
+        assert_eq!(begins("", 0), "");
+        assert_eq!(begins("a", 1), "a");
+        assert_eq!(begins("a", 2), "");
+        assert_eq!(begins("", 100), "");
+        assert_eq!(begins("a", 110), "", "a short break");
+        assert_eq!(begins("ab", 120), "b", "a second one");
+        assert_eq!(begins("b", 125), "");
+        assert_eq!(begins("ba", 130), "", "a short break beside another one");
+        assert_eq!(begins("a", 135), "");
+        assert_eq!(begins("a", 170), "");
+        assert_eq!(begins("abc", 200), "bc", "a new visit, and somebody new");
+        assert_eq!(begins("", 210), "");
+        assert_eq!(begins("a", 300), "a", "nothing was heard in between");
     }
 
     #[test]
     fn the_microphone_is_announced_once_in_a_visit() {
-        let (mut visits, start) = (Visits::default(), Instant::now());
-        let mut now = |connected, microphone, seconds| {
-            let begins = visits.begins(connected, start + Duration::from_secs(seconds));
-            (begins, visits.speaks(microphone))
-        };
-        assert_eq!(now(None, false, 0), (false, false));
-        assert_eq!(now(Some("a"), false, 1), (true, false));
-        assert_eq!(now(Some("a"), true, 2), (false, true));
-        assert_eq!(now(Some("a"), true, 3), (false, false), "nothing changed");
-        assert_eq!(now(Some("a"), false, 100), (false, false), "the phone is in a pocket");
-        assert_eq!(now(Some("a"), true, 900), (false, false), "and out of it again");
-        assert_eq!(now(None, false, 1000), (false, false), "the network is gone for a moment");
-        assert_eq!(now(Some("a"), false, 1010), (false, false));
-        assert_eq!(now(Some("a"), true, 1011), (false, false));
-        assert_eq!(now(None, false, 1020), (false, false));
-        assert_eq!(now(Some("a"), true, 1030), (false, false), "a second time");
-        assert_eq!(now(Some("b"), true, 1100), (true, true), "somebody else");
-        assert_eq!(now(None, true, 1200), (false, false), "nobody");
-        assert_eq!(now(Some("b"), true, 1260), (true, true), "a new visit");
-        assert_eq!(now(None, false, 1270), (false, false));
-        assert_eq!(now(Some("c"), false, 1280), (true, false), "a visit without a microphone");
-        assert_eq!(now(None, false, 1290), (false, false));
-        assert_eq!(now(Some("c"), true, 1300), (false, true), "which comes after a break");
+        let mut now = visits();
+        let of = |begun: &str, speaks| (begun.to_string(), speaks);
+        let a = Some("a");
+        assert_eq!(now("", None, 0), of("", false));
+        assert_eq!(now("a", None, 1), of("a", false));
+        assert_eq!(now("a", a, 2), of("", true));
+        assert_eq!(now("a", a, 3), of("", false), "nothing changed");
+        assert_eq!(now("a", None, 100), of("", false), "the phone is in a pocket");
+        assert_eq!(now("a", a, 900), of("", false), "and out of it again");
+        assert_eq!(now("", None, 1000), of("", false), "the network is gone for a moment");
+        assert_eq!(now("a", None, 1010), of("", false));
+        assert_eq!(now("a", a, 1011), of("", false));
+        assert_eq!(now("ab", a, 1020), of("b", false), "somebody else comes");
+        assert_eq!(now("ab", Some("b"), 1030), of("", true), "and speaks");
+        assert_eq!(now("ab", a, 1040), of("", false), "the first one again");
+        assert_eq!(now("b", None, 1050), of("", false));
+        assert_eq!(now("ba", a, 1200), of("a", true), "a new visit");
     }
 
     #[test]

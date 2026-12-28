@@ -11,13 +11,15 @@
 //! apart. `{"send":"<path>"}` sends a file, and `{"save":<number>}` saves what the PC offers
 //! in `<folder>/downloads`. `{"speak":"<path>"}` turns the microphone on and says what is in this WAV file, with
 //! one channel and 16 bits, and `{"wait":<seconds>}` waits. `folder` keeps the key, so that it is the same device after a restart.
+//! `--name <name>` is what the others call this device. With `--blind` it is connected but wants neither pictures nor
+//! sound, so the PC does not read its screen. Good for trying several devices on a PC with a real screen.
 
 mod shared;
 
 use nodedesk_viewer::{Memory, Stage, Viewer, Want};
 use nodedesk_wire::files::{Landing, Source, Target};
-use nodedesk_wire::{Picture, SoundFormat, SoundPacket};
-use shared::{enter, Fallible};
+use nodedesk_wire::{Picture, SoundFormat, SoundPacket, ToHost};
+use shared::{enter, take, Fallible};
 use std::fs::File;
 use std::io::Write;
 use std::path::PathBuf;
@@ -108,7 +110,9 @@ async fn speak(viewer: &Viewer, wav: &[u8]) -> Fallible<()> {
 async fn main() -> Fallible<()> {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     let folder = PathBuf::from(args.first().ok_or("give a folder")?);
-    let (link, account) = enter(&mut args, &folder, "Console", "android").await?;
+    let name = take(&mut args, "--name").unwrap_or("Console".into());
+    let blind = args.iter().position(|arg| arg == "--blind").map(|at| args.remove(at)).is_some();
+    let (link, account) = enter(&mut args, &folder, &name, "android").await?;
     let [_, watch, seconds, video, messages @ ..] = &args[..] else { return Err("give a time and a file".into()) };
     if watch != "watch" {
         return Err("say watch".into());
@@ -129,8 +133,12 @@ async fn main() -> Fallible<()> {
         // It may have signed in since the last time.
         timeout(Duration::from_secs(5), changes.changed()).await.map_err(|_| "this person has no PC")??;
     };
-    viewer.connect(&pc, Want { width: 2712, height: 2712, fps: 60, sound: true });
-    while keep.pictures.lock().unwrap().is_empty() && begun.elapsed().as_secs_f32() < seconds {
+    viewer.connect(&pc, Want { width: 2712, height: 2712, fps: 60, sound: !blind });
+    if blind {
+        // Known before the first greeting, because it takes longer to find the PC.
+        viewer.send(ToHost::Pause { on: true });
+    }
+    while !blind && keep.pictures.lock().unwrap().is_empty() && begun.elapsed().as_secs_f32() < seconds {
         sleep(Duration::from_millis(20)).await;
     }
     for message in messages {

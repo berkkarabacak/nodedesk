@@ -42,7 +42,7 @@ async fn two_pcs_are_open_and_the_one_behind_costs_nothing() {
     let mut second = first.beside(&two);
     second.picture().await;
     for pc in [&one, &two] {
-        assert_eq!(pc.host.status().connected, Some(first.link.id()), "both stay connected");
+        assert_eq!(pc.host.status().connected, [first.link.id()], "both stay connected");
     }
     assert_eq!(first.there(), ids([&one, &two]));
 
@@ -74,7 +74,7 @@ async fn two_pcs_are_open_and_the_one_behind_costs_nothing() {
     // Closing one does not touch the other.
     first.viewer.disconnect();
     assert_eq!(first.link("ended").await.as_deref(), Some("closed"));
-    until("nobody at the first PC", || one.host.status().connected.is_none().then_some(())).await;
+    until("nobody at the first PC", || one.host.status().connected.is_empty().then_some(())).await;
     second.viewer.send(ToHost::Pause { on: false });
     second.picture().await;
     assert!(!first.viewer.connected_or_trying() && first.viewer.any_connected_or_trying());

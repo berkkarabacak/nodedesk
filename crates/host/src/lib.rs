@@ -1,7 +1,7 @@
 //! Lets the other devices of the account see and control this PC.
 //!
-//! [`Host`] decides who gets in, one device at a time. Everything about the PC
-//! itself is behind [`desk::Desk`].
+//! [`Host`] decides who gets in. Several devices can see the screen at the same time, each with pictures, pointer and
+//! keyboard of its own. Everything about the PC itself is behind [`desk::Desk`].
 
 mod delay;
 pub mod desk;
@@ -23,14 +23,15 @@ use nodedesk_link::{Knock, Link, Reader, Session, Writer};
 use nodedesk_wire::End;
 use serde::Serialize;
 use settings::Settings;
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
+use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 use tokio::sync::{oneshot, watch, Semaphore};
 use tokio::task::JoinHandle;
 use tokio::time::{sleep, timeout};
+use voice::Floor;
 
 /// So many may be on their way to the door at the same time. When more come,
 /// the first of them have to give up.
@@ -39,7 +40,9 @@ const CROWD: usize = 500;
 const STRANGERS: usize = 8;
 /// How long one of them waits for an answer if it only asks. It gives up after six seconds.
 const ANSWER: Duration = Duration::from_secs(4);
-/// So many devices may bring files at the same time.
+/// So many devices may see the screen at the same time.
+const GUESTS: usize = 8;
+/// So many may bring files.
 const POSTS: usize = 8;
 
 /// Everything a window needs to show.
@@ -52,10 +55,10 @@ pub struct Status {
     pub access: bool,
     /// This PC can be reached from the internet.
     pub online: bool,
-    /// The device that is connected now.
-    pub connected: Option<String>,
-    /// The programs on this PC hear the microphone of that device in place of the own one.
-    pub microphone: bool,
+    /// The devices that see the screen now, in the order in which they came.
+    pub connected: Vec<String>,
+    /// The programs on this PC hear the microphone of this one of them in place of the own one.
+    pub microphone: Option<String>,
 }
 
 /// Writes one line into the log file. Lines never contain addresses, keys, text or names.
@@ -72,7 +75,10 @@ impl Log {
     }
 }
 
-struct Current {
+/// A device that sees the screen.
+struct Guest {
+    /// No other connection had it. A device that comes back is another guest.
+    number: u64,
     device: String,
     session: Session,
     task: JoinHandle<()>,
@@ -80,7 +86,7 @@ struct Current {
 
 type Take = Arc<dyn Fn(Session, Writer, Reader) + Send + Sync>;
 
-/// The connections for files. They have nothing to do with the one that sees the screen.
+/// The connections for files. They have nothing to do with those that see the screen.
 #[derive(Default)]
 struct Posts {
     /// Whoever takes care of them. `None`: NodeDesk is starting or closing.
@@ -105,19 +111,23 @@ struct Inner {
     log: Log,
     helper: Helper,
     settings: Settings,
-    connected: Mutex<Option<String>>,
-    microphone: AtomicBool,
-    /// The last connection of this device was ended here, so it must be asked for again.
-    sent_away: Mutex<Option<String>>,
+    /// Everybody who is served. Each task takes its guest off the list when it is over.
+    guests: Mutex<Vec<Guest>>,
+    /// Held by whoever comes in. The connection before of the same device has to be over first.
+    entry: tokio::sync::Mutex<()>,
+    /// Counts the guests.
+    count: AtomicU64,
+    /// Which of them the programs hear.
+    floor: Floor,
+    /// The last connections of these devices were ended here, so they must be asked for again.
+    sent_away: Mutex<HashSet<String>>,
     /// The places for devices that are not in the list.
     strangers: Semaphore,
     online: Mutex<bool>,
     changed: Box<dyn Fn(Status) + Send + Sync>,
-    current: tokio::sync::Mutex<Option<Current>>,
+    /// Held while something is told, so that the newest is also the last to be heard.
+    telling: Mutex<()>,
     posts: Mutex<Posts>,
-    /// Counts the connections, so that one that takes long to end does not
-    /// undo what the next one did.
-    turn: AtomicU64,
 }
 
 /// Cheap to clone.
@@ -141,7 +151,7 @@ impl Host {
         log: Log,
         changed: impl Fn(Status) + Send + Sync + 'static,
     ) -> Self {
-        let (changes, news) = (account.changes(), account.changes());
+        let changes = account.changes();
         let lines = log.clone();
         let host = Self(Arc::new(Inner {
             link,
@@ -150,41 +160,56 @@ impl Host {
             log,
             helper: Helper::start(move |line| lines.say(line)),
             settings: Settings::open(&folder.join("devices.json")),
-            connected: Mutex::new(None),
-            microphone: AtomicBool::new(false),
-            sent_away: Mutex::new(None),
+            guests: Mutex::default(),
+            entry: tokio::sync::Mutex::default(),
+            count: AtomicU64::new(0),
+            floor: Floor::default(),
+            sent_away: Mutex::default(),
             strangers: Semaphore::new(STRANGERS),
             online: Mutex::new(false),
             changed: Box::new(changed),
-            current: tokio::sync::Mutex::new(None),
+            telling: Mutex::default(),
             posts: Mutex::default(),
-            turn: AtomicU64::new(0),
         }));
         tokio::spawn(host.clone().doors());
         tokio::spawn(host.clone().follow(changes));
-        tokio::spawn(host.clone().follow_posts(news));
         tokio::spawn(host.clone().weather());
         host
     }
 
     pub fn status(&self) -> Status {
+        let connected: Vec<_> = {
+            let guests = hold(&self.0.guests);
+            guests.iter().filter(|guest| !guest.session.over()).map(|guest| guest.device.clone()).collect()
+        };
         Status {
             name: self.0.account.name(),
             access: self.0.settings.access(),
             online: *hold(&self.0.online),
-            connected: hold(&self.0.connected).clone(),
-            microphone: self.0.microphone.load(Relaxed),
+            microphone: self.0.floor.heard().filter(|device| connected.contains(device)),
+            connected,
         }
     }
 
     fn tell(&self) {
+        let _turn = hold(&self.0.telling);
         (self.0.changed)(self.status());
     }
 
-    /// Turns connections to this PC on or off. Off ends the running one.
-    pub async fn allow(&self, on: bool) {
+    /// Keeps this PC on as long as somebody is here, and tells who that is.
+    fn count(&self) {
+        {
+            let _turn = hold(&self.0.telling);
+            let here = !hold(&self.0.guests).is_empty();
+            self.0.desk.awake(self.0.settings.awake(), here);
+        }
+        self.tell();
+    }
+
+    /// Turns connections to this PC on or off. Off ends the running ones.
+    pub fn allow(&self, on: bool) {
         self.0.settings.allow(on);
-        self.check().await;
+        self.check();
         self.tell();
     }
 
@@ -200,10 +225,31 @@ impl Host {
         self.0.desk.busy(on);
     }
 
-    /// Ends the connection that sees the screen. The device may connect again, but not by itself. Its files go on.
-    pub async fn end_session(&self) {
-        *hold(&self.0.sent_away) = hold(&self.0.connected).clone();
-        self.end(End::EndedThere).await;
+    /// Ends the connection of this device that sees the screen, or of all. They may connect again, but not by
+    /// themselves. Their files go on.
+    pub async fn end_session(&self, device: Option<&str>) {
+        let leaving = self.say_goodbye(End::EndedThere, |guest| device.is_none_or(|device| guest.device == device));
+        let _entry = self.0.entry.lock().await;
+        finish(self.take_out(|guest| leaving.contains(&guest.number)), End::EndedThere).await;
+    }
+
+    /// Ends the connections of these guests without waiting for anything, and says who they were.
+    fn say_goodbye(&self, why: End, which: impl Fn(&Guest) -> bool) -> Vec<u64> {
+        let guests = hold(&self.0.guests);
+        let leaving = guests.iter().filter(|guest| which(guest));
+        let gone = |guest: &Guest| {
+            if why == End::EndedThere {
+                hold(&self.0.sent_away).insert(guest.device.clone());
+            }
+            guest.session.end(why);
+            guest.number
+        };
+        leaving.map(gone).collect()
+    }
+
+    /// Takes these guests off the list. Whoever does that has to end them.
+    fn take_out(&self, which: impl Fn(&Guest) -> bool) -> Vec<Guest> {
+        hold(&self.0.guests).extract_if(.., |guest| which(guest)).collect()
     }
 
     /// Says goodbye before NodeDesk closes.
@@ -219,18 +265,14 @@ impl Host {
             }
             sleep(Duration::from_millis(50)).await;
         }
-        self.end(End::Closing).await;
+        self.say_goodbye(End::Closing, |_| true);
+        // Whoever is just coming in would stay otherwise.
+        let _entry = self.0.entry.lock().await;
+        finish(self.take_out(|_| true), End::Closing).await;
     }
 
-    async fn end(&self, why: End) {
-        let mut current = self.0.current.lock().await;
-        if let Some(old) = current.take() {
-            finish(old, why).await;
-        }
-    }
-
-    /// Ends every connection for files whose device must not be here any more.
-    fn check_posts(&self) {
+    /// Ends the running connections whose devices must not be here any more. Waits for nothing.
+    fn check(&self) {
         hold(&self.0.posts).open.retain(|(device, session)| match self.objection(device) {
             Some(why) => {
                 session.end(why);
@@ -238,16 +280,10 @@ impl Host {
             }
             None => !session.over(),
         });
-    }
-
-    /// Ends the running connections if their devices must not be here any more.
-    async fn check(&self) {
-        // The end of a connection with a screen can take seconds, and no file may go on for so long.
-        self.check_posts();
-        let mut current = self.0.current.lock().await;
-        let Some(why) = current.as_ref().and_then(|c| self.objection(&c.device)) else { return };
-        if let Some(old) = current.take() {
-            finish(old, why).await;
+        for guest in hold(&self.0.guests).iter().filter(|guest| !guest.session.over()) {
+            if let Some(why) = self.objection(&guest.device) {
+                guest.session.end(why);
+            }
         }
     }
 
@@ -257,15 +293,8 @@ impl Host {
             if self.0.account.status().state != State::In {
                 self.0.helper.forget();
             }
-            self.check().await;
+            self.check();
             self.tell();
-        }
-    }
-
-    /// The same for files. [`Self::follow`] may still wait for the end of a screen when the next device is removed.
-    async fn follow_posts(self, mut changes: watch::Receiver<()>) {
-        while changes.changed().await.is_ok() {
-            self.check_posts();
         }
     }
 
@@ -278,7 +307,7 @@ impl Host {
                 self.0.log.say("The settings cannot be saved");
             } else if before && !unsaved {
                 // Perhaps they could be read only now.
-                self.check().await;
+                self.check();
                 self.keep_awake(self.keeps_awake());
             }
             let online = self.0.link.has_internet();
@@ -349,14 +378,20 @@ impl Host {
     }
 
     /// Why a device that nobody asked to come back must stay outside, if there is a reason.
-    fn unasked(&self, device: &str, running: Option<&str>) -> Option<End> {
-        if hold(&self.0.sent_away).as_deref() == Some(device) {
+    fn unasked(&self, device: &str) -> Option<End> {
+        if hold(&self.0.sent_away).contains(device) {
             Some(End::EndedThere)
-        } else if running.is_some_and(|other| other != device) {
+        } else if self.others(device).len() >= GUESTS {
             Some(End::Replaced)
         } else {
             None
         }
+    }
+
+    /// The numbers of all guests but this device. The one that is here for the longest time comes first.
+    fn others(&self, device: &str) -> Vec<u64> {
+        let guests = hold(&self.0.guests);
+        guests.iter().filter(|guest| guest.device != device && !guest.session.over()).map(|guest| guest.number).collect()
     }
 
     async fn answer(self, knock: Knock) {
@@ -386,53 +421,51 @@ impl Host {
             Ok(hello) => hello,
             Err(why) => return session.end(why),
         };
-        let mut current = self.0.current.lock().await;
-        // Things may have changed while it waited for its turn.
-        let mut objection = self.objection(&device);
-        if hello.again {
-            let running = current.as_ref().filter(|c| !c.session.over()).map(|c| c.device.as_str());
-            objection = objection.or(self.unasked(&device, running));
-        }
-        if let Some(why) = objection {
+        // One after the other, because the same device has to be gone before it comes back.
+        let _entry = self.0.entry.lock().await;
+        let refused = |why| {
             self.0.log.say(&format!("Refused a device: {why:?}"));
-            return session.end(why);
+            session.end(why);
+        };
+        if let Some(why) = self.unasked(&device).filter(|_| hello.again) {
+            return refused(why);
         }
-        hold(&self.0.sent_away).take();
-        // One device at a time. The newest wins, which also covers a device
-        // that comes back before its lost connection was noticed.
-        if let Some(old) = current.take() {
-            finish(old, End::Replaced).await;
-        }
-        let turn = self.0.turn.fetch_add(1, Relaxed) + 1;
-        let (host, id, line, again) = (self.clone(), device.clone(), session.clone(), hello.again);
-        let task = tokio::spawn(async move {
-            host.0.desk.awake(host.0.settings.awake(), true);
-            *hold(&host.0.connected) = Some(id.clone());
-            host.0.log.say(if again { "Connected again" } else { "Connected" });
-            host.tell();
-            let known = host.clone();
-            // Saving takes a moment that the first picture should not wait for.
-            tokio::task::spawn_blocking(move || known.0.account.used(&id));
-            let Inner { desk, log, helper, account, .. } = &*host.0;
-            let listener = host.clone();
-            let heard = move |yes| {
-                if listener.0.turn.load(Relaxed) == turn {
-                    listener.0.microphone.store(yes, Relaxed);
-                    listener.tell();
-                }
-            };
-            let door = hold(&host.0.posts).take.is_some();
-            serve::serve(desk, log, helper, &account.name(), door, &line, hello, (out, inn), heard).await;
-            line.end(End::Closed);
-            host.0.log.say(&format!("Disconnected: {}", line.fate()));
-            if host.0.turn.load(Relaxed) == turn {
-                host.0.desk.awake(host.0.settings.awake(), false);
-                *hold(&host.0.connected) = None;
-                host.0.microphone.store(false, Relaxed);
-                host.tell();
+        // The newest wins, which also covers a device that comes back before its lost connection was noticed.
+        let others = self.others(&device);
+        let many = (others.len() + 1).saturating_sub(GUESTS);
+        let too_many = &others[..many];
+        let leaving = self.take_out(|guest| guest.device == device || too_many.contains(&guest.number));
+        finish(leaving, End::Replaced).await;
+        {
+            // The last look and the place in the list belong together. A device that is removed in between would stay.
+            let mut guests = hold(&self.0.guests);
+            if let Some(why) = self.objection(&device) {
+                return refused(why);
             }
-        });
-        *current = Some(Current { device, session, task });
+            hold(&self.0.sent_away).remove(&device);
+            let number = self.0.count.fetch_add(1, Relaxed) + 1;
+            let (id, line) = (device.clone(), session.clone());
+            let task = tokio::spawn(self.clone().serve(number, id, line, hello, (out, inn)));
+            guests.push(Guest { number, device, session, task });
+        }
+        self.count();
+    }
+
+    /// From the greeting of a device until it is gone.
+    async fn serve(self, number: u64, device: String, session: Session, hello: serve::Greeting, ways: (Writer, Reader)) {
+        self.0.log.say(if hello.again { "Connected again" } else { "Connected" });
+        let (host, id) = (self.clone(), device.clone());
+        // Saving takes a moment that the first picture should not wait for.
+        tokio::task::spawn_blocking(move || host.0.account.used(&id));
+        let Inner { desk, log, helper, account, floor, .. } = &*self.0;
+        let listener = self.clone();
+        let mouth = floor.mouth(number, &device, move || listener.tell());
+        let door = hold(&self.0.posts).take.is_some();
+        serve::serve(desk, log, helper, &account.name(), door, &session, hello, ways, mouth).await;
+        session.end(End::Closed);
+        self.0.log.say(&format!("Disconnected: {}", session.fate()));
+        hold(&self.0.guests).retain(|guest| guest.number != number);
+        self.count();
     }
 
     /// Lets in a device that brings files. Whoever sees the screen does not notice.
@@ -476,8 +509,7 @@ impl Host {
     /// Keep this PC awake all the time, not only while someone is connected.
     pub fn keep_awake(&self, on: bool) {
         self.0.settings.keep_awake(on);
-        self.0.desk.awake(on, hold(&self.0.connected).is_some());
-        self.tell();
+        self.count();
     }
 
     pub fn keeps_awake(&self) -> bool {
@@ -490,8 +522,12 @@ impl Host {
     }
 }
 
-/// Ends a connection and waits until every key is released and the screen is free.
-async fn finish(old: Current, why: End) {
-    old.session.end(why);
-    timeout(Duration::from_secs(5), old.task).await.ok();
+/// Ends these connections and waits until every key is released and the screen is free.
+async fn finish(leaving: Vec<Guest>, why: End) {
+    for guest in &leaving {
+        guest.session.end(why);
+    }
+    for guest in leaving {
+        timeout(Duration::from_secs(5), guest.task).await.ok();
+    }
 }

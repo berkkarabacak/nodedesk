@@ -15,7 +15,7 @@ This page is the contract between the parts. Change it in the same commit as the
 | `crates/link` | Connects devices by their ids. Encrypted, direct where possible. |
 | `crates/files` | Sends and receives files without a screen. Being built, no app uses it yet. |
 | `crates/viewer` | What a viewer does on every platform: which PCs answer, connecting, coming back, events. |
-| `crates/host` | Lets the devices of the account in, one session at a time. |
+| `crates/host` | Lets the devices of the account in, up to eight at a time. |
 | `crates/screen` | Windows: reads a screen and encodes it with the PC's video hardware. |
 | `crates/controls` | Windows: pointer, keyboard, cursor, fields for text, sound, microphone, clipboard, staying awake. |
 | `crates/admin` | Optional: a small program that passes clicks and keys on to programs that run as administrator. |
@@ -63,7 +63,12 @@ Whoever gets into the Google account of the person can add a device and control 
 ## Link
 
 - Each installation makes one permanent Ed25519 key. Its public half is the device's id. Connections are QUIC with TLS 1.3 between these keys. They go directly between the devices when the networks allow it. Otherwise a public forwarding server passes on data it cannot read.
-- **Connecting.** `nodedesk/session/1`. The viewer connects to the PC's id. One viewer at a time: a new one takes over. A viewer can be connected to several PCs at once, each with a connection of its own.
+- **Connecting.** `nodedesk/session/1`. The viewer connects to the PC's id. A viewer can be connected to several PCs at once, each with a connection of its own.
+- **Several viewers on one PC.** Up to eight, and none of them notices the others. Each has its own pictures, screen, quality, sound and keys that are held. All move the one pointer of Windows, so the last one to move it wins.
+  - The ninth one takes the place of the one that is there for the longest time, which hears `replaced`. One that only comes back by itself hears that instead of taking a place. The same device a second time also takes the place of its older connection.
+  - **One microphone.** The programs hear the device that turned its microphone on last. The one before hears `microphone` with `on: false`. A phone tries again by itself after that, so for 15 seconds it does not get the microphone back from another device.
+  - The helper talks to the device that spoke to it last. Text that one device brings into the clipboard is not passed on to the others.
+  - All go through the same door to the program with more rights, because that lets in only one.
 - **Asking whether a PC is there.** `nodedesk/here/1`. The viewer connects, sends nothing and waits for the end of the connection. The reason is the answer: `closed` means that the PC can be controlled now, `off` that connections are turned off, `removed` that the PC does not know this device. No answer within six seconds means that the PC is not there. Viewers ask only while the list can be seen, every 30 seconds. A PC that is suddenly silent is asked once more at once, because perhaps only the way there was slow to open.
   - An answer also carries the text `answer`. A connection that merely breaks off ends with the code of `closed` too, and must not count as an answer.
   - `closing` is no answer either: the PC has too many unknown devices at its door or could not read its settings yet, and the viewer asks again after a second.
@@ -342,8 +347,8 @@ type Remote = {
     seen: number | null
   }[]
   asking: boolean
-  connected: string | null                                 // the id of the device that controls this PC now
-  microphone: boolean                                      // the programs here hear the microphone of that device
+  connected: string[]                                      // the ids of the devices that control this PC now, in the order in which they came
+  microphone: string | null                                // the programs here hear the microphone of this one of them
   keepAwake: boolean; startWithWindows: boolean
   lidSleeps: boolean                                       // plugged in, closing the lid still puts this PC to sleep
 }
@@ -356,7 +361,7 @@ device_rename({ id, name })                                // an empty name brin
 device_remove({ id })
 device_cancel()                                            // ends a rename or remove that has no answer yet
 remote_access({ on })                                      // allow connections to this PC
-remote_end()                                               // end the running connection to this PC
+remote_end({ device: string | null })                      // end the connection of this device to this PC, or of all
 remote_settings({ keepAwake, startWithWindows })
 remote_lid()                                               // keep working with the lid closed while plugged in
 computer_connect({ tab, id, width, height, fps, sound, events, media })   // events: Channel<the same JSON events link, message, stats and files as on the phone>, media: Channel<ArrayBuffer>
@@ -655,6 +660,10 @@ Since 2.0.0-preview.12. These words are new there, all others stayed.
 | `look: this one is here` | Connected to this PC now |
 | `look: an older one` | Online, NodeDesk there is older |
 | `look: somebody is here` | {device} is connected to this PC |
+| `look: two are here` | {device} and {other} are connected to this PC |
+| `look: two are here, below it` | They see this screen and can use the pointer and the keyboard. |
+| `look: more are here` | {count} devices are connected to this PC |
+| `look: one of them is heard` | Programs on this PC hear the microphone of {device}. |
 | `look: many devices` | Find a device |
 | `look: full screen` | Exit full screen |
 | `look: an offer of files` | Copied on {pc}. Save it on this PC? |
@@ -684,7 +693,7 @@ When Android itself reports no network, the phone says "This phone has no intern
 
 **Look.** Dark on both devices. Background `#09090b`, cards `#18181b`, lines `#27272a`, text `#fafafa`, quiet text `#a1a1aa`, one accent `#6ee7b7` with `#022c22` on it, warnings `#fcd34d`, errors `#fca5a5`. Corners 16. The PC uses Segoe UI, the phone its own font. The pages of the phone app have a few more shades and larger corners, all of them in `Look.kt`: rows that belong together are one card with rounded corners outside only. A person may choose the colours of the phone's wallpaper for the pages. What lies around the picture of a PC always keeps the usual ones. Green is only for what is there or on now, and for the main button, yellow for connections that are turned off. Every text has a contrast of at least 4.5, and a test checks that. The button for signing in follows the rules of Google and looks the same on both: white `#ffffff`, edge `#747775`, text `#1f1f1f`, the coloured letter in front of the text.
 
-**The PC app** has one main page. Signed out, it shows the button for signing in and one sentence. Signed in, it shows two things. First this PC: its name, whether the others can connect to it, and which device is connected now, with a button to end that. Then one list with the other devices of the account: name, whether it is there, and for PCs the button Connect. Each has a menu with Rename and Remove. The e-mail address of the account is on the page, signing out is in the settings. Settings hold the switches, and a page of their own for the helper, where the person puts in the key for the AI service. Each PC that is open has a tab in one row at the top, next to the start page, and the controls of the one in front are at the right end of that row. The arrow keys, Home and End change the tab, Delete closes it, and Ctrl+Alt+Page Up and Page Down go to the next one from everywhere. Next to the picture of another PC there is a place to talk to the helper there. Two extra tools stay because nothing needs to be installed for them: voice control, and opening Windows Remote Desktop. Closing the window leaves NodeDesk running next to the clock, because the phone could not connect otherwise. Removed in version 2: the account and private network, the separate streaming programs, internet support with its relay, the local network tools, and sending the microphone of one PC to another.
+**The PC app** has one main page. Signed out, it shows the button for signing in and one sentence. Signed in, it shows two things. First this PC: its name, whether the others can connect to it, and which devices are connected now, with a button to end that. If there are several, the button opens a menu: each one alone, or all. Then one list with the other devices of the account: name, whether it is there, and for PCs the button Connect. Each has a menu with Rename and Remove. The e-mail address of the account is on the page, signing out is in the settings. Settings hold the switches, and a page of their own for the helper, where the person puts in the key for the AI service. Each PC that is open has a tab in one row at the top, next to the start page, and the controls of the one in front are at the right end of that row. The arrow keys, Home and End change the tab, Delete closes it, and Ctrl+Alt+Page Up and Page Down go to the next one from everywhere. Next to the picture of another PC there is a place to talk to the helper there. Two extra tools stay because nothing needs to be installed for them: voice control, and opening Windows Remote Desktop. Closing the window leaves NodeDesk running next to the clock, because the phone could not connect otherwise. Removed in version 2: the account and private network, the separate streaming programs, internet support with its relay, the local network tools, and sending the microphone of one PC to another.
 
 **Fingers.** A phone begins as a **Touchpad**: the pointer can be seen there, and no finger hides it. Whoever would rather tap on the picture itself chooses **Touch**. The PC app begins with **Touch**: the pointer goes straight to the place where the person's own mouse is, or their finger on a touch screen. In its settings, **Fingers on this screen** can be changed to **Touchpad**. A mouse always works the same.
 

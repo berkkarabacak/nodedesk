@@ -7,7 +7,8 @@ use crate::hands::{hands, sound, Noise, Touch};
 use crate::late::Late;
 use crate::place::Place;
 use crate::show::{Order, Pulse, Show};
-use crate::{voice, Log};
+use crate::voice::{self, Mouth};
+use crate::Log;
 use nodedesk_helper::Helper;
 use nodedesk_link::{Reader, Session, Writer};
 use nodedesk_wire::{
@@ -50,8 +51,8 @@ pub async fn greeting(inn: &mut Reader) -> Result<Greeting, End> {
     }
 }
 
-/// Returns when the connection is over and every key is released. `heard` learns whether the programs here hear
-/// the microphone of the viewer. `door`: somebody takes files that come without a screen.
+/// Returns when the connection is over and every key is released. `mouth` is its place among all whose microphone the
+/// programs here could hear. `door`: somebody takes files that come without a screen.
 #[allow(clippy::too_many_arguments)]
 pub async fn serve(
     desk: &Arc<dyn Desk>,
@@ -62,7 +63,7 @@ pub async fn serve(
     session: &Session,
     hello: Greeting,
     (mut out, mut inn): (Writer, Reader),
-    heard: impl Fn(bool) + Send + 'static,
+    mouth: Mouth,
 ) {
     let Greeting { size, fps, sound: loud, files: with_files, quality, display: wanted, mut paused, .. } = hello;
     let mut displays = desk.displays();
@@ -127,7 +128,7 @@ pub async fn serve(
         thread("sound", { let (desk, log) = (desk.clone(), log.clone()); move || sound(desk, log, switch_box, noise) }),
         thread("voice", {
             let (desk, log, say) = (desk.clone(), log.clone(), say.clone());
-            move || voice::speak(desk, log, word_box, say, heard)
+            move || voice::speak(desk, log, word_box, say, mouth)
         }),
     ];
     let writers = [
@@ -210,7 +211,13 @@ pub async fn serve(
                 clicked = (wanted && click && fields && at != 0).then_some(Touch::Clicked(at));
                 touch = wanted.then_some(Touch::Input(event));
             }
-            ToHost::Helper { order } => helper.order(order),
+            ToHost::Helper { order } => {
+                // The helper talks to one device, and that is the one that spoke to it last.
+                if watching.as_ref().is_some_and(|seat| !seat.counts()) {
+                    watching = Some(helper.sit(place.clone()));
+                }
+                helper.order(order);
+            }
             ToHost::Clipboard { text } if text.len() <= MAX_CLIPBOARD => touch = Some(Touch::Paste(text)),
             ToHost::Display { id } if displays.iter().any(|d| d.id == id) => {
                 display = id;

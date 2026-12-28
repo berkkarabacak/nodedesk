@@ -146,10 +146,10 @@ export function usePopup(role: 'dialog' | 'menu') {
 }
 
 /** The menu of one thing: `opener` for its "..." button, `onContextMenu` for the whole, and `menu` somewhere inside. */
-export function useMenu(label: string, items: Item[]) {
+export function useMenu(label: string, items: Item[], wide = 'w-52') {
   const { popup, opener, onContextMenu } = usePopup('menu')
   const menu = popup && (
-    <Popup {...popup} label={label} role="menu" className="w-52" onKeyDown={event => (event.key === 'Tab' ? popup.onClose() : walk(event))}>
+    <Popup {...popup} label={label} role="menu" className={wide} onKeyDown={event => (event.key === 'Tab' ? popup.onClose() : walk(event))}>
       <Items items={items} onClose={popup.onClose} />
     </Popup>
   )

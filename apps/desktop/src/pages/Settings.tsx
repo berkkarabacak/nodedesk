@@ -77,7 +77,7 @@ function ThisPc({ remote }: { remote: Remote }) {
 
   return (
     <div {...kept}>
-      <Fold start icon={Monitor} title={HERE} text={reachable({ ...remote, connected: null })[2] ?? ''}>
+      <Fold start icon={Monitor} title={HERE} text={reachable({ ...remote, connected: [] })[2] ?? ''}>
         <Setting
           label="Allow connections to this PC" hint="When this is off, no device can connect. Your devices stay in the list."
           on={access} change={thisPc.access}

@@ -45,10 +45,10 @@ export type Remote = {
   devices: Device[]
   /** The list was opened just now, and not all PCs have answered yet. */
   asking: boolean
-  /** The id of the device that controls this PC now. */
-  connected: string | null
-  /** The programs on this PC hear the microphone of that device in place of the PC's own. */
-  microphone: boolean
+  /** The ids of the devices that control this PC now, in the order in which they came. */
+  connected: string[]
+  /** The programs on this PC hear the microphone of this one of them in place of the PC's own. */
+  microphone: string | null
   keepAwake: boolean
   startWithWindows: boolean
   /** Plugged in, closing the lid still puts this PC to sleep. */
@@ -241,7 +241,8 @@ export const thisPc = {
   /** The others are looked for more often while somebody can see the list. */
   looking: (yes: boolean) => forThisPc<void>('remote_looking', { yes }),
   access: (on: boolean) => forThisPc<void>('remote_access', { on }),
-  end: () => forThisPc<void>('remote_end'),
+  /** Ends the connection of this device, or of all. */
+  end: (device: string | null = null) => forThisPc<void>('remote_end', { device }),
   settings: (keepAwake: boolean, startWithWindows: boolean) =>
     forThisPc<void>('remote_settings', { keepAwake, startWithWindows }),
   /** Keep working with the lid closed while plugged in. */

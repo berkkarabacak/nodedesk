@@ -67,7 +67,7 @@ pub fn hide(app: &AppHandle) {
 pub fn show(app: &AppHandle, status: &Status) -> bool {
     let Some(tray) = app.try_state::<Tray>() else { return true };
     tray.allow.set_checked(status.host.access).ok();
-    let icon = if status.guest().is_some() { &tray.busy } else { &tray.idle };
+    let icon = if status.host.connected.is_empty() { &tray.idle } else { &tray.busy };
     let taken = tray.icon.set_icon(Some(icon.clone())).and_then(|()| tray.icon.set_tooltip(Some(tip(status)))).is_ok();
     if !taken {
         // The icon itself may be missing. Its own window adds it when it hears of a new taskbar.
@@ -81,13 +81,20 @@ pub fn show(app: &AppHandle, status: &Status) -> bool {
 }
 
 fn tip(status: &Status) -> String {
-    match status.guest() {
-        Some(guest) if status.host.microphone => format!("{guest} is connected, its microphone is on"),
-        Some(guest) => format!("{guest} is connected to this PC"),
-        None if status.account.state != State::In => "NodeDesk: not signed in".into(),
-        None if !status.host.access => "NodeDesk: connections are turned off".into(),
-        None if !status.host.online => "NodeDesk: no internet connection".into(),
-        None => "NodeDesk".into(),
+    let speaks = status.host.microphone.as_deref();
+    match (status.host.connected.as_slice(), speaks) {
+        ([guest], Some(_)) => format!("{} is connected, its microphone is on", status.guest(guest)),
+        ([guest], None) => format!("{} is connected to this PC", status.guest(guest)),
+        // Windows has no room for many names.
+        ([_, _, ..], Some(id)) => {
+            let (count, guest) = (status.host.connected.len(), status.guest(id));
+            format!("{count} devices are connected, the microphone of {guest} is on")
+        }
+        ([_, _, ..], None) => format!("{} devices are connected to this PC", status.host.connected.len()),
+        _ if status.account.state != State::In => "NodeDesk: not signed in".into(),
+        _ if !status.host.access => "NodeDesk: connections are turned off".into(),
+        _ if !status.host.online => "NodeDesk: no internet connection".into(),
+        _ => "NodeDesk".into(),
     }
 }
 
@@ -125,9 +132,13 @@ mod tests {
     fn the_tip_says_what_matters_most() {
         let mut now = status();
         assert_eq!(tip(&now), "My phone is connected, its microphone is on");
-        now.host.microphone = false;
+        now.host.connected.push("c".into());
+        assert_eq!(tip(&now), "2 devices are connected, the microphone of My phone is on");
+        now.host.microphone = None;
+        assert_eq!(tip(&now), "2 devices are connected to this PC");
+        now.host.connected.pop();
         assert_eq!(tip(&now), "My phone is connected to this PC");
-        now.host.connected = None;
+        now.host.connected.clear();
         assert_eq!(tip(&now), "NodeDesk");
         now.host.online = false;
         assert_eq!(tip(&now), "NodeDesk: no internet connection");

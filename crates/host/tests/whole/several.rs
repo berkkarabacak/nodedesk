@@ -1,0 +1,213 @@
+//! Several devices see and control one PC at the same time.
+
+use super::*;
+
+/// How many devices may see the screen at the same time.
+const GUESTS: usize = 8;
+
+/// Who is connected, as the window of the PC shows it.
+async fn here(pc: &Pc, devices: &[&Phone]) {
+    let ids: Vec<_> = devices.iter().map(|device| device.link.id()).collect();
+    until("the right ones are connected", || {
+        let shown = pc.latest.lock().unwrap().as_ref().is_some_and(|status| status.connected == ids);
+        (shown && pc.host.status().connected == ids).then_some(())
+    })
+    .await;
+}
+
+fn text(text: &str) -> Input {
+    Input::Text { text: text.into() }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_second_device_comes_and_the_first_one_stays() {
+    let world = World::new().await;
+    let mut tablet = world.phone("Tablet").await;
+    let (pc, mut phone) = world.both().await;
+    pc.pretend.busy.store(true, SeqCst);
+    phone.connect(&pc);
+    phone.picture().await;
+    here(&pc, &[&phone]).await;
+    tablet.connect(&pc);
+    tablet.picture().await;
+    here(&pc, &[&phone, &tablet]).await;
+
+    // Each of them has a picture of its own, on a screen of its own.
+    tablet.viewer.send(ToHost::Display { id: 2 });
+    let other = |s: &Seen| matches!(s, Seen::Picture(p) if p.data[0] == 2);
+    tablet.all("the second screen", &[&other]).await;
+    let seen = phone.listen(Duration::from_millis(500)).await;
+    let shown = pictures(&seen);
+    assert!(shown.len() > 5 && shown.iter().all(|picture| picture.data[0] == 1), "{} pictures", shown.len());
+    assert!(!seen.iter().any(|s| matches!(s, Seen::Event(e) if e["e"] == "link")), "the first one did not notice");
+    assert_eq!(pc.pretend.open.load(SeqCst), 2);
+
+    // Both of them control it.
+    pc.pretend.applied.lock().unwrap().clear();
+    phone.viewer.send(input(text("phone")));
+    until("the first one", || (*pc.pretend.applied.lock().unwrap() == [text("phone")]).then_some(())).await;
+    tablet.viewer.send(input(text("tablet")));
+    until("the second one", || (pc.pretend.applied.lock().unwrap().last() == Some(&text("tablet"))).then_some(())).await;
+
+    // One leaves and lets go of its keys. The other one goes on, and the PC stays awake for it.
+    assert_eq!(pc.pretend.released.load(SeqCst), 0);
+    phone.viewer.disconnect();
+    here(&pc, &[&tablet]).await;
+    assert_eq!(pc.pretend.released.load(SeqCst), 1);
+    until("one screen", || (pc.pretend.open.load(SeqCst) == 1).then_some(())).await;
+    assert_eq!(pc.pretend.awake.lock().unwrap().last(), Some(&(true, true)));
+    tablet.listen(Duration::from_millis(300)).await;
+    tablet.picture().await;
+    tablet.viewer.disconnect();
+    here(&pc, &[]).await;
+    assert_eq!(pc.pretend.awake.lock().unwrap().last(), Some(&(true, false)));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_slow_device_does_not_slow_down_the_other_one() {
+    let world = World::new().await;
+    let mut tablet = world.phone("Tablet").await;
+    let (pc, mut phone) = world.both().await;
+    pc.pretend.busy.store(true, SeqCst);
+    phone.connect(&pc);
+    phone.picture().await;
+    // It does not say any more that it has shown a picture, as if its line were full.
+    phone.answer = false;
+    phone.listen(Duration::from_millis(700)).await;
+    tablet.connect(&pc);
+    tablet.picture().await;
+    let ids: Vec<_> = pictures(&tablet.listen(Duration::from_secs(2)).await).iter().map(|picture| picture.id).collect();
+    assert!(ids.len() > 40, "only {} pictures in 2 seconds", ids.len());
+    assert!(ids.windows(2).all(|w| w[1] == w[0] + 1), "pictures got lost");
+    assert!(pictures(&phone.listen(Duration::from_millis(300)).await).is_empty());
+    here(&pc, &[&phone, &tablet]).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_pc_sends_away_one_or_all() {
+    let world = World::new().await;
+    let (mut tablet, mut watch) = (world.phone("Tablet").await, world.phone("Watch").await);
+    let (pc, mut phone) = world.both().await;
+    for device in [&mut phone, &mut tablet, &mut watch] {
+        device.connect(&pc);
+        device.picture().await;
+    }
+    here(&pc, &[&phone, &tablet, &watch]).await;
+    pc.host.end_session(Some(&tablet.link.id())).await;
+    assert_eq!(tablet.link("ended").await.as_deref(), Some("endedThere"));
+    here(&pc, &[&phone, &watch]).await;
+    // It does not come back by itself, and nobody else is meant.
+    assert_eq!(tablet.greet(&pc, true).await.refused().await, Some(End::EndedThere));
+    pc.host.end_session(Some("nobody")).await;
+    here(&pc, &[&phone, &watch]).await;
+
+    // Removed from the account: only this one.
+    pc.account.remove(&watch.link.id()).await.unwrap();
+    assert_eq!(watch.link("ended").await.as_deref(), Some("removed"));
+    here(&pc, &[&phone]).await;
+    tablet.connect(&pc);
+    tablet.picture().await;
+    here(&pc, &[&phone, &tablet]).await;
+    pc.host.end_session(None).await;
+    for device in [&mut phone, &mut tablet] {
+        assert_eq!(device.link("ended").await.as_deref(), Some("endedThere"));
+        assert_eq!(device.greet(&pc, true).await.refused().await, Some(End::EndedThere));
+    }
+    here(&pc, &[]).await;
+
+    for device in [&mut phone, &mut tablet] {
+        device.connect(&pc);
+        device.picture().await;
+    }
+    pc.host.allow(false);
+    for device in [&mut phone, &mut tablet] {
+        assert_eq!(device.link("ended").await.as_deref(), Some("off"));
+    }
+    here(&pc, &[]).await;
+}
+
+/// The newest one gets in, and the one that is here for the longest time has to leave.
+#[tokio::test(flavor = "multi_thread")]
+async fn there_is_room_for_eight() {
+    let world = World::new().await;
+    let mut devices = vec![];
+    for n in 0..=GUESTS {
+        devices.push(world.phone(&format!("Phone {n}")).await);
+    }
+    let pc = world.pc(&new_key()).await;
+    let mut last = devices.pop().unwrap();
+    for device in &mut devices {
+        device.connect(&pc);
+        device.picture().await;
+    }
+    here(&pc, &devices.iter().collect::<Vec<_>>()).await;
+    // One that comes back by itself takes the place of nobody.
+    assert_eq!(last.greet(&pc, true).await.refused().await, Some(End::Replaced));
+    here(&pc, &devices.iter().collect::<Vec<_>>()).await;
+    // One that is here already needs no other place.
+    devices[3].connect(&pc);
+    devices[3].picture().await;
+    let mut back = devices.remove(3);
+    devices.push(back);
+    here(&pc, &devices.iter().collect::<Vec<_>>()).await;
+    last.connect(&pc);
+    last.picture().await;
+    assert_eq!(devices[0].link("ended").await.as_deref(), Some("replaced"));
+    back = devices.remove(0);
+    devices.push(last);
+    here(&pc, &devices.iter().collect::<Vec<_>>()).await;
+    assert_eq!(back.greet(&pc, true).await.refused().await, Some(End::Replaced));
+}
+
+/// The programs hear this device, and the window of the PC says so.
+async fn hears(pc: &Pc, device: Option<&Phone>) {
+    let id = device.map(|device| device.link.id());
+    until("the right one is heard", || {
+        let shown = pc.latest.lock().unwrap().as_ref().is_some_and(|status| status.microphone == id);
+        let voices = pc.pretend.voices.load(SeqCst);
+        (shown && pc.host.status().microphone == id && voices == u32::from(id.is_some())).then_some(())
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_programs_hear_the_microphone_that_was_turned_on_last() {
+    let world = World::new().await;
+    let mut tablet = world.phone("Tablet").await;
+    let (pc, mut phone) = world.both().await;
+    for device in [&mut phone, &mut tablet] {
+        device.connect(&pc);
+        device.picture().await;
+    }
+    let first = phone.viewer.speak(16_000);
+    assert_eq!(phone.message("microphone").await["on"], true);
+    hears(&pc, Some(&phone)).await;
+    let second = tablet.viewer.speak(48_000);
+    assert_eq!(tablet.message("microphone").await["on"], true);
+    assert_eq!(phone.message("microphone").await["on"], false, "it hears that it lost its place");
+    hears(&pc, Some(&tablet)).await;
+    until("the first one is over", || (!first.say(&[1])).then_some(())).await;
+
+    // A phone tries it again by itself. That must not go on for ever between two of them.
+    let again = phone.viewer.speak(16_000);
+    assert_eq!(phone.message("microphone").await["on"], false);
+    until("it is not heard", || (!again.say(&[1])).then_some(())).await;
+    assert!(second.say(&[7, 8]));
+    until("the second one goes on", || (pc.pretend.heard.lock().unwrap().last() == Some(&(48_000, vec![7, 8]))).then_some(())).await;
+    assert_eq!(pc.pretend.heard.lock().unwrap().len(), 2, "nothing was opened again");
+    hears(&pc, Some(&tablet)).await;
+
+    // As soon as the place is free it gets it.
+    drop(second);
+    hears(&pc, None).await;
+    let again = phone.viewer.speak(16_000);
+    assert_eq!(phone.message("microphone").await["on"], true);
+    hears(&pc, Some(&phone)).await;
+    // The end of the other one changes nothing about it.
+    tablet.viewer.disconnect();
+    here(&pc, &[&phone]).await;
+    hears(&pc, Some(&phone)).await;
+    assert!(again.is_heard());
+    phone.viewer.disconnect();
+    hears(&pc, None).await;
+}

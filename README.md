@@ -59,6 +59,14 @@ There is nothing to choose: the pointer goes straight to the place where yours i
 - **Several PCs at once.** Each PC that you open gets a tab next to the start page. Click a tab to go to that PC. The others stay connected, but only the one in front sends its picture and sound and gets your mouse, keyboard and clipboard.
 - **With the keyboard,** Ctrl + Alt + Page Up and Page Down change the tab, also in full screen. The cross on a tab ends that connection.
 
+## Several devices on one PC
+
+Up to eight of your devices can use the same PC at the same time, for example your phone and another laptop. Each one sees its own picture and can choose another screen of that PC. Nobody has to leave.
+
+- **There is one pointer.** Everybody moves the same one, so take turns.
+- **One microphone at a time.** Programs hear the device that turned its microphone on last.
+- **The PC shows who is there**, at the lower edge of its window. **Disconnect** sends one device away, or all.
+
 ## Send and save files
 
 | You want to | On the phone | On a PC |

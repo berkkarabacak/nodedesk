@@ -99,13 +99,22 @@ export function grey(device: Device, around: Around = {}): string | null {
   return around.older ? `NodeDesk on ${device.name} is older. It updates itself.` : null
 }
 
+/** What a device that is connected to this PC is called. It may have been removed a moment ago. */
+export const guest = (devices: Device[], id: string) => devices.find(device => device.id === id)?.name ?? 'A device'
+
 /** The row of this PC: a title, a line below it, and what stands beside the switch. That is null while a device is connected. */
 export function reachable({ name, access, connected, microphone, devices }: Remote, offline = false): [title: string, text: string, beside: string | null] {
-  if (connected) {
-    const guest = `${devices.find(device => device.id === connected)?.name ?? 'A device'} is connected to this PC`
+  const guests = connected.map(id => guest(devices, id))
+  if (guests.length === 1) {
     return microphone
-      ? [`${guest}, its microphone is on`, "Programs on this PC hear it in place of the PC's own microphone.", null]
-      : [guest, 'It sees this screen and can use the pointer and the keyboard.', null]
+      ? [`${guests[0]} is connected to this PC, its microphone is on`, "Programs on this PC hear it in place of the PC's own microphone.", null]
+      : [`${guests[0]} is connected to this PC`, 'It sees this screen and can use the pointer and the keyboard.', null]
+  }
+  if (guests.length) {
+    const all = `${guests.slice(0, -1).join(', ')} and ${guests.at(-1)}`
+    const text = microphone ? `Programs on this PC hear the microphone of ${guest(devices, microphone)}.`
+      : guests.length > 2 ? all : 'They see this screen and can use the pointer and the keyboard.'
+    return [guests.length > 2 ? `${guests.length} devices are connected to this PC` : `${all} are connected to this PC`, text, null]
   }
   if (!access) return ['This PC', 'No device can connect to this PC or send files to it.', 'Connections are off']
   return ['This PC', `Your devices see it as “${name}”.`, offline ? 'No internet connection' : 'Your devices can connect']

@@ -352,10 +352,23 @@ describe('The words of the new look', () => {
     expect(reachable({ ...pc, access: false }, true).slice(1)).toEqual([
       agreedOn('look: connections are off, below it'), agreedOn('look: connections are off'),
     ])
-    expect(reachable({ ...pc, connected: 'phone' })).toEqual([
+    expect(reachable({ ...pc, connected: ['phone'] })).toEqual([
       agreedOn('look: somebody is here', { device: 'My phone' }), 'It sees this screen and can use the pointer and the keyboard.', null,
     ])
-    expect(reachable({ ...pc, connected: 'phone', microphone: true })[0]).toBe('My phone is connected to this PC, its microphone is on')
-    expect(reachable({ ...pc, connected: 'nobody knows' })[0]).toBe('A device is connected to this PC')
+    expect(reachable({ ...pc, connected: ['phone'], microphone: 'phone' })[0]).toBe('My phone is connected to this PC, its microphone is on')
+    expect(reachable({ ...pc, connected: ['nobody knows'] })[0]).toBe('A device is connected to this PC')
+  })
+
+  it('say who uses this PC when it is more than one', () => {
+    const pc = { ...usual, name: 'Office' }
+    expect(reachable({ ...pc, connected: ['phone', 'office'] })).toEqual([
+      agreedOn('look: two are here', { device: 'My phone', other: 'Office PC' }), agreedOn('look: two are here, below it'), null,
+    ])
+    expect(reachable({ ...pc, connected: ['phone', 'office', 'laptop'] }).slice(0, 2)).toEqual([
+      agreedOn('look: more are here', { count: '3' }), 'My phone, Office PC and Travel laptop',
+    ])
+    expect(reachable({ ...pc, connected: ['phone', 'office', 'laptop'], microphone: 'phone' })[1]).toBe(
+      agreedOn('look: one of them is heard', { device: 'My phone' }),
+    )
   })
 })

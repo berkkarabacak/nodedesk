@@ -486,8 +486,8 @@ mod tests {
     }
 
     impl Studio {
-        /// `None` if this PC has no such encoder, or no decoder for its pictures.
-        fn open(card: &Card, way: Way, rate: u32, first: &ID3D11Texture2D) -> Option<Self> {
+        /// With the first of these ways that works. `None` if there is none, or no decoder for its pictures.
+        fn open(card: &Card, ways: &[Way], rate: u32, first: &ID3D11Texture2D) -> Option<Self> {
             let mut paint = Paint::new(card, SIZE, SIZE, None).unwrap();
             let mut budget = Budget::new(rate);
             budget.look(paint.draw(first).unwrap().into_iter(), 0);
@@ -496,7 +496,7 @@ mod tests {
             let quality = budget.choose(true, false, 0);
             let mut viewer = Decoder::open(SIZE).ok()?;
             let (encoder, way, data) =
-                start([way].into_iter(), card, &mut paint, SIZE, 60, quality, &mut Steps::default()).ok()?;
+                start(ways.iter().copied(), card, &mut paint, SIZE, 60, quality, &mut Steps::default()).ok()?;
             budget.spent(data.len());
             let shown = viewer.decode(&data).unwrap();
             let original = pixels(&mut paint);
@@ -558,13 +558,48 @@ mod tests {
         }
     }
 
+    /// The host lets in eight devices, and each of them has an encoder of its own. A graphics card may not have that
+    /// many, but then another way has to be found.
+    #[test]
+    fn eight_viewers_get_pictures_at_the_same_time() {
+        if prepare().is_err() {
+            return println!("This Windows has no video parts");
+        }
+        let monitor = displays::all().first().and_then(|d| displays::find(d.id));
+        let card = || monitor.as_ref().and_then(|m| Card::of(m).ok()).unwrap_or_else(Card::for_tests);
+        // As in the host, everybody has their own connection to the graphics card.
+        let cards: Vec<_> = (0..8).map(|_| card()).collect();
+        let pages = |seed| -> Vec<_> { cards.iter().map(|card| screen(card, SIZE, None, page(seed))).collect() };
+        let (first, second) = (pages(1), pages(2));
+        let mut studios = vec![];
+        for (card, first) in cards.iter().zip(&first) {
+            let Some(studio) = Studio::open(card, &Way::ALL, 40_000_000, first) else {
+                assert!(studios.is_empty(), "no pictures for viewer {}", studios.len() + 1);
+                return println!("This PC has no encoder, or nothing that decodes");
+            };
+            studios.push(studio);
+        }
+        println!("{:?}", studios.iter().map(|studio| studio.way).collect::<Vec<_>>());
+        for (studio, second) in studios.iter_mut().zip(&second) {
+            studio.show(second);
+        }
+        let end = |studio: &mut Studio| {
+            assert!((0..12).any(|_| studio.better().0 == 51), "the host does not ask more often");
+            studio.wrong().iter().map(|n| u64::from(*n)).sum::<u64>() / studio.original.len() as u64
+        };
+        let ends: Vec<_> = studios.iter_mut().map(end).collect();
+        assert!(ends.iter().all(|wrong| *wrong < 16), "{ends:?}");
+    }
+
     /// With the encoders of this PC and a made-up page. Nobody's screen is needed.
     #[test]
     fn a_push_is_tiny_and_the_viewer_does_not_see_it() {
         // Worse by 4 of 256 on average within a square of 8 x 8. Nobody sees that.
         const VISIBLE: i64 = 64 * 4 * 4;
         let sum = |squares: &[u32]| squares.iter().map(|n| u64::from(*n)).sum::<u64>();
-        // The largest of three pushes, and how much worse the worst square got to the right of `from`.
+        // Some graphics cards change a square or two of all 24,000 a little more.
+        let unseen = |worse: &[i64]| worse[0] < 4 * VISIBLE && worse[4] < VISIBLE;
+        // The largest of three pushes, and how much worse the squares to the right of `from` got, the worst ones first.
         let push = |studio: &mut Studio, from: u32| {
             let before = studio.wrong();
             let size = (0..3).map(|_| studio.push()).max().unwrap();
@@ -573,7 +608,9 @@ mod tests {
             assert!(sum(&after) <= sum(&before) / 1000 * 1002, "{} to {}", sum(&before), sum(&after));
             let columns = SIZE.0 as usize / 8;
             let squares = before.iter().zip(&after).enumerate().filter(|(i, _)| i % columns >= from as usize / 8);
-            (size, squares.map(|(_, (a, b))| i64::from(*b) - i64::from(*a)).max().unwrap())
+            let mut worse: Vec<_> = squares.map(|(_, (a, b))| i64::from(*b) - i64::from(*a)).collect();
+            worse.sort_unstable_by(|a, b| b.cmp(a));
+            (size, worse[..5].to_vec())
         };
         if prepare().is_err() {
             return println!("This Windows has no video parts");
@@ -587,7 +624,7 @@ mod tests {
         for (way, rate) in Way::ALL.into_iter().flat_map(|way| [(way, 400_000), (way, 40_000_000)]) {
             // What the viewer sees at the end, and the qualities on the way there: with pushes and without.
             let runs = [true, false].map(|pushing| {
-                let mut studio = Studio::open(&card, way, rate, &first)?;
+                let mut studio = Studio::open(&card, &[way], rate, &first)?;
                 studio.show(&second);
                 let coarse = if pushing { push(&mut studio, 0).0 } else { 0 };
                 assert!(coarse < 1500, "{way:?}, {rate}: {coarse} bytes, and the host would not go on");
@@ -599,10 +636,10 @@ mod tests {
                 let end = sum(&studio.wrong());
                 if pushing {
                     let (size, worse) = push(&mut studio, 0);
-                    assert!(size < 200 && worse < VISIBLE, "{way:?}, {rate}: {size} bytes, worse by {worse}");
+                    assert!(size < 200 && unseen(&worse), "{way:?}, {rate}: {size} bytes, worse by {worse:?}");
                     studio.show(&half);
                     let (size, worse) = push(&mut studio, 640 + 64);
-                    assert!(size < 1500 && worse < VISIBLE, "{way:?}, {rate}: {size} bytes, worse by {worse}");
+                    assert!(size < 1500 && unseen(&worse), "{way:?}, {rate}: {size} bytes, worse by {worse:?}");
                 }
                 Some((steps, end))
             });

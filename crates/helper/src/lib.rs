@@ -211,6 +211,13 @@ pub struct Seat {
     number: u64,
 }
 
+impl Seat {
+    /// The helper talks to this device. Of several devices that watch, only the last one to sit down has that.
+    pub fn counts(&self) -> bool {
+        hold(&self.helper.gate).seat.as_ref().is_some_and(|(number, _)| *number == self.number)
+    }
+}
+
 impl Drop for Seat {
     fn drop(&mut self) {
         // The next one may have come before this one left.

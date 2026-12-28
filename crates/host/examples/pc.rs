@@ -453,9 +453,9 @@ async fn main() -> Fallible<()> {
                 answer = serde_json::to_string_pretty(&status)?;
             }
             "log" => answer = std::mem::take(&mut *lines.lock().unwrap()).join("\n"),
-            "off" => host.allow(false).await,
-            "on" => host.allow(true).await,
-            "end" => host.end_session().await,
+            "off" => host.allow(false),
+            "on" => host.allow(true),
+            "end" => host.end_session(None).await,
             "out" => account.sign_out(),
             "quit" => {
                 host.stop().await;

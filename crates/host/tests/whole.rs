@@ -28,6 +28,8 @@ use tokio::time::{sleep, timeout};
 mod door;
 #[path = "whole/files.rs"]
 mod files;
+#[path = "whole/several.rs"]
+mod several;
 #[path = "whole/tabs.rs"]
 mod tabs;
 
@@ -720,7 +722,7 @@ async fn a_phone_sees_and_controls_a_pc_of_the_same_account() {
     // The phone's long edge is larger than what is worth sending without asking for more.
     let first = |s: &Seen| matches!(s, Seen::Picture(p) if p.key && p.id == 1 && p.data[0] == 1);
     phone.all("the first picture", &[&|s| sized(s, 1920, 1200), &first]).await;
-    assert_eq!(pc.host.status().connected, Some(phone.link.id()));
+    assert_eq!(pc.host.status().connected, [phone.link.id()]);
     until("the time of this connection", || pc.account.devices()[0].used).await;
 
     let sent = vec![
@@ -744,9 +746,9 @@ async fn a_phone_sees_and_controls_a_pc_of_the_same_account() {
     phone.viewer.disconnect();
     assert_eq!(phone.link("ended").await.as_deref(), Some("closed"));
     until("released keys", || (pc.pretend.released.load(SeqCst) == 1).then_some(())).await;
-    until("no connection", || pc.host.status().connected.is_none().then_some(())).await;
+    until("no connection", || pc.host.status().connected.is_empty().then_some(())).await;
     assert_eq!(*pc.pretend.awake.lock().unwrap(), [(true, true), (true, false)]);
-    assert_eq!(pc.latest.lock().unwrap().as_ref().map(|s| s.connected.is_none()), Some(true));
+    assert_eq!(pc.latest.lock().unwrap().as_ref().map(|s| s.connected.is_empty()), Some(true));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -934,7 +936,7 @@ async fn what_a_phone_wants_from_the_start_opens_the_screen_once() {
     // It has gone since then, and nobody looks.
     pc.pretend.unplugged.store(true, SeqCst);
     phone.viewer.disconnect();
-    until("no connection", || pc.host.status().connected.is_none().then_some(())).await;
+    until("no connection", || pc.host.status().connected.is_empty().then_some(())).await;
     phone.connect(&pc);
     phone.viewer.send(ToHost::Display { id: 2 });
     phone.viewer.send(ToHost::Pause { on: true });
@@ -1028,7 +1030,7 @@ async fn nothing_stays_open_for_a_phone_that_is_gone() {
     phone.viewer.disconnect();
     let begun = Instant::now();
     until("a closed screen", closed).await;
-    until("no connection", || pc.host.status().connected.is_none().then_some(())).await;
+    until("no connection", || pc.host.status().connected.is_empty().then_some(())).await;
 
     phone.connect(&pc);
     phone.picture().await;
@@ -1061,38 +1063,24 @@ async fn the_log_says_how_long_clicks_take() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn another_device_takes_over() {
-    let world = World::new().await;
-    let mut tablet = world.phone("Tablet").await;
-    let (pc, mut phone) = world.both().await;
-    phone.connect(&pc);
-    phone.picture().await;
-    tablet.connect(&pc);
-    tablet.picture().await;
-    assert_eq!(phone.link("ended").await.as_deref(), Some("replaced"));
-    until("both sessions counted", || (pc.pretend.released.load(SeqCst) == 1).then_some(())).await;
-    assert_eq!(pc.host.status().connected, Some(tablet.link.id()));
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn the_pc_decides_who_stays() {
     let world = World::new().await;
     let (pc, mut phone) = world.both().await;
     phone.connect(&pc);
     phone.picture().await;
-    pc.host.end_session().await;
+    pc.host.end_session(None).await;
     assert_eq!(phone.link("ended").await.as_deref(), Some("endedThere"));
 
-    pc.host.allow(false).await;
+    pc.host.allow(false);
     phone.connect(&pc);
     assert_eq!(phone.link("ended").await.as_deref(), Some("off"));
-    pc.host.allow(true).await;
+    pc.host.allow(true);
     phone.connect(&pc);
     phone.picture().await;
 
     pc.account.remove(&phone.link.id()).await.unwrap();
     assert_eq!(phone.link("ended").await.as_deref(), Some("removed"));
-    until("no connection", || pc.host.status().connected.is_none().then_some(())).await;
+    until("no connection", || pc.host.status().connected.is_empty().then_some(())).await;
     // The phone finds out by itself what that means.
     let signed_out = |s: &Seen| account(s).is_some_and(|e| e["state"] == "out" && e["problem"] == "removed");
     phone.all("signed out", &[&signed_out]).await;
@@ -1231,7 +1219,7 @@ async fn a_phone_that_signs_out_does_not_go_on_seeing_the_pc() {
     phone.account.sign_out();
     let begun = Instant::now();
     assert_eq!(phone.link("ended").await.as_deref(), Some("closed"));
-    until("nobody is connected", || pc.host.status().connected.is_none().then_some(())).await;
+    until("nobody is connected", || pc.host.status().connected.is_empty().then_some(())).await;
     assert!(begun.elapsed() < Duration::from_secs(3), "{:?}", begun.elapsed());
 }
 
@@ -1249,7 +1237,7 @@ async fn without_google_the_list_of_before_counts() {
     let again = world.pc(&key).await;
     phone.link("connected").await;
     assert_eq!(refused(&stranger.link, &again.link.id()).await, Some(End::Removed));
-    assert_eq!(again.host.status().connected, Some(phone.link.id()));
+    assert_eq!(again.host.status().connected, [phone.link.id()]);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -1299,8 +1287,8 @@ async fn a_pc_tells_its_devices_whether_they_could_connect() {
     assert_eq!(stranger.link.here(&id).await, Some(End::Removed));
     let disturbed = |s: &Seen| matches!(s, Seen::Event(e) if e["e"] == "link");
     assert!(!tablet.listen(Duration::from_millis(500)).await.iter().any(disturbed));
-    assert_eq!(pc.host.status().connected, Some(tablet.link.id()));
-    pc.host.allow(false).await;
+    assert_eq!(pc.host.status().connected, [tablet.link.id()]);
+    pc.host.allow(false);
     assert_eq!(phone.link.here(&id).await, Some(End::Off));
 }
 
@@ -1309,7 +1297,7 @@ async fn the_phone_shows_which_pcs_are_there() {
     let world = World::new().await;
     let _tablet = world.phone("Tablet").await;
     let (on, off, gone) = (world.pc(&new_key()).await, world.pc(&new_key()).await, world.pc(&new_key()).await);
-    off.host.allow(false).await;
+    off.host.allow(false);
     gone.link.close().await;
     let mut phone = world.phone("Phone").await;
     let ids = [&on, &off, &gone].map(|pc| pc.link.id());
@@ -1333,7 +1321,7 @@ async fn the_phone_shows_which_pcs_are_there() {
     phone.all("the same as an event", &[&told]).await;
     // After a change of the network everybody is asked again at once, whether it is another one or not.
     for (other, allowed, answer) in [(false, true, Here::Yes), (true, false, Here::Off)] {
-        off.host.allow(allowed).await;
+        off.host.allow(allowed);
         phone.viewer.network_changed(other).await;
         until("another answer", || (here(&phone)[1] == Some(answer)).then_some(())).await;
     }
@@ -1447,26 +1435,17 @@ async fn the_log_says_why_a_connection_ended() {
     let mut two = phone.greet(&pc, true).await;
     assert!(two.welcomed().await);
     last("Connected again").await;
-    pc.host.end_session().await;
+    pc.host.end_session(None).await;
     last("Disconnected: ended here, EndedThere").await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_lost_phone_that_comes_back_does_not_disturb_anybody() {
+async fn whoever_was_sent_away_comes_back_only_when_somebody_asks_for_it() {
     let world = World::new().await;
-    let mut tablet = world.phone("Tablet").await;
     let (pc, phone) = world.both().await;
-    // Somebody took over while the phone was gone.
-    tablet.connect(&pc);
-    tablet.picture().await;
-    assert_eq!(phone.greet(&pc, true).await.refused().await, Some(End::Replaced));
-    assert!(pictures(&tablet.listen(Duration::from_millis(300)).await).iter().all(|p| !p.key));
-    // One who asks for the connection gets it.
     let mut asked = phone.greet(&pc, false).await;
     assert!(asked.welcomed().await);
-    assert_eq!(tablet.link("ended").await.as_deref(), Some("replaced"));
-    // The person at the PC ended it, and that counts until it is asked for again.
-    pc.host.end_session().await;
+    pc.host.end_session(None).await;
     assert_eq!(asked.refused().await, Some(End::EndedThere));
     assert_eq!(phone.greet(&pc, true).await.refused().await, Some(End::EndedThere));
     assert!(phone.greet(&pc, false).await.welcomed().await);
@@ -1733,9 +1712,11 @@ async fn the_next_viewer_begins_without_fields() {
     phone.picture().await;
     click(&phone);
     let of_phone = pc.asked(0).await;
+    phone.viewer.disconnect();
+    phone.link("ended").await;
+    until("the phone is gone", || (pc.pretend.released.load(SeqCst) == 1).then_some(())).await;
     tablet.connect(&pc);
     tablet.picture().await;
-    phone.link("ended").await;
     click(&tablet);
     // The PC answers the phone too late. The tablet neither asked nor hears it.
     pc.field(of_phone, Some(AREA));
@@ -2187,7 +2168,8 @@ async fn a_hostile_phone_cannot_leave_downloads_or_fetch_what_was_not_offered() 
 /// The programs on the PC hear the microphone of the phone, or not.
 async fn hears(pc: &Pc, yes: bool) {
     until(&format!("microphone {yes}"), || {
-        let shown = pc.host.status().microphone == yes && pc.latest.lock().unwrap().as_ref()?.microphone == yes;
+        let latest = pc.latest.lock().unwrap().as_ref()?.microphone.is_some();
+        let shown = pc.host.status().microphone.is_some() == yes && latest == yes;
         (shown && pc.pretend.voices.load(SeqCst) == u32::from(yes)).then_some(())
     })
     .await;
@@ -2257,7 +2239,7 @@ async fn programs_on_the_pc_hear_the_microphone_of_the_phone() {
     // It ends with the connection, and the next one begins without it.
     let voice = phone.viewer.speak(16_000);
     hears(&pc, true).await;
-    pc.host.end_session().await;
+    pc.host.end_session(None).await;
     hears(&pc, false).await;
     phone.link("ended").await;
     assert!(!voice.say(&[1]));
@@ -2293,7 +2275,7 @@ async fn a_voice_may_be_silent_for_a_long_time() {
         for _ in 0..silence {
             sleep(Duration::from_secs(1)).await;
             assert!(voice.is_heard());
-            assert!(pc.host.status().microphone);
+            assert_eq!(pc.host.status().microphone, Some(phone.link.id()));
         }
     }
     // It was one voice all the time, and nobody was told anything else.
