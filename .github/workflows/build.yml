@@ -76,6 +76,7 @@ jobs:
           cp apps/android/app/build/outputs/apk/release/app-release.apk dist/NodeDesk-Android.apk
           sed -n 's/.*versionName = "\(.*\)".*/\1/p' apps/android/app/build.gradle.kts > dist/VERSION.txt
           echo "${{ env.NODEDESK_KEY != '' }}" > dist/SIGNED.txt
+          bash installer/app-facts.sh dist/NodeDesk-Android.apk | tee dist/APP.json
       - uses: actions/upload-artifact@v4
         with:
           name: android
@@ -114,6 +115,9 @@ jobs:
           if [[ "$(cat built/android/SIGNED.txt)" != true ]]; then
             echo "::error::The phone app needs the permanent key, see docs/releases.md"; exit 1
           fi
+          # Read from the file itself. An installed phone app takes nothing with another name or another key.
+          jq -e --arg version "$version" '.package == "dev.nodedesk.app" and .version == $version and .certificate == "1b4fdbdda049ede6a2713953a0a6549addd239b7"' built/android/APP.json ||
+            { echo "::error::This is not the phone app that belongs to version $version, see docs/releases.md"; exit 1; }
           if [[ "$(cat built/windows/SIGN-IN.txt)" != true ]]; then
             echo "::error::Nobody could sign in with this setup file, see docs/releases.md"; exit 1
           fi
@@ -133,11 +137,19 @@ jobs:
           if [[ "$newest" != "$VERSION" ]]; then
             echo "::error::Version $newest is out already, so $VERSION is not published again."; exit 1
           fi
-      - name: Sign the setup file for the PCs that update themselves
+          # Android refuses a phone app whose own number is not higher. Not read from the list of updates,
+          # because that one is empty after a version was taken back, and then it matters most.
+          before=$(sed -n 's/^v\([0-9]\)/\1/p' "$RUNNER_TEMP/tags.txt" | grep -vxF "$VERSION" | grep -v '^1\.' | sed 's/-/~/' | sort -V | tail -n 1 | sed 's/~/-/')
+          code=$(gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/apps/android/app/build.gradle.kts?ref=v$before" | sed -n 's/^ *versionCode = \([0-9]*\).*/\1/p')
+          [[ -n "$code" ]] || { echo "::error::Nobody can say which number the phone app of $before has"; exit 1; }
+          if [[ "$(jq .code built/android/APP.json)" -le "$code" ]]; then
+            echo "::error::Raise versionCode above $code, the number of $before"; exit 1
+          fi
+      - name: Sign both files for the copies that update themselves
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.NODEDESK_UPDATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.NODEDESK_UPDATE_KEY_PASSWORD }}
-        run: bash installer/windows/sign-update.sh built/windows
+        run: bash installer/windows/sign-update.sh built/windows built/android
       # The last two steps can be run again after one of them stopped half way.
       - name: Publish both files together
         working-directory: release
@@ -160,4 +172,18 @@ jobs:
         run: |
           gh release view updates --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1 ||
             gh release create updates --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Automatic updates" --notes "NodeDesk reads here which version is the newest. There is nothing to download for people."
-          gh release upload updates built/windows/latest.json --repo "$GITHUB_REPOSITORY" --clobber
+          # No app reads the second one. It takes the place of the first after a trial, see docs/releases.md.
+          gh release upload updates built/windows/latest.json built/windows/latest-phone.json --repo "$GITHUB_REPOSITORY" --clobber
+      - name: Read the list the way an installed copy does
+        run: |
+          # GitHub may show the list from before for a short time.
+          for _ in $(seq 18); do
+            curl -fsSL "https://github.com/$GITHUB_REPOSITORY/releases/download/updates/latest.json" -o "$RUNNER_TEMP/public.json" &&
+              cmp -s "$RUNNER_TEMP/public.json" built/windows/latest.json && break
+            sleep 10
+          done
+          cmp "$RUNNER_TEMP/public.json" built/windows/latest.json
+          jq -r '.platforms[].url' built/windows/latest-phone.json | while read -r url; do
+            curl -fsSL -r 0-0 -o /dev/null "$url"
+            echo "There: $url"
+          done

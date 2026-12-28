@@ -35,7 +35,7 @@ jobs:
         # Warnings are errors: a lint that never fails the build is a lint
         # nobody fixes.
         run: |
-          for part in crates/{wire,account,link,files,viewer,host,screen,admin,controls,helper} apps/android/core; do
+          for part in crates/{wire,account,link,files,viewer,host,screen,admin,controls,helper,news} apps/android/core; do
             echo "::group::$part"
             (cd "$part" && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked)
             echo "::endgroup::"
@@ -71,6 +71,22 @@ jobs:
       # The version for trying things out without an account at Google.
       - run: cargo clippy --locked --all-targets --features pretend -- -D warnings
         working-directory: apps/desktop/src-tauri
+
+  updates:
+    name: Signing of updates (test)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+        working-directory: apps/desktop
+      - run: sudo apt-get update && sudo apt-get install -y minisign
+      - run: bash installer/windows/test-sign-update.sh
 
   phone:
     name: Android app (lint · test · build)

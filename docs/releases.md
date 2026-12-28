@@ -16,7 +16,7 @@ People sign in with Google, and that works only because NodeDesk is registered t
 2. Under **Google Auth Platform**, choose the audience **External**, the name NodeDesk, and an e-mail address for questions. Everybody who signs in can see this address.
 3. Under **Data Access**, add only `https://www.googleapis.com/auth/drive.appdata`. Google counts it as not sensitive, so the permission needs no review.
 4. Under **Branding**, enter a home page, a privacy policy and the domain of both. [Google demands them](https://support.google.com/cloud/answer/15549049) before everybody may sign in, and it wants a proof that the domain is yours. Until this is done, leave the project in **Testing** and add your own address as a test user.
-   - The website is entered since 24 December 2026: `https://berkkarabacak.github.io/nodedesk/`, `https://berkkarabacak.github.io/nodedesk/privacy.html` ([its text](../website/public/privacy.html)) and `berkkarabacak.github.io`. Both pages go online after a release (step 7 below).
+   - The website is entered since 24 December 2026: `https://berkkarabacak.github.io/nodedesk/`, `https://berkkarabacak.github.io/nodedesk/privacy.html` ([its text](../website/public/privacy.html)) and `berkkarabacak.github.io`. Both pages go online after a release (step 8 below).
    - For the proof, add the home page in [Search Console](https://search.google.com/search-console) with the same account, choose the HTML tag, and put this tag into `website/index.html`. Then let Google verify the branding. Before that, people see the address of the website in place of the name.
    - **Still open.** On 27 December 2026 Google answered again that the home page is not registered to the owner, although Search Console shows the proof. That proof covers only the path `/nodedesk/`, and [Google wants it for the whole domain](https://support.google.com/cloud/answer/13464321). So `https://berkkarabacak.github.io/` needs a proof, too: a file from Search Console in the repository of the owner's personal page. That is another repository, so it needs a yes. Then wait a day and choose **View issues → I have fixed the issues**.
    - At least one other project was refused because of its address at `github.io`. If that happens, both pages need a domain of your own. Do not make it the address of GitHub Pages: GitHub would redirect the old one, and version 1.8 refuses a redirect when it reads `relay.json`.
@@ -28,7 +28,7 @@ Both clients must be in the same project, because the list of devices belongs to
 
 ## The key for updates
 
-NodeDesk on Windows updates itself ([why and how](adr/0004-automatic-updates.md)). It runs only setup files that were signed with one key. Its public half is [`update.pub`](../apps/desktop/src-tauri/update.pub). The private half and its password are the secrets `NODEDESK_UPDATE_KEY` and `NODEDESK_UPDATE_KEY_PASSWORD` on GitHub.
+NodeDesk on Windows updates itself ([why and how](adr/0004-automatic-updates.md)). It runs only setup files that were signed with one key. The phone app is signed with it too, in addition to [its own key](#the-key-for-the-phone-app), so that a phone can tell which version is offered before it loads the file. Its public half is [`update.pub`](../apps/desktop/src-tauri/update.pub). The private half and its password are the secrets `NODEDESK_UPDATE_KEY` and `NODEDESK_UPDATE_KEY_PASSWORD` on GitHub.
 
 - Keep a second copy of both outside GitHub, and never put them in Git. If the key is lost, every PC needs one installation by hand.
 - Whoever has the key can run programs on every PC with NodeDesk. So put both secrets into the environment `updates` (**Settings → Environments**), allow only the branch `main` there, and delete them from the secrets of the repository. Otherwise a build of any branch could read them.
@@ -68,7 +68,15 @@ The alias has to be `nodedesk`, and the file and the key have the same password.
 4. **Commit.** The setup file contains the number of the commit it was built from.
 5. **Build and publish.** On GitHub open **Actions → Build NodeDesk → Run workflow** on `main` and tick **Publish**. This creates a release with the three files, marks it as **Latest** and then tells the installed copies about it. They update themselves within some hours, so do step 3 before this one. Without the tick, the files are only kept with the run. If publishing stops half way, choose **Re-run failed jobs**. That works only as long as no higher version is out.
 6. **Look at the [releases](https://github.com/berkkarabacak/nodedesk/releases).** The new version must have the mark **Latest**. Then **try the published files** on a PC and a phone that had the previous version. Both must still be signed in and connect.
-7. **Update the website last.** Change `version` in [`website/src/pages/Home.tsx`](../website/src/pages/Home.tsx) and push to `main`. The website is only replaced if that version is published. If you pushed the change earlier, run **Deploy website to GitHub Pages** again after publishing. Then run **Check the public download** on GitHub.
+7. **Tell the phones.** Publishing writes two lists into the release `updates`: `latest.json` with the setup file, which every copy reads, and `latest-phone.json` with the phone app too, which nobody reads. If a new version did not start on phones, it could not repair itself there. So first install the published phone app over the version before, on a simulated phone or a real one. If it starts and is still signed in, make the second list the first one, in Git Bash:
+
+   ```bash
+   gh release download updates --pattern latest-phone.json --output latest.json --clobber
+   gh release upload updates latest.json --clobber
+   ```
+
+   It needs no key, because everything is signed already. The phone app reads the list only in versions that have the page **New versions**.
+8. **Update the website last.** Change `version` in [`website/src/pages/Home.tsx`](../website/src/pages/Home.tsx) and push to `main`. The website is only replaced if that version is published. If you pushed the change earlier, run **Deploy website to GitHub Pages** again after publishing. Then run **Check the public download** on GitHub.
 
 If something is wrong with a version, stop the installed copies from taking it first. In Git Bash:
 
@@ -76,6 +84,8 @@ If something is wrong with a version, stop the installed copies from taking it f
 echo '{"version":"0.0.0","platforms":{}}' > latest.json
 gh release upload updates latest.json --clobber
 ```
+
+If only the phone app is wrong, upload `latest.json` without it instead: `jq 'del(.platforms.android)' latest-phone.json > latest.json`.
 
 PCs that have fetched the setup file already forget it then. Deleting `latest.json` is not enough for that. Next, put the old version back on the website. Do not delete or replace a published release. PCs that have installed the wrong version only take a higher one, so publish that soon.
 
