@@ -179,7 +179,18 @@ start() {
 }
 
 order() { adb shell "am broadcast -n $app/.Orders --es $1 '$2'" > /dev/null; }
-turn() { adb shell settings put system user_rotation "$1"; }
+# Some phones only listen to the order, others only to the setting.
+turn() {
+  local end=$((SECONDS + 20)) now
+  adb shell "settings put system user_rotation $1; cmd window user-rotation lock $1" > /dev/null 2>&1 || true
+  until
+    now=$(adb shell dumpsys window displays | tr -d '\r' | sed -n 's/.* cur=\([0-9]*\)x\([0-9]*\) .*/\1 \2/p' | head -1)
+    [ -n "$now" ] && [ "$([ "${now% *}" -gt "${now#* }" ] && echo 1 || echo 0)" = "$1" ]
+  do
+    [ $SECONDS -lt $end ] || fail "the phone did not turn"
+    sleep 1
+  done
+}
 key() { adb shell input keyevent "$@"; }
 
 # It removes everything that NodeDesk keeps on the phone, so nobody's own phone may be used.
@@ -328,14 +339,10 @@ sees_not "Hide keyboard"
 step "Dragging the shortcuts to the other side presses none of them"
 sees "Microphone"
 before=$(place "Microphone")
-# On a slow machine the keyboard is still on its way out and takes the first drag.
-for try in 1 2 3; do
-  adb shell input swipe $before 200 ${before#* } 400
-  sleep 2
-  sees "Microphone"
-  [ "$(place "Microphone")" = "$before" ] || break
-  [ $try -lt 3 ] || fail "the shortcuts did not move"
-done
+adb shell input swipe $before 200 ${before#* } 400
+sleep 2
+sees "Microphone"
+[ "$(place "Microphone")" != "$before" ] || fail "the shortcuts did not move"
 [ "$(count microphone)" = 0 ] || fail "dragging pressed the microphone"
 sees_not "Hide keyboard"
 turn 0

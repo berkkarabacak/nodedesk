@@ -217,15 +217,17 @@ fn clicks_double_clicks_and_the_wheel_arrive() {
         pause();
     }
 
-    // Two taps of a finger, 30 pixels apart. A slow PC needs some of the 300 ms for itself.
+    // Two taps of a finger, a millimetre or two apart: 21 pixels on a screen of 1080. A slow PC needs some of the
+    // 300 ms for itself.
+    let near = hand.width.min(hand.height) / 50;
     clear();
     hand.go(x, y);
     hand.click();
     std::thread::sleep(Duration::from_millis(50));
-    hand.go(x + 30, y + 20);
+    hand.go(x + near, y + near / 2);
     hand.click();
     settle();
-    println!("two taps, 30 pixels apart: {:x?}", kinds());
+    println!("two taps, {near} pixels apart: {:x?}", kinds());
     assert_eq!(kinds(), [WM_LBUTTONDOWN, WM_LBUTTONUP, WM_LBUTTONDBLCLK, WM_LBUTTONUP]);
     assert!(seen(BUTTONS).iter().all(|m| place(m.2) == inside(x, y)));
     pause();
@@ -235,7 +237,7 @@ fn clicks_double_clicks_and_the_wheel_arrive() {
     hand.go(x, y);
     hand.click();
     std::thread::sleep(Duration::from_millis(400));
-    hand.go(x + 30, y + 20);
+    hand.go(x + near, y + near / 2);
     hand.click();
     settle();
     assert_eq!(kinds(), [WM_LBUTTONDOWN, WM_LBUTTONUP, WM_LBUTTONDOWN, WM_LBUTTONUP]);
