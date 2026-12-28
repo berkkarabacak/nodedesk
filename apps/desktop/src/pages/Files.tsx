@@ -1,44 +1,51 @@
-import { getCurrentWebview } from '@tauri-apps/api/webview'
-import { X } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
-import { Button } from '../components/parts'
-import { files as received, otherPc, sentence, type Files as Moving, type Job } from '../lib/remote'
+import { ArrowDownToLine, FileUp, FolderOpen, X } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { useAttempt } from '../components/attempt'
+import { Button, Icon } from '../components/parts'
+import { SendTo } from '../components/SendTo'
+import { Strip, Strips } from '../components/Strip'
+import { useHeld } from '../lib/drop'
+import { files, otherPc, type Files as Moving } from '../lib/remote'
 import type { News, View } from '../lib/session'
-import { DROP, offered, progress } from '../lib/words'
+import { copied, DROP, LAND, offered, progress } from '../lib/words'
+import type { Pc } from './home/Devices'
+import { usePost } from './home/Move'
 
 /** So long a good end stays. A bad one waits for the person. */
 const READ = 8000
 
-type Props = { pc: string; view: View; tell: (news: News) => void }
+type Props = {
+  pc: Pc
+  view: View
+  tell: (news: News) => void
+  /** The name of another folder for received files than Downloads. */
+  folder?: string
+  /** So many lines about files have room. */
+  few: number
+}
 
-/** Sending files to the other PC, and what the person has to know about files. */
-export function useFiles({ pc, view, tell }: Props) {
-  const [problem, setProblem] = useState('')
-  const [over, setOver] = useState(false)
+/** Files in the window of another PC: what is sent there, what was copied there, and everything else that is on its way. */
+export function useFiles({ pc, view, tell, folder, few }: Props) {
+  const { problem, attempt, setProblem } = useAttempt()
+  const { post, ends, forget } = usePost()
+  const [asking, setAsking] = useState(false)
   const [hint, setHint] = useState(false)
   const can = view.files && view.link.state === 'connected'
   // Before the first picture a sentence covers everything, and the hint would be wasted.
   const ready = can && view.seen
-
-  async function attempt(what: () => Promise<void>) {
-    setProblem('')
-    try {
-      await what()
-    } catch (error) {
-      setProblem(sentence(error))
-    }
-  }
+  // It takes files only through its screen, without folders, and they end with the connection.
+  const older = !view.door || post.older.includes(pc.id)
 
   function send(what: () => Promise<void>) {
     // Whoever sends something has found out how.
     setHint(false)
-    return attempt(what)
+    return void attempt(what)
   }
 
   useEffect(() => {
     if (!ready) return
     let gone = false
-    received.hint().then(first => gone || setHint(first), () => {})
+    files.hint().then(first => gone || setHint(first), () => {})
     return () => {
       gone = true
       setHint(false)
@@ -46,104 +53,85 @@ export function useFiles({ pc, view, tell }: Props) {
   }, [ready])
 
   useEffect(() => {
-    if (!can) return
-    let gone = false
-    let stop: (() => void) | undefined
-    void getCurrentWebview().onDragDropEvent(({ payload }) => {
-      if (gone || payload.type === 'over') return
-      setOver(payload.type === 'enter' && payload.paths.length > 0)
-      if (payload.type === 'drop' && payload.paths.length) void send(() => otherPc.give(payload.paths))
-    }).then(unlisten => {
-      stop = unlisten
-      if (gone) unlisten()
-    }, () => {})
-    return () => {
-      gone = true
-      setOver(false)
-      stop?.()
-    }
+    if (!can) setAsking(false)
   }, [can])
+
+  const held = useHeld(() => {
+    // Our own question says that files can be dropped here, so it makes room for that.
+    if (!asking && document.querySelector('dialog[open]')) return false
+    setAsking(false)
+    return can
+  }, paths => { if (can) send(() => (older ? otherPc.give(paths) : files.send(pc.id, paths))) })
 
   const { offer, taken, jobs } = view
   const [what, missing] = offer && !taken ? offered(offer) : [null, null]
-  const shown = [jobs.send, jobs.save].filter(files => files !== undefined)
-  const bars = (
-    <>
-      {hint && !over && <Bar end={<Close onClick={() => setHint(false)} />}>{DROP}</Bar>}
-      {over && <Bar>Let go to send the files to {pc}.</Bar>}
-      {problem && <Bar end={<Close onClick={() => setProblem('')} />}>{problem}</Bar>}
-      {shown.map(files => <Job key={files.job} files={files} pc={pc} tell={tell} open={() => void attempt(received.open)} />)}
-      {(what || missing) && (
-        <Bar
-          more={what && missing}
-          end={what ? <>
-            <Button look="text" onClick={() => tell({ e: 'dismissed', what: 'offer' })}>Dismiss</Button>
-            <Button
-              look="main"
-              onClick={() => {
-                tell({ e: 'taken' })
-                otherPc.save(offer!.offer).catch(error => setProblem(sentence(error)))
-              }}
-            >
-              Save
-            </Button>
-          </> : <Close onClick={() => tell({ e: 'dismissed', what: 'offer' })} />}
-        >
-          {what ?? missing}
-        </Bar>
+  const moving = [jobs.save, jobs.send].filter(files => files !== undefined)
+  return {
+    can,
+    attempt,
+    pick: () => (older ? send(otherPc.pick) : setAsking(true)),
+    held: can && !!held,
+    question: can && asking && (
+      <SendTo pc={pc.name} inside onClose={() => setAsking(false)} onChoose={folders => { setAsking(false); send(() => files.pick(pc.id, folders)) }} />
+    ),
+    /** Lines about what somebody has to answer or wants to know first. */
+    first: <>
+      {problem && <Strip over sign="bad" words={[problem, '']} end={<Dismiss onClick={() => setProblem('')} />} />}
+      {offer && (what || missing) && (
+        <Strip
+          over sign={ArrowDownToLine} words={what ? [what, [copied(pc.name), missing].filter(Boolean).join(' ')] : [missing!, '']}
+          end={<>
+            {what && (
+              <Button
+                look="main"
+                onClick={() => {
+                  tell({ e: 'taken' })
+                  void attempt(() => otherPc.save(offer.offer))
+                }}
+              >
+                Save
+              </Button>
+            )}
+            <Dismiss onClick={() => tell({ e: 'dismissed', what: 'offer' })} />
+          </>}
+        />
       )}
-    </>
-  )
-  return { can, pick: () => void send(otherPc.pick), bars }
+      {moving.map(files => <Through key={files.job} files={files} pc={pc.name} folder={folder} tell={tell} onOpen={() => void attempt(openFolder)} />)}
+    </>,
+    /** What needs no open screen. It goes on when somebody leaves. */
+    strips: <Strips over few={few} jobs={post.jobs} ends={ends} folder={folder} attempt={attempt} onDismiss={forget} />,
+    hint: hint && <Strip over sign={FileUp} words={[DROP, LAND]} end={<Dismiss onClick={() => setHint(false)} />} />,
+  }
 }
 
-type JobProps = { files: Moving; pc: string; tell: (news: News) => void; open: () => void }
+const openFolder = () => files.open()
 
-function Job({ files, pc, tell, open }: JobProps) {
+type ThroughProps = { files: Moving; pc: string; folder?: string; tell: (news: News) => void; onOpen: () => void }
+
+/** Files that go through the connection of the screen. */
+function Through({ files, pc, folder, tell, onOpen }: ThroughProps) {
   const { job, state, bytes, size } = files
+  const words = progress(files, pc, folder)
   useEffect(() => {
     if (state !== 'done') return
     const timer = setTimeout(tell, READ, { e: 'dismissed', what: job })
     return () => clearTimeout(timer)
   }, [files, state, job, tell])
-  if (state !== 'moving') return (
-    <Bar
+  if (state === 'moving') return (
+    <Strip
+      over sign={job === 'send' ? 'up' : 'down'} words={[words, '']} name={words} part={size ? bytes / size : 0}
+      end={<Button onClick={() => void otherPc.stop(job).catch(() => {})}>Cancel</Button>}
+    />
+  )
+  return (
+    <Strip
+      over sign={state === 'done' ? 'done' : 'bad'} words={[words, '']}
       end={<>
-        {state === 'done' && job === 'save' && <Button look="text" className="!text-accent" onClick={open}>Open folder</Button>}
-        <Close onClick={() => tell({ e: 'dismissed', what: job })} />
+        {state === 'done' && job === 'save' && <Button look="main" onClick={onOpen}><FolderOpen aria-hidden="true" size={17} />Open folder</Button>}
+        <Dismiss onClick={() => tell({ e: 'dismissed', what: job })} />
       </>}
-    >
-      {progress(files, pc)}
-    </Bar>
-  )
-  const part = size ? Math.floor((bytes / size) * 100) : 0
-  return (
-    <Bar
-      end={<Button look="text" onClick={() => void otherPc.stop(job).catch(() => {})}>Cancel</Button>}
-      below={<progress aria-label={progress(files, pc)} max={100} value={part} className="block h-1 w-full appearance-none overflow-hidden rounded-full bg-line [&::-webkit-progress-bar]:bg-line [&::-webkit-progress-value]:bg-accent" />}
-    >
-      {progress(files, pc)}
-    </Bar>
+    />
   )
 }
 
-/** Lies over the lower part of the picture. */
-export function Bar({ children, more, end, below }: { children: ReactNode; more?: string | null; end?: ReactNode; below?: ReactNode }) {
-  return (
-    // A click here must not take the keyboard away from the other PC.
-    <div onMouseDown={event => event.preventDefault()} className="max-w-full rounded-card border border-line bg-card/95 px-4 py-2 shadow-2xl">
-      <div className="flex min-h-9 items-center gap-2">
-        <div className="mr-2 min-w-0">
-          <p className="max-w-[28rem] truncate">{children}</p>
-          {more && <p className="text-[13px] text-quiet">{more}</p>}
-        </div>
-        {end}
-      </div>
-      {below}
-    </div>
-  )
-}
-
-function Close({ onClick }: { onClick: () => void }) {
-  return <Button look="text" aria-label="Dismiss" title="Dismiss" onClick={onClick} className="!px-2"><X size={16} /></Button>
-}
+const Dismiss = ({ onClick }: { onClick: () => void }) => <Icon icon={X} label="Dismiss" onClick={onClick} />

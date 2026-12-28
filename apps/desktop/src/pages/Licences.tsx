@@ -13,7 +13,7 @@ export default function Licences({ onBack }: { onBack: () => void }) {
   return (
     <Page title="Licences" onBack={onBack}>
       {[plain, licence].map((text, n) => (
-        <pre key={n} className={`${card} select-text whitespace-pre-wrap break-words p-5 text-[13px] leading-relaxed text-quiet`} style={{ fontFamily: 'inherit' }}>
+        <pre key={n} className={`${card} select-text whitespace-pre-wrap break-words p-5 font-sans text-note leading-relaxed text-soft`}>
           {text.trim()}
         </pre>
       ))}

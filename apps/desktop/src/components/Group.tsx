@@ -12,9 +12,10 @@ type RowProps = { title: string; text?: ReactNode; end?: ReactNode; icon?: Lucid
 /** One row of a group. `inside`: in a group whose title has a symbol. A row with a switch is `Switch`. */
 export function Row({ title, text, end, icon: Symbol, inside = false }: RowProps) {
   return (
-    <div className={`flex min-h-16 items-center gap-4 border border-transparent bg-card py-3 pl-5 pr-5 ${inside ? 'two:pl-14' : ''}`}>
+    <div className={`flex min-h-16 flex-wrap items-center justify-end gap-x-4 gap-y-2 border border-transparent bg-card py-3 pl-5 pr-5 ${inside ? 'two:pl-14' : ''}`}>
       {Symbol && <Symbol aria-hidden="true" size={20} strokeWidth={1.8} className="shrink-0 text-soft" />}
-      <div className="min-w-0 flex-1">
+      {/* With very large letters there is no room for both, and `end` goes below. */}
+      <div className="min-w-0 flex-1 basis-32">
         <p className="break-words font-semibold">{title}</p>
         {text && <p className="mt-0.5 max-w-[64ch] text-pretty text-note text-quiet">{text}</p>}
       </div>

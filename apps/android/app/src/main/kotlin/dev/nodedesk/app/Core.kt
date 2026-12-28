@@ -30,6 +30,14 @@ interface Engine {
     fun saveFiles(offer: Int)
     fun cancelFiles(job: String)
 
+    /** `files` are open files that nobody here uses any more. The engine closes them. The PC does not have to be shown. */
+    fun giveFiles(to: String, names: Array<String>, sizes: LongArray, files: IntArray)
+    fun cancelGiving(id: String)
+    fun giveAgain(id: String)
+
+    /** Empties the list of what was sent. */
+    fun clearFiles()
+
     /** The PC hears the microphone of this phone, or not. If that ends for another reason, a message says so. */
     fun microphone(on: Boolean)
 
@@ -94,6 +102,10 @@ object Core : Engine {
     external override fun sendFiles(names: Array<String>, sizes: LongArray, files: IntArray)
     external override fun saveFiles(offer: Int)
     external override fun cancelFiles(job: String)
+    external override fun giveFiles(to: String, names: Array<String>, sizes: LongArray, files: IntArray)
+    external override fun cancelGiving(id: String)
+    external override fun giveAgain(id: String)
+    external override fun clearFiles()
     external override fun microphone(on: Boolean)
     external override fun metered(on: Boolean)
     external override fun disconnect()

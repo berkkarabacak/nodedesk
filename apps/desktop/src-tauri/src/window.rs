@@ -36,15 +36,22 @@ pub fn get(app: &AppHandle) -> Option<WebviewWindow> {
 
 /// Brings the window to the front, wherever it is.
 pub fn open(app: &AppHandle) {
+    open_and(app, |_, _| ());
+}
+
+/// The same, and then this happens. It learns whether the window is there.
+pub fn open_and(app: &AppHandle, then: impl FnOnce(&AppHandle, bool) + Send + 'static) {
     static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
     let app = app.clone();
     // The main thread makes the window, so it must not be the one that waits for it.
     tauri::async_runtime::spawn_blocking(move || {
         let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Err(error) = show(&app) {
+        let shown = show(&app);
+        if let Err(error) = &shown {
             log::say(&format!("The window could not be opened: {error}"));
             toast::show(&app, "The NodeDesk window could not be opened", "Restart this PC or install NodeDesk again.");
         }
+        then(&app, shown.is_ok());
     });
 }
 

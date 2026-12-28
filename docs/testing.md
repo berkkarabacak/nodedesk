@@ -7,19 +7,20 @@
 | [`crates/wire`](../crates/wire/) | Messages keep their written form, unknown messages of newer versions are ignored, video headers are repaired, the speed control keeps the delay small on slow, fast and distant links, also while a file is on its way, names of files from another device are cleaned, nonsense from the other side does no harm, and an example of every message of every version is still understood |
 | [`crates/account`](../crates/account/tests/whole.rs) | Signing in to a pretended Google with a pretended browser, the list of devices, renaming and removing, a device that was installed again, what happens when Google is silent, busy, full or ends the sign-in |
 | [`crates/link`](../crates/link/) | Two devices connect by their ids, a refused device learns why, asking whether a PC is there, and on a slow line a click does not wait for the voice |
+| [`crates/files`](../crates/files/) | Files and folders between two devices without a screen, on real disks and real connections. The disk: 100,000 made-up names, links, a full disk, unfinished files, a file that changes while it is read, and that nothing lands outside of Downloads. The way there: a connection that breaks ten times in one file, a restart and a crash on either side, cancelling on both sides, a lost last word, 10,000 small files, devices that lie, and that nothing arrives twice |
 | [`crates/viewer`](../crates/viewer/) | What the list says about the PCs. If a line is too slow for the voice, words are lost and do not come later and later |
-| [`crates/host`](../crates/host/tests/whole.rs) | Whole connections between real viewers and a real host with a pretended PC, all signed in to a pretended Google: who gets in and who does not, removing, signing out, turning access off, taking over, coming back after a break, locked screen, slow links, a phone whose decoder keeps the newest picture, the voice from the phone, also after a long silence, clipboard, released keys, and files in both directions with cancelling, a lost connection, a full disk, false names and sizes, and older versions. [Another test](../crates/host/tests/clicks.rs) measures how long it takes from a click until the phone shows the result, with the phone's own code for pictures and decoders that keep up to four of them |
+| [`crates/host`](../crates/host/tests/whole.rs) | Whole connections between real viewers and a real host with a pretended PC, all signed in to a pretended Google: who gets in and who does not, removing, signing out, turning access off, taking over, coming back after a break, locked screen, slow links, a phone whose decoder keeps the newest picture, the voice from the phone, also after a long silence, clipboard, released keys, and files in both directions with cancelling, a lost connection, a full disk, false names and sizes, and older versions. [Files from PC to PC](../crates/host/tests/whole/files.rs) go through their own connection while a phone watches the screen, wait for an older PC until it is updated, go on after connections were off, keep both PCs awake, and leave nothing in the log that says what they were. [The guard of that connection](../crates/host/tests/whole/door.rs) lets nobody in who may not see the screen. [Another test](../crates/host/tests/clicks.rs) measures how long it takes from a click until the phone shows the result, with the phone's own code for pictures and decoders that keep up to four of them |
 | [`crates/helper`](../crates/helper/tests/work.rs) | Whole tasks with a pretended AI service: steps, questions, pausing, stopping, a PC that nobody watches, a service that refuses, is busy or does not know the key, and that nothing gets to Windows after **Stop** |
 | [`crates/admin`](../crates/admin/) | Events stay the same on the way to the part with more rights, it ends with NodeDesk and refuses nonsense, and nobody else can be given these rights. The test of the setup file on GitHub turns it on, lets it move the pointer and removes it |
 | [`crates/screen`](../crates/screen/), [`crates/controls`](../crates/controls/) | Picture sizes, encoding, that a picture without news changes nothing for the viewer (with the encoders of the PC and made-up pictures), pointer positions, keys, clipboard rules. Tests that need a real screen or sound device are ignored by default. GitHub runs those that click and type in windows of their own |
-| [`apps/desktop`](../apps/desktop/) | The window's pages with a pretended engine, the commands, the settings, and that the microphone of a device is announced once in a visit |
+| [`apps/desktop`](../apps/desktop/) | The window's pages with a pretended engine, the commands, the settings, and that the microphone of a device is announced once in a visit. A look at every page in windows of many sizes: text that is cut off, too small or hard to read, buttons without a name, and lists without room |
 | [`apps/android`](../apps/android/) | Touch, zoom and keyboard translation, the texts for every event. Thousands of made-up movements of fingers: no button stays down, a resting finger is one right-click, a slow phone sends the same clicks as a fast one. The microphone is never on without the permission, while nobody sees it or against the last choice, tried with every combination of its rules. On networks that cost by the amount, silence is not sent and no first word is cut. The buttons beside the round button leave the line that is typed into and the microphone's sign free, in 20,000 made-up windows. Messages of every version are understood, and damaged ones do not stop the app. The Kotlin and the Rust half know the same functions. A script uses the whole app on a simulated phone |
 | [`installer/names.mjs`](../installer/names.mjs) | Nothing that people read names another product |
 
 [CI](../.github/workflows/ci.yml) runs them for every change. Two of its jobs are new and may fail for now without stopping a change:
 
 - **Real mouse and keyboard on Windows** clicks and types in small windows of the test on one of GitHub's PCs.
-- **Android app on a simulated phone** runs the 22 steps of [`try.sh`](../apps/android/try.sh) with a pretended PC. It looks for the saved PCs, opens one, taps in a text field, writes, turns the phone, taps and drags the shortcuts beside the round button, opens the settings, makes the shortcut Ctrl + Alt + F13 and uses it, leaves the app and comes back, breaks the connection, and goes back to the list. The microphone has to be on only after the help, off in the background, and on again afterwards. It also taps twice quickly, taps on the picture while a finger rests on a button, moves a real mouse and turns its wheel, and looks whether a screen reader finds what is behind a card. A test keyboard in the debug app presses Shift in the middle of a word and marks text with Shift and an arrow. The letter must be large, and Shift must never stay down on the PC. It is not the keyboard of a real phone, so writing with that one is still for a person. The permission is given before. At the end it is taken away: NodeDesk's own question has to come, and after **Not now** never again. Android's question is not part of this. It fails if something is missing or if the app crashed.
+- **Android app on a simulated phone** runs the 24 steps of [`try.sh`](../apps/android/try.sh) with a pretended PC. It looks for the saved PCs, opens one, taps in a text field, writes, turns the phone, taps and drags the shortcuts beside the round button, opens the settings, makes the shortcut Ctrl + Alt + F13 and uses it, leaves the app and comes back, breaks the connection, and goes back to the list. It also sends a file to a PC that is not open, and turns the phone meanwhile. The microphone has to be on only after the help, off in the background, and on again afterwards. It also taps twice quickly, taps on the picture while a finger rests on a button, moves a real mouse and turns its wheel, and looks whether a screen reader finds what is behind a card. A test keyboard in the debug app presses Shift in the middle of a word and marks text with Shift and an arrow. The letter must be large, and Shift must never stay down on the PC. It is not the keyboard of a real phone, so writing with that one is still for a person. The permission is given before. At the end it is taken away: NodeDesk's own question has to come, and after **Not now** never again. Android's question is not part of this. It fails if something is missing or if the app crashed.
 
 These need a person, and the list below has them:
 
@@ -32,6 +33,7 @@ These need a person, and the list below has them:
 - signing in at the real Google
 - the Task Manager and other programs that run as administrator
 - updating over an older version
+- files between two real devices without a screen, step 15 below, and what a real laptop on battery does meanwhile
 
 A few tests stay ignored everywhere, because they keep the PC awake, end its screen saver, change its power plan, play a tone or use the internet. `cargo test -- --ignored` in their folder runs them on your own PC.
 
@@ -54,12 +56,50 @@ Use your own PC and phone. Use an empty document and harmless text.
 12. **Update.** Install a newer version over the old one on both devices. The PC is still in the phone's list and connects.
 13. **AI helper.** Turn it on at the PC with a key of your own. Close everything private first. Ask it for something harmless, for example to open the calculator and work out 12 × 7. In the middle of a second task click somewhere yourself, let it go on, and then press **Stop**. Ask it to send a mail to yourself: it has to ask before it sends. Write down what it cost and whether it was right.
 14. **Programs that run as administrator.** Connect and open the Task Manager on the PC. A click in it does nothing, and your device says why. At the PC, turn on **Settings → Control programs that run as administrator**, connect again and click in the Task Manager: now it works, also with the keyboard. Let the AI helper try the same: it does not get in. Turn it off again.
+15. **Files without a screen.** Both PCs need a version that can do it. Drop a folder with 1,000 small files on the other PC in the list, and then a film of 1 GB. Everything has to arrive once and whole.
+    - Close the window of NodeDesk on both PCs while the film is on its way, and leave them alone until the screens are dark.
+    - Turn off Wi-Fi on one of them for a minute. The film goes on by itself, and not from the beginning. Do the same by ending NodeDesk in the middle and starting it again.
+    - Send something to a PC that is turned off, and turn it on later. It arrives without anybody doing anything.
+    - Cancel once on each side. What was complete stays in Downloads, and nothing else.
+    - Send a photo from the phone to a PC in the list, without opening the PC.
+    - Look at the screen of a PC with the phone while the PC receives a film: the picture stays smooth.
+    - Windows shows one message for each delivery, with the name of the sender. A click on it opens the folder with the new files marked.
+    - Write down how fast it was. The log of the PC says it.
+
+**Sleep while files move.** Both PCs stay awake until 60 seconds after the last byte, and the display may go dark. Windows sets limits that NodeDesk cannot change: on battery, newer laptops end this wish 5 minutes after their usual time to sleep, and a closed lid or the power button ends it always. The file then waits and goes on when the PC wakes. Nobody has tried this on a real laptop yet, so do it once on battery.
 
 For voice control, follow [its guide](voice.md) with a real headset: start, list and switch windows, cancel and save a note, pause, stop by voice.
 
 Write each result into the table below with the date, version, devices, network and what you saw. Leave out names, addresses and pictures of private content.
 
 ## Results
+
+### 28 December 2026, version 2.0.0-preview.12
+
+New are files and folders without the screen of the other PC, and the new look of the Windows app with its settings.
+
+- **The real app, twice on one laptop** with Windows 11, signed in with a pretended Google: a folder of 950 MB with 152 files, an empty folder and names in other scripts. In the middle, the receiving app was ended by force. The other one said that it waits. 6 seconds after the app was started again the folder went on from what was there, and in the end every file had the same content and time.
+- **In the same trial:** the choosers of Windows for files, for folders and for the place of received files, picture and sound that are remembered for a PC, and the window of the other PC, whose picture came after less than a second.
+- **A look at every page** in windows of many sizes, up to letters at 200 %, is part of the automatic tests now.
+- **A simulated phone** with Android 16 and a pretended PC: all 24 steps of `apps/android/try.sh`, also sending files from the list and going on after a break.
+- **Found and repaired:** a review that tried to break the new connection found eight mistakes. For example, another program that held our notes for a moment could cost the part that was there, and two PCs that save into the same folder deleted each other's unfinished files. Each has a test now. A phone missed a tap in the first half second after NodeDesk opened.
+
+**Speed and memory**, with two pretended PCs on one laptop, real connections and a real disk. How it would be over Wi-Fi is not known.
+
+| | New way | Way of 2.0.0-preview.11 |
+| --- | --- | --- |
+| 1 GB, four times | 55 to 61 MB a second, about 17 seconds | 68 to 71 MB a second, about 14 seconds |
+| Memory of both PCs together, without the app's window | At most 17 MB, 9 MB before | At most 19 MB |
+| From a click to its picture beside a file, three times | 14 to 16 thousandths of a second, at worst 32 | 16, at worst 47 |
+| The same without a file | 16, at worst 48 | |
+| Pictures in 20 seconds beside a file, 1,199 without one | 1,200 to 1,205 | 1,196 to 1,201 |
+
+- **It is a little slower**, because every part is checked and written down, so that it can go on after a break. A normal Wi-Fi is slower than both.
+- **After a break** a film went on less than half a second after connections were on again, with the 12 MB that were there. It also went on after the app was closed and started again on either side.
+- **Sleep.** Both pretended PCs were told to stay awake about a tenth of a second after the start, and that they may sleep 60 seconds after the end.
+- **A slow PC.** The tests of whole connections, with those for files, also passed with two and with four of the 20 processor cores. The tests for files alone also passed on one core that four other programs kept busy.
+
+Not tried yet: two real devices, Wi-Fi, a connection through a forwarding server, a disk that is really full, sleep on battery, dropping files from the Explorer, a real touch screen, and everything else in step 15.
 
 ### 28 December 2026, version 2.0.0-preview.11
 

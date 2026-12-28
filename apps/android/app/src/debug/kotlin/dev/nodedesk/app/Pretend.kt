@@ -80,7 +80,11 @@ object Pretend : Engine {
         log("start $deviceName $machine $google")
         called = deviceName
     }
-    override fun listen(listener: Listener?) { this.listener = listener }
+    /** What is known about files comes again for a new page, as from the real engine. */
+    override fun listen(listener: Listener?) {
+        this.listener = listener
+        thread.post(::post)
+    }
     override fun look(yes: Boolean) = log("look $yes")
     override fun refresh() {
         log("refresh")
@@ -157,6 +161,7 @@ object Pretend : Engine {
                 after(1500) { enter(many.take(2) + remembered[2], asking = true) }
                 after(12_000) { enter(many.take(2) + many[2].copy(seen = now - 95_000)) }
             }
+            "files" -> enter(many.take(4)).also { files() }
             "offline" -> enter(remembered, "noInternet")
             "fresh" -> enter(listOf(office) + remembered.drop(1), "noInternet")
             "out", "opening" -> leave(scene, null)
@@ -227,7 +232,7 @@ object Pretend : Engine {
         after(1200) {
             connected = true
             say("link", "state" to "connected")
-            message("""{"t":"welcome","version":1,"name":"Office","displays":$DISPLAYS,"display":1,"files":true,"microphone":true}""")
+            message("""{"t":"welcome","version":1,"name":"Office","displays":$DISPLAYS,"display":1,"files":true,"microphone":true,"door":true}""")
             message("""{"t":"picture","width":1920,"height":1200}""")
             message("""{"t":"screen","state":"shown"}""")
             message(pointer())
@@ -272,6 +277,95 @@ object Pretend : Engine {
     override fun cancelFiles(job: String) {
         log("cancelFiles $job")
         thread.post { if (moving.remove(job) != null) files(job, "report.pdf", 1, 0, 1, "failed", "cancelled") }
+    }
+
+    /** Batches for PCs that do not have to be shown, and those that are over, newest first. */
+    private val giving = linkedMapOf<String, JSONObject>()
+    private var given = listOf<JSONObject>()
+    private var older = listOf<String>()
+    private var batches = 0
+
+    override fun giveFiles(to: String, names: Array<String>, sizes: LongArray, files: IntArray) {
+        log("giveFiles $to ${names.size} ${sizes.sum()}")
+        files.forEach { ParcelFileDescriptor.adoptFd(it).close() }
+        thread.post { batch(to, names.singleOrNull(), names.size, sizes.sum()).also { post(); after(1000) { bring(it) } } }
+    }
+
+    override fun cancelGiving(id: String) {
+        log("cancelGiving $id")
+        thread.post { over(id, "cancelled") }
+    }
+
+    override fun giveAgain(id: String) {
+        log("giveAgain $id")
+        thread.post {
+            val one = given.find { it.getString("id") == id } ?: return@post
+            given -= one
+            val to = one.getJSONObject("with").getString("id")
+            batch(to, one.optString("name").takeIf { !one.isNull("name") }, one.getInt("files"), one.getLong("size")).also { post(); after(1000) { bring(it) } }
+        }
+    }
+
+    override fun clearFiles() {
+        log("clearFiles")
+        thread.post {
+            given = listOf()
+            post()
+        }
+    }
+
+    /** One that waits. */
+    private fun batch(to: String, name: String?, count: Int, size: Long, why: String? = null): String {
+        val id = "batch ${++batches}"
+        giving[id] = JSONObject().put("id", id).put("out", true).put("with", goal(to)).put("state", "waiting").put("why", why ?: JSONObject.NULL)
+            .put("name", name ?: JSONObject.NULL).put("files", count).put("nth", 0).put("bytes", 0).put("size", size)
+            .put("left", JSONObject.NULL).put("direct", JSONObject.NULL)
+        return id
+    }
+
+    private fun goal(to: String) = JSONObject().put("id", to).put("name", devices.find { it.id == to }?.name ?: "Office")
+
+    /** Every batch needs five seconds. */
+    private fun bring(id: String, step: Int = 0) {
+        val it = giving[id] ?: return
+        if (step == 25) return over(id, "done")
+        val count = it.getInt("files")
+        it.put("state", "moving").put("nth", 1 + count * step / 25).put("bytes", it.getLong("size") * step / 25).put("left", 5 - step / 5).put("direct", true)
+        post()
+        after(200) { bring(id, step + 1) }
+    }
+
+    private fun over(id: String, end: String) {
+        val it = giving.remove(id) ?: return
+        given = listOf(past(id, it.getJSONObject("with").getString("id"), end, it.optString("name").takeIf { _ -> !it.isNull("name") }, it.getInt("files"), it.getLong("size"))) + given
+        post()
+    }
+
+    private fun past(id: String, to: String, end: String, name: String?, count: Int, size: Long, why: String? = null, ago: Long = 0, failed: Int = 0, first: String? = null, again: Boolean = false) =
+        JSONObject().put("id", id).put("out", true).put("with", goal(to)).put("at", System.currentTimeMillis() / 1000 - ago).put("state", end).put("why", why ?: JSONObject.NULL)
+            .put("name", name ?: JSONObject.NULL).put("files", count).put("size", size).put("failed", failed)
+            .put("first", if (first == null) JSONObject.NULL else JSONObject().put("name", first).put("why", "changed"))
+            .put("left", 0).put("again", again).put("open", false)
+
+    private fun post() = raw(JSONObject().put("e", "post").put("jobs", JSONArray(giving.values.toList())).put("past", JSONArray(given)).put("older", JSONArray(older)).toString())
+
+    /** Every kind of line about files. */
+    private fun files() {
+        giving.clear()
+        given = listOf()
+        older = listOf("4")
+        post() // What is there at the beginning is no news.
+        giving[batch("1", null, 12, 840_000_000)]!!.put("state", "moving").put("nth", 3).put("bytes", 210_000_000).put("left", 250).put("direct", true)
+        batch("1", "report.pdf", 1, 2_100_000)
+        batch("2", "holiday.mp4", 1, 4_300_000_000, "off")
+        batch("4", null, 3, 9_000_000, "older")
+        given = listOf(
+            past("p1", "1", "failed", "The letter to the landlord about the heating in the kitchen.docx", 1, 5_000_000, "full", again = true),
+            past("p2", "1", "done", null, 12, 48_000_000, ago = 300, failed = 2, first = "budget.xlsx"),
+            past("p3", "2", "done", "photo.jpg", 1, 3_400_000, ago = 4_000), past("p4", "2", "cancelled", null, 40, 90_000_000, "cancelled", 9_000),
+            past("p5", "1", "failed", "notes.txt", 1, 900, "closed", 90_000), past("p6", "3", "done", null, 500, 7_000_000_000, ago = 200_000),
+        )
+        post()
     }
 
     /** Files need five seconds. */

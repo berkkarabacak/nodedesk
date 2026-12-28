@@ -1,7 +1,7 @@
 //! The icon next to the clock. NodeDesk is there while its window is closed.
 
 use crate::remote::{Remote, Status};
-use crate::window;
+use crate::{post, window};
 use nodedesk_account::State;
 use tauri::image::Image;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem};
@@ -30,7 +30,7 @@ pub fn build(app: &AppHandle) -> Result<()> {
         .on_menu_event(|app, event| match event.id.as_ref() {
             "open" => window::open(app),
             "allow" => app.state::<Remote>().switch_access(),
-            "quit" => leave(app),
+            "quit" => post::quit(app),
             _ => {}
         })
         .on_tray_icon_event(|tray, event| {
@@ -48,7 +48,7 @@ pub fn build(app: &AppHandle) -> Result<()> {
 }
 
 /// The goodbye to a connected device takes a moment. Nobody has to watch it.
-fn leave(app: &AppHandle) {
+pub fn leave(app: &AppHandle) {
     if let Some(window) = window::get(app) {
         window.hide().ok();
     }

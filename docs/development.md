@@ -21,7 +21,19 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 ```
 
-`crates/host/tests/whole.rs` connects real viewers to a real host with a pretended PC. Run it after every change to `wire`, `link`, `viewer` or `host`. Some of its tests measure time, so do not run them at low priority. `Net::Slow` in `crates/link` (feature `pretend`) is a line that carries only so many bytes a second. Tests that need a real screen, a microphone or the internet are marked `ignored`, and the text next to them says what they need.
+Every folder keeps what it built in its own `target`, and that takes several GB each. If the disk is small, `crates/files` can use the one of its neighbour: set `CARGO_TARGET_DIR=../viewer/target`.
+
+`crates/host/tests/whole.rs` connects real viewers to a real host with a pretended PC. Run it after every change to `wire`, `link`, `viewer`, `files` or `host`. Its part `whole/files.rs` puts the host and `crates/files` together as the Windows app does and sends files from PC to PC. Some of its tests measure time, so do not run them at low priority. `Net::Slow` in `crates/link` (feature `pretend`) is a line that carries only so many bytes a second. Tests that need a real screen, a microphone or the internet are marked `ignored`, and the text next to them says what they need.
+
+Two tests measure how files go from PC to PC, and what that does to the picture. Run them after a change to `Window` in `crates/wire` or to `crates/files`. Nothing else may run on the PC meanwhile, and they need up to 2 GB of the disk until they are over:
+
+```bash
+cd crates/host
+cargo test --locked --release --test whole pictures_stay_smooth -- --ignored --nocapture
+cargo test --locked --release --test whole a_gigabyte -- --ignored --nocapture
+```
+
+The first one fails if a click takes longer to show beside a file, or if pictures are missing. The second one only prints how fast 1 GB goes in both ways. Both PCs of these tests are on the same computer, so they say nothing about a slow line. The test for that is `a_film_stays_fluent_beside_a_file` in `crates/wire/src/pacer.rs`. `Net::Slow` cannot show it, because it slows down each connection alone.
 
 ## Signing in without Google
 
@@ -74,11 +86,12 @@ With the rights of an administrator, `cargo run --example door` in `crates/admin
 cd apps/desktop
 npm ci
 npm test
+npm run look
 npm run build
 npm run tauri dev
 ```
 
-`npm run dev` opens the window's pages in a browser at [localhost:1420](http://localhost:1420) with a pretended PC. In `apps/desktop/src-tauri`, run the two `cargo` commands from above.
+`npm run dev` opens the window's pages in a browser at [localhost:1420](http://localhost:1420) with a pretended PC. `npm run look` opens them in a hidden Edge, in windows of many sizes, and looks for text that is cut off or hard to read, for buttons without a name and for lists without room. It takes about three minutes. `npm run look -- settings` opens only pages with this in their name, and `npm run look -- "" C:/pictures` also saves a picture of each. In `apps/desktop/src-tauri`, run the two `cargo` commands from above.
 
 Set `NODEDESK_HOME` to an empty folder to run a second, separate NodeDesk next to your own. It keeps its data and key in that folder and changes nothing in Windows.
 

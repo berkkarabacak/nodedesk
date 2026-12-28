@@ -4,9 +4,10 @@
 //! wrong. NodeDesk never ends by itself for this, so a PC that nobody sits at can always be reached again.
 //! If the PC goes off in the middle, Windows runs the setup once more after the next sign-in.
 
+use crate::files::wide;
 use crate::home::{replace, Home};
 use crate::remote::Remote;
-use crate::{autostart, log, voice, window, NAME};
+use crate::{autostart, log, post, voice, window, NAME};
 use blake2::{Blake2b512, Digest};
 use data_encoding::BASE64;
 use ring::signature::{UnparsedPublicKey, ED25519};
@@ -15,7 +16,6 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs::{self, File, OpenOptions};
 use std::io::{ErrorKind, Read, Write};
-use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::ptr::null_mut;
@@ -57,7 +57,11 @@ const LARGEST: u64 = 300 << 20;
 /// The setup file, and what the setup needs to unpack itself.
 const ROOM: u64 = 500 << 20;
 
+/// After so long an update does not wait for files any more. They go on by themselves afterwards.
+const LONG_ENOUGH: Duration = Duration::from_secs(24 * 60 * 60);
+
 const BUSY: &str = "NodeDesk is in use at the moment. Try again when no device is connected.";
+const FILES: &str = "Files are on their way at the moment. Try again when they are done.";
 const FAILED: &str = "The new version could not be installed. NodeDesk tries again later.";
 
 type Answer<T = ()> = Result<T, String>;
@@ -352,8 +356,8 @@ async fn fetch(web: &reqwest::Client, url: &str, file: &Path) -> Answer {
 }
 
 /// How much space the disk with this folder has left.
-fn free(folder: &Path) -> Option<u64> {
-    let folder: Vec<u16> = folder.as_os_str().encode_wide().chain([0]).collect();
+pub fn free(folder: &Path) -> Option<u64> {
+    let folder = wide(folder);
     let mut free = 0;
     // SAFETY: the name ends with a zero, and Windows writes only into `free`.
     let known = unsafe { GetDiskFreeSpaceExW(folder.as_ptr(), &mut free, null_mut(), null_mut()) };
@@ -389,7 +393,7 @@ pub fn start(app: &AppHandle) {
         let Some(web) = nodedesk_account::web().and_then(|web| web.build().ok()) else {
             return log::say("It is not possible to look for newer versions");
         };
-        let mut before = String::new();
+        let (mut before, mut patience) = (String::new(), Patience::default());
         sleep(FIRST).await;
         // NodeDesk runs, so the setup came to its end. By now everything it wrote is really on the disk.
         updater.finish_later(None);
@@ -404,7 +408,9 @@ pub fn start(app: &AppHandle) {
             before = problem;
             while Instant::now() < next {
                 sleep(TICK).await;
-                if hold(&updater.ready).is_some() && nobody_needs_it(&app) {
+                let ready = hold(&updater.ready).is_some();
+                let files = patience.waits(ready && app.state::<Remote>().moves_files(), Instant::now());
+                if ready && !files && nobody_needs_it(&app) {
                     if let Some(window) = window::get(&app) {
                         // It would only come back for somebody who is there.
                         window.destroy().ok();
@@ -417,6 +423,18 @@ pub fn start(app: &AppHandle) {
             }
         }
     });
+}
+
+/// Since when files have been in the way of an update without a break.
+#[derive(Default)]
+struct Patience(Option<Instant>);
+
+impl Patience {
+    /// Whether the update still waits for files.
+    fn waits(&mut self, moving: bool, now: Instant) -> bool {
+        self.0 = moving.then(|| self.0.unwrap_or(now));
+        self.0.is_some_and(|since| now.duration_since(since) < LONG_ENOUGH)
+    }
 }
 
 fn in_use(app: &AppHandle) -> bool {
@@ -488,6 +506,9 @@ pub fn update_status(updater: State<'_, Updater>) -> Status {
 pub async fn update_install(app: AppHandle) -> Answer {
     if in_use(&app) {
         return Err(BUSY.into());
+    }
+    if app.state::<Remote>().files().is_ok_and(|files| post::going(&files.now())) {
+        return Err(FILES.into());
     }
     app.state::<Updater>().install(&source().1).await
 }

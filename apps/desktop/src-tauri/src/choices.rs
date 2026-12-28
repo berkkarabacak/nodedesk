@@ -1,0 +1,203 @@
+//! What somebody chose on this PC, for the settings in the window. See "Choices" in docs/one-app.md.
+
+use crate::files::{ask, Wish};
+use crate::home::{name_of, Settings, View};
+use crate::remote::{Answer, Remote};
+use nodedesk_wire::Quality;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::fs::File;
+use std::path::Path;
+use tauri::async_runtime::spawn_blocking;
+use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
+
+const TITLE: &str = "Save received files in";
+const UNSAVED: &str = "This could not be saved.";
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Choices {
+    /// Only its name. The window never gets a path.
+    folder: Option<String>,
+    tell: bool,
+    lid_read: bool,
+    quality: Quality,
+    sound: bool,
+    keys: bool,
+    touchpad: bool,
+    pcs: BTreeMap<String, View>,
+}
+
+impl From<Settings> for Choices {
+    fn from(settings: Settings) -> Self {
+        let Settings { folder, quiet, lid_read, quality, silent, keeps_keys, touchpad, pcs, .. } = settings;
+        let folder = folder.as_deref().map(name_of);
+        Self { folder, tell: !quiet, lid_read, quality, sound: !silent, keys: !keeps_keys, touchpad, pcs }
+    }
+}
+
+/// What is different now. The folder cannot be in it: only the person chooses that, in a window of Windows.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Patch {
+    tell: Option<bool>,
+    lid_read: Option<bool>,
+    quality: Option<Quality>,
+    sound: Option<bool>,
+    keys: Option<bool>,
+    touchpad: Option<bool>,
+    pcs: BTreeMap<String, View>,
+}
+
+impl Patch {
+    /// `known`: whether this is a device of the account. What is kept for others stays, they may come back.
+    fn apply(self, settings: &mut Settings, known: impl Fn(&str) -> bool) {
+        settings.quiet = self.tell.map_or(settings.quiet, |tell| !tell);
+        settings.lid_read = self.lid_read.unwrap_or(settings.lid_read);
+        settings.quality = self.quality.unwrap_or(settings.quality);
+        settings.silent = self.sound.map_or(settings.silent, |sound| !sound);
+        settings.keeps_keys = self.keys.map_or(settings.keeps_keys, |keys| !keys);
+        settings.touchpad = self.touchpad.unwrap_or(settings.touchpad);
+        settings.pcs.extend(self.pcs.into_iter().filter(|(id, _)| known(id)));
+    }
+}
+
+fn change(app: &AppHandle, change: impl FnOnce(&mut Settings)) -> Answer {
+    let home = &app.state::<Remote>().home;
+    let saved = home.change(change);
+    // Until the next start it counts also if it could not be saved.
+    app.emit("choices-changed", Choices::from(home.settings())).ok();
+    saved.map_err(|_| UNSAVED.into())
+}
+
+#[tauri::command]
+pub async fn choices_status(remote: State<'_, Remote>) -> Answer<Choices> {
+    Ok(remote.home.settings().into())
+}
+
+#[tauri::command]
+pub async fn choices_change(app: AppHandle, remote: State<'_, Remote>, patch: Patch) -> Answer {
+    let devices = remote.devices();
+    change(&app, |settings| patch.apply(settings, |id| devices.iter().any(|device| device.id == id)))
+}
+
+#[tauri::command]
+pub async fn choices_folder(app: AppHandle, remote: State<'_, Remote>, window: WebviewWindow) -> Answer {
+    // The person closed the window for choosing.
+    let Some(folder) = ask(&window, TITLE, Wish::Folder).await?.pop() else { return Ok(()) };
+    let usual = remote.home.usual_downloads(&app);
+    // A disk or another computer in the network may need a while.
+    let looked = spawn_blocking(move || (folder.to_str().is_some() && takes_files(&folder), same(&folder, &usual), folder));
+    let (good, usual, folder) = looked.await.map_err(|error| error.to_string())?;
+    if !good {
+        return Err(refused(&name_of(&folder)));
+    }
+    change(&app, |settings| settings.folder = (!usual).then_some(folder))
+}
+
+fn refused(folder: &str) -> String {
+    format!("NodeDesk may not save files in {folder}. Choose another folder.")
+}
+
+/// Better now than when files are on their way and nobody sits here.
+fn takes_files(folder: &Path) -> bool {
+    let trial = folder.join(format!("NodeDesk {}.tmp", std::process::id()));
+    let made = File::options().write(true).create_new(true).open(&trial).is_ok();
+    if made {
+        std::fs::remove_file(&trial).ok();
+    }
+    made
+}
+
+fn same(one: &Path, other: &Path) -> bool {
+    let real = |path: &Path| std::fs::canonicalize(path).unwrap_or_else(|_| path.into());
+    one == other || real(one) == real(other)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::home::Home;
+    use serde_json::json;
+    use std::path::PathBuf;
+
+    const CONTRACT: &str = include_str!("../../../../docs/one-app.md");
+
+    fn patch(json: serde_json::Value) -> Patch {
+        serde_json::from_value(json).unwrap()
+    }
+
+    fn folder(name: &str) -> PathBuf {
+        let folder = std::env::temp_dir().join(format!("nodedesk-choice-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        folder
+    }
+
+    #[test]
+    fn the_window_gets_names_and_never_a_path() {
+        let start = serde_json::to_value(Choices::from(Settings::default())).unwrap();
+        assert_eq!(start, json!({
+            "folder": null, "tell": true, "lidRead": false, "quality": "auto", "sound": true, "keys": true, "touchpad": false, "pcs": {},
+        }));
+        let view = View { quality: Quality::Sharp, sound: false };
+        let mut settings = Settings::default();
+        settings.folder = Some(r"C:\Users\somebody\Pictures".into());
+        (settings.quiet, settings.lid_read) = (true, true);
+        (settings.quality, settings.silent, settings.keeps_keys, settings.touchpad) = (Quality::Saver, true, true, true);
+        settings.pcs.insert("a".into(), view);
+        let chosen = serde_json::to_value(Choices::from(settings)).unwrap();
+        let pcs = json!({ "a": { "quality": "sharp", "sound": false } });
+        assert_eq!(chosen, json!({
+            "folder": "Pictures", "tell": false, "lidRead": true, "quality": "saver", "sound": false, "keys": false, "touchpad": true,
+            "pcs": pcs,
+        }));
+    }
+
+    #[test]
+    fn only_what_is_in_a_change_changes_and_it_survives_a_restart() {
+        let at = folder("kept");
+        let known = |id: &str| id != "stranger";
+        let change = |json| Home::at(&at).change(|settings| patch(json).apply(settings, known)).unwrap();
+        let now = || Home::at(&at).settings();
+        change(json!({ "tell": false }));
+        assert_eq!((now().quiet, now().lid_read), (true, false));
+        change(json!({ "lidRead": true }));
+        assert_eq!((now().quiet, now().lid_read), (true, true));
+        change(json!({ "pcs": { "a": { "quality": "saver", "sound": false }, "b": { "quality": "sharp", "sound": true } } }));
+        change(json!({ "pcs": { "a": { "quality": "auto", "sound": true }, "stranger": { "quality": "auto", "sound": true } } }));
+        let view = |quality, sound| View { quality, sound };
+        let both = [("a".into(), view(Quality::Auto, true)), ("b".into(), view(Quality::Sharp, true))];
+        assert_eq!(now().pcs, both.into());
+        change(json!({ "quality": "sharp", "sound": false }));
+        change(json!({ "keys": false }));
+        change(json!({ "touchpad": true, "sound": true }));
+        assert_eq!((now().quality, now().silent, now().keeps_keys, now().touchpad), (Quality::Sharp, false, true, true));
+        change(json!({ "tell": true }));
+        assert_eq!((now().quiet, now().lid_read, now().pcs.len()), (false, true, 2));
+        std::fs::remove_dir_all(&at).unwrap();
+    }
+
+    #[test]
+    fn a_page_cannot_choose_the_folder() {
+        let mut settings = Settings::default();
+        patch(json!({ "folder": r"C:\Windows" })).apply(&mut settings, |_| true);
+        assert_eq!(settings, Settings::default());
+        assert!(serde_json::from_value::<Patch>(json!({ "pcs": { "a": { "quality": "best", "sound": true } } })).is_err());
+    }
+
+    #[test]
+    fn a_folder_has_to_take_files() {
+        let at = folder("takes");
+        assert!(takes_files(&at));
+        assert_eq!(std::fs::read_dir(&at).unwrap().count(), 0, "nothing is left behind");
+        assert!(!takes_files(&at.join("missing")));
+        assert!(same(&at, &at.join(".")) && same(&at, &PathBuf::from(at.to_str().unwrap().to_uppercase())));
+        assert!(!same(&at, &std::env::temp_dir()));
+        std::fs::remove_dir_all(&at).unwrap();
+    }
+
+    #[test]
+    fn the_sentences_are_those_of_the_contract() {
+        assert!(CONTRACT.contains(&refused("{folder}")) && CONTRACT.contains(TITLE) && CONTRACT.contains(UNSAVED));
+    }
+}

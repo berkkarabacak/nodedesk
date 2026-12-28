@@ -1,6 +1,11 @@
 //! Where NodeDesk keeps its files, and what it remembers about itself.
 
-use serde::{Deserialize, Serialize};
+use nodedesk_wire::files::clean;
+use nodedesk_wire::Quality;
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::Value;
+use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
@@ -31,9 +36,45 @@ pub struct Settings {
     pub helper: bool,
     /// The id of the AI model that works for it. `None` is the best one.
     pub helper_model: Option<String>,
+    /// Where files from other devices go. `None` is Downloads.
+    pub folder: Option<PathBuf>,
+    /// Windows says nothing when files arrive.
+    pub quiet: bool,
+    /// The person closed the line about the lid.
+    pub lid_read: bool,
+    /// The picture of a PC for which the person has not chosen one.
+    #[serde(deserialize_with = "or_usual")]
+    pub quality: Quality,
+    /// Such a PC is not heard.
+    pub silent: bool,
+    /// The Windows key and Alt+Tab stay on this PC, also in full screen.
+    pub keeps_keys: bool,
+    /// Fingers on this screen move the pointer of the other PC, like on a touchpad.
+    pub touchpad: bool,
+    /// Picture and sound of each PC, by its id.
+    #[serde(deserialize_with = "views")]
+    pub pcs: BTreeMap<String, View>,
     /// The same as `start_with_windows` in version 1.
     #[serde(skip_serializing)]
     start_on_boot: Option<bool>,
+}
+
+/// How the person wants to see another PC.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct View {
+    pub quality: Quality,
+    pub sound: bool,
+}
+
+/// A newer version may have written something that this one does not know. That must not cost all other settings.
+fn or_usual<'de, D: Deserializer<'de>, T: DeserializeOwned + Default>(from: D) -> Result<T, D::Error> {
+    Ok(serde_json::from_value(Value::deserialize(from)?).unwrap_or_default())
+}
+
+/// The same for each PC.
+fn views<'de, D: Deserializer<'de>>(from: D) -> Result<BTreeMap<String, View>, D::Error> {
+    let Value::Object(all) = Value::deserialize(from)? else { return Ok(BTreeMap::new()) };
+    Ok(all.into_iter().filter_map(|(id, view)| Some((id, serde_json::from_value(view).ok()?))).collect())
 }
 
 impl Settings {
@@ -99,6 +140,16 @@ impl Home {
 
     /// Where files from other devices go.
     pub fn downloads(&self, app: &AppHandle) -> PathBuf {
+        self.settings().folder.unwrap_or_else(|| self.usual_downloads(app))
+    }
+
+    /// The name of that folder, for a sentence.
+    pub fn downloads_name(&self) -> String {
+        self.settings().folder.as_deref().map_or("Downloads".into(), name_of)
+    }
+
+    /// The folder as long as the person has not chosen another one.
+    pub fn usual_downloads(&self, app: &AppHandle) -> PathBuf {
         let own = self.data.join("downloads");
         if self.test {
             return own;
@@ -127,6 +178,14 @@ impl Home {
         change(&mut settings);
         replace(&self.file, &serde_json::to_vec_pretty(&*settings)?)
             .inspect_err(|error| crate::log::say(&format!("The settings could not be saved: {error}")))
+    }
+}
+
+/// The name of a folder for people. A whole disk has only its letter.
+pub fn name_of(folder: &Path) -> String {
+    match folder.file_name() {
+        Some(name) => clean(&name.to_string_lossy()),
+        None => folder.to_string_lossy().trim_end_matches('\\').rsplit('\\').next().unwrap_or_default().into(),
     }
 }
 
@@ -197,6 +256,40 @@ mod tests {
         std::fs::write(folder.join("settings.json"), b"{broken").unwrap();
         assert_eq!(open().settings(), Settings::default());
         std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn what_a_newer_version_wrote_for_a_pc_does_not_cost_the_rest() {
+        let folder = std::env::temp_dir().join(format!("nodedesk-newer-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let read = |pcs: &str| {
+            let text = format!(r#"{{"knowsTheIcon":true,"folder":"D:\\\\Films","quiet":true,"lidRead":true,"quality":"cinema","touchpad":true,"pcs":{pcs}}}"#);
+            std::fs::write(folder.join("settings.json"), text).unwrap();
+            let home = Home::at(&folder);
+            assert!(!home.unsure, "{pcs}");
+            let settings = home.settings();
+            assert!(settings.knows_the_icon && settings.quiet && settings.lid_read && settings.touchpad);
+            assert_eq!(settings.quality, Quality::Auto);
+            assert_eq!(settings.folder, Some(r"D:\Films".into()));
+            settings.pcs
+        };
+        let pcs = read(r#"{"a":{"quality":"cinema","sound":true},"b":{"quality":"saver","sound":false,"more":1},"c":7}"#);
+        assert_eq!(pcs, [("b".into(), View { quality: Quality::Saver, sound: false })].into());
+        assert!(read("[]").is_empty() && read("null").is_empty());
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn a_folder_has_a_name_for_people() {
+        let names = [(r"C:\Users\a\Pictures", "Pictures"), (r"D:\", "D:"), (r"\\server\films\", "films"), (r"C:\a\Işık\", "Işık")];
+        for (path, name) in names {
+            assert_eq!(name_of(Path::new(path)), name, "{path}");
+        }
+        let home = Home::at(&std::env::temp_dir().join(format!("nodedesk-name-{}", std::process::id())));
+        assert_eq!(home.downloads_name(), "Downloads");
+        home.change(|settings| settings.folder = Some(r"D:\Films".into())).unwrap();
+        assert_eq!(home.downloads_name(), "Films");
+        std::fs::remove_dir_all(&home.data).unwrap();
     }
 
     #[test]

@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest'
 import { job, past, usual } from '../dev/pretend'
 import type { Account, Device, Files, HelperLine, HelperState, Link, PostJob, PostPast, PostWhy, Problem, Trouble, Why } from './remote'
 import {
-  APPEARS, BESIDE, DROP, EXIT, FIND, HERE, LID, NONE, PHONE, RECEIVED, SAVE_IN, TELL, WELCOME, WHICH,
-  ago, amount, asks, copied, finished, first, grey, helping, lastUsed, letGo, news, next, nobody, offered, openFolder, progress, quitting,
+  APPEARS, BESIDE, DROP, EXIT, FIND, HERE, LAND, LID, NONE, PHONE, PICTURES, RECEIVED, SAVE_IN, TELL, WELCOME, WHICH,
+  ago, amount, asks, copied, finished, first, grey, helping, lastUsed, letGo, more, news, next, nobody, offered, openFolder, progress, quitting,
   reachable, received, refused, removing, second, sending, signingIn, standing, timeLeft, told, underway, whereabouts, type Notice,
 } from './words'
 
@@ -266,6 +266,8 @@ describe('What the window says about files without an open screen', () => {
     expect(HERE).toBe(agreedOn('post: held, over a PC, on it'))
     expect(letGo('Office')).toBe(agreedOn('post: held, over a PC, or beside with one PC'))
     expect(BESIDE).toBe(agreedOn('post: held, beside, with several PCs'))
+    expect(LAND).toBe(agreedOn('post: held, below it'))
+    expect(more(2)).toBe(agreedOn('post: more than three', { count: 2 }))
     expect(WHICH).toBe(agreedOn('post: dropped, with several PCs'))
     expect(NONE).toBe(agreedOn('post: dropped, no PC is there'))
     expect(PHONE).toBe(agreedOn('post: card of a phone'))
@@ -286,11 +288,11 @@ describe('What a card says about a device', () => {
     expect(standing({ ...pc, here: null, seen }, {}, now)).toEqual(['ring', 'Last online 5 minutes ago'])
     expect(standing({ ...pc, here: 'no', seen }, {}, now)).toEqual(['ring', 'Offline · last online 5 minutes ago'])
     expect(standing({ ...pc, here: 'off' })).toEqual(['warn', 'Connections are turned off there'])
-    expect(standing(pc, { older: true })).toEqual(['on', 'Online, NodeDesk there is older'])
-    expect(standing({ ...pc, here: 'no' }, { connected: true })).toEqual(['on', 'Connected to this PC now'])
+    expect(standing(pc, { older: true })).toEqual(['on', agreedOn('look: an older one')])
+    expect(standing({ ...pc, here: 'no' }, { connected: true })).toEqual(['on', agreedOn('look: this one is here')])
     expect(standing(pc, { added: true })).toEqual(['on', agreedOn('look: a new device')])
     expect(standing(phone, { asking: true }, now)).toEqual([undefined, 'Used today'])
-    expect(standing(phone, { connected: true })).toEqual(['on', 'Connected to this PC now'])
+    expect(standing(phone, { connected: true })).toEqual(['on', agreedOn('look: this one is here')])
   })
 
   it('says that files are on their way, and only while they move', () => {
@@ -298,6 +300,20 @@ describe('What a card says about a device', () => {
     expect(`${says({})} or ${says({ out: false })}`).toBe(agreedOn('post: on the card of the PC', { nth: 3, count: 12 }))
     expect(says({ files: 1, nth: 1 })).toBe('Online · sending 1 file')
     expect(says({ state: 'waiting', why: 'away' })).toBe('Online')
+  })
+
+  it('believes files that move more than what was known before', () => {
+    const moving = { job: job() }
+    for (const here of ['no', null] as const) {
+      const before = { ...pc, here, seen }
+      expect(standing(before, { ...moving, asking: true, offline: true }, now)).toEqual(['on', 'Online · sending 3 of 12 files'])
+      expect(grey(before, moving)).toBeNull()
+      expect(grey(before, { ...moving, older: true })).toBe(agreedOn('post: grey, older'))
+    }
+    // Files that wait prove nothing, and whoever turned connections off said so.
+    expect(standing({ ...pc, here: 'no', seen }, { job: job({ state: 'waiting', why: 'away' }) }, now)).toEqual(['ring', 'Offline · last online 5 minutes ago'])
+    expect(standing({ ...pc, here: 'off' }, moving)[0]).toBe('warn')
+    expect(standing(phone, moving, now)).toEqual([undefined, 'Used today'])
   })
 
   it('never says that a PC is offline while this one has no internet', () => {
@@ -326,6 +342,7 @@ describe('The words of the new look', () => {
     expect(SAVE_IN).toBe(agreedOn('look: folder, setting'))
     expect(whole(TELL)).toBe(agreedOn('look: message, setting'))
     expect(whole(LID)).toBe(agreedOn('look: lid, setting'))
+    expect(PICTURES.map(([, name]) => name).join(', ').replace(/, (\w+)$/, ' or $1')).toBe(agreedOn('look: picture, setting'))
   })
 
   it('say whether this PC can be reached and who uses it', () => {
@@ -336,7 +353,7 @@ describe('The words of the new look', () => {
       agreedOn('look: connections are off, below it'), agreedOn('look: connections are off'),
     ])
     expect(reachable({ ...pc, connected: 'phone' })).toEqual([
-      'My phone is connected to this PC', 'It sees this screen and can use the pointer and the keyboard.', null,
+      agreedOn('look: somebody is here', { device: 'My phone' }), 'It sees this screen and can use the pointer and the keyboard.', null,
     ])
     expect(reachable({ ...pc, connected: 'phone', microphone: true })[0]).toBe('My phone is connected to this PC, its microphone is on')
     expect(reachable({ ...pc, connected: 'nobody knows' })[0]).toBe('A device is connected to this PC')

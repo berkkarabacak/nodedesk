@@ -54,12 +54,17 @@ From PC to PC there is nothing to choose: the pointer goes straight to the place
 
 ## Send and save files
 
-| You want to | On the phone | On another PC |
+| You want to | On the phone | On a PC |
 | --- | --- | --- |
-| Send files to the PC you control | **Send files** in the toolbar | Drop them on the picture, or **Send files** in the toolbar |
-| Get files from there | Copy them on that PC, for example with Ctrl+C. Then tap **Save** in the bar that appears | The same |
+| Send files to a PC | **Send files** on the card of the PC, or in its menu. While you control it, **Send files** in the toolbar | Drop them on the name of the PC, or choose **Send files** there. While you control it, drop them on the picture |
+| Get files from the PC you control | Copy them on that PC, for example with Ctrl+C. Then tap **Save** in the bar that appears | The same |
 
-They always land in the Downloads folder. Folders do not work yet, so pack them into a zip file first. Saving on the phone needs Android 10 or later. Both devices need version 2.0.0-preview.3 or later.
+- **You do not have to connect first.** If the PC is off, the files wait and go on by themselves when it is there again. From a PC they wait up to 7 days. On the phone, keep NodeDesk open until they are sent.
+- **They survive a break.** If the connection is lost or a PC restarts, they go on where they stopped. Every file is checked at the end, and nothing is ever replaced.
+- **They land in the Downloads folder.** On a PC you can choose another folder in the settings.
+- **Folders** go from one PC to another. From the phone you can send files only.
+
+Saving on the phone needs Android 10 or later. Both devices need version 2.0.0-preview.12 or later for all of this. Older versions take files only while you control the PC, and no folders.
 
 ## Let the AI helper do it
 

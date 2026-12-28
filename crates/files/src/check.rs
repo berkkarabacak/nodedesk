@@ -69,7 +69,23 @@ impl Default for Check {
 
 /// The checksum of a file, or of the part of it with these blocks.
 pub fn of(blocks: &[Value]) -> String {
-    digest(&SHA256, blocks.as_flattened()).as_ref().iter().map(|byte| format!("{byte:02x}")).collect()
+    hex(digest(&SHA256, blocks.as_flattened()).as_ref())
+}
+
+pub(crate) fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// A value from the notes.
+pub(crate) fn from_hex(text: &str) -> Option<Value> {
+    let mut value = Value::default();
+    if text.len() != 2 * value.len() || !text.is_ascii() {
+        return None;
+    }
+    for (at, byte) in value.iter_mut().enumerate() {
+        *byte = u8::from_str_radix(text.get(2 * at..2 * at + 2)?, 16).ok()?;
+    }
+    Some(value)
 }
 
 #[cfg(test)]

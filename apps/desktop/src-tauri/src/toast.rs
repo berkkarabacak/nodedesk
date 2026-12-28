@@ -23,7 +23,7 @@ pub fn show(app: &AppHandle, title: &str, text: &str) {
 }
 
 /// The same, but a click does this.
-pub fn show_with(app: &AppHandle, title: &str, text: &str, click: fn(&AppHandle)) {
+pub fn show_with(app: &AppHandle, title: &str, text: &str, click: impl Fn(&AppHandle) + Send + 'static) {
     let home = &app.state::<Remote>().home;
     if home.test {
         // Whoever sits at this PC would think that it is about their own devices.
@@ -43,7 +43,9 @@ pub fn show_with(app: &AppHandle, title: &str, text: &str, click: fn(&AppHandle)
     }
 }
 
-fn make(app: &AppHandle, title: &str, text: &str, click: fn(&AppHandle)) -> Result<ToastNotification> {
+fn make(
+    app: &AppHandle, title: &str, text: &str, click: impl Fn(&AppHandle) + Send + 'static,
+) -> Result<ToastNotification> {
     let toast = ToastNotification::CreateToastNotification(&page(title, text)?)?;
     toast.SetTag(&tag(title))?;
     let app_id = HSTRING::from(&app.config().identifier);

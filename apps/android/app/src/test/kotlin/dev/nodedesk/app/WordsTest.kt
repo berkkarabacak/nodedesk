@@ -14,9 +14,10 @@ import javax.xml.parsers.DocumentBuilderFactory
 
 class WordsTest {
     /** The table "What people see" in the contract, as far as it is about phones: when, and which sentence. */
-    private val contract = File("../../../docs/one-app.md").readText()
-        .substringAfter("## What people see").substringAfter("| --- | --- |\n").lineSequence()
+    private fun table(title: String) = File("../../../docs/one-app.md").readText()
+        .substringAfter(title).substringAfter("| --- | --- |\n").lineSequence()
         .takeWhile { it.startsWith("|") }.map { it.trim('|', ' ').replace("`", "").split(" | ") }
+    private val contract = table("## What people see")
         .filterNot { (at) -> at.endsWith(", PC") || ", message of Windows" in at }
         .associate { (at, says) -> at.removeSuffix(", phone") to says.substringAfter(" Phone: ") }
 
@@ -26,7 +27,8 @@ class WordsTest {
     private val names = R.string::class.java.fields.associate { it.getInt(null) to it.name }
 
     private fun says(id: Int, name: String = "{pc}") = texts.getValue(names.getValue(id)).replace("%s", name)
-    private fun says(words: Words) = String.format(texts.getValue(names.getValue(words.id)), *words.about)
+    private fun says(words: Words): String = String.format(texts.getValue(names.getValue(words.id)), *Array(words.about.size) { n -> words.about[n].let { if (it is Words) says(it) else it } })
+    private fun says(all: List<Words>) = all.joinToString(" ") { says(it) }
     private val Enum<*>.wire get() = name.replaceFirstChar(Char::lowercase)
 
     @Test
@@ -74,6 +76,73 @@ class WordsTest {
             )
         }
         assertEquals(contract.toSortedMap().entries.joinToString("\n"), app.toSortedMap().entries.joinToString("\n"))
+    }
+
+    /** Those of the table about files that only a PC says, because only a PC receives files, has folders and is dropped on. */
+    private fun onlyOnAPc(at: String) = listOf("choose", "held", "dropped", "card of a phone", "on the card", "received", "list, received", "list, empty", "nothing to open", "some missing", "quit", "update by hand")
+        .any { at.startsWith("post: $it") } || ", message of Windows" in at
+
+    @Test
+    fun everySentenceAboutFilesIsTheOneOfTheContract() {
+        val pc = Goal("a", "{pc}")
+        fun job(step: Phase, why: Holds? = null, files: Int = 1, left: Long? = null, direct: Boolean? = true, name: String? = "{what}") =
+            Giving("j", pc, step, why, name.takeIf { files == 1 }, files, 7, 1, 2, left, direct)
+        fun past(end: End, why: Reason? = null, name: String? = "{what}", files: Int = 1, failed: Int = 0, links: Int = 0) =
+            Given("p", pc, 0, end, why, name, files, 0, failed, Missing("{name}", Reason.Gone).takeIf { failed > 0 }, links, false)
+        /** The numbers that stand for gaps. */
+        fun String.gaps() = replace("77", "{files}").replace("7", "{nth}").replace("9", "{count}")
+        fun reason(why: Reason) = says(words(why, "{name}", "{pc}"))
+        val office = Device("a", "{pc}", true, null, null)
+        fun grey(mark: Mark, older: Boolean = false) = says(grey(office, Status(mark, 0), older)!!)
+        val app = buildMap {
+            put("post: grey, no", grey(Mark.Offline))
+            put("post: grey, off", grey(Mark.Off))
+            put("post: grey, older", grey(Mark.Online, older = true))
+            put("post: busy", says(R.string.post_busy))
+            put("post: looking", says(words(job(Phase.Looking)).text))
+            put("post: checking", says(words(job(Phase.Checking)).text))
+            put("post: waiting, another one is before it", says(words(job(Phase.Waiting)).title))
+            for (why in Holds.entries) put("post: waiting, ${why.wire}", says(words(job(Phase.Waiting, why)).text))
+            put("post: moving", says(words(job(Phase.Moving, left = 5)).title).replace("less than a minute left", "{time}"))
+            put("post: moving, several", says(words(job(Phase.Moving, files = 9, left = 5)).title).replace("less than a minute left", "{time}").gaps())
+            put("post: time", listOf(59L, 60L, 9 * 60L, 3600L, 9 * 3600L, 24 * 3600L).joinToString { says(time(it)).replace("9", "{n}") })
+            put("post: how much", says(words(job(Phase.Moving)).text).replace("1 byte", "{bytes}").replace("2 bytes", "{size}"))
+            put("post: more than three", says(R.string.post_more, "{count}"))
+            put("post: no direct way", says(words(job(Phase.Moving, direct = false)).text))
+            put("post: moving, phone", says(R.string.post_keep))
+            put("post: sent, just now", says(ended(past(End.Done, name = null, files = 9), "").text) + " For one: " + says(ended(past(End.Done), "").text))
+            put("post: list", says(whole("{what}", 1, pc)))
+            put("post: list, sent", says(told(past(End.Done), "{time}")).removeSuffix(" · 0 bytes"))
+            put("post: list, some failed", says(told(past(End.Done, files = 77, failed = 9), "").take(1)).gaps())
+            put("post: list, cancelled", says(told(past(End.Cancelled), "{time}")))
+            put("post: list, cancelled there", says(told(past(End.Cancelled, Reason.Cancelled), "{time}")))
+            put("post: links", listOf(9, 1).map { says(told(past(End.Done, links = it), "").drop(1)) }.joinToString(" For one: ").replace("9", "{count}"))
+            put("post: did not get there", says(ended(past(End.Failed), "").title))
+            for (why in Reason.entries - Reason.Cancelled) put("post: ${why.wire}" + if (why == Reason.Closed) ", phone" else "", reason(why))
+        }
+        // "this PC" is "this phone" here. After "or" comes what is said about files that a PC gets from another device.
+        val told = table("### Files through the second door").filterNot { (at) -> onlyOnAPc(at) }.associate { (at, says) ->
+            at to says.substringBefore(" or {").substringBefore(" or This").replace("This PC", "This phone").replace("this PC", "this phone")
+        }
+        assertEquals(told.toSortedMap().entries.joinToString("\n"), app.toSortedMap().entries.joinToString("\n"))
+        assertEquals("the reason for the first one comes after it", listOf(R.string.post_part, R.string.files_gone), told(past(End.Done, files = 77, failed = 9), "").map { it.id })
+        assertEquals(says(R.string.post_there), says(ended(past(End.Done), "").text))
+    }
+
+    @Test
+    fun aLineAboutFilesSaysWhatIsKnown() {
+        val to = Goal("a", "Office")
+        val job = Giving("j", to, Phase.Moving, null, null, 0, 0, 0, 0, null, null)
+        assertEquals("Files to Office", says(words(job).title))
+        assertEquals("nobody knows how large they are yet", emptyList<Words>(), words(job).text)
+        assertEquals("1 file to Office", says(words(job.copy(files = 1)).title))
+        assertEquals("12 files to Office", says(words(job.copy(files = 12)).title))
+        val next = job.copy(id = "k", step = Phase.Waiting, name = "100%s.txt", files = 1, size = 5)
+        assertEquals("a name is never read as a gap", listOf("Next: 100%s.txt to Office"), words(job.copy(size = 5), next).text.map { says(it) })
+        val past = Given("p", to, 0, End.Failed, null, null, 3, 5, 3, null, 0, false)
+        assertEquals("3 files could not be sent.", says(ended(past, "").text))
+        assertEquals("In Downloads on Office, just now · 5 bytes. A link to another folder was left out.", says(told(past.copy(end = End.Done, failed = 0, links = 1), "just now")))
+        assertNull("nobody knows whether it is there, so it can wait there", grey(Device("a", "Office", true, null, null), null, older = false))
     }
 
     /** `%d` would write the digits of the phone's language into an English sentence. */

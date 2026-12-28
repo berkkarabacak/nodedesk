@@ -45,25 +45,37 @@ export class Pointer {
   private echo = new Echo()
   private at: Spot = { x: 0, y: 0 }
   private shown = true
+  /** No hand is where the pointer is, so it has to be drawn. */
   private alone = false
+  /** A finger moves it from somewhere else, like on a touchpad. */
+  private afar = false
   private hot = { x: 0, y: 0 }
   private css = 'default'
 
   /** `field` lies over the picture. `image` shows the pointer when it moves by itself. */
   constructor(private readonly field: HTMLElement, private readonly image: HTMLImageElement) {}
 
-  /** This mouse moved the pointer there. */
-  sent(at: Spot) {
+  /** Where it is, as far as anybody here knows. */
+  get place(): Spot {
+    return this.at
+  }
+
+  /** This mouse moved the pointer there, or a finger from `afar`. */
+  sent(at: Spot, afar = false) {
     this.echo.add(at)
-    if (!this.alone) return
-    this.alone = false
+    this.at = at
+    this.afar = afar
+    if (!afar && !this.alone) return
+    this.alone = afar
     this.apply()
   }
 
   moved({ x, y, shown }: Spot & { shown: boolean }) {
-    const alone = !this.echo.knows({ x, y })
-    const changed = alone || alone !== this.alone || shown !== this.shown
-    this.at = { x, y }
+    const other = !this.echo.knows({ x, y })
+    const alone = other || this.afar
+    const changed = other || alone !== this.alone || shown !== this.shown
+    // What comes back from a finger is late, and the pointer is further already.
+    if (other || !this.afar) this.at = { x, y }
     this.shown = shown
     this.alone = alone
     if (changed) this.apply()

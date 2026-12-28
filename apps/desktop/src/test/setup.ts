@@ -1,6 +1,9 @@
 import '@testing-library/jest-dom/vitest'
-import { cleanup } from '@testing-library/react'
+import { cleanup, configure } from '@testing-library/react'
 import { afterEach, vi } from 'vitest'
+
+// A busy PC needs more than the usual second, above all for the first page of a file.
+configure({ asyncUtilTimeout: 10_000 })
 
 // What the browser of the tests cannot do.
 HTMLDialogElement.prototype.showModal = function () { this.open = true }

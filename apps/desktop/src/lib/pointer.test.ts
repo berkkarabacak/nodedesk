@@ -80,4 +80,17 @@ describe('The pointer', () => {
     pointer.moved({ x: 30000, y: 100, shown: true })
     expect(seen()).toBe('drawn')
   })
+  it('is drawn at once when a finger moves it from afar, and does not jump back', () => {
+    pointer.sent({ x: 20000, y: 100 }, true)
+    expect(seen()).toBe('drawn')
+    pointer.sent({ x: 40000, y: 100 }, true)
+    const left = image.style.left
+    pointer.moved({ x: 20000, y: 100, shown: true })
+    expect([seen(), image.style.left, pointer.place.x]).toEqual(['drawn', left, 40000])
+    // Somebody else moved it.
+    pointer.moved({ x: 60000, y: 100, shown: true })
+    expect([seen(), pointer.place.x]).toEqual(['drawn', 60000])
+    pointer.sent({ x: 100, y: 100 })
+    expect([seen(), pointer.place.x]).toEqual(['own', 100])
+  })
 })

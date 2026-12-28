@@ -21,6 +21,9 @@ class Glass(val edge: Int, val fps: Int)
 /** So many lines of the conversation with the helper are kept, as on the PC. */
 private const val LINES = 300
 
+/** So many batches of files can wait for one PC. The engine takes no more. */
+const val MAX_WAITING = 50
+
 /** The connection to one PC. */
 class Remote(val id: String, val name: String) {
     var link by mutableStateOf(LinkState.Connecting)
@@ -33,6 +36,9 @@ class Remote(val id: String, val name: String) {
 
     /** The PC knows what to do with files. */
     var files by mutableStateOf(false)
+
+    /** Files get there also without the screen, so they do not end with it. */
+    var door = false
     var offer by mutableStateOf<Event.Offer?>(null)
 
     /** Programs on the PC can hear the microphone of this phone. */
@@ -152,7 +158,8 @@ class Model(
     private var turn = 0
 
     /** Somebody sees the app. */
-    private var seen = false
+    var seen = false
+        private set
     private var looking = false
 
     /** This phone has a network. The engine only notices after some seconds that a connection is gone. */
@@ -166,6 +173,20 @@ class Model(
     /** The person has pulled the list down and waits for the answers. */
     var refreshing by mutableStateOf(false)
         private set
+
+    /** The files that go to PCs without their screen, and those that did. */
+    var post by mutableStateOf(Event.Post())
+        private set
+
+    /** What was over before the app began is no news. */
+    private var knowsPost = false
+
+    /** Those of [Event.Post.past] that ended while the app was there and that nobody has put away yet. */
+    var ends by mutableStateOf(emptySet<String>())
+        private set
+
+    /** What did not even begin with the files that were chosen last. */
+    var unsent by mutableStateOf(emptyList<Words>())
 
     fun open(page: Page) {
         this.page = page
@@ -479,13 +500,56 @@ class Model(
     /** Half characters cannot be sent. Writing the text as bytes replaces them. */
     private fun whole(text: String) = String(text.toByteArray())
 
-    /** `unread` is the name of one that could not be opened. */
-    fun sendFiles(files: List<Opened>, unread: String?) {
-        remote?.unread = unread
-        if (files.isEmpty()) return
-        engine.sendFiles(
-            files.map { it.name }.toTypedArray(), files.map { it.size }.toLongArray(), files.map { it.file }.toIntArray(),
-        )
+    /** `unread` is the name of one that could not be opened. False if the files stay with the caller, who has to close them. */
+    fun sendFiles(files: List<Opened>, unread: String?): Boolean {
+        val remote = remote ?: return false
+        if (remote.door) return giveFiles(remote.id, files, unread, more = false)
+        remote.unread = unread
+        if (files.isNotEmpty()) engine.sendFiles(names(files), sizes(files), numbers(files))
+        return true
+    }
+
+    private fun names(files: List<Opened>) = files.map { it.name }.toTypedArray()
+    private fun sizes(files: List<Opened>) = files.map { it.size }.toLongArray()
+    private fun numbers(files: List<Opened>) = files.map { it.file }.toIntArray()
+
+    /** The same for the PC [to], which does not have to be shown. [more]: there were too many, and these are the first. */
+    fun giveFiles(to: String, files: List<Opened>, unread: String?, more: Boolean): Boolean {
+        val pc = account.devices.find { it.id == to && it.pc }
+        val busy = post.jobs.count { it.to.id == to } >= MAX_WAITING
+        val takes = pc != null && files.isNotEmpty() && !busy
+        unsent = when {
+            pc == null -> listOf(Words(R.string.failed))
+            busy -> listOf(Words(R.string.post_busy, pc.name))
+            else -> listOfNotNull(unread?.let { Words(R.string.files_not_sent, it) }, if (more) Words(R.string.files_many) else null)
+        }
+        if (takes) engine.giveFiles(to, names(files), sizes(files), numbers(files))
+        return takes
+    }
+
+    fun cancelGiving(id: String) = engine.cancelGiving(id)
+
+    fun giveAgain(id: String) {
+        putAway(id)
+        engine.giveAgain(id)
+    }
+
+    /** The person has read how it ended. The list still says it. */
+    fun putAway(id: String) {
+        ends -= id
+    }
+
+    fun clearFiles() = engine.clearFiles()
+
+    private fun on(next: Event.Post) {
+        val going = next.jobs.map { it.id }.toSet()
+        // The same one can end again after another try.
+        val old = post.past.map { it.id }.toSet() - post.jobs.map { it.id }.toSet()
+        // Whoever cancels something here knows it.
+        val fresh = next.past.filter { knowsPost && it.id !in old && (it.end != End.Cancelled || it.why != null) }.map { it.id }
+        ends = (ends + fresh).intersect(next.past.map { it.id }.toSet()) - going
+        post = next
+        knowsPost = true
     }
 
     fun saveFiles() {
@@ -580,6 +644,7 @@ class Model(
                 if (!event.asking) refreshing = false
                 if (ended) {
                     wish = null
+                    unsent = emptyList()
                     leave()
                     open(Page.Home)
                 } else look()
@@ -590,6 +655,7 @@ class Model(
                 it.problem = event.problem
                 if (event.problem == null) wish = null
             }
+            is Event.Post -> on(event)
             else -> remote?.let { on(it, event) }
         }
     }
@@ -621,6 +687,7 @@ class Model(
                 remote.display = event.display
                 event.files?.let { remote.files = it }
                 event.microphone?.let { remote.microphone = it }
+                event.door?.let { remote.door = it }
                 remote.changed()
                 settle()
             }

@@ -361,8 +361,10 @@ impl Host {
 
     async fn answer(self, knock: Knock) {
         let device = knock.id();
-        // Until both are read, nobody can tell who may come. "Removed" would end a delivery for good, so it comes later.
-        if knock.brings_files() && !(self.0.account.is_read() && self.0.settings.is_read()) {
+        // Until the settings are read, connections only seem to be on. Whoever hears this comes again by itself.
+        let known = self.0.settings.is_read();
+        // Without its list this PC does not know its devices, and "removed" would end a delivery for good.
+        if !known || knock.brings_files() && !self.0.account.is_read() {
             return knock.end(End::Closing);
         }
         // Decided before anything the device says is read.

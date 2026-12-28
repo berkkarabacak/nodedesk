@@ -9,25 +9,31 @@ export type FullScreen = {
   toggle: (event: MouseEvent) => void
 }
 
-/** Full screen for one part of the page. */
-export function useFullScreen(part: RefObject<HTMLElement | null>): FullScreen {
+/** Full screen for one part of the page. `keys`: the Windows key and Alt+Tab belong to it then. */
+export function useFullScreen(part: RefObject<HTMLElement | null>, keys: boolean): FullScreen {
   const [full, setFull] = useState(!!document.fullscreenElement)
   const [finger, setFinger] = useState(false)
   const locked = useRef(false)
 
   useEffect(() => {
-    const changed = () => {
-      setFull(!!document.fullscreenElement)
-      locked.current = false
-      if (!document.fullscreenElement) navigator.keyboard?.unlock()
-      else void navigator.keyboard?.lock().then(() => { locked.current = !!document.fullscreenElement }, () => {})
-    }
+    const changed = () => setFull(!!document.fullscreenElement)
     document.addEventListener('fullscreenchange', changed)
     return () => {
       document.removeEventListener('fullscreenchange', changed)
       if (document.fullscreenElement) void document.exitFullscreen()
     }
   }, [])
+
+  useEffect(() => {
+    if (!full || !keys) return
+    let here = true
+    void navigator.keyboard?.lock().then(() => { locked.current = here }, () => {})
+    return () => {
+      here = false
+      locked.current = false
+      navigator.keyboard?.unlock()
+    }
+  }, [full, keys])
 
   const toggle = useCallback((event: MouseEvent) => {
     setFinger((event.nativeEvent as PointerEvent).pointerType === 'touch')

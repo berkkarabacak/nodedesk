@@ -97,18 +97,23 @@ type Notice = Box<dyn Fn(&str, &[String]) + Send + Sync>;
 /// The PC NodeDesk runs on.
 pub struct ThisPc {
     awake: nodedesk_controls::awake::Awake,
-    downloads: PathBuf,
+    downloads: Box<dyn Fn() -> PathBuf + Send + Sync>,
     /// Remembers this PC's own microphone while the one of a viewer is on.
     own_microphone: PathBuf,
     arrived: Notice,
 }
 
 impl ThisPc {
-    /// `data` is a folder of NodeDesk. Files go to the folder `downloads`, and `arrived` tells the person at this PC
-    /// about them. The program must call [`only_waits`] first of all.
-    pub fn new(data: &Path, downloads: PathBuf, arrived: impl Fn(&str, &[String]) + Send + Sync + 'static) -> Self {
+    /// `data` is a folder of NodeDesk. `downloads` says where the next file goes, and `arrived` tells the person at
+    /// this PC about files. The program must call [`only_waits`] first of all.
+    pub fn new(
+        data: &Path,
+        downloads: impl Fn() -> PathBuf + Send + Sync + 'static,
+        arrived: impl Fn(&str, &[String]) + Send + Sync + 'static,
+    ) -> Self {
         let awake = nodedesk_controls::awake::Awake::new();
-        let this = Self { awake, downloads, own_microphone: data.join("microphone"), arrived: Box::new(arrived) };
+        let own_microphone = data.join("microphone");
+        let this = Self { awake, downloads: Box::new(downloads), own_microphone, arrived: Box::new(arrived) };
         this.mend();
         this
     }
@@ -185,7 +190,7 @@ impl Desk for ThisPc {
     }
 
     fn save(&self, name: &str, size: u64) -> std::io::Result<Box<dyn Target>> {
-        Ok(Box::new(Landing::begin(&self.downloads, name, size)?))
+        Ok(Box::new(Landing::begin(&(self.downloads)(), name, size)?))
     }
 
     fn arrived(&self, device: &str, names: &[String]) {

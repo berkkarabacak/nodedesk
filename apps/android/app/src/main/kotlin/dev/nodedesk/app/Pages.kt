@@ -21,6 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -30,17 +31,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
 @Composable
-fun Pages(model: Model?, choose: () -> Unit, listen: () -> Unit, speak: () -> Unit) =
+fun Pages(model: Model?, choose: (String?) -> Unit, listen: () -> Unit, speak: () -> Unit) =
     CompositionLocalProvider(LocalRoom provides currentRoom()) { Page(model, choose, listen, speak) }
 
 @Composable
-private fun Page(model: Model?, choose: () -> Unit, listen: () -> Unit, speak: () -> Unit) = Box(Modifier.fillMaxSize().background(roles.background)) {
+private fun Page(model: Model?, choose: (String?) -> Unit, listen: () -> Unit, speak: () -> Unit) = Box(Modifier.fillMaxSize().background(roles.background)) {
     if (model == null) {
         return@Box Text(
             stringResource(R.string.incomplete),
@@ -60,21 +62,33 @@ private fun Page(model: Model?, choose: () -> Unit, listen: () -> Unit, speak: (
         contentKey = { (page, account) -> page to (account.state == AccountState.In) },
     ) { (page, account) ->
         when (page) {
-            Page.Home -> if (account.state == AccountState.In) DevicesPage(model, account) else SignInPage(model, account)
+            Page.Home -> if (account.state == AccountState.In) DevicesPage(model, account, choose) else SignInPage(model, account)
             Page.Settings -> SettingsPage(model, account, speak, close = { model.open(Page.Home) })
             // Around the picture of the PC the colours are always the same.
-            Page.Remote -> model.remote?.let { key(it) { Look(vibration = model.choices.vibration) { RemotePage(model, it, choose, listen, speak) } } }
+            Page.Remote -> model.remote?.let { key(it) { Look(vibration = model.choices.vibration) { RemotePage(model, it, { choose(it.id.takeIf { _ -> it.door }) }, listen, speak) } } }
         }
     }
+    // The person is asked to keep NodeDesk open, so the phone must not close it by going to sleep.
+    val view = LocalView.current
+    val gives = model.post.jobs.any { it.step != Phase.Waiting }
+    DisposableEffect(gives) {
+        view.keepScreenOn = gives
+        onDispose { view.keepScreenOn = false }
+    }
     val remote = model.remote
-    DoubleTaps(listOf(model.page, model.account.state == AccountState.In, remote, remote?.why, remote?.usable, remote?.helperOpen, remote?.asked))
+    DoubleTaps(listOf(model.page, model.account.state == AccountState.In, remote, remote?.why, remote?.usable, remote?.helperOpen, remote?.asked), opening = true)
 }
 
-/** On a PC people click twice. The second tap must not hit what the first one has just put there. */
+/**
+ * On a PC people click twice. The second tap must not hit what the first one has just put there. `opening`: at first the
+ * app itself has just opened, no tap in it came before, and whoever knows where the button is should not have to wait.
+ */
 @Composable
-fun DoubleTaps(shown: Any?) {
-    var new by remember(shown) { mutableStateOf(true) }
+fun DoubleTaps(shown: Any?, opening: Boolean = false) {
+    var first by remember { mutableStateOf(opening) }
+    var new by remember(shown) { mutableStateOf(!first) }
     LaunchedEffect(shown) {
+        first = false
         delay(400)
         new = false
     }

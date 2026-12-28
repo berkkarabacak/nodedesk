@@ -5,12 +5,14 @@
 
 mod admin;
 mod autostart;
+mod choices;
 mod files;
 mod helper;
 mod home;
 mod key;
 mod log;
 mod microphone;
+mod post;
 mod rdp;
 mod remote;
 mod signin;
@@ -66,8 +68,18 @@ fn main() {
             files::computer_give,
             files::computer_save,
             files::computer_stop,
-            files::files_open,
             files::files_hint,
+            post::files_status,
+            post::files_pick,
+            post::files_send,
+            post::files_cancel,
+            post::files_again,
+            post::files_clear,
+            post::files_open,
+            post::files_quit,
+            choices::choices_status,
+            choices::choices_change,
+            choices::choices_folder,
             helper::helper_status,
             helper::helper_start,
             helper::helper_settings,

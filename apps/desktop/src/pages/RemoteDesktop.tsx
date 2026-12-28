@@ -1,11 +1,9 @@
 import { invoke } from '@tauri-apps/api/core'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useAttempt } from '../components/attempt'
-import { Button, card, field, Page } from '../components/parts'
+import { Group } from '../components/Group'
+import { Button, field, Page, Switch } from '../components/parts'
 import { sentence } from '../lib/remote'
-
-const check = 'flex items-center gap-2.5'
-const box = 'h-4 w-4 accent-accent'
 
 /** Opens the remote desktop program of Windows. The connection has nothing to do with the rest of NodeDesk. */
 export default function RemoteDesktop({ onBack }: { onBack: () => void }) {
@@ -47,30 +45,32 @@ export default function RemoteDesktop({ onBack }: { onBack: () => void }) {
 
   return (
     <Page title="Windows Remote Desktop" onBack={onBack}>
-      <form onSubmit={connect} className={`${card} space-y-5 p-6`}>
-        <p className="leading-relaxed text-quiet">
+      <form onSubmit={connect} className="space-y-5">
+        <p className="max-w-[80ch] text-pretty text-soft">
           This opens the remote desktop program that is part of Windows. The other PC needs Windows Pro, Enterprise,
           Education or Server, with Remote Desktop turned on. Both PCs must be in the same network.
         </p>
-        <label className="block">
-          <span className="font-medium">Name or address of the PC</span>
-          <input
-            value={address} maxLength={63} placeholder="For example OFFICE-PC or 192.168.1.20" autoComplete="off" spellCheck={false}
-            onChange={event => { setAddress(event.target.value); setOpened(false) }} className={`${field} mt-2`}
+        <Group>
+          <label className="block border border-transparent bg-card px-5 pb-5 pt-4">
+            <span className="font-semibold">Name or address of the PC</span>
+            <input
+              value={address} maxLength={63} placeholder="For example OFFICE-PC or 192.168.1.20" autoComplete="off" spellCheck={false}
+              onChange={event => { setAddress(event.target.value); setOpened(false) }} className={`${field} mt-2`}
+            />
+          </label>
+          <Switch label="Remember this PC" on={remember} onChange={keep} />
+          <Switch label="Use my microphone there" on={microphone} onChange={setMicrophone} />
+          <Switch
+            label="Share the clipboard" on={clipboard} onChange={setClipboard}
+            hint={<span className={clipboard ? 'text-warn' : ''}>Both PCs can then read what is copied, also files and what was copied before.</span>}
           />
-        </label>
-        <fieldset className="space-y-3">
-          <label className={check}><input type="checkbox" className={box} checked={remember} onChange={event => keep(event.target.checked)} />Remember this PC</label>
-          <label className={check}><input type="checkbox" className={box} checked={microphone} onChange={event => setMicrophone(event.target.checked)} />Use my microphone there</label>
-          <label className={check}><input type="checkbox" className={box} checked={clipboard} onChange={event => setClipboard(event.target.checked)} />Share the clipboard</label>
-          {clipboard && <p className="text-[13px] text-warn">Both PCs can then read what is copied, also files and what was copied before.</p>}
-        </fieldset>
+        </Group>
         <div className="flex flex-wrap items-center gap-2">
-          <Button look="main" type="submit" disabled={!address.trim() || busy}>{busy ? 'Opening…' : 'Open Remote Desktop'}</Button>
+          <Button look="main" type="submit" disabled={!address.trim()} busy={busy}>{busy ? 'Opening…' : 'Open Remote Desktop'}</Button>
           <Button look="text" onClick={() => attempt(() => invoke('rdp_settings'))}>Remote Desktop settings of this PC</Button>
         </div>
-        {problem && <p role="alert" className="text-fail">{problem}</p>}
-        {opened && <p role="status" className="text-quiet">Remote Desktop is open. Windows asks you to sign in there.</p>}
+        {problem && <p role="alert" className="text-pretty text-fail">{problem}</p>}
+        {opened && <p role="status" className="text-soft">Remote Desktop is open. Windows asks you to sign in there.</p>}
       </form>
     </Page>
   )

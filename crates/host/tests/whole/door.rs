@@ -404,6 +404,32 @@ async fn no_files_come_in_before_the_pc_knows_whether_connections_are_on() {
     assert_eq!(taker.count(), 0);
 }
 
+/// The same at the door for the screen. The other side has to come again by itself, and may not hear "yes" either.
+#[tokio::test(flavor = "multi_thread")]
+async fn nobody_sees_the_screen_before_the_pc_knows_whether_connections_are_on() {
+    for on in [false, true] {
+        let world = World::new().await;
+        let mut phone = world.phone("Phone").await;
+        let link = world.device().await;
+        let account = world.account(&link, "Laptop", "windows", ANN).await;
+        let settings = world.folder.join(link.id()).join("devices.json");
+        held(&settings);
+        let pc = world.start(link, account);
+        assert_eq!(refused(&phone.link, &pc.link.id()).await, Some(End::Closing));
+        assert_eq!(phone.link.here(&pc.link.id()).await, None, "that is no answer");
+        phone.connect(&pc);
+        phone.link("connecting").await;
+        let_go(&settings, format!(r#"{{"access":{on},"awake":true}}"#).as_bytes());
+        if on {
+            phone.link("connected").await;
+        } else {
+            assert_eq!(phone.link("ended").await.as_deref(), Some("off"));
+            assert_eq!(refused(&phone.link, &pc.link.id()).await, Some(End::Off));
+        }
+        assert_eq!(pc.said.lock().unwrap().iter().any(|line| line == "Connected"), on);
+    }
+}
+
 /// Without its list the PC seems to be signed out. "Removed" would end the whole job on the other side for good.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_known_device_is_not_called_removed_before_the_pc_has_read_its_list() {

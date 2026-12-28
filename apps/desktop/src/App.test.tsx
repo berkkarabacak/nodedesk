@@ -148,8 +148,10 @@ describe('This PC', () => {
     expect(asked('choices_change')).toEqual([{ patch: { lidRead: true } }])
     await waitFor(() => expect(screen.queryByText(/^When you close the lid/)).toBeNull())
     await user.click(button('Settings'))
+    const before = asked('choices_status').length
     await user.click(button('Back'))
-    await waitFor(() => expect(asked('choices_status')).toHaveLength(2))
+    // The line about the lid and the files both ask.
+    await waitFor(() => expect(asked('choices_status').length).toBeGreaterThan(before))
     expect(screen.queryByText(/^When you close the lid/)).toBeNull()
   })
 
@@ -233,7 +235,8 @@ describe('The other devices', () => {
     await show({ devices: [] })
     expect(screen.getByText('No other devices yet')).toBeVisible()
     expect(screen.getByText('ann@example.com')).toBeVisible()
-    expect(screen.getByText('Install NodeDesk on your phone or on another PC and sign in there with the same account.')).toBeVisible()
+    expect(screen.getByText('Install NodeDesk on your phone or on another PC')).toBeVisible()
+    expect(screen.getByText('Sign in there with the same account')).toBeVisible()
   })
 
   it('are looked for only while somebody can see the list', async () => {
@@ -449,10 +452,10 @@ describe('The other devices', () => {
 
   it('say how long ago something was, also when the window stays open', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
-    await show({ devices: [{ ...usual.devices[0], here: 'no', seen: Math.floor(Date.now() / 1000) - 119 }] })
+    await show({ devices: [{ ...usual.devices[0], here: 'no', seen: Math.floor(Date.now() / 1000) - 90 }] })
     expect(rows()).toEqual(['Office PCOffline · last online a minute ago' + BUTTONS])
     await act(() => vi.advanceTimersByTimeAsync(61_000))
-    expect(rows()).toEqual(['Office PCOffline · last online 3 minutes ago' + BUTTONS])
+    expect(rows()).toEqual(['Office PCOffline · last online 2 minutes ago' + BUTTONS])
   })
 
   it('can be found by their names when there are many', async () => {

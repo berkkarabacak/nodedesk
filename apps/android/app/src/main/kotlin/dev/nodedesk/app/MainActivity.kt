@@ -16,12 +16,17 @@ import androidx.activity.result.contract.ActivityResultContracts.StartActivityFo
 import androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult
 import androidx.compose.runtime.LaunchedEffect
 
+private const val TO = "to"
+
 class MainActivity : ComponentActivity() {
     private val app get() = application as NodeDesk
 
     /** Known from the beginning, so that an answer also finds the page that Android made anew. */
     private val google = registerForActivityResult(StartIntentSenderForResult()) { app.model?.sheetClosed(it) }
-    private val files = registerForActivityResult(OpenMultipleDocuments()) { app.send(it) }
+    private val files = registerForActivityResult(OpenMultipleDocuments()) { app.send(to, it) }
+
+    /** The PC that gets the files. Android may stop the app while the person chooses, so it is kept. */
+    private var to: String? = null
     private val microphone = registerForActivityResult(RequestPermission()) { allowed ->
         app.model?.run { if (allowed) microphone(true) else microphoneRefused() }
     }
@@ -33,6 +38,7 @@ class MainActivity : ComponentActivity() {
         val dark = SystemBarStyle.dark(Color.TRANSPARENT)
         enableEdgeToEdge(dark, dark)
         super.onCreate(savedInstanceState)
+        to = savedInstanceState?.getString(TO)
         volumeControlStream = AudioManager.STREAM_MUSIC
         setContent {
             val choices = app.model?.choices
@@ -53,7 +59,8 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Every phone should have the page of Android for this. */
-    private fun choose() {
+    private fun choose(to: String?) {
+        this.to = to
         runCatching { files.launch(arrayOf("*/*")) }.onFailure { app.model?.notice = R.string.failed }
     }
 
@@ -67,6 +74,11 @@ class MainActivity : ComponentActivity() {
             app.model?.heard(null)
             app.model?.notice = R.string.notice_no_speech
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(TO, to)
     }
 
     override fun onStart() {

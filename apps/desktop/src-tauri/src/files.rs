@@ -6,9 +6,18 @@ use nodedesk_viewer::Job;
 use nodedesk_wire::files::{clean, Source};
 use nodedesk_wire::MAX_FILES;
 use std::io::ErrorKind;
+use std::ffi::OsString;
+use std::os::windows::ffi::{OsStrExt, OsStringExt};
 use std::path::{Path, PathBuf};
 use tauri::async_runtime::spawn_blocking;
 use tauri::{AppHandle, Manager, State, WebviewWindow};
+use windows::core::HSTRING;
+use windows::Win32::Foundation::{ERROR_CANCELLED, HWND};
+use windows::Win32::System::Com::{CoCreateInstance, CoTaskMemFree, CLSCTX_INPROC_SERVER};
+use windows::Win32::UI::Shell::{
+    FileOpenDialog, IFileOpenDialog, FILEOPENDIALOGOPTIONS, FOS_ALLOWMULTISELECT, FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM,
+    FOS_NOCHANGEDIR, FOS_PICKFOLDERS, SIGDN_FILESYSPATH,
+};
 use windows_sys::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED};
 use windows_sys::Win32::UI::Controls::Dialogs::{
     GetOpenFileNameW, OFN_ALLOWMULTISELECT, OFN_EXPLORER, OFN_FILEMUSTEXIST, OFN_HIDEREADONLY, OFN_NOCHANGEDIR,
@@ -17,15 +26,19 @@ use windows_sys::Win32::UI::Controls::Dialogs::{
 
 const FOLDERS: &str = "Folders do not work yet. Pack them into a zip file first.";
 const MANY: &str = "Only the first 500 files.";
-const CLOSED: &str = "The Downloads folder could not be opened.";
+const FAILED: &str = "That did not work. Try again in a moment.";
 /// Room for the names of all files that somebody can choose at once.
 const ROOM: usize = 1 << 19;
 
+fn closed(folder: &str) -> String {
+    format!("The {folder} folder could not be opened.")
+}
+
 /// The title and the text of the message about files from this device.
-pub fn arrival(names: &[String], device: &str) -> (String, &'static str) {
+pub fn arrival(names: &[String], device: &str, folder: &str) -> (String, String) {
     match names {
-        [name] => (format!("{name} from {device}"), "It is in your Downloads folder."),
-        _ => (format!("{} files from {device}", names.len()), "They are in your Downloads folder."),
+        [name] => (format!("{name} from {device}"), format!("It is in your {folder} folder.")),
+        _ => (format!("{} files from {device}", names.len()), format!("They are in your {folder} folder.")),
     }
 }
 
@@ -36,16 +49,17 @@ pub fn show_downloads(app: &AppHandle) {
 }
 
 /// May take a moment, for example when the folder is on another computer.
-fn open_downloads(app: &AppHandle) -> Answer {
-    let folder = app.state::<Remote>().home.downloads(app);
+pub fn open_downloads(app: &AppHandle) -> Answer {
+    let home = &app.state::<Remote>().home;
+    let folder = home.downloads(app);
     // Nothing has arrived yet, or somebody deleted it.
     std::fs::create_dir_all(&folder).ok();
     let opened = as_folder(&folder).is_some_and(|folder| window::browse(&folder));
     if opened {
         return Ok(());
     }
-    log::say("The Downloads folder could not be opened");
-    Err(CLOSED.into())
+    log::say("The folder for received files could not be opened");
+    Err(closed(&home.downloads_name()))
 }
 
 /// With `\` at the end, Windows cannot take a program with the same name for it.
@@ -112,11 +126,6 @@ pub fn computer_stop(remote: State<'_, Remote>, job: Job) -> Answer {
 }
 
 #[tauri::command]
-pub async fn files_open(app: AppHandle) -> Answer {
-    spawn_blocking(move || open_downloads(&app)).await.map_err(|error| error.to_string())?
-}
-
-#[tauri::command]
 pub async fn files_hint(remote: State<'_, Remote>) -> Answer<bool> {
     Ok(remote.home.first_hint())
 }
@@ -144,6 +153,83 @@ fn pick(owner: isize) -> Vec<PathBuf> {
     if chosen { paths(&names) } else { vec![] }
 }
 
+/// A path as Windows wants it, with a zero at the end.
+pub fn wide(path: &Path) -> Vec<u16> {
+    path.as_os_str().encode_wide().chain([0]).collect()
+}
+
+/// What the window of Windows lets the person choose. It cannot offer files and folders at the same time.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Wish {
+    Files,
+    Folders,
+    /// Only one.
+    Folder,
+}
+
+/// Asks the person in the window of Windows, over this one. Nothing if they close it. It stays open as long as they like.
+pub async fn ask(window: &WebviewWindow, title: &str, wish: Wish) -> Answer<Vec<PathBuf>> {
+    let owner = window.hwnd().map_err(|error| error.to_string())?.0 as isize;
+    let title = title.to_string();
+    let chosen = spawn_blocking(move || choose_in(owner, &title, wish)).await.map_err(|error| error.to_string())?;
+    chosen.map_err(|error| {
+        log::say(&format!("Files: Windows could not show its window: {:#x}", error.code().0));
+        FAILED.into()
+    })
+}
+
+fn choose_in(owner: isize, title: &str, wish: Wish) -> windows::core::Result<Vec<PathBuf>> {
+    // SAFETY: what this thread begins it also ends, after the window is gone.
+    let begun = unsafe { CoInitializeEx(std::ptr::null(), COINIT_APARTMENTTHREADED as u32) } >= 0;
+    let chosen = dialog(title, wish).and_then(|dialog| {
+        // SAFETY: Windows checks whether the window of NodeDesk is still there.
+        unsafe { dialog.Show(Some(HWND(owner as _)))? };
+        chosen(&dialog)
+    });
+    if begun {
+        // SAFETY: see above.
+        unsafe { CoUninitialize() };
+    }
+    match chosen {
+        Err(error) if error.code() == ERROR_CANCELLED.to_hresult() => Ok(vec![]),
+        chosen => chosen,
+    }
+}
+
+fn dialog(title: &str, wish: Wish) -> windows::core::Result<IFileOpenDialog> {
+    // SAFETY: the calls only take values, and the title lives longer than them.
+    unsafe {
+        let dialog: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?;
+        dialog.SetOptions(dialog.GetOptions()? | options(wish))?;
+        dialog.SetTitle(&HSTRING::from(title))?;
+        Ok(dialog)
+    }
+}
+
+fn options(wish: Wish) -> FILEOPENDIALOGOPTIONS {
+    let usual = FOS_FORCEFILESYSTEM | FOS_NOCHANGEDIR;
+    usual
+        | match wish {
+            Wish::Files => FOS_ALLOWMULTISELECT | FOS_FILEMUSTEXIST,
+            Wish::Folders => FOS_ALLOWMULTISELECT | FOS_PICKFOLDERS,
+            Wish::Folder => FOS_PICKFOLDERS,
+        }
+}
+
+fn chosen(dialog: &IFileOpenDialog) -> windows::core::Result<Vec<PathBuf>> {
+    let mut paths = vec![];
+    // SAFETY: Windows makes each name for us, so it is let go here after it was copied.
+    unsafe {
+        let items = dialog.GetResults()?;
+        for n in 0..items.GetCount()? {
+            let name = items.GetItemAt(n)?.GetDisplayName(SIGDN_FILESYSPATH)?;
+            paths.push(PathBuf::from(OsString::from_wide(name.as_wide())));
+            CoTaskMemFree(Some(name.0 as _));
+        }
+    }
+    Ok(paths)
+}
+
 /// Windows writes the whole path of a single file. Of several, it writes the folder first and then the names.
 fn paths(names: &[u16]) -> Vec<PathBuf> {
     let mut parts = names.split(|&unit| unit == 0).take_while(|part| !part.is_empty()).map(String::from_utf16_lossy);
@@ -163,6 +249,24 @@ mod tests {
         assert_eq!(chosen("C:\\a\0b.txt\0Işık.txt"), [PathBuf::from("C:\\a\\b.txt"), PathBuf::from("C:\\a\\Işık.txt")]);
         assert_eq!(chosen("D:\\\0b\0c"), [PathBuf::from("D:\\b"), PathBuf::from("D:\\c")]);
         assert!(chosen("").is_empty());
+    }
+
+    /// The window itself is nothing for a test.
+    #[test]
+    fn windows_offers_several_files_or_folders_or_one_folder() {
+        // SAFETY: what this thread begins it also ends.
+        unsafe { CoInitializeEx(std::ptr::null(), COINIT_APARTMENTTHREADED as u32) };
+        for wish in [Wish::Files, Wish::Folders, Wish::Folder] {
+            let dialog = dialog("Send folders to Işık", wish).unwrap();
+            // SAFETY: it only answers with a number.
+            let options = unsafe { dialog.GetOptions() }.unwrap();
+            assert!(options.contains(FOS_FORCEFILESYSTEM | FOS_NOCHANGEDIR));
+            assert_eq!(options.contains(FOS_ALLOWMULTISELECT), wish != Wish::Folder);
+            assert_eq!(options.contains(FOS_PICKFOLDERS), wish != Wish::Files);
+            assert!(chosen(&dialog).is_err(), "nobody has chosen anything");
+        }
+        // SAFETY: see above.
+        unsafe { CoUninitialize() };
     }
 
     #[test]
@@ -197,12 +301,12 @@ mod tests {
         let contract = include_str!("../../../../docs/one-app.md");
         let line = |names: &[&str]| {
             let names: Vec<_> = names.iter().map(|name| name.to_string()).collect();
-            let (title, text) = arrival(&names, "{device}");
+            let (title, text) = arrival(&names, "{device}", "Downloads");
             format!("{title}. {text}")
         };
         assert!(contract.contains(&line(&["{name}"])));
         assert!(contract.contains(&line(&["a", "b"]).replace('2', "{count}")));
-        assert!(contract.contains(FOLDERS) && contract.contains(MANY) && contract.contains(CLOSED));
+        assert!(contract.contains(FOLDERS) && contract.contains(MANY) && contract.contains(&closed("Downloads")));
         assert_eq!(MANY, format!("Only the first {MAX_FILES} files."));
     }
 }

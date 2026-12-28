@@ -60,10 +60,21 @@ fun asks(lines: List<Event.HelperLine>): Boolean {
     return said?.who == Who.Helper && said.text.trimEnd().lastOrNull() in setOf('?', '？', '؟')
 }
 
-/** A sentence with names or numbers in it. */
-class Words(@param:StringRes val id: Int, vararg val about: String) {
+/** A sentence with names or numbers in it, or with other words. */
+class Words(@param:StringRes val id: Int, vararg val about: Any) {
     @Composable
-    fun text() = stringResource(id, *about)
+    fun text(): String {
+        val parts = Array(about.size) { n -> about[n].let { if (it is Words) it.text() else it } }
+        return stringResource(id, *parts)
+    }
+}
+
+/** Several sentences, one after the other. */
+@Composable
+fun List<Words>.text(): String {
+    val all = StringBuilder()
+    for (one in this) all.append(if (all.isEmpty()) "" else " ").append(one.text())
+    return "$all"
 }
 
 /** 1000 bytes are a KB, as on the PC. */
@@ -117,6 +128,114 @@ fun words(files: Event.Files, pc: String): Words {
             else -> Words(if (send) R.string.files_not_sent else R.string.files_not_saved, name)
         }
     }
+}
+
+/** What a line about files says: what it is about, and what happens with it. */
+class Lines(val title: Words, val text: List<Words>)
+
+/** The name of the one file. While the engine still looks at them, it may not know how many there are. */
+private fun what(name: String?, files: Int): Any =
+    name ?: if (files == 1) Words(R.string.post_one) else if (files > 0) Words(R.string.post_some, "$files") else Words(R.string.post_unknown)
+
+/** For example "letter.pdf to Office". */
+fun whole(name: String?, files: Int, to: Goal) =
+    if (name == null && files == 0) Words(R.string.post_unknown_to, to.name) else Words(R.string.post_to, what(name, files), to.name)
+
+/** So many [seconds] are left. */
+fun time(seconds: Long): Words {
+    val minutes = seconds / 60
+    val hours = minutes / 60
+    return when {
+        minutes < 1 -> Words(R.string.post_less)
+        minutes == 1L -> Words(R.string.post_minute)
+        hours < 1 -> Words(R.string.post_minutes, "$minutes")
+        hours == 1L -> Words(R.string.post_hour)
+        hours < 24 -> Words(R.string.post_hours, "$hours")
+        else -> Words(R.string.post_day)
+    }
+}
+
+/** What waits behind others. */
+fun next(job: Giving) = Words(R.string.post_next, whole(job.name, job.files, job.to))
+
+/** Files on their way. [behind] comes after them and has no line of its own. */
+fun words(job: Giving, behind: Giving? = null): Lines {
+    val pc = job.to.name
+    val all = whole(job.name, job.files, job.to)
+    val much = if (job.size > 0) listOf(Words(R.string.post_much, amount(job.bytes), amount(job.size))) else emptyList()
+    return when (job.step) {
+        Phase.Looking -> Lines(all, listOf(Words(R.string.post_looking, pc)))
+        Phase.Checking -> Lines(all, listOf(Words(R.string.post_checking, pc)))
+        Phase.Waiting -> when (job.why) {
+            null -> Lines(next(job), much)
+            Holds.Away -> Lines(all, listOf(Words(R.string.post_waits, pc)))
+            Holds.NoInternet -> Lines(all, listOf(Words(R.string.post_waits_internet)))
+            Holds.Off -> Lines(all, listOf(Words(R.string.post_waits_off, pc)))
+            Holds.Older -> Lines(all, listOf(Words(R.string.post_waits_older, pc)))
+        }
+        Phase.Moving -> {
+            val title = if (job.files > 1 && job.nth > 0) Words(R.string.post_some_to, "${job.nth}", "${job.files}", pc) else all
+            Lines(
+                if (job.left == null) title else Words(R.string.post_with_time, title, time(job.left)),
+                if (job.direct == false) listOf(Words(R.string.post_slow)) else if (behind != null) listOf(next(behind)) else much,
+            )
+        }
+    }
+}
+
+/** Why [name] did not get there, or everything. */
+fun words(why: Reason, name: Any, pc: String) = when (why) {
+    Reason.Full -> Words(R.string.post_full, pc)
+    Reason.Gone -> Words(R.string.files_gone, name)
+    Reason.Changed -> Words(R.string.post_changed, name)
+    Reason.InUse -> Words(R.string.post_in_use, name)
+    Reason.Denied -> Words(R.string.post_denied, name)
+    Reason.Long -> Words(R.string.post_long, name)
+    Reason.Many -> Words(R.string.post_many)
+    Reason.Folders -> Words(R.string.post_folders, pc)
+    Reason.Removed -> Words(R.string.post_removed, pc)
+    Reason.Late -> Words(R.string.post_late, pc)
+    Reason.Closed -> Words(R.string.post_closed, name)
+    Reason.Cancelled, Reason.Failed -> Words(R.string.files_not_sent, name)
+}
+
+/** The sentence [good] if everything arrived, otherwise what did not. */
+private fun result(past: Given, good: Words): List<Words> {
+    val pc = past.to.name
+    val first = past.first
+    if (past.end == End.Failed) return listOf(words(past.why ?: first?.why ?: Reason.Failed, first?.name ?: what(past.name, past.files), pc))
+    return listOfNotNull(
+        if (past.failed > 0) Words(R.string.post_part, "${past.failed}", "${past.files}") else good,
+        first?.takeIf { past.failed > 0 }?.let { words(it.why, it.name, pc) },
+        if (past.links == 1) Words(R.string.post_link) else if (past.links > 1) Words(R.string.post_links, "${past.links}") else null,
+    )
+}
+
+/** How it ended, for the moment after it. [time]: how long ago. */
+fun ended(past: Given, time: String): Lines {
+    val one = past.name != null || past.files == 1
+    return when (past.end) {
+        End.Cancelled -> Lines(whole(past.name, past.files, past.to), told(past, time))
+        End.Failed -> Lines(Words(R.string.post_failed, what(past.name, past.files), past.to.name), told(past, time))
+        End.Done -> Lines(whole(past.name, past.files, past.to), result(past, Words(if (one) R.string.post_there else R.string.post_there_some)))
+    }
+}
+
+/** The same in the list of what was sent. */
+fun told(past: Given, time: String): List<Words> {
+    val pc = past.to.name
+    if (past.end == End.Cancelled) return listOf(if (past.why == null) Words(R.string.post_cancelled, time) else Words(R.string.post_cancelled_there, pc, time))
+    // Another sentence comes after it only then.
+    val end = if (past.links > 0) "." else ""
+    return result(past, Words(R.string.post_downloads, pc, "$time · ${amount(past.size)}$end"))
+}
+
+/** Why no files can go to this PC now. `null` if they can, also while nobody knows whether it is there. */
+fun grey(pc: Device, status: Status?, older: Boolean): Words? = when {
+    status?.mark == Mark.Offline -> Words(R.string.post_no, pc.name)
+    status?.mark == Mark.Off -> Words(R.string.off, pc.name)
+    older -> Words(R.string.post_older, pc.name)
+    else -> null
 }
 
 /** How long ago something was. */

@@ -9,8 +9,13 @@ pub enum Order<L> {
     Event(String),
 }
 
-fn is_account(json: &str) -> bool {
+pub fn is_account(json: &str) -> bool {
     json.starts_with(r#"{"e":"account","#)
+}
+
+/// Files that go to PCs without their screen.
+fn is_post(json: &str) -> bool {
+    json.starts_with(r#"{"e":"post","#)
 }
 
 pub fn is_link(json: &str) -> bool {
@@ -22,15 +27,15 @@ pub fn is_end(json: &str) -> bool {
 }
 
 /// Works until the sender of `orders` is dropped. Without a listener events are
-/// lost, but a new listener first gets the newest state of the account and of the link.
+/// lost, but a new listener first gets the newest state of the account, of the link and of the files.
 pub fn run<L>(orders: &Receiver<Order<L>>, tell: impl Fn(&L, &str)) {
-    let (mut listener, mut account, mut link) = (None, None::<String>, None::<String>);
+    let (mut listener, mut account, mut link, mut post) = (None, None::<String>, None::<String>, None::<String>);
     for order in orders {
         match order {
             Order::Listen(new) => {
                 listener = new;
                 if let Some(listener) = &listener {
-                    [&account, &link].into_iter().flatten().for_each(|json| tell(listener, json));
+                    [&account, &link, &post].into_iter().flatten().for_each(|json| tell(listener, json));
                 }
             }
             Order::Event(json) => {
@@ -41,6 +46,8 @@ pub fn run<L>(orders: &Receiver<Order<L>>, tell: impl Fn(&L, &str)) {
                     account = Some(json);
                 } else if is_link(&json) {
                     link = Some(json);
+                } else if is_post(&json) {
+                    post = Some(json);
                 }
             }
         }
@@ -70,6 +77,9 @@ mod tests {
         assert!(!is_link(&stats) && !is_end(&stats) && !is_account(&stats));
         assert!(is_account(&account(Signed::Out)) && !is_link(&account(Signed::Out)));
 
+        let post = |n| format!(r#"{{"e":"post","jobs":[],"past":[],"older":["{n}"]}}"#);
+        assert!(is_post(&post(1)) && !is_link(&post(1)) && !is_account(&post(1)) && !is_post(&stats));
+
         let (sender, orders) = channel();
         for order in [
             Order::Event(account(Signed::Opening)),
@@ -82,6 +92,8 @@ mod tests {
             Order::Listen(None),
             Order::Event(stats.clone()),
             Order::Event(ended.clone()),
+            Order::Event(post(1)),
+            Order::Event(post(2)),
             Order::Listen(Some('b')),
         ] {
             sender.send(order).unwrap();
@@ -92,7 +104,7 @@ mod tests {
         let signed_in = account(Signed::In);
         assert_eq!(
             told.into_inner(),
-            [('a', signed_in.clone()), ('a', link(State::Connected)), ('a', stats), ('b', signed_in), ('b', ended)]
+            [('a', signed_in.clone()), ('a', link(State::Connected)), ('a', stats), ('b', signed_in), ('b', ended), ('b', post(2))]
         );
     }
 }

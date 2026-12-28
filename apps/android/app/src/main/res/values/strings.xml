@@ -126,6 +126,59 @@
     <string name="files_not_saved">%s could not be saved.</string>
     <string name="dismiss">Dismiss</string>
 
+    <!-- Files that go to a PC without its screen. docs/one-app.md has a table of its own for them. -->
+    <string name="post_send">Send files to %s</string>
+    <string name="post_no">%s is not there at the moment.</string>
+    <string name="post_older">NodeDesk on %s is older. It updates itself.</string>
+    <string name="post_busy">Too many files are waiting for %s already. Try again when some of them are there.</string>
+    <string name="post_looking">Looking through the files for %s…</string>
+    <string name="post_checking">Checking what %s has already…</string>
+    <string name="post_next">Next: %s</string>
+    <string name="post_waits">Waiting for %s. It goes on by itself.</string>
+    <string name="post_waits_internet">This phone has no internet connection. It goes on by itself.</string>
+    <string name="post_waits_off">Connections are turned off on %s. It goes on when they are on again.</string>
+    <string name="post_waits_older">NodeDesk on %s is older. It updates itself, and then it goes on.</string>
+    <!-- %1$s is a name, or one of the three below. -->
+    <string name="post_to">%1$s to %2$s</string>
+    <string name="post_unknown_to">Files to %s</string>
+    <string name="post_unknown">files</string>
+    <string name="post_one">1 file</string>
+    <string name="post_some">%s files</string>
+    <string name="post_some_to">%1$s of %2$s files to %3$s</string>
+    <!-- One of the sentences above, and one of the times below. -->
+    <string name="post_with_time">%1$s, %2$s</string>
+    <string name="post_less">less than a minute left</string>
+    <string name="post_minute">a minute left</string>
+    <string name="post_minutes">%s minutes left</string>
+    <string name="post_hour">an hour left</string>
+    <string name="post_hours">%s hours left</string>
+    <string name="post_day">more than a day left</string>
+    <string name="post_much">%1$s of %2$s</string>
+    <string name="post_more">and %s more</string>
+    <string name="post_all">Show all</string>
+    <string name="post_slow">This can take longer, there is no direct way between the devices.</string>
+    <string name="post_keep">Keep NodeDesk open until it is done.</string>
+    <string name="post_there">It is in the Downloads folder there.</string>
+    <string name="post_there_some">They are in the Downloads folder there.</string>
+    <string name="post_sent">Sent</string>
+    <string name="post_downloads">In Downloads on %1$s, %2$s</string>
+    <string name="post_cancelled">Cancelled, %s</string>
+    <string name="post_cancelled_there">Cancelled on %1$s, %2$s</string>
+    <string name="post_part">%1$s of %2$s files were not sent.</string>
+    <string name="post_link">A link to another folder was left out.</string>
+    <string name="post_links">%s links to other folders were left out.</string>
+    <string name="post_failed">%1$s did not get to %2$s</string>
+    <string name="post_full">%s does not have enough free space.</string>
+    <string name="post_changed">%s was changed while it was on its way. Try it again.</string>
+    <string name="post_in_use">%s is open in another program. Close it there and try again.</string>
+    <string name="post_denied">NodeDesk has no access to %s.</string>
+    <string name="post_long">The name %s is too long, or it lies in too many folders.</string>
+    <string name="post_many">These are too many files at once. Send the folders one by one, or pack them into a zip file.</string>
+    <string name="post_folders">Folders cannot go to %s yet.</string>
+    <string name="post_removed">%s does not know this phone. Check that both are signed in with the same Google account.</string>
+    <string name="post_late">%s was not there for 7 days.</string>
+    <string name="post_closed">NodeDesk was closed before %s was sent. Choose it again.</string>
+
     <!-- The helper: an AI on the PC that does what the person says. What it says itself comes from the PC. -->
     <string name="helper">AI helper</string>
     <string name="helper_off">The helper is turned off on %s. Turn it on in NodeDesk there, under Settings.</string>

@@ -4,7 +4,7 @@ import { useAttempt } from '../../components/attempt'
 import { Button, Dialog, field, Icon, Question, Status, Tile } from '../../components/parts'
 import { useMenu } from '../../components/Menu'
 import { devices as others, type Device, type Remote } from '../../lib/remote'
-import { grey, HERE, PHONE, removing, sending, standing, type Around } from '../../lib/words'
+import { answer, grey, HERE, PHONE, removing, sending, standing, type Around } from '../../lib/words'
 import type { Held, Move } from './Move'
 
 /** How long a device that was just added stands out. */
@@ -87,14 +87,14 @@ type CardProps = {
 }
 
 function Card({ device, around, held, big, onOpen, onSend, onWhy, onRename, onRemove }: CardProps) {
-  const { id, name, platform, here } = device
+  const { id, name, platform } = device
   const [light, words] = standing(device, around)
   const why = grey(device, around) ?? undefined
   const { menu, opener, onContextMenu } = useMenu(`More for ${name}`, [
     { icon: Pencil, label: 'Rename', onSelect: onRename }, { icon: Trash2, label: 'Remove', bad: true, onSelect: onRemove },
   ])
   const edge = held === 'over' ? `bg-accent-deep outline-accent ${CHOSEN}` : held === 'can' ? 'bg-card outline-dashed outline-accent/70'
-    : around.added ? `bg-card outline-accent ${CHOSEN}` : 'bg-card outline-transparent'
+    : around.added && !held ? `bg-card outline-accent ${CHOSEN}` : 'bg-card outline-transparent'
   // All that can stand here is equally high, so nothing jumps when files come over the window.
   const place = 'mt-auto flex min-h-10 items-center low:min-h-9'
   const press = `flex-1 low:!h-9 ${big ? 'high:!h-12' : ''}`
@@ -114,12 +114,12 @@ function Card({ device, around, held, big, onOpen, onSend, onWhy, onRename, onRe
       </div>
       {held === 'over' || held === 'can'
         ? <p className={`${place} justify-center gap-2 rounded-key px-3 font-semibold ${big ? 'high:min-h-12' : ''} ${held === 'over' ? 'bg-accent text-accent-ink forced-colors:bg-[Highlight] forced-colors:text-[HighlightText] forced-colors:forced-color-adjust-none' : 'text-accent'}`}>
-            <FileUp aria-hidden="true" size={18} className="shrink-0" /><span className="truncate">{held === 'over' ? HERE : sending(name)[0]}</span>
+            <FileUp aria-hidden="true" size={18} className="shrink-0" /><span title={held === 'can' ? sending(name)[0] : undefined} className="truncate">{held === 'over' ? HERE : sending(name)[0]}</span>
           </p>
         : held ? <p className={`${place} justify-center text-pretty text-center text-note text-quiet`}>{why}</p>
         : platform !== 'windows' ? <p className={`${place} text-pretty text-note text-quiet`}>{PHONE}</p>
         : <div className="mt-auto flex gap-2">
-            <Button look={here === 'yes' ? 'main' : 'plain'} aria-label={`Connect to ${name}`} data-do="connect" onClick={onOpen} className={press}>Connect</Button>
+            <Button look={answer(device, around) === 'yes' ? 'main' : 'plain'} aria-label={`Connect to ${name}`} data-do="connect" onClick={onOpen} className={press}>Connect</Button>
             <Button off={why} onOff={onWhy} aria-label={`Send files to ${name}`} data-do="send" onClick={onSend} className={`!px-3 ${press}`}>
               <FileUp aria-hidden="true" size={17} />Send files
             </Button>

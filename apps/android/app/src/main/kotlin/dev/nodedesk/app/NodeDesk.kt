@@ -95,8 +95,15 @@ class NodeDesk : Application() {
         model?.network(true)
     }
 
-    /** Sends what the person chose to the PC that is on the screen. */
-    fun send(chosen: List<Uri>) {
+    /** Sends what the person chose to the PC with the id [to], or in the old way to the one on the screen if that is `null`. */
+    fun send(to: String?, chosen: List<Uri>) {
+        if (to != null) {
+            if (chosen.isNotEmpty()) reading.execute {
+                val (files, unread) = storage.read(chosen)
+                main.post { if (model?.giveFiles(to, files, unread, chosen.size > MAX_FILES) != true) close(files) }
+            }
+            return
+        }
         val remote = model?.remote
         if (remote == null) {
             // Android has ended the app meanwhile, or the connection. The list has no place for notices.
@@ -106,7 +113,7 @@ class NodeDesk : Application() {
         if (chosen.size > MAX_FILES) model?.notice = R.string.files_many
         reading.execute {
             val (files, unread) = storage.read(chosen)
-            main.post { model?.takeIf { it.remote === remote }?.sendFiles(files, unread) ?: close(files) }
+            main.post { if (model?.takeIf { it.remote === remote }?.sendFiles(files, unread) != true) close(files) }
         }
     }
 

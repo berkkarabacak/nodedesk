@@ -5,7 +5,7 @@ Voice control is part of NodeDesk for Windows and works on the PC it runs on. Th
 ## First minute
 
 1. In Windows Sound settings, choose your headset as the default input and output. Check that desktop apps can use the microphone.
-2. Open NodeDesk, go to **Settings → More tools → Voice control** and press **Ctrl+Alt+F9** or select **Start voice control**. A small **Stop mic** panel stays visible over other apps.
+2. Open NodeDesk, go to **Settings → Voice control** and press **Ctrl+Alt+F9** or select **Start voice control**. A small **Stop mic** panel stays visible over other apps.
 3. Wait for the greeting to finish. Say **“Computer list windows.”** After the list finishes, say **“Computer switch one.”** Check the result by asking **“Computer where am I?”**
 4. Say **“Stop listening”** to end the session. You can also use **Ctrl+Alt+F9** while the microphone is active, even during a spoken reply, or select **Stop mic**.
 
@@ -32,7 +32,7 @@ The browser command opens Google in the default browser. An app or site that you
 
 ## Use a headset over Remote Desktop
 
-On the PC in front of you, open **Settings → More tools → Windows Remote Desktop** in NodeDesk and choose **Use my microphone there**. Sign in as usual. Make sure the remote session can record from your client and play audio back to your headphones. Open NodeDesk **inside the remote session**, then start voice control there. The same Windows installer is needed on the remote PC for voice actions. For ordinary RDP microphone and clipboard use, only the local installation is needed.
+On the PC in front of you, open **Settings → Windows Remote Desktop** in NodeDesk and choose **Use my microphone there**. Sign in as usual. Make sure the remote session can record from your client and play audio back to your headphones. Open NodeDesk **inside the remote session**, then start voice control there. The same Windows installer is needed on the remote PC for voice actions. For ordinary RDP microphone and clipboard use, only the local installation is needed.
 
 Keep local voice control off when using it remotely. Starting voice on your local desktop controls that desktop. A phone or PC that is connected through NodeDesk sends no microphone sound yet. Windows Remote Desktop carries the microphone between two PCs, unless a company policy forbids it.
 

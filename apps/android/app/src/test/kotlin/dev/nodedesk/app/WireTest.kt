@@ -102,8 +102,8 @@ class WireTest {
         val one = """[{"id":1,"name":"Built-in","width":2880,"height":1800,"primary":true}]"""
         val displays = Event.Displays(listOf(Display(1, "Built-in", 2880, 1800)), 1)
         fun said(message: String) = event("""{"e":"message","message":$message}""")
-        assertEquals(displays.copy(files = false, microphone = false), said("""{"t":"welcome","version":1,"name":"PC","displays":$one,"display":1}"""))
-        assertEquals(displays.copy(files = true, microphone = true), said("""{"t":"welcome","displays":$one,"display":1,"files":true,"microphone":true}"""))
+        assertEquals(displays.copy(files = false, microphone = false, door = false), said("""{"t":"welcome","version":1,"name":"PC","displays":$one,"display":1}"""))
+        assertEquals(displays.copy(files = true, microphone = true, door = true), said("""{"t":"welcome","displays":$one,"display":1,"files":true,"microphone":true,"door":true}"""))
         assertEquals(Event.Microphone(true), said("""{"t":"microphone","on":true}"""))
         assertEquals(displays, said("""{"t":"displays","displays":$one,"display":1}"""))
         assertEquals(Event.Picture(1920, 1200), said("""{"t":"picture","width":1920,"height":1200}"""))
@@ -124,6 +124,26 @@ class WireTest {
         val failed = moving.copy(job = Job.Save, state = Going.Failed)
         assertEquals(failed.copy(why = Trouble.Full), files(""""job":"save","state":"failed","why":"full""""))
         assertEquals("a newer reason", failed.copy(why = Trouble.Failed), files(""""job":"save","state":"failed","why":"moon""""))
+    }
+
+    @Test
+    fun filesForOtherPcsAreRead() {
+        val moving = """{"id":"j1","out":true,"with":{"id":"a","name":"Office"},"state":"moving","why":null,"name":null,"files":3,"nth":2,"bytes":5,"size":5000000000,"left":70,"direct":false}"""
+        val waiting = """{"id":"j2","out":true,"with":{"id":"a","name":"Office"},"state":"waiting","why":"noInternet","name":"a.txt","files":1,"nth":0,"bytes":0,"size":9,"left":null,"direct":null}"""
+        val done = """{"id":"p1","out":true,"with":{"id":"a","name":"Office"},"at":1798400000,"state":"done","why":null,"name":null,"files":3,"size":9,"failed":1,"first":{"name":"b.txt","why":"inUse"},"left":2,"again":true,"open":false}"""
+        fun post(jobs: String, past: String = "") = event("""{"e":"post","jobs":[$jobs],"past":[$past],"older":["b"]}""") as Event.Post
+        val office = Goal("a", "Office")
+        val one = Giving("j1", office, Phase.Moving, null, null, 3, 2, 5, 5_000_000_000, 70, false)
+        val two = Giving("j2", office, Phase.Waiting, Holds.NoInternet, "a.txt", 1, 0, 0, 9, null, null)
+        val past = Given("p1", office, 1798400000, End.Done, null, null, 3, 9, 1, Missing("b.txt", Reason.InUse), 2, true)
+        assertEquals(Event.Post(listOf(one, two), listOf(past), setOf("b")), post("$moving,$waiting", done))
+        // What a newer version or a damaged file says costs only that one.
+        val strange = listOf(moving.replace("moving", "flying"), moving.replace("true", "false"), "7", "{}", moving.replace("\"id\":\"a\"", "\"no\":1"))
+        assertEquals(listOf(two), post((strange + waiting).joinToString(",")).jobs)
+        assertEquals(listOf(past), post("", listOf("[]", done.replace("1798400000", "null"), done.replace("done", "lost"), done).joinToString(",")).past)
+        assertEquals(Holds.Away, post(waiting.replace("noInternet", "tired")).jobs.single().why)
+        assertEquals(Reason.Failed, post("", done.replace("inUse", "tired")).past.single().first?.why)
+        assertEquals(Event.Post(), event("""{"e":"post"}"""))
     }
 
     @Test

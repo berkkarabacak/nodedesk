@@ -105,6 +105,54 @@ enum class Going { Moving, Done, Failed }
 /** Why files did not arrive. */
 enum class Trouble { Cancelled, Full, Gone, Changed, Lost, Failed }
 
+/** What happens with files that go to a PC without its screen. */
+enum class Phase { Waiting, Looking, Checking, Moving }
+
+/** What files wait for. */
+enum class Holds { Away, NoInternet, Off, Older }
+
+enum class End { Done, Failed, Cancelled }
+
+/** Why files did not get there without the screen of the PC. */
+enum class Reason { Cancelled, Full, Gone, Changed, InUse, Denied, Long, Many, Folders, Failed, Removed, Late, Closed }
+
+/** The PC that gets files, with the name that it has on the list. */
+data class Goal(val id: String, val name: String)
+
+/** Files that were chosen together and are on their way. */
+data class Giving(
+    val id: String, val to: Goal, val step: Phase,
+    /** `null` also for those that wait for others before them. */
+    val why: Holds?,
+    /** `null` if there are several. */
+    val name: String?,
+    val files: Int, val nth: Int, val bytes: Long, val size: Long,
+    /** So many seconds are left, as far as somebody can know that. */
+    val left: Long?,
+    val direct: Boolean?,
+)
+
+/** Files that were chosen together and are not on their way any more. */
+data class Given(
+    val id: String, val to: Goal,
+    /** In seconds since 1970. */
+    val at: Long,
+    val end: End,
+    /** For [End.Cancelled]: `null` if that was here, [Reason.Cancelled] if it was on the PC. */
+    val why: Reason?,
+    val name: String?, val files: Int, val size: Long,
+    /** So many did not arrive, and the first of them. */
+    val failed: Int, val first: Missing?,
+    /** So many links to other folders were left out. */
+    val links: Int,
+    val again: Boolean,
+) {
+    /** Something did not arrive. */
+    val bad get() = end == End.Failed || end == End.Done && failed > 0
+}
+
+data class Missing(val name: String, val why: Reason)
+
 data class Listed(val name: String, val size: Long)
 
 /** What the helper does: the AI on the PC that the person can tell what to do. */
@@ -135,11 +183,12 @@ sealed interface Event {
     data class Link(val state: LinkState, val why: Why?) : Event
     data class Stats(val ms: Int) : Event
     /**
-     * `files`: the PC knows what to do with files. `microphone`: its programs can hear the one of this phone. `null`
-     * if that is not said here.
+     * `files`: the PC knows what to do with files. `microphone`: its programs can hear the one of this phone. `door`:
+     * files can also come without the screen. `null` if that is not said here.
      */
     data class Displays(
         val displays: List<Display>, val display: Long, val files: Boolean? = null, val microphone: Boolean? = null,
+        val door: Boolean? = null,
     ) : Event
 
     /** The programs on the PC hear this phone now, or they do not although nobody here turned the microphone off. */
@@ -181,6 +230,9 @@ sealed interface Event {
         val bytes: Long, val size: Long,
         val why: Trouble?,
     ) : Event
+
+    /** All files that go to PCs without their screen, those that did, newest first, and the PCs that are too old for it. */
+    data class Post(val jobs: List<Giving> = emptyList(), val past: List<Given> = emptyList(), val older: Set<String> = emptySet()) : Event
 }
 
 /** `null` for everything this version does not know. */
@@ -200,8 +252,40 @@ private fun event(it: JSONObject): Event? = when (it.getString("e")) {
     "stats" -> Event.Stats(it.getInt("ms"))
     "message" -> message(it.getJSONObject("message"))
     "files" -> files(it)
+    "post" -> Event.Post(it.each("jobs", ::giving), it.each("past", ::given), words(it.optJSONArray("older")))
     else -> null
 }
+
+private fun words(all: JSONArray?) = (0 until (all?.length() ?: 0)).mapNotNull { n -> all?.optString(n) }.toSet()
+
+/** What is damaged, or known only to a newer version, must not cost the person the rest. */
+private fun <T : Any> JSONObject.each(name: String, read: (JSONObject) -> T?): List<T> {
+    val all = optJSONArray(name) ?: return emptyList()
+    return (0 until all.length()).mapNotNull { n -> runCatching { read(all.getJSONObject(n)) }.getOrNull() }
+}
+
+/** `null` for files that come to this phone. That does not exist yet. */
+private fun giving(it: JSONObject): Giving? {
+    if (!it.getBoolean("out")) return null
+    return Giving(
+        it.getString("id"), goal(it), named<Phase>(it.getString("state")) ?: return null, it.text("why")?.let { why -> named<Holds>(why) ?: Holds.Away },
+        it.text("name"), it.getInt("files"), it.optInt("nth"), it.optLong("bytes"), it.optLong("size"),
+        if (it.isNull("left")) null else it.getLong("left"), if (it.isNull("direct")) null else it.getBoolean("direct"),
+    )
+}
+
+private fun given(it: JSONObject): Given? {
+    if (!it.getBoolean("out")) return null
+    return Given(
+        it.getString("id"), goal(it), it.time("at") ?: return null, named<End>(it.getString("state")) ?: return null, reason(it),
+        it.text("name"), it.getInt("files"), it.optLong("size"), it.optInt("failed"),
+        it.optJSONObject("first")?.let { first -> Missing(first.getString("name"), reason(first) ?: Reason.Failed) }, it.optInt("left"), it.optBoolean("again"),
+    )
+}
+
+private fun goal(it: JSONObject) = it.getJSONObject("with").let { with -> Goal(with.getString("id"), with.getString("name")) }
+
+private fun reason(it: JSONObject) = it.text("why")?.let { why -> named<Reason>(why) ?: Reason.Failed }
 
 private fun JSONObject.text(name: String) = if (isNull(name)) null else getString(name)
 
@@ -224,7 +308,7 @@ private const val LAST_TIME = 0xFFFF_FFFFL
 private fun JSONObject.time(name: String) = if (isNull(name)) null else optLong(name, -1).takeIf { it in 0..LAST_TIME }
 
 private fun message(it: JSONObject): Event? = when (it.getString("t")) {
-    "welcome" -> Event.Displays(displays(it.getJSONArray("displays")), it.getLong("display"), it.optBoolean("files"), it.optBoolean("microphone"))
+    "welcome" -> Event.Displays(displays(it.getJSONArray("displays")), it.getLong("display"), it.optBoolean("files"), it.optBoolean("microphone"), it.optBoolean("door"))
     "microphone" -> Event.Microphone(it.getBoolean("on"))
     "displays" -> Event.Displays(displays(it.getJSONArray("displays")), it.getLong("display"))
     "files" -> {
