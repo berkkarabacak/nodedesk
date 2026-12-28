@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest'
 import { job, past, usual } from '../dev/pretend'
 import type { Account, Device, Files, HelperLine, HelperState, Link, PostJob, PostPast, PostWhy, Problem, Trouble, Why } from './remote'
 import {
-  APPEARS, BESIDE, DROP, EXIT, FIND, HERE, LAND, LID, NONE, PHONE, PICTURES, RECEIVED, SAVE_IN, TELL, WELCOME, WHICH,
-  ago, amount, asks, copied, finished, first, grey, helping, lastUsed, letGo, more, news, next, nobody, offered, openFolder, progress, quitting,
+  APPEARS, BESIDE, DROP, EXIT, FIND, HERE, LAND, LID, NONE, PHONE, PICTURES, RECEIVED, SAVE_IN, SHARE, TELL, WELCOME, WHICH,
+  ago, amount, apart, asks, copied, finished, first, grey, helping, lastUsed, letGo, more, news, next, nobody, offered, openFolder, progress, quitting,
   reachable, received, refused, removing, second, sending, signingIn, standing, timeLeft, told, underway, whereabouts, type Notice,
 } from './words'
 
@@ -79,6 +79,8 @@ describe('What the window says about a connection', () => {
     expect(news(connected, 'off', true, 'Office')).toBe(agreed.get('screen: off'))
     expect(refused()).toBe(agreed.get('admin'))
     expect(refused(true)).toBe(agreed.get('admin: all'))
+    expect(apart('Office')).toBe(agreed.get('share: off'))
+    expect(whole(SHARE)).toBe(agreed.get('the shared clipboard, in the settings'))
   })
 
   it('says nothing while there is a picture or after the person left', () => {

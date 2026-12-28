@@ -70,7 +70,7 @@ fn known_to_viewer(message: &ToViewer) -> bool {
     match message {
         Welcome { .. } | Picture { .. } | Displays { .. } | Screen { .. } | Admin { .. } | Cursor { .. } => true,
         CursorShape { .. } | Clipboard { .. } | Files { .. } | File { .. } | Helper { .. } | HelperLine { .. } => true,
-        Microphone { .. } | Field { .. } | Alive => true,
+        Microphone { .. } | Field { .. } | Share { .. } | Alive => true,
         Unknown => false,
     }
 }
@@ -96,7 +96,7 @@ fn there_is_an_example_for_every_message() {
     assert_eq!(host.into_iter().collect::<Vec<_>>().join(" "), all);
     let viewer = names("viewer", &|json| known_to_viewer(&parse(json.to_string().as_bytes()).unwrap()));
     let all = "admin alive clipboard cursor cursorShape displays field file files helper helperLine microphone picture \
-               screen welcome";
+               screen share welcome";
     assert_eq!(viewer.into_iter().collect::<Vec<_>>().join(" "), all);
     let files = names("files", &|json| known_to_files(&parse(json.to_string().as_bytes()).unwrap()));
     let all = "failed fetch got hello offer over reads stop take welcome";

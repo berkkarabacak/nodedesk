@@ -4,9 +4,10 @@
 
 use crate::Trouble;
 use std::fs::{self, File};
-use std::io::{Error, ErrorKind, Result, Write};
+use std::io::{Error, ErrorKind, Read, Result, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::SystemTime;
 
 /// The longest name, in bytes. Windows and Android allow 255, and " (2)" has to fit as well.
@@ -23,11 +24,33 @@ pub trait Target: Send {
     fn finish(self: Box<Self>) -> Result<String>;
 }
 
-/// A file to be sent.
+/// Keeps in memory what arrives. Every clone is the same place.
+#[derive(Clone, Default)]
+pub struct Memory(Arc<Mutex<Vec<u8>>>);
+
+impl Memory {
+    /// Everything so far.
+    pub fn take(&self) -> Vec<u8> {
+        std::mem::take(&mut *self.0.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+}
+
+impl Target for Memory {
+    fn write(&mut self, data: &[u8]) -> Result<()> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).extend_from_slice(data);
+        Ok(())
+    }
+
+    fn finish(self: Box<Self>) -> Result<String> {
+        Ok(String::new())
+    }
+}
+
+/// A file to be sent, or something else that comes as bytes.
 pub struct Source {
     pub name: String,
     pub size: u64,
-    pub open: Box<dyn FnOnce() -> Result<File> + Send>,
+    pub open: Box<dyn FnOnce() -> Result<Box<dyn Read + Send>> + Send>,
 }
 
 impl Source {
@@ -42,7 +65,7 @@ impl Source {
         let open = move || {
             let file = File::open(path)?;
             // It has to be what was announced.
-            if file.metadata()?.len() == size { Ok(file) } else { Err(ErrorKind::InvalidData.into()) }
+            if file.metadata()?.len() == size { Ok(Box::new(file) as _) } else { Err(ErrorKind::InvalidData.into()) }
         };
         Ok(Self { name, size, open: Box::new(open) })
     }
@@ -349,7 +372,7 @@ mod tests {
         let source = Source::at(&path).unwrap();
         assert_eq!((source.name.as_str(), source.size), ("a.txt", 5));
         assert!((source.open)().is_ok());
-        let why = |source: Source| Trouble::from((source.open)().unwrap_err());
+        let why = |source: Source| Trouble::from((source.open)().err().unwrap());
         let source = Source::at(&path).unwrap();
         fs::write(&path, "1234567").unwrap();
         assert_eq!(why(source), Trouble::Changed);

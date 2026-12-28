@@ -1,9 +1,11 @@
 package dev.nodedesk.app
 
+import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.annotation.StringRes
@@ -105,6 +107,7 @@ import kotlinx.coroutines.delay
 /** These take longer to read than the others. */
 private val longNotices = listOf(
     R.string.notice_admin, R.string.notice_admin_all, R.string.notice_microphone_failed, R.string.notice_microphone_missing, R.string.notice_microphone_refused,
+    R.string.notice_apart, R.string.notice_apart_here, R.string.notice_picture, R.string.notice_picture_old,
 )
 
 /** After so many milliseconds without the PC the person is asked whether to try again. */
@@ -706,14 +709,26 @@ private fun Help(touchpad: Boolean, actions: Map<Gesture, Deed>, close: () -> Un
     MainButton(R.string.help_done, Modifier.fillMaxWidth(), onClick = close)
 }
 
-/** Sends what is copied on the phone and pastes it on the PC. Returns what to say if that is not possible. */
-@StringRes
-fun paste(context: Context, model: Model, view: RemoteView): Int? {
+/** Sends what is copied on the phone and pastes it on the PC. If that is not possible, a notice says so. */
+fun paste(context: Context, model: Model, view: RemoteView) {
     val clip = context.getSystemService(ClipboardManager::class.java).primaryClip
-    val text = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString().orEmpty()
-    if (text.isEmpty()) return R.string.notice_nothing
-    if (!model.giveClipboard(text)) return R.string.notice_too_long
-    view.writer.forget()
-    view.keys.together(Vk.CTRL, 'V'.code)
-    return null
+    val copied = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)
+    val text = copied?.text?.toString().orEmpty()
+    val picture = copied?.uri?.takeIf { text.isEmpty() && isPicture(context, clip, it) }
+    val press = {
+        view.writer.forget()
+        view.keys.together(Vk.CTRL, 'V'.code)
+    }
+    val apart = model.apart(picture != null)
+    model.notice = when {
+        apart != null -> apart
+        picture != null -> return (context.applicationContext as NodeDesk).paste(picture, Pasting(press))
+        text.isEmpty() -> R.string.notice_nothing
+        model.giveClipboard(text) -> null.also { press() }
+        else -> R.string.notice_too_long
+    }
 }
+
+/** Some apps do not say with the copy what it is. */
+private fun isPicture(context: Context, clip: ClipData, address: Uri) = clip.description.hasMimeType("image/*") ||
+    runCatching { context.contentResolver.getType(address) }.getOrNull()?.startsWith("image/") == true

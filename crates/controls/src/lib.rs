@@ -8,7 +8,9 @@ pub enum Copied {
     Text(String),
     /// Files and folders, usually from the Explorer.
     Files(Vec<std::path::PathBuf>),
-    /// Something that NodeDesk does not share, such as a picture or a password.
+    /// A picture, as PNG.
+    Picture(Vec<u8>),
+    /// Something that NodeDesk does not share, such as a password.
     Other,
 }
 
@@ -30,6 +32,8 @@ mod front;
 mod hurry;
 #[cfg(windows)]
 mod out;
+#[cfg(windows)]
+mod picture;
 #[cfg(windows)]
 pub mod sound;
 #[cfg(windows)]

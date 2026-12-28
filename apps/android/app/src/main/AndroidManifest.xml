@@ -54,6 +54,17 @@
             android:name=".InstallAnswers"
             android:exported="false" />
 
+        <!-- A picture of the PC on the clipboard. Android lets only the app read it in which the person pastes it. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.copied"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/copied" />
+        </provider>
+
         <!-- A library brings these for an older way of signing in with Google. -->
         <activity
             android:name="com.google.android.gms.auth.api.signin.internal.SignInHubActivity"

@@ -15,6 +15,7 @@ class CoreTest {
     private val types = mapOf(
         Void.TYPE to "", String::class.java to "JString", Boolean::class.java to "u8", Int::class.java to "jint",
         Array<String>::class.java to "JObjectArray", LongArray::class.java to "JLongArray", IntArray::class.java to "JIntArray",
+        ByteArray::class.java to "JByteArray",
     )
 
     private fun type(it: Class<*>) = types[it] ?: "JObject"
@@ -36,7 +37,7 @@ class CoreTest {
 
     @Test
     fun everythingThatRustCallsExistsHere() {
-        for ((file, type) in mapOf("mod.rs" to Listener::class, "tokens.rs" to Tokens::class, "shelf.rs" to Shelf::class)) {
+        for ((file, type) in mapOf("mod.rs" to Listener::class, "tokens.rs" to Tokens::class, "shelf.rs" to Shelf::class, "board.rs" to Board::class)) {
             val text = rust(file)
             for (method in type.java.declaredMethods) {
                 val form = MethodType.methodType(method.returnType, method.parameterTypes).toMethodDescriptorString()

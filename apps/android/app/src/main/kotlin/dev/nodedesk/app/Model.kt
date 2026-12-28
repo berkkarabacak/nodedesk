@@ -24,6 +24,12 @@ private const val LINES = 300
 /** So many batches of files can wait for one PC. The engine takes no more. */
 const val MAX_WAITING = 50
 
+/** A copied picture that the person wants to paste on the PC. [press] presses the keys for that. */
+class Pasting(val press: () -> Unit) {
+    /** The person has gone on, so the keys could land somewhere else. */
+    var late = false
+}
+
 /** The connection to one PC. */
 class Remote(val id: String, val name: String) {
     var link by mutableStateOf(LinkState.Connecting)
@@ -40,6 +46,13 @@ class Remote(val id: String, val name: String) {
     /** Files get there also without the screen, so they do not end with it. */
     var door = false
     var offer by mutableStateOf<Event.Offer?>(null)
+
+    /** The PC shares its clipboard, and it takes pictures too. */
+    var shares = true
+    var takesPictures = false
+
+    /** The picture that is on its way to the clipboard of the PC. */
+    var pasting: Pasting? = null
 
     /** Programs on the PC can hear the microphone of this phone. */
     var microphone by mutableStateOf(false)
@@ -309,7 +322,10 @@ class Model(
         toNews = true
     }
 
-    fun send(input: Input) = engine.send(input.json())
+    fun send(input: Input) {
+        if (input is Input.Press || input is Input.Key || input is Input.Text) remote?.pasting?.late = true
+        engine.send(input.json())
+    }
 
     fun quality(level: Quality) {
         choices.quality = level
@@ -327,10 +343,20 @@ class Model(
         if (remote != null) engine.send(Say.fields(on))
     }
 
+    /** What is copied on one side can be pasted on the other one, or everything stays where it is. */
+    fun shares(on: Boolean) {
+        choices.clipboard = on
+        share()
+    }
+
+    /** A picture may be large, so it only comes while the person is there. */
+    private fun share() = engine.share(seen && choices.clipboard)
+
     /** All settings are as at the beginning, also for the PC that is shown. A microphone that was turned off stays off. */
     fun putBack() {
         choices.putBack()
         updates.looks(choices.news)
+        share()
         holding = false
         remote?.wanted = false
         // If it goes on now, nobody has asked for that. So its sign says it in words.
@@ -508,9 +534,50 @@ class Model(
 
     fun show(display: Display) = engine.send(Say.display(display.id))
 
+    /** Why nothing can be pasted on the PC, or `null` if it can. */
+    @StringRes
+    fun apart(picture: Boolean): Int? = when {
+        !choices.clipboard -> R.string.notice_apart_here
+        remote?.shares == false -> R.string.notice_apart
+        picture && remote?.takesPictures == false -> R.string.notice_picture_old
+        else -> null
+    }
+
     /** Returns false if the text is too long for the PC. */
     fun giveClipboard(text: String): Boolean {
-        return (text.toByteArray().size <= MAX_CLIPBOARD).also { fits -> if (fits) engine.send(Say.clipboard(whole(text))) }
+        if (text.toByteArray().size > MAX_CLIPBOARD) return false
+        // A picture that is still on its way must not take its place.
+        remote?.takeIf { it.pasting != null }?.let {
+            it.pasting = null
+            engine.copied(null)
+        }
+        engine.send(Say.clipboard(whole(text)))
+        return true
+    }
+
+    /** The person wants to paste a copied picture on the PC. It has to be read first, see [give]. */
+    fun wantsToPaste(picture: Pasting) {
+        remote?.pasting = picture
+        notice = R.string.notice_picture
+    }
+
+    /** It has been read, as PNG. `null` if that did not work. */
+    fun give(picture: Pasting, png: ByteArray?) {
+        val remote = remote?.takeIf { it.pasting === picture } ?: return
+        if (png != null) engine.copied(png) else pasted(remote, false)
+    }
+
+    /** The picture is on the clipboard of the PC, or it did not get there. */
+    private fun pasted(remote: Remote, there: Boolean) {
+        val picture = remote.pasting ?: return
+        remote.pasting = null
+        notice = if (!there) R.string.notice_picture_failed else if (picture.late) R.string.notice_picture_there else null
+        if (there && !picture.late) picture.press()
+    }
+
+    /** Something that was copied on the PC can be pasted here now. */
+    fun arrived() {
+        if (remote != null && choices.firstTime("clipboard")) notice = R.string.notice_copied
     }
 
     /** Half characters cannot be sent. Writing the text as bytes replaces them. */
@@ -607,6 +674,7 @@ class Model(
     fun away() {
         seen = false
         look()
+        share()
         settle()
         updates.seen(false)
         if (remote != null) engine.send(Say.pause(true))
@@ -616,6 +684,7 @@ class Model(
     fun back() {
         seen = true
         look()
+        share()
         updates.seen(true)
         // The person may come from the settings of Android.
         allowed()
@@ -697,6 +766,8 @@ class Model(
                 if (event.state != LinkState.Connected) {
                     remote.offer = null
                     remote.microphone = false
+                    remote.shares = true
+                    pasted(remote, false)
                 } else {
                     remote.said = emptyList() // The helper tells again what was said.
                     tryAgain()
@@ -714,6 +785,7 @@ class Model(
                 event.files?.let { remote.files = it }
                 event.microphone?.let { remote.microphone = it }
                 event.door?.let { remote.door = it }
+                event.copied?.let { remote.takesPictures = it }
                 remote.changed()
                 settle()
             }
@@ -744,10 +816,12 @@ class Model(
                 remote.shape = event.shape
                 remote.changed()
             }
-            is Event.Clipboard -> {
+            is Event.Clipboard -> if (choices.clipboard) {
                 copy(event.text)
-                if (choices.firstTime("clipboard")) notice = R.string.notice_copied
+                arrived()
             }
+            is Event.Share -> remote.shares = event.on
+            is Event.Copied -> pasted(remote, event.there)
             is Event.Offer -> {
                 remote.taken = false
                 remote.offer = event.takeIf { saves && (it.files.isNotEmpty() || it.folders) }

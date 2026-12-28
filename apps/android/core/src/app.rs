@@ -208,6 +208,11 @@ impl App {
         self.when_open(move |_, viewer| viewer.give(files));
     }
 
+    /// Somebody wants to paste this picture on the PC, as PNG, or `None` if it is something else now.
+    pub fn copied(&self, png: Option<Arc<[u8]>>) {
+        self.when_open(move |_, viewer| viewer.copied(png));
+    }
+
     pub fn save(&self, offer: u32) {
         self.when_open(move |_, viewer| viewer.save(offer));
     }

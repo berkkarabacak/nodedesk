@@ -189,11 +189,12 @@ sealed interface Event {
     data class Stats(val ms: Int) : Event
     /**
      * `files`: the PC knows what to do with files. `microphone`: its programs can hear the one of this phone. `door`:
-     * files can also come without the screen. `null` if that is not said here.
+     * files can also come without the screen. `copied`: it takes pictures onto its clipboard. `null` if that is not
+     * said here.
      */
     data class Displays(
         val displays: List<Display>, val display: Long, val files: Boolean? = null, val microphone: Boolean? = null,
-        val door: Boolean? = null,
+        val door: Boolean? = null, val copied: Boolean? = null,
     ) : Event
 
     /** The programs on the PC hear this phone now, or they do not although nobody here turned the microphone off. */
@@ -206,6 +207,12 @@ sealed interface Event {
     data class Cursor(val x: Int, val y: Int, val shown: Boolean) : Event
     data class CursorShape(val shape: Shape) : Event
     data class Clipboard(val text: String) : Event
+
+    /** The PC shares its clipboard, or somebody has turned that off there. It does until it says something else. */
+    data class Share(val on: Boolean) : Event
+
+    /** The picture that went to the PC last can be pasted there now, or it did not get there. */
+    data class Copied(val there: Boolean) : Event
 
     /** The last tap went into a field for text. `null`: the PC does not know where exactly the field is. */
     data class Field(val area: Area?) : Event
@@ -268,6 +275,7 @@ private fun event(it: JSONObject): Event? = when (it.getString("e")) {
     "stats" -> Event.Stats(it.getInt("ms"))
     "message" -> message(it.getJSONObject("message"))
     "files" -> files(it)
+    "copied" -> Event.Copied(it.getBoolean("there"))
     "post" -> Event.Post(it.each("jobs", ::giving), it.each("past", ::given), words(it.optJSONArray("older")))
     "news" -> named<Tidings>(it.getString("state"))?.let { state -> news(it, state) }
     else -> null
@@ -334,7 +342,7 @@ private const val LAST_TIME = 0xFFFF_FFFFL
 private fun JSONObject.time(name: String) = if (isNull(name)) null else optLong(name, -1).takeIf { it in 0..LAST_TIME }
 
 private fun message(it: JSONObject): Event? = when (it.getString("t")) {
-    "welcome" -> Event.Displays(displays(it.getJSONArray("displays")), it.getLong("display"), it.optBoolean("files"), it.optBoolean("microphone"), it.optBoolean("door"))
+    "welcome" -> Event.Displays(displays(it.getJSONArray("displays")), it.getLong("display"), it.optBoolean("files"), it.optBoolean("microphone"), it.optBoolean("door"), it.optBoolean("copied"))
     "microphone" -> Event.Microphone(it.getBoolean("on"))
     "displays" -> Event.Displays(displays(it.getJSONArray("displays")), it.getLong("display"))
     "files" -> {
@@ -348,6 +356,7 @@ private fun message(it: JSONObject): Event? = when (it.getString("t")) {
     "cursor" -> Event.Cursor(it.getInt("x"), it.getInt("y"), it.getBoolean("shown"))
     "cursorShape" -> shape(it)?.let(Event::CursorShape)
     "clipboard" -> Event.Clipboard(it.getString("text"))
+    "share" -> Event.Share(it.getBoolean("on"))
     "field" -> Event.Field(it.optJSONObject("area")?.let(::area))
     "helper" -> named<HelperState>(it.getString("state"))?.let(Event::Helper)
     "helperLine" -> Event.HelperLine(it.optBoolean("first"), named<Who>(it.optString("who")) ?: Who.Helper, it.getString("text"))

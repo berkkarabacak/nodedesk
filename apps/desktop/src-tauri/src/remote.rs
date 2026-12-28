@@ -94,10 +94,17 @@ struct Page {
 struct Tab {
     pc: String,
     viewer: Viewer,
-    /// Where text goes that was copied on that PC.
-    copied: Mutex<Option<Sender<String>>>,
+    /// Where text and pictures go that were copied on that PC.
+    copied: Mutex<Option<Sender<Copied>>>,
     /// Knows after a short break of the connection what was copied meanwhile.
     seen: Mutex<Option<clipboard::Watch>>,
+}
+
+/// Something that was copied on the PC of a tab.
+enum Copied {
+    Text(String),
+    /// As PNG. The answer says whether it can be pasted here now.
+    Picture(Vec<u8>, Sender<bool>),
 }
 
 /// Which tab the person looks at. Only that PC has the same clipboard as this one.
@@ -116,7 +123,7 @@ impl Front {
         }
     }
 
-    /// Whether text that was copied on the PC of this tab still comes here.
+    /// Whether something that was copied on the PC of this tab still comes here.
     fn takes(&self, tab: u32, at: Instant) -> bool {
         let just_now = |(before, left): (u32, Instant)| before == tab && at.saturating_duration_since(left) < ON_ITS_WAY;
         self.tab == tab || self.before.is_some_and(just_now)
@@ -337,7 +344,9 @@ impl Remote {
         };
         let app = self.app.clone();
         let downloads = move || app.state::<Remote>().home.downloads(&app);
-        let desk = Arc::new(ThisPc::new(&self.home.data, downloads, arrived));
+        let app = self.app.clone();
+        let shares = move || app.state::<Remote>().home.shares_clipboard();
+        let desk = Arc::new(ThisPc::new(&self.home.data, downloads, shares, arrived));
         let log = Log::new(log::say);
         let host = Host::start(link.clone(), &self.home.data, account.clone(), desk, log, changed);
         host.keep_awake(host.keeps_awake());
@@ -502,43 +511,77 @@ impl Remote {
                 let (sender, inbox) = channel();
                 *hold(&tab.copied) = Some(sender);
                 let app = self.app.clone();
-                let front = move || hold(&app.state::<Self>().front).tab == number;
-                let shares = tab.clone();
-                std::thread::Builder::new().name("clipboard".into()).spawn(move || share(&shares, inbox, front)).ok();
+                let turn = move || {
+                    let remote = app.state::<Self>();
+                    let front = hold(&remote.front).tab == number;
+                    if !remote.home.shares_clipboard() { Turn::Off } else if front { Turn::Front } else { Turn::Behind }
+                };
+                std::thread::Builder::new().name("clipboard".into()).spawn(move || share(&tab, inbox, turn)).ok();
                 self.refresh();
             }
-            Notice::Copied(text) => {
-                if let Some(copied) = hold(&tab.copied).as_ref().filter(|_| hold(&self.front).takes(number, Instant::now())) {
-                    copied.send(text).ok();
-                }
-            }
+            Notice::Copied(text) => _ = self.copied(number, Copied::Text(text)),
             Notice::Lost => *hold(&tab.copied) = None,
             Notice::Nothing => {}
         }
     }
+
+    /// Whether something that is copied now on the PC of this tab comes here.
+    fn takes_copied(&self, number: u32) -> bool {
+        self.home.shares_clipboard() && hold(&self.front).takes(number, Instant::now())
+    }
+
+    /// Puts something on the clipboard that was copied on the PC of this tab, if it comes here. Does not wait for it.
+    fn copied(&self, number: u32, copied: Copied) -> Option<()> {
+        let tab = self.tab(number).ok()?;
+        let there = hold(&tab.copied);
+        there.as_ref().filter(|_| self.takes_copied(number))?.send(copied).ok()
+    }
 }
 
-/// Keeps the clipboards of both PCs the same until the connection is gone. What is copied here while another tab is in
-/// `front` goes to that PC only, and to this one as soon as the person comes back to it.
-fn share(tab: &Tab, copied_there: Receiver<String>, front: impl Fn() -> bool) {
+/// What the clipboard of this PC has to do with the PC of a tab at the moment.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Turn {
+    Front,
+    /// Another tab is in front. What is copied now goes to that PC, and to this one as soon as the person comes back.
+    Behind,
+    /// The person turned the shared clipboard off. What is copied now never goes over.
+    Off,
+}
+
+/// Keeps the clipboards of both PCs the same until the connection is gone.
+fn share(tab: &Tab, copied_there: Receiver<Copied>, turn: impl Fn() -> Turn) {
     let mut clipboard = hold(&tab.seen).take().unwrap_or_default();
     loop {
         match copied_there.recv_timeout(Duration::from_millis(50)) {
             // The person sees at once whether it worked, and can simply copy again.
-            Ok(text) => _ = clipboard.set(&text),
+            Ok(Copied::Text(text)) => _ = clipboard.set(&text),
+            Ok(Copied::Picture(png, there)) => clipboard.set_picture(png, move |good| _ = there.send(good)),
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => {
                 *hold(&tab.seen) = Some(clipboard);
                 return;
             }
         }
-        if !front() {
-            continue;
+        match turn() {
+            Turn::Front => {}
+            Turn::Behind => continue,
+            Turn::Off => {
+                clipboard.skip();
+                continue;
+            }
         }
-        // Half of a long text would look like all of it.
         match clipboard.changed() {
-            Some(clipboard::Copied::Text(text)) if text.len() <= MAX_CLIPBOARD => tab.viewer.send(ToHost::Clipboard { text }),
-            _ => {}
+            Some(clipboard::Copied::Picture(png)) => tab.viewer.copied(Some(png.into())),
+            Some(copied) => {
+                // A picture that is still on its way would take the place of what is newer.
+                tab.viewer.copied(None);
+                match copied {
+                    // Half of a long text would look like all of it.
+                    clipboard::Copied::Text(text) if text.len() <= MAX_CLIPBOARD => tab.viewer.send(ToHost::Clipboard { text }),
+                    _ => {}
+                }
+            }
+            None => {}
         }
     }
 }
@@ -623,6 +666,16 @@ impl Stage for Screen {
     fn save(&self, name: &str, size: u64) -> std::io::Result<Box<dyn Target>> {
         let folder = self.app.state::<Remote>().home.downloads(&self.app);
         Ok(Box::new(Landing::begin(&folder, name, size)?))
+    }
+
+    fn takes_copied(&self) -> bool {
+        self.app.state::<Remote>().takes_copied(self.tab)
+    }
+
+    fn copied(&self, png: Vec<u8>) -> bool {
+        let (good, there) = channel();
+        self.app.state::<Remote>().copied(self.tab, Copied::Picture(png, good));
+        there.recv().unwrap_or(false)
     }
 }
 

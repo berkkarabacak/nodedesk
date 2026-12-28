@@ -7,7 +7,7 @@ use iroh::endpoint::{
 };
 use iroh::{EndpointId, Watcher};
 pub use nodedesk_wire::Way;
-use nodedesk_wire::{End, Pace, FILES, MARK, MAX_MESSAGE, MAX_PICTURE, PICTURES};
+use nodedesk_wire::{End, Pace, COPIED, FILES, MARK, MAX_MESSAGE, MAX_PICTURE, PICTURES};
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
@@ -305,7 +305,7 @@ impl Session {
         let mut stream = self.connection.open_uni().await.map_err(|_| Gone)?;
         let priority = match kind {
             // Everything goes before a file, also what a viewer says.
-            FILES => -1,
+            FILES | COPIED => -1,
             PICTURES | MARK => 0,
             // Sound has gaps if it waits, a picture is only a little later.
             _ => 1,

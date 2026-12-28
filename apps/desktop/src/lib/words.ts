@@ -148,6 +148,11 @@ export const APPEARS = 'The other device appears here by itself.'
 export const SAVE_IN = 'Save received files in'
 export const TELL: Notice = ['Tell me when files arrive', 'A message of Windows says who sent them. A click on it opens the folder.']
 export const LID: Notice = ['Stay on with the lid closed', 'Now this PC sleeps when you close the lid, and your devices cannot reach it.']
+/** Also for what comes from there, in both directions. */
+export const SHARE: Notice = [
+  'Share the clipboard',
+  'Text and pictures that you copy can be pasted on the other device while it is connected. What a password manager copies always stays where it is.',
+]
 /** What somebody can choose for the picture of another PC. */
 export const PICTURES: [Quality, string][] = [['auto', 'Automatic'], ['saver', 'Less data'], ['sharp', 'Sharpest']]
 
@@ -189,6 +194,9 @@ export function news(link: Link, screen: ScreenState, seen: boolean, pc: string)
 export const refused = (all = false) => all
   ? 'Windows does not let NodeDesk click or type while a program that runs as administrator is in front. Someone at the PC has to close it.'
   : 'Windows does not let NodeDesk click or type in this window, because its program runs as administrator. You can change that in NodeDesk on the PC, under Settings.'
+
+/** What is copied does not go over, because somebody wanted it so at the PC. */
+export const apart = (pc: string) => `${pc} does not share its clipboard. You can change that in NodeDesk on the PC, under Settings.`
 
 /** What the helper of the other PC is for, or what it is doing. */
 export function helping(state: HelperState, pc: string): string {

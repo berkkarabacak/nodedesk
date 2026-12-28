@@ -1,16 +1,19 @@
-//! Plain text on the clipboard, and which files were copied.
+//! Plain text and pictures on the clipboard, and which files were copied.
 
 pub use crate::Copied;
-use nodedesk_wire::MAX_CLIPBOARD;
+use crate::picture::{self, Pixels};
+use nodedesk_wire::{MAX_CLIPBOARD, MAX_COPIED_PIXELS};
 use std::os::windows::ffi::OsStringExt;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::sync::mpsc::{sync_channel, Receiver, RecvTimeoutError};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 use windows::core::{w, PCWSTR};
 use windows::Win32::Foundation::{GlobalFree, HANDLE, HGLOBAL, HWND};
 use windows::Win32::System::DataExchange::*;
 use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock, GMEM_MOVEABLE};
-use windows::Win32::System::Ole::{CF_HDROP, CF_UNICODETEXT};
+use windows::Win32::System::Ole::{CF_DIB, CF_HDROP, CF_UNICODETEXT};
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DestroyWindow, HWND_MESSAGE, WINDOW_EX_STYLE, WINDOW_STYLE,
 };
@@ -20,6 +23,8 @@ pub struct Watch {
     /// The number that Windows gave to the last content that was looked at.
     seen: u32,
     reading: Option<Receiver<Option<Content>>>,
+    /// How often something was put there. A picture takes a while, and something newer may come before it.
+    turn: Arc<AtomicU32>,
 }
 
 struct Content {
@@ -27,15 +32,14 @@ struct Content {
     what: Copied,
 }
 
-
 impl Watch {
     /// What is on the clipboard now does not count as new.
     pub fn new() -> Self {
-        Self { seen: number(), reading: None }
+        Self { seen: number(), reading: None, turn: Arc::default() }
     }
 
     /// What was copied since the last call. [`Copied::Other`] for what a program marked as private and for what
-    /// [`Watch::set`] put there.
+    /// [`Watch::set`] and [`Watch::set_picture`] put there.
     pub fn changed(&mut self) -> Option<Copied> {
         if self.reading.is_none() && number() == self.seen {
             return None;
@@ -57,11 +61,30 @@ impl Watch {
         }
     }
 
+    /// What was copied until now does not count as new, and nobody reads it.
+    pub fn skip(&mut self) {
+        (self.seen, self.reading) = (number(), None);
+    }
+
     pub fn set(&mut self, text: &str) -> Result<(), String> {
         let text = text.replace('\0', "").replace("\r\n", "\n").replace('\n', "\r\n");
-        let units: Vec<u16> = text.encode_utf16().chain([0]).collect();
-        let done = aside(move || write(&units)).recv_timeout(Duration::from_millis(300));
+        let text: Vec<u8> = text.encode_utf16().chain([0]).flat_map(u16::to_ne_bytes).collect();
+        self.turn.fetch_add(1, Relaxed);
+        let done = aside(move || write(&[(CF_UNICODETEXT.0.into(), text)], || true)).recv_timeout(Duration::from_millis(300));
         done.ok().flatten().ok_or("Another program is using the clipboard.".into())
+    }
+
+    /// Returns at once. `done` hears whether the picture can be pasted now. It cannot if it is damaged, or if something
+    /// newer was put there before it was ready.
+    pub fn set_picture(&mut self, png: Vec<u8>, done: impl FnOnce(bool) + Send + 'static) {
+        let (turn, mine) = (self.turn.clone(), self.turn.fetch_add(1, Relaxed).wrapping_add(1));
+        aside(move || {
+            let written = Pixels::from_png(&png).and_then(|pixels| {
+                let formats = [(format(PNG), pixels.png()?), (CF_DIB.0.into(), pixels.dib())];
+                write(&formats, || turn.load(Relaxed) == mine)
+            });
+            done(written.is_some());
+        });
     }
 }
 
@@ -139,13 +162,13 @@ impl Clipboard {
         }
     }
 
-    fn put(&self, format: u32, units: &[u16]) -> Option<()> {
+    fn put(&self, format: u32, bytes: &[u8]) -> Option<()> {
         // SAFETY: the block is as large as what is copied into it. On success it belongs to Windows.
         unsafe {
-            let block = GlobalAlloc(GMEM_MOVEABLE, size_of_val(units)).ok()?;
+            let block = GlobalAlloc(GMEM_MOVEABLE, bytes.len()).ok()?;
             let start = GlobalLock(block);
             if !start.is_null() {
-                start.cast::<u16>().copy_from_nonoverlapping(units.as_ptr(), units.len());
+                start.cast::<u8>().copy_from_nonoverlapping(bytes.as_ptr(), bytes.len());
                 GlobalUnlock(block).ok();
                 if SetClipboardData(format, Some(HANDLE(block.0))).is_ok() {
                     return Some(());
@@ -171,29 +194,54 @@ impl Drop for Clipboard {
 /// text from that of other programs.
 const EXCLUDE: PCWSTR = w!("ExcludeClipboardContentFromMonitorProcessing");
 
-/// The text with a zero at the end.
-fn write(text: &[u16]) -> Option<()> {
+/// What browsers and drawing programs call a picture that may shine through.
+const PNG: PCWSTR = w!("PNG");
+
+/// Text has a zero at the end. `wanted` is asked once nobody else can write any more.
+fn write(formats: &[(u32, Vec<u8>)], wanted: impl FnOnce() -> bool) -> Option<()> {
     let clipboard = Clipboard::open(Duration::from_millis(250))?;
+    if !wanted() {
+        return None;
+    }
     // SAFETY: the clipboard is open.
     unsafe { EmptyClipboard() }.ok()?;
-    clipboard.put(format(EXCLUDE), &[0, 0])?;
-    clipboard.put(CF_UNICODETEXT.0.into(), text)
+    clipboard.put(format(EXCLUDE), &[0; 4])?;
+    formats.iter().try_for_each(|(format, bytes)| clipboard.put(*format, bytes))
 }
 
 fn read() -> Option<Content> {
     let clipboard = Clipboard::open(Duration::from_secs(1))?;
-    Some(Content { what: look(&clipboard), number: number() })
+    let (found, number) = (look(&clipboard), number());
+    // Others can use the clipboard while a picture is packed.
+    drop(clipboard);
+    let what = match found {
+        Found::Bitmap(bytes) => Pixels::from_dib(&bytes).and_then(|pixels| pixels.png()).map_or(Copied::Other, Copied::Picture),
+        Found::Ready(copied) => copied,
+    };
+    Some(Content { what, number })
 }
 
-fn look(clipboard: &Clipboard) -> Copied {
+enum Found {
+    Ready(Copied),
+    Bitmap(Vec<u8>),
+}
+
+fn look(clipboard: &Clipboard) -> Found {
     if is_private(clipboard) {
-        return Copied::Other;
+        return Found::Ready(Copied::Other);
     }
     if let Some(paths) = clipboard.data(CF_HDROP.0.into(), paths).filter(|paths| !paths.is_empty()) {
-        return Copied::Files(paths);
+        return Found::Ready(Copied::Files(paths));
     }
-    let text = clipboard.data(CF_UNICODETEXT.0.into(), decode).filter(|text| !text.is_empty());
-    text.map_or(Copied::Other, Copied::Text)
+    // Some programs add a picture of the text.
+    if let Some(text) = clipboard.data(CF_UNICODETEXT.0.into(), decode).filter(|text| !text.is_empty()) {
+        return Found::Ready(Copied::Text(text));
+    }
+    if let Some(png) = clipboard.data(format(PNG), |bytes| picture::png(bytes).map(Vec::from)).flatten() {
+        return Found::Ready(Copied::Picture(png));
+    }
+    let bitmap = |bytes: &[u8]| (bytes.len() <= MAX_COPIED_PIXELS as usize * 4 + 4096).then(|| bytes.to_vec());
+    clipboard.data(CF_DIB.0.into(), bitmap).flatten().map_or(Found::Ready(Copied::Other), Found::Bitmap)
 }
 
 /// The list of files as Windows writes it: where the list begins, 12 bytes that do not matter here, and whether it

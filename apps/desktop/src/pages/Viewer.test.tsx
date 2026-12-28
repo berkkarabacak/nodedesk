@@ -32,7 +32,7 @@ let sent: ToHost[]
 let native: ReturnType<typeof pretend>
 
 const usualChoices: Choices = {
-  folder: null, tell: true, lidRead: false, quality: 'auto', sound: true, keys: true, touchpad: false, pcs: {},
+  folder: null, tell: true, lidRead: false, quality: 'auto', sound: true, keys: true, touchpad: false, clipboard: true, pcs: {},
 }
 
 const office = { id: 'office', name: 'Office' }
@@ -480,6 +480,15 @@ describe('Another PC', () => {
     await refuse(true)
     expect(screen.getByText(/Someone at the PC has to close it/)).toBeVisible()
   }, 15_000)
+
+  it('says that the other PC does not share its clipboard', async () => {
+    show()
+    await connect()
+    const sentence = 'Office does not share its clipboard. You can change that in NodeDesk on the PC, under Settings.'
+    expect(screen.queryByText(sentence)).toBeNull()
+    await message({ t: 'share', on: false })
+    expect(screen.getByText(sentence)).toBeVisible()
+  })
 
   describe('and its helper', () => {
     const now = (state: HelperState) => message({ t: 'helper', state })

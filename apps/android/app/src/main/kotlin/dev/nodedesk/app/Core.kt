@@ -6,7 +6,7 @@ import android.view.Surface
 /** The other half of the app, see "Contract: phone app" in docs/one-app.md. */
 interface Engine {
     fun start(
-        context: Context, folder: String, deviceName: String, machine: String, tokens: Tokens, shelf: Shelf, google: String?,
+        context: Context, folder: String, deviceName: String, machine: String, tokens: Tokens, shelf: Shelf, board: Board, google: String?,
     )
     fun listen(listener: Listener?)
     fun account(): String
@@ -49,7 +49,17 @@ interface Engine {
 
     /** The network costs by the amount, so nothing is sent while nobody speaks. It counts until it is said again. */
     fun metered(on: Boolean)
+
+    /** Pictures that are copied on the PC may come to [Board] now, or not. Not at the beginning. It counts until it is said again. */
+    fun share(on: Boolean)
+
+    /**
+     * The PC gets this picture on its clipboard, as PNG. An event copied says whether that worked. Only the newest one
+     * counts: `null` stops one that is still on its way.
+     */
+    fun copied(png: ByteArray?)
     fun disconnect()
+
     /** The phone is on another network or has one again. If `other` is false, something about the one it had is different. */
     fun networkChanged(other: Boolean)
 
@@ -97,13 +107,19 @@ interface Shelf {
     fun delete(address: String)
 }
 
+/** The clipboard of the phone, for pictures of the PC. Called on a thread that may wait. */
+fun interface Board {
+    /** Somebody has copied this picture on the PC, as PNG. Returns whether it can be pasted here now. */
+    fun put(png: ByteArray): Boolean
+}
+
 /** apps/android/core, the library nodedesk. */
 object Core : Engine {
     /** False if the library is not there or not for this kind of phone. */
     val ready = runCatching { System.loadLibrary("nodedesk") }.isSuccess
 
     external override fun start(
-        context: Context, folder: String, deviceName: String, machine: String, tokens: Tokens, shelf: Shelf, google: String?,
+        context: Context, folder: String, deviceName: String, machine: String, tokens: Tokens, shelf: Shelf, board: Board, google: String?,
     )
     external override fun listen(listener: Listener?)
     external override fun account(): String
@@ -128,6 +144,8 @@ object Core : Engine {
     external override fun clearFiles()
     external override fun microphone(on: Boolean)
     external override fun metered(on: Boolean)
+    external override fun share(on: Boolean)
+    external override fun copied(png: ByteArray?)
     external override fun disconnect()
     external override fun networkChanged(other: Boolean)
     external override fun news(mine: String, sdk: Int, address: String?, key: String?)

@@ -7,7 +7,7 @@ import { Fold, Group, Row, Way } from '../components/Group'
 import { Button, Halves, Page, Question, Switch } from '../components/parts'
 import { useChoices } from '../lib/choices'
 import { account, admin, choices, helper, PRIVACY, thisPc, type Choices, type Remote } from '../lib/remote'
-import { DOWNLOADS, LID, PICTURES, reachable, received, SAVE_IN, TELL } from '../lib/words'
+import { DOWNLOADS, LID, PICTURES, reachable, received, SAVE_IN, SHARE, TELL } from '../lib/words'
 import { LID_DONE } from './home/Notice'
 import { useUpdate } from './home/Update'
 
@@ -29,7 +29,7 @@ export default function Settings({ remote, onBack, onOpen }: Props) {
     <Page title="Settings" onBack={onBack}>
       <div className="space-y-2">
         {remote?.account.state === 'in' && <Account email={remote.account.email} />}
-        {remote && <ThisPc remote={remote} />}
+        {remote && <ThisPc remote={remote} kept={kept} />}
         {kept && <Received kept={kept} />}
         {kept && <OtherPc kept={kept} />}
         <Group>
@@ -64,7 +64,7 @@ function Account({ email }: { email: string | null }) {
   )
 }
 
-function ThisPc({ remote }: { remote: Remote }) {
+function ThisPc({ remote, kept: chosen }: { remote: Remote; kept?: Choices | null }) {
   const { access, keepAwake, startWithWindows, lidSleeps } = remote
   const [reaching, setReaching] = useState(false)
   const [asked, setAsked] = useState(false)
@@ -97,6 +97,7 @@ function ThisPc({ remote }: { remote: Remote }) {
             end={lidSleeps && <Button busy={lid.busy} onClick={() => { setPressed(true); void lid.attempt(thisPc.lid) }}>Keep it on while plugged in</Button>}
           />
         )}
+        {chosen && <Setting label={SHARE[0]} hint={SHARE[1]} on={chosen.clipboard} change={clipboard => choices.change({ clipboard })} />}
         <Setting
           label="Control programs that run as administrator" hint="For windows such as the Task Manager. Windows asks for your approval here."
           on={reaching} change={async on => (on ? setAsked(true) : reach(false))}

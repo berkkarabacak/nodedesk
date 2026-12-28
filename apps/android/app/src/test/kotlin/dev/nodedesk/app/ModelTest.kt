@@ -16,7 +16,7 @@ import org.junit.Test
 class FakeEngine(private val account: String) : Engine {
     val calls = mutableListOf<String>()
     override fun start(
-        context: Context, folder: String, deviceName: String, machine: String, tokens: Tokens, shelf: Shelf, google: String?,
+        context: Context, folder: String, deviceName: String, machine: String, tokens: Tokens, shelf: Shelf, board: Board, google: String?,
     ) {}
     override fun listen(listener: Listener?) {}
     override fun account() = account
@@ -47,6 +47,9 @@ class FakeEngine(private val account: String) : Engine {
     /** On its own, because it belongs to every connection. */
     val metered = mutableListOf<Boolean>()
     override fun metered(on: Boolean) { metered += on }
+    var shares = false
+    override fun share(on: Boolean) { shares = on }
+    override fun copied(png: ByteArray?) = call("copied ${png?.size}")
     override fun disconnect() = call("disconnect")
     override fun networkChanged(other: Boolean) {}
     private fun call(what: String) { calls += what }
@@ -100,6 +103,11 @@ class ModelTest {
     private val copied = mutableListOf<String>()
     private val model = Model(engine, google, Choices(saved), { Glass(2712, 120) }, copied::add, true) { true }
     private fun link(state: LinkState, why: Why? = null) = model.on(Event.Link(state, why))
+    private fun connected() {
+        model.connect("a")
+        link(LinkState.Connecting)
+        link(LinkState.Connected)
+    }
 
     private fun files(job: Job, state: Going, why: Trouble? = null) = Event.Files(job, state, "a.txt", 1, 1, 0, 5, why)
 
@@ -686,6 +694,92 @@ class ModelTest {
         model.on(Event.Clipboard("two"))
         assertNull(model.notice)
         assertEquals(listOf("one", "two"), copied)
+    }
+
+    @Test
+    fun aPictureIsPastedAsSoonAsThePcHasIt() {
+        connected()
+        model.on(Event.Displays(emptyList(), 1, copied = true))
+        assertNull(model.apart(picture = true))
+        val pressed = mutableListOf<Int>()
+        fun picture(n: Int) = Pasting { pressed += n }.also(model::wantsToPaste)
+        val first = picture(1)
+        assertEquals(R.string.notice_picture, model.notice)
+        engine.calls.clear()
+        model.give(first, ByteArray(7))
+        assertEquals(listOf("copied 7"), engine.calls)
+        assertEquals("the keys would paste what was there before", emptyList<Int>(), pressed)
+        model.send(Input.Move(1, 1))
+        model.on(Event.Copied(true))
+        model.on(Event.Copied(true))
+        assertEquals(listOf(1), pressed)
+        assertNull(model.notice)
+
+        // The person has clicked somewhere else in the meantime.
+        val second = picture(2)
+        model.give(second, ByteArray(7))
+        model.send(Input.Press(Button.Left, true))
+        model.on(Event.Copied(true))
+        assertEquals(R.string.notice_picture_there, model.notice)
+
+        // Only the one that was chosen last counts.
+        val third = picture(3)
+        val fourth = picture(4)
+        engine.calls.clear()
+        model.give(third, ByteArray(3))
+        model.give(fourth, ByteArray(4))
+        assertEquals(listOf("copied 4"), engine.calls)
+        model.on(Event.Copied(false))
+        assertEquals(R.string.notice_picture_failed, model.notice)
+        assertEquals(listOf(1), pressed)
+
+        // It cannot be read.
+        model.give(picture(5), null)
+        assertEquals(R.string.notice_picture_failed, model.notice)
+
+        // Text is newer than the picture that is still on its way.
+        val sixth = picture(6)
+        model.give(sixth, ByteArray(6))
+        engine.calls.clear()
+        assertTrue(model.giveClipboard("text"))
+        assertEquals("copied null", engine.calls.first())
+        model.on(Event.Copied(true))
+
+        // The connection is lost meanwhile.
+        val last = picture(7)
+        model.give(last, ByteArray(7))
+        link(LinkState.Reconnecting)
+        assertEquals(R.string.notice_picture_failed, model.notice)
+        link(LinkState.Connected)
+        model.on(Event.Copied(true))
+        assertEquals(listOf(1), pressed)
+    }
+
+    @Test
+    fun nothingIsSharedWhileOneSideDoesNotWantIt() {
+        assertFalse("nobody is there yet", engine.shares)
+        model.back()
+        assertTrue(engine.shares)
+        connected()
+        model.on(Event.Displays(emptyList(), 1, copied = false))
+        assertEquals(R.string.notice_picture_old, model.apart(picture = true))
+        assertNull(model.apart(picture = false))
+        model.on(Event.Share(false))
+        assertEquals(R.string.notice_apart, model.apart(picture = false))
+        link(LinkState.Reconnecting)
+        link(LinkState.Connected)
+        assertNull("the PC says it again if it is still so", model.apart(picture = false))
+
+        model.shares(false)
+        assertFalse(engine.shares)
+        assertEquals(R.string.notice_apart_here, model.apart(picture = false))
+        model.on(Event.Clipboard("secret"))
+        assertEquals(emptyList<String>(), copied)
+        assertFalse("it is the same after a restart", Choices(saved).clipboard)
+        model.putBack()
+        assertTrue(engine.shares)
+        model.away()
+        assertFalse("a large picture does not come while nobody is there", engine.shares)
     }
 
     @Test

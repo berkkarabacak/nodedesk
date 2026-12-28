@@ -213,7 +213,7 @@ export function pretend(remote = usual, connect?: (args: Args) => Other, signing
     return emit('update-changed', update)
   }
   let choices: Choices = {
-    folder: null, tell: true, lidRead: false, quality: 'auto', sound: true, keys: true, touchpad: false, pcs: {},
+    folder: null, tell: true, lidRead: false, quality: 'auto', sound: true, keys: true, touchpad: false, clipboard: true, pcs: {},
   }
   const choose = (patch: Partial<Choices>) => {
     choices = { ...choices, ...patch, pcs: { ...choices.pcs, ...patch.pcs } }

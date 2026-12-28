@@ -26,6 +26,8 @@ use tokio::time::{sleep, timeout};
 
 #[path = "whole/door.rs"]
 mod door;
+#[path = "whole/copied.rs"]
+mod copied;
 #[path = "whole/files.rs"]
 mod files;
 #[path = "whole/several.rs"]
@@ -64,6 +66,12 @@ struct Pretend {
     person: AtomicBool,
     pasted: Mutex<Vec<String>>,
     copied: Mutex<Option<String>>,
+    /// Somebody copies this picture on the PC.
+    picture: Mutex<Option<Vec<u8>>>,
+    /// The pictures that came from viewers.
+    pictures: Mutex<Vec<Vec<u8>>>,
+    /// The person turned the shared clipboard off.
+    apart: AtomicBool,
     /// Somebody copies these files on the PC. An empty list is something else.
     files: Mutex<Option<Vec<PathBuf>>>,
     downloads: Disk,
@@ -231,6 +239,10 @@ impl Desk for PretendDesk {
         self.0.downloads.save(name, size)
     }
 
+    fn shares(&self) -> bool {
+        !self.0.apart.load(SeqCst)
+    }
+
     fn arrived(&self, device: &str, names: &[String]) {
         self.0.senders.lock().unwrap().push(device.into());
         self.0.arrived.lock().unwrap().push(names.into());
@@ -368,7 +380,18 @@ impl Hands for PretendHands {
     }
 
     fn copied(&mut self) -> Option<Vec<PathBuf>> {
-        self.0.files.lock().unwrap().take()
+        let picture = self.0.picture.lock().unwrap().is_some().then(Vec::new);
+        self.0.files.lock().unwrap().take().or(picture)
+    }
+
+    fn picture(&mut self) -> Option<Vec<u8>> {
+        self.0.picture.lock().unwrap().take()
+    }
+
+    fn paste_picture(&mut self, png: Vec<u8>, done: Box<dyn FnOnce(bool) + Send>) {
+        let good = !png.is_empty();
+        self.0.pictures.lock().unwrap().push(png);
+        done(good);
     }
 
     fn lines(&mut self) -> Vec<&'static str> {
@@ -418,6 +441,7 @@ enum Seen {
     Picture(Picture),
     Format(SoundFormat),
     Sound,
+    Copied(Vec<u8>),
 }
 
 struct Collect(UnboundedSender<Seen>, Disk);
@@ -445,6 +469,14 @@ impl Stage for Collect {
 
     fn save(&self, name: &str, size: u64) -> std::io::Result<Box<dyn Target>> {
         self.1.save(name, size)
+    }
+
+    fn takes_copied(&self) -> bool {
+        true
+    }
+
+    fn copied(&self, png: Vec<u8>) -> bool {
+        self.0.send(Seen::Copied(png)).is_ok()
     }
 }
 
@@ -607,7 +639,7 @@ impl Phone {
         let (name, platform) = ("Phone".into(), "android".into());
         let hello = ToHost::Hello {
             version: VERSION, name, platform, width: 1280, height: 1280, fps: 30, sound: false, again, files,
-            quality: Quality::Auto, display: None, paused: false,
+            quality: Quality::Auto, display: None, paused: false, copied: false,
         };
         out.send(&frame(&hello)).await.unwrap();
         Bare { session, out, inn }
@@ -747,7 +779,7 @@ async fn a_phone_sees_and_controls_a_pc_of_the_same_account() {
     assert_eq!(phone.link("ended").await.as_deref(), Some("closed"));
     until("released keys", || (pc.pretend.released.load(SeqCst) == 1).then_some(())).await;
     until("no connection", || pc.host.status().connected.is_empty().then_some(())).await;
-    assert_eq!(*pc.pretend.awake.lock().unwrap(), [(true, true), (true, false)]);
+    until("a PC that may sleep again", || (*pc.pretend.awake.lock().unwrap() == [(true, true), (true, false)]).then_some(())).await;
     assert_eq!(pc.latest.lock().unwrap().as_ref().map(|s| s.connected.is_empty()), Some(true));
 }
 
@@ -1490,7 +1522,7 @@ async fn the_phone_leaves_a_connection_that_went_deaf() {
     let (session, out, inn) = deaf.accept().await.unwrap().knock().await.unwrap().welcome().await.unwrap();
     let mut pc = Bare { session, out, inn };
     assert!(matches!(pc.hear().await, ToHost::Hello { again: false, .. }));
-    pc.out.send(&frame(&ToViewer::Welcome { version: VERSION, name: "PC".into(), displays: vec![], display: 1, files: false, microphone: false, door: false })).await.unwrap();
+    pc.out.send(&frame(&ToViewer::Welcome { version: VERSION, name: "PC".into(), displays: vec![], display: 1, files: false, microphone: false, door: false, copied: false })).await.unwrap();
     phone.link("connected").await;
     let begun = Instant::now();
     phone.viewer.send(input(Input::Release));
@@ -2321,7 +2353,7 @@ async fn bare_pc(world: &World, phone: &mut Phone, files: bool) -> (Link, Bare) 
     let (session, out, inn) = link.accept().await.unwrap().knock().await.unwrap().welcome().await.unwrap();
     let mut pc = Bare { session, out, inn };
     assert!(matches!(pc.hear().await, ToHost::Hello { files: true, .. }));
-    let welcome = ToViewer::Welcome { version: VERSION, name: "PC".into(), displays: vec![], display: 1, files, microphone: false, door: false };
+    let welcome = ToViewer::Welcome { version: VERSION, name: "PC".into(), displays: vec![], display: 1, files, microphone: false, door: false, copied: false };
     pc.out.send(&frame(&welcome)).await.unwrap();
     phone.message("welcome").await;
     (link, pc)

@@ -4,7 +4,7 @@ use crate::desk::Desk;
 use crate::Log;
 use nodedesk_link::{files, Reader, Session};
 use nodedesk_wire::files::{clean, Source};
-use nodedesk_wire::{FileInfo, News, ToViewer, Trouble, MAX_FILES};
+use nodedesk_wire::{FileInfo, News, ToViewer, Trouble, FILES, MAX_FILES};
 use std::collections::VecDeque;
 use std::io::ErrorKind;
 use std::path::PathBuf;
@@ -139,7 +139,7 @@ impl Counter<'_> {
 
     async fn send(&mut self, id: u32, source: Source, orders: &mut UnboundedReceiver<Order>) {
         let (hear, mut heard) = unbounded_channel();
-        let moving = files::give(self.session, id, source, &mut heard, |_| {});
+        let moving = files::give(self.session, FILES, id, source, &mut heard, |_| {});
         tokio::pin!(moving);
         let result = loop {
             tokio::select! {

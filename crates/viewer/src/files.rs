@@ -4,7 +4,7 @@
 use crate::{hold, Event, Viewer};
 use nodedesk_link::{files, Reader, Session};
 use nodedesk_wire::files::{clean, Source};
-use nodedesk_wire::{FileHead, FileInfo, News, ToHost, Trouble};
+use nodedesk_wire::{FileHead, FileInfo, News, ToHost, Trouble, FILES};
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 use std::sync::atomic::Ordering::Relaxed;
@@ -216,7 +216,7 @@ impl Giving {
         let (hear, mut heard) = unbounded_channel();
         let session = self.session.clone();
         let batch = &self.batch;
-        let moving = files::give(&session, id, source, &mut heard, |bytes| batch.moved(bytes));
+        let moving = files::give(&session, FILES, id, source, &mut heard, |bytes| batch.moved(bytes));
         tokio::pin!(moving);
         loop {
             tokio::select! {

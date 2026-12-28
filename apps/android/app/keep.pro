@@ -3,3 +3,4 @@
 -keep interface dev.nodedesk.app.Listener { *; }
 -keep interface dev.nodedesk.app.Tokens { *; }
 -keep interface dev.nodedesk.app.Shelf { *; }
+-keep interface dev.nodedesk.app.Board { *; }

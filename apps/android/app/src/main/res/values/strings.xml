@@ -92,8 +92,14 @@
     <string name="very_slow">Very slow connection</string>
     <string name="notice_leave">Go back once more to leave.</string>
     <string name="notice_copied">Copied on the PC. You can paste it on this phone.</string>
-    <string name="notice_nothing">There is no copied text on this phone.</string>
+    <string name="notice_nothing">There is no copied text or picture on this phone.</string>
     <string name="notice_too_long">The copied text is too long for the PC.</string>
+    <string name="notice_picture">Sending the picture to the PC…</string>
+    <string name="notice_picture_there">The picture is on the PC now. Tap Paste again where you want it.</string>
+    <string name="notice_picture_failed">The picture did not get to the PC. Try again.</string>
+    <string name="notice_picture_old">This PC only takes copied text at the moment. For pictures it needs the newest NodeDesk.</string>
+    <string name="notice_apart">This PC does not share its clipboard. You can change that in NodeDesk on the PC, under Settings.</string>
+    <string name="notice_apart_here">The shared clipboard is turned off on this phone. You can turn it on under Settings.</string>
     <string name="notice_admin">Windows does not let NodeDesk click or type in this window, because its program runs as administrator. You can change that in NodeDesk on the PC, under Settings.</string>
     <string name="notice_admin_all">Windows does not let NodeDesk click or type while a program that runs as administrator is in front. Someone at the PC has to close it.</string>
     <string name="notice_unplugged">The headphones are gone, so the sound is off. You can turn it on again in the toolbar.</string>
@@ -422,6 +428,8 @@
     <string name="set_extras">Extra keys</string>
     <string name="set_extras_text">The row above the keyboard</string>
     <string name="set_extras_about">These keys stand above the keyboard of your phone.</string>
+    <string name="set_clipboard">Share the clipboard</string>
+    <string name="set_clipboard_text">Text and pictures that you copy on the PC can be pasted on this phone, and the other way round</string>
     <string name="set_picture">Picture</string>
     <string name="set_start">At the start</string>
     <string name="set_start_text">You can change it at any time in the toolbar.</string>

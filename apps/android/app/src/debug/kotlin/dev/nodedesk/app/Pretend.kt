@@ -3,6 +3,8 @@ package dev.nodedesk.app
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -15,6 +17,7 @@ import android.util.Log
 import android.view.Surface
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.Base64
 import kotlin.math.roundToInt
@@ -51,6 +54,8 @@ object Pretend : Engine {
 
     private val thread = Handler(HandlerThread("pretend").apply { start() }.looper)
     private var listener: Listener? = null
+    private var board: Board? = null
+    private var shares = false
 
     // Only the thread touches these, except for the first answer to account().
     private var state = "out"
@@ -97,10 +102,11 @@ object Pretend : Engine {
     }
 
     override fun start(
-        context: Context, folder: String, deviceName: String, machine: String, tokens: Tokens, shelf: Shelf, google: String?,
+        context: Context, folder: String, deviceName: String, machine: String, tokens: Tokens, shelf: Shelf, board: Board, google: String?,
     ) {
         log("start $deviceName $machine $google")
         called = deviceName
+        this.board = board
     }
     /** What is known about files comes again for a new page, as from the real engine. */
     override fun listen(listener: Listener?) {
@@ -254,7 +260,7 @@ object Pretend : Engine {
         after(1200) {
             connected = true
             say("link", "state" to "connected")
-            message("""{"t":"welcome","version":1,"name":"Office","displays":$DISPLAYS,"display":1,"files":true,"microphone":true,"door":true}""")
+            message("""{"t":"welcome","version":1,"name":"Office","displays":$DISPLAYS,"display":1,"files":true,"microphone":true,"door":true,"copied":true}""")
             message("""{"t":"picture","width":1920,"height":1200}""")
             message("""{"t":"screen","state":"shown"}""")
             message(pointer())
@@ -341,6 +347,26 @@ object Pretend : Engine {
     }
 
     override fun metered(on: Boolean) = log("metered $on")
+
+    override fun share(on: Boolean) {
+        log("share $on")
+        shares = on
+    }
+
+    /** The PC needs a second for a picture. */
+    override fun copied(png: ByteArray?) {
+        val size = png?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }?.let { "${it.width} x ${it.height}" }
+        log("copied $size")
+        if (png != null) after(1000) { say("copied", "there" to (size != null)) }
+    }
+
+    /** Somebody copies a picture on the PC that is so wide and so high. */
+    fun copy(size: String) = thread.post {
+        val (width, height) = size.split(' ').map { it.toInt() }
+        val picture = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.rgb(110, 231, 183)) }
+        val png = ByteArrayOutputStream().also { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        log("a picture on the phone: ${shares && board?.put(png) == true}")
+    }
 
     override fun surface(surface: Surface?) {
         synchronized(paint) { this.surface = surface }
@@ -669,6 +695,7 @@ class Orders : BroadcastReceiver() {
         intent.getStringExtra("newer")?.let { Pretend.newer = it }
         intent.getStringExtra("person")?.let { File(context.filesDir, "person").writeText(it) }
         intent.getStringExtra("event")?.let(Pretend::raw)
+        intent.getStringExtra("copy")?.let(Pretend::copy)
         intent.getStringExtra("ms")?.let { Pretend.ms = it.toInt() }
         intent.getStringExtra("type")?.let(PretendKeyboard::write)
     }

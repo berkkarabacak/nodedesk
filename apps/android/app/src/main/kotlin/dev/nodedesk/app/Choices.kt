@@ -155,6 +155,9 @@ class Choices(private val saved: SharedPreferences, usualHold: Float = 0.4f) {
     /** The keyboard opens by itself when the person taps a field for text. */
     var opens by flag("opens", true)
 
+    /** What is copied on the phone or on the PC can be pasted on the other one. */
+    var clipboard by flag("clipboard", true)
+
     private var extraKeys by some("extraKeys", FIRST_EXTRAS.toList())
     val extras get() = extraKeys.toSet()
     fun extra(key: Extra, on: Boolean) {

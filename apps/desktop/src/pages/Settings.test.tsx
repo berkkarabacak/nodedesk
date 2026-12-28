@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import App from '../App'
 import { pretend, usual } from '../dev/pretend'
 import type { Remote } from '../lib/remote'
-import { LID, SAVE_IN, TELL } from '../lib/words'
+import { LID, SAVE_IN, SHARE, TELL } from '../lib/words'
 import { button, show, title } from '../test/show'
 import { LID_DONE } from './home/Notice'
 
@@ -93,6 +93,17 @@ describe('The groups of the settings', () => {
     expect(asked('choices_change')).toEqual([{ patch: { quality: 'sharp' } }, { patch: { sound: false } }, { patch: { keys: false } }, { patch: { touchpad: true } }])
   })
 
+  it('turn the shared clipboard off and on again', async () => {
+    const { user, asked } = await settings()
+    const shared = () => within(screen.getByRole('region', { name: 'This PC' })).getByRole('switch', { name: SHARE[0] })
+    await waitFor(() => expect(shared()).toBeChecked())
+    await user.click(shared())
+    await waitFor(() => expect(shared()).not.toBeChecked())
+    await user.click(shared())
+    await waitFor(() => expect(shared()).toBeChecked())
+    expect(asked('choices_change')).toEqual([{ patch: { clipboard: false } }, { patch: { clipboard: true } }])
+  })
+
   it('are not there for what this PC cannot keep', async () => {
     const { user, answers, calls } = await show()
     answers.choices_status = () => { throw 'unknown command' }
@@ -101,6 +112,7 @@ describe('The groups of the settings', () => {
     await waitFor(() => expect(calls.some(([name]) => name === 'choices_status')).toBe(true))
     expect(await screen.findByRole('button', { name: /^About NodeDesk/ })).toBeVisible()
     expect(row('Allow connections to this PC')).toBeChecked()
+    expect(screen.queryByRole('switch', { name: SHARE[0] })).toBeNull()
     expect(screen.queryByRole('button', { name: /^(Files|Using another PC)/ })).toBeNull()
   })
 })

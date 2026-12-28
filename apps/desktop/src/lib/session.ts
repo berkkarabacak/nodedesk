@@ -53,20 +53,22 @@ export type View = {
   jobs: Partial<Record<Job, Files>>
   /** What the person did last did not arrive. A new one each time that happens. */
   admin: { all?: boolean } | null
+  /** What is copied on one of the two PCs can be pasted on the other one, as far as that one is concerned. */
+  shares: boolean
   /** Null if the other PC has none. */
   helper: { state: HelperState; lines: HelperLine[] } | null
 }
 
 export const beginning: View = {
   link: { state: 'connecting' }, screen: 'shown', displays: [], display: 0, seen: false, failed: null,
-  files: false, door: false, offer: null, taken: false, jobs: {}, admin: null, helper: null,
+  files: false, door: false, offer: null, taken: false, jobs: {}, admin: null, shares: true, helper: null,
 }
 
 export function follow(view: View, news: News): View {
   switch (news.e) {
     case 'link':
       // What the other PC offered is over with the connection.
-      if (news.state !== 'connected') return { ...view, link: news, offer: null }
+      if (news.state !== 'connected') return { ...view, link: news, offer: null, shares: true }
       // It tells again what was said.
       return { ...view, link: news, helper: view.helper && { ...view.helper, lines: [] } }
     case 'seen':
@@ -90,6 +92,7 @@ export function follow(view: View, news: News): View {
       if (message.t === 'files') return { ...view, taken: false, offer: message.files.length || message.folders ? message : null }
       if (message.t === 'screen') return { ...view, screen: message.state }
       if (message.t === 'admin') return { ...view, admin: message }
+      if (message.t === 'share') return { ...view, shares: message.on }
       if (message.t === 'helper') return { ...view, helper: { lines: [], ...view.helper, state: message.state } }
       if (message.t === 'helperLine') {
         const lines = [...(message.first || !view.helper ? [] : view.helper.lines), message]

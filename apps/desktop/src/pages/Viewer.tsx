@@ -6,7 +6,7 @@ import type { FullScreen } from '../lib/fullscreen'
 import { choices, pcIn, type Choices, type Order, type OtherPc } from '../lib/remote'
 import { beginning, follow, open } from '../lib/session'
 import type { Going, Pc, Turn } from '../lib/tabs'
-import { news, refused } from '../lib/words'
+import { apart, news, refused } from '../lib/words'
 import { useFiles } from './Files'
 import { Helper, HelperBar } from './Helper'
 import { Bar, type Controls } from './viewer/Bar'
@@ -96,7 +96,7 @@ function Connection({
   const pad = useRef(touchpad)
   useLayoutEffect(() => { pad.current = touchpad }, [touchpad])
 
-  const { link, screen, displays, display, seen, failed, admin } = view
+  const { link, screen, displays, display, seen, failed, admin, shares } = view
   const { quality, sound } = look
   const text = failed ?? news(link, screen, seen, pc.name)
   const ended = failed !== null || link.state === 'ended'
@@ -179,6 +179,9 @@ function Connection({
   useEffect(() => {
     if (admin) setHint(refused(admin.all))
   }, [admin])
+  useEffect(() => {
+    if (!shares) setHint(apart(pc.name))
+  }, [shares])
   useEffect(() => {
     const timer = setTimeout(setHint, 6000, '')
     return () => clearTimeout(timer)

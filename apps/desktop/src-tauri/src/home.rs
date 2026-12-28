@@ -51,6 +51,8 @@ pub struct Settings {
     pub keeps_keys: bool,
     /// Fingers on this screen move the pointer of the other PC, like on a touchpad.
     pub touchpad: bool,
+    /// What is copied here stays here, and nothing that was copied on another device comes.
+    pub keeps_clipboard: bool,
     /// Picture and sound of each PC, by its id.
     #[serde(deserialize_with = "views")]
     pub pcs: BTreeMap<String, View>,
@@ -156,6 +158,11 @@ impl Home {
         }
         let paths = app.path();
         paths.download_dir().or_else(|_| paths.home_dir().map(|home| home.join("Downloads"))).unwrap_or(own)
+    }
+
+    /// Asked all the time, so it takes nothing with it.
+    pub fn shares_clipboard(&self) -> bool {
+        !self.settings.lock().unwrap_or_else(PoisonError::into_inner).keeps_clipboard
     }
 
     pub fn settings(&self) -> Settings {

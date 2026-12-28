@@ -39,6 +39,10 @@ pub trait Desk: Send + Sync + 'static {
     fn busy(&self, _on: bool) {}
     /// A place for a file that the viewer sends. Both the name and the size come from there.
     fn save(&self, name: &str, size: u64) -> std::io::Result<Box<dyn Target>>;
+    /// Whether viewers have the same clipboard as this PC. Asked all the time, so it has to be quick.
+    fn shares(&self) -> bool {
+        true
+    }
     /// The viewer sent these files, and they are complete. `device` is the id of the device it runs on.
     fn arrived(&self, device: &str, names: &[String]);
 }
@@ -74,6 +78,14 @@ pub trait Hands {
     fn look(&mut self) -> Vec<ToViewer>;
     /// The files and folders that were copied since the last call. Empty if something else was copied.
     fn copied(&mut self) -> Option<Vec<PathBuf>>;
+    /// The picture that [`Self::copied`] was about just now, as PNG.
+    fn picture(&mut self) -> Option<Vec<u8>> {
+        None
+    }
+    /// Puts a picture on the clipboard. Returns at once, and `done` hears whether it can be pasted now.
+    fn paste_picture(&mut self, _png: Vec<u8>, done: Box<dyn FnOnce(bool) + Send>) {
+        done(false);
+    }
     /// New lines for the log file.
     fn lines(&mut self) -> Vec<&'static str>;
     fn release(&mut self);
@@ -101,19 +113,23 @@ pub struct ThisPc {
     /// Remembers this PC's own microphone while the one of a viewer is on.
     own_microphone: PathBuf,
     arrived: Notice,
+    shares: Box<dyn Fn() -> bool + Send + Sync>,
 }
 
 impl ThisPc {
-    /// `data` is a folder of NodeDesk. `downloads` says where the next file goes, and `arrived` tells the person at
-    /// this PC about files. The program must call [`only_waits`] first of all.
+    /// `data` is a folder of NodeDesk. `downloads` says where the next file goes, `shares` whether viewers have the
+    /// same clipboard as this PC, and `arrived` tells the person at this PC about files. The program must call
+    /// [`only_waits`] first of all.
     pub fn new(
         data: &Path,
         downloads: impl Fn() -> PathBuf + Send + Sync + 'static,
+        shares: impl Fn() -> bool + Send + Sync + 'static,
         arrived: impl Fn(&str, &[String]) + Send + Sync + 'static,
     ) -> Self {
         let awake = nodedesk_controls::awake::Awake::new();
         let own_microphone = data.join("microphone");
-        let this = Self { awake, downloads: Box::new(downloads), own_microphone, arrived: Box::new(arrived) };
+        let (downloads, shares, arrived) = (Box::new(downloads), Box::new(shares), Box::new(arrived));
+        let this = Self { awake, downloads, own_microphone, arrived, shares };
         this.mend();
         this
     }
@@ -161,6 +177,7 @@ impl Desk for ThisPc {
             fields: None,
             waiting: None,
             copied: None,
+            picture: None,
         })
     }
 
@@ -191,6 +208,10 @@ impl Desk for ThisPc {
 
     fn save(&self, name: &str, size: u64) -> std::io::Result<Box<dyn Target>> {
         Ok(Box::new(Landing::begin(&(self.downloads)(), name, size)?))
+    }
+
+    fn shares(&self) -> bool {
+        (self.shares)()
     }
 
     fn arrived(&self, device: &str, names: &[String]) {
@@ -248,6 +269,7 @@ struct PcHands {
     /// Text that did not get onto the clipboard, because another program was using it, and since when it waits.
     waiting: Option<(String, Instant)>,
     copied: Option<Vec<PathBuf>>,
+    picture: Option<Vec<u8>>,
 }
 
 impl Hands for PcHands {
@@ -314,11 +336,12 @@ impl Hands for PcHands {
         if let Some(copied) = self.clipboard.changed() {
             // What is newer counts, but not what was just being copied and so was in the way.
             self.waiting.take_if(|(_, since)| since.elapsed() > Duration::from_secs(1));
-            self.copied = Some(vec![]);
+            (self.copied, self.picture) = (Some(vec![]), None);
             match copied {
                 // Half of a long text would look like all of it.
                 Copied::Text(text) if text.len() <= MAX_CLIPBOARD => news.push(ToViewer::Clipboard { text }),
                 Copied::Files(paths) => self.copied = Some(paths),
+                Copied::Picture(png) => self.picture = Some(png),
                 Copied::Text(_) | Copied::Other => {}
             }
         }
@@ -327,6 +350,15 @@ impl Hands for PcHands {
 
     fn copied(&mut self) -> Option<Vec<PathBuf>> {
         self.copied.take()
+    }
+
+    fn picture(&mut self) -> Option<Vec<u8>> {
+        self.picture.take()
+    }
+
+    fn paste_picture(&mut self, png: Vec<u8>, done: Box<dyn FnOnce(bool) + Send>) {
+        self.waiting = None;
+        self.clipboard.set_picture(png, done);
     }
 
     fn lines(&mut self) -> Vec<&'static str> {

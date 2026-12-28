@@ -213,6 +213,7 @@ private fun everyday(model: Model, text: Texts, hears: (Hears) -> Unit, allow: (
         R.string.set_keyboard to {
             switch(text(R.string.set_opens), text(R.string.set_opens_text), choices.opens, model::opens)
             link(text(R.string.set_extras), text(R.string.set_extras_text)) { turn(Behind.Extras) }
+            switch(text(R.string.set_clipboard), text(R.string.set_clipboard_text), choices.clipboard, model::shares)
         },
         R.string.set_picture to {
             choice(text(R.string.quality), all = Quality.entries.map { Choice(it, text(it.title), text(it.about)) }, chosen = choices.quality, choose = model::quality)

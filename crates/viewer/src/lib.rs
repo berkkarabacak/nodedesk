@@ -15,12 +15,12 @@ pub use overview::{Here, Other, Overview};
 pub use voice::Voice;
 
 use nodedesk_account::Account;
-use nodedesk_link::{ConnectError, Link, Reader, Session, Writer};
+use nodedesk_link::{copied, ConnectError, Link, Reader, Session, Writer};
 use files::{Batch, Files};
 use nodedesk_wire::files::{clean, Source, Target};
 use nodedesk_wire::{
-    frame, parse, Button, End, FileInfo, Input, Pace, Picture, Quality, SoundFormat, SoundPacket, ToHost,
-    ToViewer, FILES, MAX_FILES, PICTURES, SOUND, VERSION,
+    frame, parse, Button, End, FileInfo, Input, News, Pace, Picture, Quality, SoundFormat, SoundPacket, ToHost,
+    ToViewer, COPIED, FILES, FIRST_COPIED, MAX_FILES, PICTURES, SOUND, VERSION,
 };
 use overview::Watch;
 use serde::Serialize;
@@ -61,6 +61,14 @@ pub trait Stage: Send + Sync + 'static {
     fn sound(&self, packet: SoundPacket);
     /// A place for a file from the PC, in the Downloads folder. The name comes from there. May take a while.
     fn save(&self, name: &str, size: u64) -> std::io::Result<Box<dyn Target>>;
+    /// Whether a picture that was copied on the PC may come here now. Asked before each of them.
+    fn takes_copied(&self) -> bool {
+        false
+    }
+    /// Somebody copied this picture on the PC, as PNG. Returns whether it can be pasted here now. May take a while.
+    fn copied(&self, _png: Vec<u8>) -> bool {
+        false
+    }
 }
 
 /// What the screen of this viewer can use.
@@ -110,6 +118,9 @@ pub enum Event {
     Message { message: ToViewer },
     /// Several times a second while files move.
     Files(Progress),
+    /// Whether the last picture of [`Viewer::copied`] can be pasted on the PC now. Nothing is said about one that
+    /// something newer took the place of.
+    Copied { there: bool },
     /// Once a second while connected. `ms` is the time to the PC and back.
     Stats { fps: u32, ms: u32, direct: bool, kbps: u32 },
 }
@@ -120,6 +131,7 @@ enum Order {
     Save(u32),
     Stop(Job),
     Speak(voice::Words),
+    Copied(Option<Arc<[u8]>>),
     Leave,
 }
 
@@ -262,6 +274,12 @@ impl Viewer {
         self.order(Order::Stop(job));
     }
 
+    /// Somebody copied this picture here, as PNG. It goes onto the clipboard of the PC, and [`Event::Copied`] says
+    /// when it is there. `None` if something else was copied: a picture that is still on its way does not arrive then.
+    pub fn copied(&self, png: Option<Arc<[u8]>>) {
+        self.order(Order::Copied(png));
+    }
+
     /// Turns the microphone on, with so many samples per second. A new connection begins without one.
     pub fn speak(&self, rate: u32) -> Voice {
         let (voice, words) = voice::pair(rate);
@@ -371,6 +389,7 @@ impl Wish {
             quality: self.quality,
             display: self.display,
             paused: self.paused,
+            copied: true,
         }
     }
 
@@ -480,7 +499,8 @@ impl Run {
                         // It tells the person that there is no connection.
                         Batch::new(&self.viewer, Job::Send).add(files.iter().map(|file| (file.name.as_str(), file.size)));
                     }
-                    Some(Order::Save(_) | Order::Stop(_) | Order::Speak(_)) => {}
+                    Some(Order::Copied(Some(_))) => self.viewer.tell(Event::Copied { there: false }),
+                    Some(Order::Save(_) | Order::Stop(_) | Order::Speak(_) | Order::Copied(None)) => {}
                     Some(Order::Leave) | None => return None,
                 },
             }
@@ -515,7 +535,7 @@ impl Run {
             Some(Ok(Err(_))) => return ended(&session).await,
             Some(Err(_)) => None,
         };
-        let Some(message @ ToViewer::Welcome { files: with_files, microphone, .. }) = welcome else {
+        let Some(message @ ToViewer::Welcome { files: with_files, microphone, copied, .. }) = welcome else {
             session.end(End::Closed);
             return Outcome::Again(Why::Unreachable);
         };
@@ -532,9 +552,11 @@ impl Run {
         }
         let (say, said) = mpsc::unbounded_channel();
         let (coming, streams) = mpsc::unbounded_channel();
-        let _media = Helper(tokio::spawn(media(self.viewer.clone(), session.clone(), coming)));
+        let (arriving, pictures) = mpsc::unbounded_channel();
+        let _media = Helper(tokio::spawn(media(self.viewer.clone(), session.clone(), coming, arriving)));
         let files = with_files.then(|| Files::start(&self.viewer, &session, say.clone(), streams));
-        self.talk(&session, &mut out, &mut inn, files, said, microphone).await
+        let copies = copied.then(|| Copies::start(&self.viewer, &session, say, pictures));
+        self.talk(&session, &mut out, &mut inn, (files, copies), said, microphone).await
     }
 
     async fn talk(
@@ -542,7 +564,7 @@ impl Run {
         session: &Session,
         out: &mut Writer,
         inn: &mut Reader,
-        files: Option<Files>,
+        (files, copies): (Option<Files>, Option<Copies>),
         mut said: mpsc::UnboundedReceiver<ToHost>,
         microphone: bool,
     ) -> Outcome {
@@ -590,6 +612,11 @@ impl Run {
                             files.order(job, files::Order::Stop);
                         }
                     }
+                    Some(Order::Copied(picture)) => match &copies {
+                        Some(copies) => drop(copies.pictures.send(picture)),
+                        None if picture.is_some() => self.viewer.tell(Event::Copied { there: false }),
+                        None => {}
+                    },
                     Some(Order::Speak(words)) => {
                         // The one before ends first.
                         drop(speaking.take());
@@ -610,6 +637,11 @@ impl Run {
                 record = inn.next() => match record {
                     Ok(record) => match parse::<ToViewer>(&record) {
                         Some(ToViewer::Alive | ToViewer::Unknown) | None => {}
+                        Some(ToViewer::File { id, news }) if id >= FIRST_COPIED => {
+                            if let Some(copies) = &copies {
+                                copies.news.send((id, news)).ok();
+                            }
+                        }
                         Some(ToViewer::File { id, news }) => {
                             if let Some(files) = &files {
                                 files.news(id, news);
@@ -707,12 +739,38 @@ fn outcome(reason: Option<End>) -> Outcome {
     }
 }
 
+/// Copied pictures in both directions.
+struct Copies {
+    pictures: mpsc::UnboundedSender<Option<Arc<[u8]>>>,
+    news: mpsc::UnboundedSender<(u32, News)>,
+    _helpers: [Helper; 2],
+}
+
+impl Copies {
+    /// `say` leads to the PC, and `streams` brings the pictures that were copied there.
+    fn start(viewer: &Viewer, session: &Session, say: mpsc::UnboundedSender<ToHost>, streams: mpsc::UnboundedReceiver<Reader>) -> Self {
+        let ((pictures, waiting), (news, heard)) = (mpsc::unbounded_channel(), mpsc::unbounded_channel());
+        let there = { let viewer = viewer.clone(); move |there| viewer.tell(Event::Copied { there }) };
+        let tell = move |id, news| drop(say.send(ToHost::File { id, news }));
+        let (stage, asked) = (viewer.0.stage.clone(), viewer.0.stage.clone());
+        let put = move |png| {
+            let stage = stage.clone();
+            async move { tokio::task::spawn_blocking(move || stage.copied(png)).await.unwrap_or(false) }
+        };
+        let helpers = [
+            Helper(tokio::spawn(copied::send(session.clone(), waiting, heard, there))),
+            Helper(tokio::spawn(copied::receive(streams, move || asked.takes_copied(), tell, put))),
+        ];
+        Self { pictures, news, _helpers: helpers }
+    }
+}
+
 /// Passes on pictures, sound and files until the connection ends.
-async fn media(viewer: Viewer, session: Session, files: mpsc::UnboundedSender<Reader>) {
+async fn media(viewer: Viewer, session: Session, files: mpsc::UnboundedSender<Reader>, copied: mpsc::UnboundedSender<Reader>) {
     let mut readers: Vec<Helper> = vec![];
     while let Ok((kind, reader)) = session.next_stream().await {
-        if kind == FILES {
-            files.send(reader).ok();
+        if let Some(to) = match kind { FILES => Some(&files), COPIED => Some(&copied), _ => None } {
+            to.send(reader).ok();
             continue;
         }
         readers.retain(|r| !r.0.is_finished());
@@ -784,6 +842,7 @@ mod tests {
             Event::Link { state: State::Ended, why: Some(Why::Off) },
             Event::Message { message: ToViewer::Picture { width: 1, height: 1 } },
             Event::Files(progress),
+            Event::Copied { there: true },
             Event::Stats { fps: 1, ms: 1, direct: true, kbps: 1 },
         ];
         for event in events {

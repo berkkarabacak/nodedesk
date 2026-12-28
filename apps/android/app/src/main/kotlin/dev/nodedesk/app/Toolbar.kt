@@ -272,7 +272,7 @@ private fun ToolButton(hands: Hands, tool: Knob, face: Face, rests: Long = 0) {
         Tool.Helper -> Press(face, tool.symbol, R.string.helper) { hands.helper() }
         Tool.Paste -> {
             val context = LocalContext.current
-            Press(face, tool.symbol, tool.title) { model.notice = paste(context, model, view) }
+            Press(face, tool.symbol, tool.title) { paste(context, model, view) }
         }
         Tool.Files -> Press(face, tool.symbol, tool.title) { hands.files() }
         Tool.Fill -> Press(
@@ -586,7 +586,7 @@ private fun Main(hands: Hands, turn: (Part) -> Unit) {
         add {
             Line(R.drawable.ic_paste, R.string.paste, it) {
                 hands.menu(false)
-                model.notice = paste(context, model, view)
+                paste(context, model, view)
             }
         }
         if (remote.files) add { Line(R.drawable.ic_files, R.string.files, it) { hands.files() } }

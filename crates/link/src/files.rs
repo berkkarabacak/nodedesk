@@ -5,7 +5,7 @@
 use crate::session::{Gone, Reader, Session, Writer};
 use nodedesk_wire::files::{Source, Target};
 use nodedesk_wire::window::Window;
-use nodedesk_wire::{frame, FileHead, News, Trouble, FILES};
+use nodedesk_wire::{frame, FileHead, News, Trouble};
 use std::io::Read;
 use std::time::Duration;
 use tokio::sync::mpsc::{channel, Sender, UnboundedReceiver};
@@ -18,10 +18,11 @@ const ANSWER: Duration = Duration::from_millis(10);
 const LAST_WORD: Duration = Duration::from_secs(3);
 const PIECE: usize = 128 << 10;
 
-/// Sends a file and waits until the other side has all of it. `news` brings what the other side says about it, and
-/// `moved` hears how much has arrived. Dropping this breaks the file off.
+/// Sends a file and waits until the other side has all of it. `kind` is the first byte of its stream. `news` brings what
+/// the other side says about it, and `moved` hears how much has arrived. Dropping this breaks the file off.
 pub async fn give(
     session: &Session,
+    kind: u8,
     id: u32,
     source: Source,
     news: &mut UnboundedReceiver<News>,
@@ -32,7 +33,7 @@ pub async fn give(
     spawn_blocking(move || read(open, size, &pieces));
     // One that cannot be opened is not announced.
     let mut piece = inbox.recv().await.ok_or(Trouble::Failed)??;
-    let mut out = Outgoing { stream: session.open(FILES).await.map_err(|_| Trouble::Lost)?, whole: false };
+    let mut out = Outgoing { stream: session.open(kind).await.map_err(|_| Trouble::Lost)?, whole: false };
     out.stream.send(&frame(&FileHead { id, name, size })).await.map_err(|_| Trouble::Lost)?;
     let (begun, mut window) = (Instant::now(), Window::new());
     let (mut from, mut left) = (0, size);
@@ -95,7 +96,7 @@ impl Drop for Outgoing {
 type Piece = Result<Vec<u8>, Trouble>;
 
 /// Reads exactly `size` bytes. The first piece is empty and says that the file could be opened.
-fn read(open: impl FnOnce() -> std::io::Result<std::fs::File>, size: u64, pieces: &Sender<Piece>) {
+fn read(open: impl FnOnce() -> std::io::Result<Box<dyn Read + Send>>, size: u64, pieces: &Sender<Piece>) {
     let result = (|| {
         let mut file = open()?;
         let mut left = size;

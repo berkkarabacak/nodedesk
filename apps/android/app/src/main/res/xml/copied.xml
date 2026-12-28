@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pictures of the PC that are on the clipboard. An app gets the one that the person pastes there. -->
+<paths>
+    <cache-path name="copied" path="copied/" />
+</paths>

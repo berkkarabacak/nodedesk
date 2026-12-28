@@ -1,6 +1,7 @@
 //! Everything that works only on a phone: the methods of
 //! `dev.nodedesk.app.Core`, the decoders, the loudspeaker and the microphone.
 
+mod board;
 mod codec;
 mod mic;
 mod picture;
@@ -13,8 +14,9 @@ use crate::app::{hold, App, Outside};
 use crate::events;
 use crate::log::say;
 use crate::video::{self, Tell};
+use board::Board;
 use codec::Window;
-use jni::objects::{Global, JIntArray, JLongArray, JObject, JObjectArray, JString, JValue};
+use jni::objects::{Global, JByteArray, JIntArray, JLongArray, JObject, JObjectArray, JString, JValue};
 use jni::sys::jint;
 use jni::{jni_sig, jni_str, Env, EnvUnowned, JavaVM, Outcome};
 use nodedesk_account::Google;
@@ -29,7 +31,7 @@ use std::fs::File;
 use std::io::ErrorKind;
 use std::os::fd::FromRawFd;
 use std::path::PathBuf;
-use std::sync::atomic::Ordering::Relaxed;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::mpsc::{channel, sync_channel, Receiver, Sender};
 use std::sync::{Arc, LazyLock, Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -48,6 +50,9 @@ type Listener = Global<JObject<'static>>;
 static APP: OnceLock<&'static App> = OnceLock::new();
 static VIEWER: OnceLock<Viewer> = OnceLock::new();
 static SHELF: OnceLock<Shelf> = OnceLock::new();
+static BOARD: OnceLock<Board> = OnceLock::new();
+/// Pictures that are copied on the PC may come to the clipboard of the phone.
+static SHARES: AtomicBool = AtomicBool::new(false);
 static EVENTS: OnceLock<Sender<events::Order<Listener>>> = OnceLock::new();
 
 static VIDEO: LazyLock<Sender<video::Order<Window>>> =
@@ -128,6 +133,14 @@ impl Stage for Phone {
     fn save(&self, name: &str, size: u64) -> std::io::Result<Box<dyn Target>> {
         SHELF.get().ok_or(ErrorKind::Unsupported)?.save(&clean(name), size)
     }
+
+    fn takes_copied(&self) -> bool {
+        SHARES.load(Relaxed)
+    }
+
+    fn copied(&self, png: Vec<u8>) -> bool {
+        BOARD.get().is_some_and(|board| board.put(&png))
+    }
 }
 
 /// Does what the app asks for. Whatever goes wrong, the app never gets an exception.
@@ -196,6 +209,7 @@ extern "system" fn Java_dev_nodedesk_app_Core_start<'l>(
     machine: JString<'l>,
     tokens: JObject<'l>,
     shelf: JObject<'l>,
+    board: JObject<'l>,
     google: JString<'l>,
 ) {
     static INTRODUCED: Mutex<bool> = Mutex::new(false);
@@ -214,6 +228,7 @@ extern "system" fn Java_dev_nodedesk_app_Core_start<'l>(
             stage: Arc::new(Phone),
         };
         SHELF.set(Shelf::new(env, &shelf)?).ok();
+        BOARD.set(Board::new(env, &board)?).ok();
         events(env)?;
         if !*introduced {
             introduce(env, &context)?;
@@ -386,7 +401,7 @@ extern "system" fn Java_dev_nodedesk_app_Core_sendFiles<'l>(
         let sources = opened(env, &names, &sizes, &files)?.into_iter().map(|(name, size, file)| {
             let open = move || {
                 // It has to be what was announced.
-                if file.metadata()?.len() == size { Ok(file) } else { Err(ErrorKind::InvalidData.into()) }
+                if file.metadata()?.len() == size { Ok(Box::new(file) as _) } else { Err(ErrorKind::InvalidData.into()) }
             };
             Source { name, size, open: Box::new(open) }
         });
@@ -494,6 +509,21 @@ extern "system" fn Java_dev_nodedesk_app_Core_microphone<'l>(env: EnvUnowned<'l>
 #[no_mangle]
 extern "system" fn Java_dev_nodedesk_app_Core_metered<'l>(_: EnvUnowned<'l>, _: JObject<'l>, on: u8) {
     mic::METERED.store(on != 0, Relaxed);
+}
+
+/// `on` is a truth value, see `look`. It counts for every connection until it is said again.
+#[no_mangle]
+extern "system" fn Java_dev_nodedesk_app_Core_share<'l>(_: EnvUnowned<'l>, _: JObject<'l>, on: u8) {
+    SHARES.store(on != 0, Relaxed);
+}
+
+/// `png` is null if something else was copied. A picture that is still on its way does not arrive then.
+#[no_mangle]
+extern "system" fn Java_dev_nodedesk_app_Core_copied<'l>(env: EnvUnowned<'l>, _: JObject<'l>, png: JByteArray<'l>) {
+    with_app(env, |app, env| {
+        app.copied(if png.is_null() { None } else { Some(env.convert_byte_array(&png)?.into()) });
+        Ok(())
+    });
 }
 
 /// `address` and `key` are null in every published copy.

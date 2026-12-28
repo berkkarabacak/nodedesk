@@ -106,6 +106,19 @@ settings() {
   sees "Fingers"
 }
 
+# Something in the menu of the round button. It closes by itself, and on a slow machine that can be before the tap.
+menu() {
+  for _ in 1 2 3 4 5 6; do
+    look
+    if place "$1" > /dev/null; then
+      adb shell input tap $(place "$1")
+      return
+    fi
+    tap "Open the toolbar"
+  done
+  fail "\"$1\" is not in the menu"
+}
+
 # Android's own page for choosing files. It opens where somebody was last, so the file may be somewhere else.
 chooses() {
   local end=$((SECONDS + 60))
@@ -364,6 +377,34 @@ sees_not "Toolbar and shortcuts"
 [ -z "$(pressed)" ] || fail "making a shortcut pressed keys on the PC"
 tap "Ctrl + Alt + F13"
 gets_keys "+17 +18 +124 -124 -18 -17"
+
+step "A picture that is copied on the PC gets to the phone, and from there back to the PC, where it is pasted"
+order copy '640 480'
+hears 'a picture on the phone: true'
+sees "Copied on the PC. You can paste it on this phone."
+menu "Paste"
+hears 'copied 640 x 480'
+gets_keys "+17 +86 -86 -17"
+
+step "Nothing goes over while the shared clipboard is turned off"
+settings
+finds "Share the clipboard"
+tap "Share the clipboard"
+hears 'share false'
+key KEYCODE_BACK
+sees "Screen of Office"
+order copy '32 32'
+hears 'a picture on the phone: false'
+menu "Paste"
+sees "The shared clipboard is turned off on this phone."
+[ "$(count 'copied ')" = 0 ] || fail "the picture went to the PC"
+[ -z "$(pressed)" ] || fail "the PC got the keys \"$(pressed)\""
+settings
+finds "Share the clipboard"
+tap "Share the clipboard"
+hears 'share true'
+key KEYCODE_BACK
+sees "Screen of Office"
 
 step "Go to the background and back"
 key KEYCODE_HOME

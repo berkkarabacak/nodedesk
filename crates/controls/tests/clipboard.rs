@@ -9,7 +9,7 @@ use std::sync::mpsc::channel;
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 use windows::core::{w, HSTRING, PWSTR};
-use windows::Win32::Foundation::HANDLE;
+use windows::Win32::Foundation::{HANDLE, HWND};
 use windows::Win32::System::DataExchange::*;
 use windows::Win32::System::Memory::*;
 use windows::Win32::System::StationsAndDesktops::*;
@@ -18,6 +18,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 const TEXT: u32 = 13;
 const PATHS: u32 = 15;
+const BITMAP: u32 = 8;
 const ALL: u32 = 0x000f_ffff;
 
 fn name(object: HANDLE) -> String {
@@ -62,6 +63,15 @@ fn apart(test: &str, check: impl FnOnce()) {
     }
 }
 
+/// Another program may be using it for a moment. While Windows is locked, nobody can open it at all.
+unsafe fn open(window: Option<HWND>) {
+    let begun = Instant::now();
+    while OpenClipboard(window).is_err() {
+        assert!(begun.elapsed() < Duration::from_secs(20), "the clipboard stays closed. Is this PC locked?");
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
 /// Another program that copies something: names of formats with their bytes. `None` promises the bytes for later.
 fn copy(formats: &[(&str, Option<Vec<u8>>)]) {
     unsafe {
@@ -80,14 +90,13 @@ fn copy(formats: &[(&str, Option<Vec<u8>>)]) {
             None,
         )
         .unwrap();
-        while OpenClipboard(Some(window)).is_err() {
-            std::thread::sleep(Duration::from_millis(1));
-        }
+        open(Some(window));
         EmptyClipboard().unwrap();
         for (name, bytes) in formats {
             let format = match *name {
                 "" => TEXT,
                 "files" => PATHS,
+                "bitmap" => BITMAP,
                 name => RegisterClipboardFormatW(&HSTRING::from(name)),
             };
             let block = bytes.as_ref().map(|bytes| {
@@ -111,14 +120,47 @@ fn text(text: &str) -> Option<Vec<u8>> {
 
 fn paste() -> Option<String> {
     unsafe {
-        while OpenClipboard(None).is_err() {
-            std::thread::sleep(Duration::from_millis(1));
-        }
+        open(None);
         let block = GetClipboardData(TEXT).ok().map(|block| windows::Win32::Foundation::HGLOBAL(block.0));
         let text = block.map(|block| windows::core::PCWSTR(GlobalLock(block).cast()).to_string().unwrap());
         CloseClipboard().unwrap();
         text
     }
+}
+
+/// The bytes that another program gets.
+fn paste_as(name: &str) -> Option<Vec<u8>> {
+    unsafe {
+        let format = if name == "bitmap" { BITMAP } else { RegisterClipboardFormatW(&HSTRING::from(name)) };
+        open(None);
+        let block = GetClipboardData(format).ok().map(|block| windows::Win32::Foundation::HGLOBAL(block.0));
+        let bytes = block.map(|block| std::slice::from_raw_parts(GlobalLock(block).cast::<u8>(), GlobalSize(block)).to_vec());
+        CloseClipboard().unwrap();
+        bytes
+    }
+}
+
+/// Two pixels as Windows keeps them, red and blue.
+fn red_blue() -> Vec<u8> {
+    let head = [40u32, 2, 1, 24 << 16 | 1, 0, 8, 0, 0, 0, 0].iter().flat_map(|number| number.to_le_bytes());
+    head.chain([0, 0, 255, 255, 0, 0, 0, 0]).collect()
+}
+
+/// The picture that the watch reports next.
+fn picture(watch: &mut Watch) -> Vec<u8> {
+    match change(watch, 5000) {
+        Some(Copied::Picture(png)) => png,
+        other => panic!("{other:?}"),
+    }
+}
+
+/// Puts a picture there and waits for the answer.
+fn show(watch: &mut Watch, png: &[u8]) -> bool {
+    let (tell, told) = channel();
+    let begun = Instant::now();
+    watch.set_picture(png.into(), move |there| tell.send(there).unwrap());
+    assert!(begun.elapsed() < Duration::from_millis(100), "it did not return at once");
+    told.recv_timeout(Duration::from_secs(10)).unwrap()
 }
 
 /// Puts text there. On a busy PC it may arrive after `set` stopped waiting for it.
@@ -184,6 +226,9 @@ fn copied_text_is_noticed_once() {
         assert_eq!(news(&mut watch, 200), None);
         copy(&[("", text("again"))]);
         assert_eq!(news(&mut watch, 5000).as_deref(), Some("again"));
+        copy(&[("", text("while it is turned off"))]);
+        watch.skip();
+        assert_eq!(news(&mut watch, 200), None);
     });
 }
 
@@ -201,6 +246,53 @@ fn copied_files_are_noticed_unless_they_are_private() {
         assert_eq!(change(&mut watch, 5000), Some(Copied::Other));
         copy(&[("", text("text"))]);
         assert_eq!(change(&mut watch, 5000), Some(Copied::Text("text".into())));
+    });
+}
+
+#[test]
+fn a_copied_picture_goes_out_and_comes_in() {
+    apart("a_copied_picture_goes_out_and_comes_in", || {
+        let mut watch = Watch::new();
+        // A program that only knows the oldest way.
+        copy(&[("bitmap", Some(red_blue()))]);
+        let png = picture(&mut watch);
+        assert!(png.starts_with(b"\x89PNG"));
+        // Text counts more than a picture of it.
+        copy(&[("bitmap", Some(red_blue())), ("", text("red, blue"))]);
+        assert_eq!(change(&mut watch, 5000), Some(Copied::Text("red, blue".into())));
+        // On the other PC.
+        assert!(show(&mut watch, &png));
+        assert!(paste_as("bitmap").unwrap().starts_with(&red_blue()));
+        let again = paste_as("PNG").unwrap();
+        assert_eq!(paste(), None, "the text from before is gone");
+        assert_eq!(change(&mut watch, 5000), Some(Copied::Other), "it does not go back");
+        copy(&[("PNG", Some(again)), ("bitmap", Some(vec![1, 2, 3]))]);
+        assert_eq!(picture(&mut watch), png);
+        for damaged in [&[][..], &png[..png.len() - 1], b"\x89PNG\r\n\x1a\n"] {
+            assert!(!show(&mut watch, damaged));
+        }
+        assert!(paste_as("PNG").is_some(), "what was there before stays");
+        copy(&[("Clipboard Viewer Ignore", Some(vec![1])), ("bitmap", Some(red_blue()))]);
+        assert_eq!(change(&mut watch, 5000), Some(Copied::Other));
+    });
+}
+
+#[test]
+fn a_picture_does_not_take_the_place_of_newer_text() {
+    apart("a_picture_does_not_take_the_place_of_newer_text", || {
+        let mut watch = Watch::new();
+        copy(&[("bitmap", Some(red_blue()))]);
+        let png = picture(&mut watch);
+        let (tell, told) = channel();
+        // While somebody else uses the clipboard, both wait.
+        unsafe { OpenClipboard(None) }.unwrap();
+        watch.set_picture(png, move |there| tell.send(there).unwrap());
+        let writer = std::thread::spawn(move || (watch.set("newer").is_ok(), watch));
+        std::thread::sleep(Duration::from_millis(100));
+        unsafe { CloseClipboard() }.unwrap();
+        assert!(!told.recv_timeout(Duration::from_secs(5)).unwrap());
+        writer.join().unwrap();
+        assert_eq!(paste().as_deref(), Some("newer"));
     });
 }
 

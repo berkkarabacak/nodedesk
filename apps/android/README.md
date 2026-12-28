@@ -70,6 +70,7 @@ send event '{"e":"message","message":{"t":"helper","state":"off"}}'             
 send event '{"e":"message","message":{"t":"files","offer":1,"files":[{"name":"report.pdf","size":2100000}]}}'
 send event '{"e":"link","state":"reconnecting"}'                             # the connection is lost. connected brings it back
 send event '{"e":"message","message":{"t":"microphone","on":false}}'          # the microphone does not work. The app tries once more
+send copy '640 480'     # somebody copies a picture of this size on the PC
 send newer ok           # what there is about newer versions, or how loading one ends, see below
 send person ben@example.com                                                  # who signs in with -Pgoogle next time
 ```
@@ -118,6 +119,7 @@ send type "h i +SHIFT_LEFT -SHIFT_LEFT a l +SHIFT_LEFT DPAD_LEFT -SHIFT_LEFT"   
 | `NodeDesk`, `Networks`, `MainActivity` | Start the engine, follow the network, leave after ten minutes in the background |
 | `Core`, `Wire` | The other half: its methods, its events and the messages to the PC |
 | `Files` | Opens files that the person chose, and puts others into Downloads |
+| `Pictures` | Copied pictures: reads one for the PC, and keeps the newest one from there so that other apps can paste it |
 | `Post` | Files that go to a PC without its screen: the bars about those on their way, and the list of those that were sent |
 | `Updates`, `Installer`, `NewsPage` | Newer versions of this app: the rules, the part that needs Android, and the card and the page about them |
 | `SignIn`, `Google` | Signing in. `Google` exists twice, `src/google` is the real one |

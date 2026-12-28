@@ -23,7 +23,7 @@ While a device is connected, the PC shows a notification and a different icon ne
 
 Everything that you can do at the PC with your own account: open programs, read and change files, type. It cannot see or use the Windows lock screen, the sign-in screen or permission questions. It sees programs that run as administrator but cannot use them, because NodeDesk itself runs without administrator rights. Everything next to them stays usable. [You can change that](#programs-that-run-as-administrator). If the [AI helper](#the-ai-helper) is turned on there, a device can also let an AI do all this.
 
-Plain text on the clipboard goes both ways while a device is connected. Text that a password manager marks as private is left out. Pictures on the clipboard stay where they are.
+Plain text and pictures on the clipboard go both ways while a device is connected, so that you can copy on one and paste on the other. What a password manager marks as private is left out, and so is what was there before the connection. A phone sends what is on its clipboard only when you tap **Paste**. A picture that comes to a PC is unpacked and packed again by NodeDesk before any other program sees it. **Share the clipboard** in the settings turns all this off, on each device for itself: what is copied there stays there, and nothing gets onto its clipboard from outside. A PC then does not offer copied files either.
 
 A phone can open its keyboard by itself when you tap a field for text on the PC. For that the PC tells it that the tap went into such a field and where the field is. It never sends what the field is called or what is written in it, does not even ask programs for that, and writes nothing about it to the log. If this is turned off on the phone, the PC asks nothing.
 

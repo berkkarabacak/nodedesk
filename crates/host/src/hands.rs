@@ -22,6 +22,8 @@ pub enum Touch {
     Help(Input),
     Display(u32),
     Paste(String),
+    /// A picture that was copied at the viewer, as PNG. The answer says whether it can be pasted now.
+    Picture(Vec<u8>, oneshot::Sender<bool>),
     /// Whether [`Touch::Clicked`] is going to come.
     Fields(bool),
     /// The input just before was a click of the person, at this time of their viewer. They want to hear if it went
@@ -52,13 +54,14 @@ pub fn hands(
     say: UnboundedSender<ToViewer>,
     log: &Log,
     delay: &Delay,
-    copied: impl Fn(Vec<PathBuf>),
+    copied: impl Fn(Vec<PathBuf>, Option<Vec<u8>>),
     over: impl Fn() -> bool,
 ) {
     let mut hands = desk.hands(display);
     let mut looked = Instant::now();
     let mut waiting = VecDeque::new();
     let mut came = None;
+    let mut shared = true;
     while !over() {
         waiting.extend(touches.try_iter());
         let next = match waiting.pop_front() {
@@ -73,7 +76,11 @@ pub fn hands(
             Ok(Touch::Input(input) | Touch::Help(input)) => hands.apply(&input),
             Ok(Touch::Came(at)) => came = Some(at),
             Ok(Touch::Display(id)) => hands.show(id),
-            Ok(Touch::Paste(text)) => hands.paste(&text),
+            Ok(Touch::Paste(text)) if desk.shares() => hands.paste(&text),
+            Ok(Touch::Picture(png, done)) if desk.shares() => {
+                hands.paste_picture(png, Box::new(|there| _ = done.send(there)));
+            }
+            Ok(Touch::Paste(_) | Touch::Picture(..)) => {}
             Ok(Touch::Fields(on)) => hands.fields(on),
             Ok(Touch::Clicked(at)) => hands.clicked(at),
             Ok(Touch::Done(done)) => drop(done.send(())),
@@ -85,11 +92,22 @@ pub fn hands(
         }
         if looked.elapsed() >= Duration::from_millis(10) {
             looked = Instant::now();
+            let shares = desk.shares();
+            if shares != std::mem::replace(&mut shared, shares) {
+                say.send(ToViewer::Share { on: shares }).ok();
+                // Takes back what was offered before.
+                copied(vec![], None);
+            }
             for news in hands.look() {
-                say.send(news).ok();
+                if shares || !matches!(news, ToViewer::Clipboard { .. }) {
+                    say.send(news).ok();
+                }
             }
             if let Some(paths) = hands.copied() {
-                copied(paths);
+                let picture = hands.picture();
+                if shares {
+                    copied(paths, picture);
+                }
             }
             for line in hands.lines() {
                 log.say(line);

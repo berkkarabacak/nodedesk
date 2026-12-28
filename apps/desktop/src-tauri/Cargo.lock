@@ -2964,6 +2964,7 @@ dependencies = [
  "data-encoding",
  "nodedesk-admin",
  "nodedesk-wire",
+ "png",
  "windows",
  "windows-core",
 ]

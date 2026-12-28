@@ -122,6 +122,8 @@ export type ToViewer =
   /** It never comes from a PC that has no helper, because its NodeDesk is older. */
   | { t: 'helper'; state: HelperState }
   | ({ t: 'helperLine' } & HelperLine)
+  /** Whether the other PC shares its clipboard. It says so at the beginning only if it does not. */
+  | { t: 'share'; on: boolean }
 
 export type Why =
   | 'closed' | 'unreachable' | 'noInternet' | 'removed' | 'oldVersion' | 'off' | 'replaced' | 'endedThere'
@@ -215,6 +217,8 @@ export type Choices = {
   keys: boolean
   /** Fingers on this screen move the pointer. Otherwise they press what is under them. */
   touchpad: boolean
+  /** What is copied here can be pasted on the other device, and the other way round. */
+  clipboard: boolean
   /** Picture and sound of each PC for which somebody chose something, by its id. */
   pcs: Record<string, { quality: Quality; sound: boolean }>
 }

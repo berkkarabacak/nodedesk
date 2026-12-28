@@ -67,7 +67,7 @@ Whoever gets into the Google account of the person can add a device and control 
 - **Several viewers on one PC.** Up to eight, and none of them notices the others. Each has its own pictures, screen, quality, sound and keys that are held. All move the one pointer of Windows, so the last one to move it wins.
   - The ninth one takes the place of the one that is there for the longest time, which hears `replaced`. One that only comes back by itself hears that instead of taking a place. The same device a second time also takes the place of its older connection.
   - **One microphone.** The programs hear the device that turned its microphone on last. The one before hears `microphone` with `on: false`. A phone tries again by itself after that, so for 15 seconds it does not get the microphone back from another device.
-  - The helper talks to the device that spoke to it last. Text that one device brings into the clipboard is not passed on to the others.
+  - The helper talks to the device that spoke to it last. Text and pictures that one device brings into the clipboard are not passed on to the others.
   - All go through the same door to the program with more rights, because that lets in only one.
 - **Asking whether a PC is there.** `nodedesk/here/1`. The viewer connects, sends nothing and waits for the end of the connection. The reason is the answer: `closed` means that the PC can be controlled now, `off` that connections are turned off, `removed` that the PC does not know this device. No answer within six seconds means that the PC is not there. Viewers ask only while the list can be seen, every 30 seconds. A PC that is suddenly silent is asked once more at once, because perhaps only the way there was slow to open.
   - An answer also carries the text `answer`. A connection that merely breaks off ends with the code of `closed` too, and must not count as an answer.
@@ -208,6 +208,21 @@ Files get a connection of their own, `nodedesk/files/1`. It needs no open screen
 
 **The log** has numbers and words like `off` for files, never a name, a path, the id of a device, the number of a batch or the text of an error of Windows.
 
+## The shared clipboard
+
+What is copied on one side can be pasted on the other one while a device is connected: text up to 256 KB of UTF-8, and pictures. Files have [a way of their own](#files).
+
+- **When.** Two PCs keep both clipboards the same by themselves, as long as the tab is in front. A phone gets what is copied on the PC. It sends what is copied on the phone only when the person taps Paste, because Android lets an app look at the clipboard only then without a warning. What was on a clipboard before the connection stays where it is.
+- **What counts as copied.** The first of these that is there: private (then nothing goes over), files, text, a picture as PNG, a picture in the old kind of Windows (`CF_DIB`). So a cell of a table arrives as text and not as a picture of it.
+- **Pictures go as PNG** in a one-way stream like a file: first the byte `COPIED`, then a `FileHead` without a name, then the bytes. The numbers begin at `FIRST_COPIED`, so the answers in `file` cannot be mixed up with those about files. Only who says `copied: true` in `hello` or `welcome` gets any.
+- **How large.** At most 24 MB and 40 million pixels. A phone makes a picture smaller that has more than 4 million, which is more than its whole screen. Who needs a photo in full size sends it as a file.
+- **Only the newest one counts.** A newer picture, text or anything else ends one that is still on its way. The receiver says `done` when the picture is on its clipboard, not before.
+- **Pasting from a phone.** It presses Ctrl and V as soon as the PC has the picture. If the person has clicked or typed meanwhile, the keys could land somewhere else. Then it only says that the picture is there.
+- **Nothing is trusted.** A PC unpacks every picture that comes, within the limits above, and packs it again itself. It gives other programs only its own copy. The phone keeps the picture in its own folder until the next one comes, or for a day, and other apps can read it only by pasting it.
+- **Turning it off.** Each device has a switch for itself. A PC on which it is off says `share` with `on: false` to every viewer, takes nothing and gives nothing, also no offers of copied files. A phone or a PC as the viewer keeps to its own switch: it sends nothing, puts nothing onto its clipboard and refuses pictures before they are sent.
+- **A phone in the background** refuses pictures too, because they may be large. Text still arrives.
+- **Older versions** without `copied` only get text.
+
 ## Helper
 
 The person writes what they want, and an AI does it on the PC that they watch. It runs on the host, in `crates/helper`. There is no server of NodeDesk in between: the PC talks to the AI service with the person's own key.
@@ -233,7 +248,7 @@ The public functions, types and their comments in these two crates are the contr
 - `still` makes one sharp picture of a screen or of a part of it, for the helper. It works next to a running `Screen`.
 - Pointer positions are 0 to 65535 across the shown display, in physical pixels, for any display arrangement and scaling.
 - While a window of a program with more rights is in front, Windows throws away everything that NodeDesk sends to the mouse and the keyboard, wherever it should go, and reports success. Programs that run as administrator have more rights, and some of their windows cannot even be seen. So `Controls` looks before every input and then puts a tiny window of its own in front. After that only the windows of such programs stay out of reach, and the viewer hears about it (`admin`).
-- Clipboard text that a program marks as private (password managers) is never read. Text set by a viewer is not echoed back to it.
+- What a program marks as private on the clipboard (password managers) is never read. What a viewer has set is not echoed back to it. More under [the shared clipboard](#the-shared-clipboard).
 
 ### Fields for text
 
@@ -268,7 +283,7 @@ Lets a person use programs that run as administrator, if somebody at that PC has
 external fun start(                                                           // once, first, from Application.onCreate
     context: Context, folder: String, deviceName: String,
     machine: String,                                                          // stays the same when the app is installed again
-    tokens: Tokens, shelf: Shelf, google: String?)                            // google: the address of a pretended Google in test versions
+    tokens: Tokens, shelf: Shelf, board: Board, google: String?)              // google: the address of a pretended Google in test versions
 external fun listen(listener: Listener?)                                      // fun interface Listener { fun onEvent(json: String) }, called on other threads
 external fun account(): String                                                // what the event account says, for the start
 external fun signIn()                                                         // the person has allowed it, so Tokens has a token now
@@ -286,6 +301,8 @@ external fun saveFiles(offer: Int)                                            //
 external fun cancelFiles(job: String)                                         // send or save
 external fun microphone(on: Boolean)                                         // the PC hears this phone. The app decides when, and says it again for every link, also for one that came back. Only taken while the page is seen (pause)
 external fun metered(on: Boolean)                                            // the network costs by the amount: silence is not sent. Counts until it is said again, also before start
+external fun share(on: Boolean)                                              // pictures that are copied on the PC may come to Board now. Not at the beginning. Counts until it is said again
+external fun copied(png: ByteArray?)                                          // a picture for the clipboard of the PC, answered with the event copied. null stops one that is still on its way
 external fun disconnect()
 external fun networkChanged(other: Boolean)                                   // the default network of Android is another one now or came back. false: something about it is different
 ```
@@ -316,6 +333,14 @@ interface Shelf {
 }
 ```
 
+```kotlin
+/** The clipboard of the phone, for pictures of the PC. Called on a thread that may wait. */
+fun interface Board {
+    /** Somebody has copied this picture on the PC, as PNG. Returns whether it can be pasted here now. */
+    fun put(png: ByteArray): Boolean
+}
+```
+
 `width` and `height` are the largest picture this phone can use. Pass the longer edge of the screen twice, so that zooming in stays sharp. The picture always has the shape of the PC's screen.
 
 Events are JSON objects with the field `e`:
@@ -325,8 +350,9 @@ Events are JSON objects with the field `e`:
 | `account` | `state`: `out`, `opening`, `in`; `email` or null; `problem`: null, `noInternet`, `cancelled`, `ended`, `removed`, `unavailable` (this copy of NodeDesk cannot sign in), `full` (the account has no space left), `leaving` (signed out, but Google has not heard of it yet), `failed`; `name`: what the others call this device; `devices`: the others, last used first: `id`, `name`, `platform`, `used` (unix seconds or null), `here`: `yes`, `off`, `no`, or null if nothing was proven in the last 60 seconds, also because this device has no internet connection; `last`: null or the last proven answer, `here` with `at` (unix seconds); `seen`: null or when the PC could be reached last (unix seconds). For phones these three are null. `asking`: the list was opened or refreshed just now and not all PCs have answered yet, see [below](#what-the-pcs-answered-last). Comes after `listen`, after every change, after `refresh`, and when an attempt to sign in ends, also if everything is as it was before |
 | `changed` | the answer to `rename` and `remove`: `id`, `problem`: null, or one of those above. The app has sentences for `noInternet` and `full`, everything else is `failed`. `cancelled` answers a change that `cancelChange` ended: what Google has not heard by then does not happen. If it has, the list shows it soon |
 | `link` | `state`: `connecting`, `connected`, `reconnecting`, `ended`; for `ended` also `why`: `closed`, `unreachable`, `noInternet`, `removed`, `oldVersion`, `off`, `replaced`, `endedThere` |
-| `message` | `message`: a wire `ToViewer` message: `welcome`, `picture`, `displays`, `screen`, `cursor`, `cursorShape`, `clipboard`, `files`, `admin`, `helper`, `helperLine`, `microphone`, `field` |
+| `message` | `message`: a wire `ToViewer` message: `welcome`, `picture`, `displays`, `screen`, `cursor`, `cursorShape`, `clipboard`, `share`, `files`, `admin`, `helper`, `helperLine`, `microphone`, `field` |
 | `files` | what happens with files, several times a second while they move: `job`: `send` or `save`; `state`: `moving`, `done`, `failed`; `name` of the present file, or of the one that failed; `nth` of `count`; `bytes` of `size`, both for all files together; for `failed` also `why`: `cancelled`, `full`, `gone`, `changed`, `lost`, `failed` |
+| `copied` | the answer to `copied`: `there` says whether the PC can paste the picture now. Nothing comes about one that something newer took the place of |
 | `stats` | once a second: `fps`, `ms` (time to the PC and back), `direct`, `kbps` |
 
 ### What the PCs answered last
@@ -451,6 +477,7 @@ type Choices = {
   quality: 'auto' | 'saver' | 'sharp'; sound: boolean      // of every PC that is not in pcs
   keys: boolean                                            // the Windows key and Alt+Tab go to the other PC in full screen
   touchpad: boolean                                        // fingers on this screen move the pointer. false: they press what is under them
+  clipboard: boolean                                       // shared with devices that are connected and with the PC in front. See "The shared clipboard"
   pcs: { [id: string]: { quality: 'auto' | 'saver' | 'sharp'; sound: boolean } }   // of each PC for which somebody chose something
 }
 choices_status(): Choices                                  // also sent as the event "choices-changed" with a Choices
@@ -512,6 +539,14 @@ Both apps use these sentences, so that phone and PC say the same. `{pc}` is the 
 | `screen: off` | {pc} has no screen to show right now. If it is a laptop with a closed lid, open the lid or connect a monitor. Trying again… |
 | `admin` | Windows does not let NodeDesk click or type in this window, because its program runs as administrator. You can change that in NodeDesk on the PC, under Settings. |
 | `admin: all` | Windows does not let NodeDesk click or type while a program that runs as administrator is in front. Someone at the PC has to close it. |
+| `share: off` | PC: {pc} does not share its clipboard. You can change that in NodeDesk on the PC, under Settings. Phone: This PC does not share its clipboard. You can change that in NodeDesk on the PC, under Settings. |
+| the shared clipboard, in the settings | PC: Share the clipboard. Text and pictures that you copy can be pasted on the other device while it is connected. What a password manager copies always stays where it is. Phone: Share the clipboard. Text and pictures that you copy on the PC can be pasted on this phone, and the other way round. |
+| `paste: nothing is copied`, phone | There is no copied text or picture on this phone. |
+| `paste: turned off on the phone`, phone | The shared clipboard is turned off on this phone. You can turn it on under Settings. |
+| `paste: a picture`, phone | Sending the picture to the PC… |
+| `paste: a picture, and the person has gone on`, phone | The picture is on the PC now. Tap Paste again where you want it. |
+| `paste: a picture that did not arrive`, phone | The picture did not get to the PC. Try again. |
+| `paste: a picture for an older PC`, phone | This PC only takes copied text at the moment. For pictures it needs the newest NodeDesk. |
 | `microphone: before Android asks`, phone | Programs on {pc} can hear this phone, like the microphone of a laptop. With the buttons Continue and Not now |
 | `microphone: on`, phone | Microphone on. Programs on the PC hear this phone now. With the button Turn off |
 | `microphone: off`, phone | Microphone off. It stays off until you turn it on again. |

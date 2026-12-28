@@ -30,8 +30,14 @@ pub mod clipboard {
             None
         }
 
+        pub fn skip(&mut self) {}
+
         pub fn set(&mut self, _text: &str) -> Result<(), String> {
             Err("not supported here".into())
+        }
+
+        pub fn set_picture(&mut self, _png: Vec<u8>, done: impl FnOnce(bool) + Send + 'static) {
+            done(false);
         }
     }
 }

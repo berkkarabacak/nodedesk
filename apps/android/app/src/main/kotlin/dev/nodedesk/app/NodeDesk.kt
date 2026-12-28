@@ -28,12 +28,17 @@ import android.view.ViewConfiguration
 import android.widget.Toast
 import java.security.MessageDigest
 import java.util.UUID
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlin.math.max
 import kotlin.math.roundToInt
 
 /** After so many milliseconds in the background the connection ends. */
 private const val AWAY = 10 * 60 * 1000L
+
+/** So many seconds the main thread may need to put a picture onto the clipboard. */
+private const val PATIENCE = 5L
 
 /** ClipDescription.EXTRA_IS_REMOTE_DEVICE, which older versions of Android ignore. */
 private const val FROM_ANOTHER_DEVICE = "android.content.extra.IS_REMOTE_DEVICE"
@@ -70,13 +75,15 @@ class NodeDesk : Application() {
     private var networks: Networks<Network, List<Any?>>? = null
 
     private val storage = Storage(this)
+    private val pictures = Pictures(this)
     private val reading = Executors.newSingleThreadExecutor()
 
     override fun onCreate() {
         super.onCreate()
         val engine = engine(this) ?: return
         val google = Google(this)
-        engine.start(this, noBackupFilesDir.path, deviceName(), machine(phone(), packageName), google, storage, BuildConfig.GOOGLE)
+        engine.start(this, noBackupFilesDir.path, deviceName(), machine(phone(), packageName), google, storage, ::arrived, BuildConfig.GOOGLE)
+        reading.execute(pictures::forget)
         val choices = Choices(getSharedPreferences("choices", MODE_PRIVATE), ViewConfiguration.getLongPressTimeout() / 1000f)
         val reply = { it: Reply -> model?.updates?.reply(it) ?: Unit }
         val installer = Installer(this, main, reply)
@@ -135,6 +142,23 @@ class NodeDesk : Application() {
         }
     }
 
+    /** Sends the picture at this address, which somebody has copied on the phone, to the PC on the screen. */
+    fun paste(address: Uri, picture: Pasting) {
+        model?.wantsToPaste(picture)
+        reading.execute {
+            val png = pictures.read(address)
+            main.post { model?.give(picture, png) }
+        }
+    }
+
+    /** Somebody has copied this picture on the PC. The answer says whether it can be pasted here now. */
+    private fun arrived(png: ByteArray) = pictures.keep(png) { clip ->
+        // Text that was copied before or after it comes on the main thread, and the newest of all has to win.
+        val there = CompletableFuture<Boolean>()
+        main.post { there.complete(model?.choices?.clipboard == true && copy(clip).also { if (it) model?.arrived() }) }
+        there.get(PATIENCE, TimeUnit.SECONDS)
+    }
+
     /** No page is visible any more. */
     fun away() {
         model?.away()
@@ -170,9 +194,12 @@ class NodeDesk : Application() {
     }
 
     private fun copy(text: String) {
-        val clip = ClipData.newPlainText(getString(R.string.app_name), text)
+        copy(ClipData.newPlainText(getString(R.string.app_name), text))
+    }
+
+    private fun copy(clip: ClipData): Boolean {
         clip.description.extras = PersistableBundle().apply { putBoolean(FROM_ANOTHER_DEVICE, true) }
         // Some phones refuse text that is too long for them.
-        runCatching { getSystemService(ClipboardManager::class.java).setPrimaryClip(clip) }
+        return runCatching { getSystemService(ClipboardManager::class.java).setPrimaryClip(clip) }.isSuccess
     }
 }

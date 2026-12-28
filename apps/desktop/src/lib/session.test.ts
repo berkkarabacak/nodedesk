@@ -65,6 +65,16 @@ describe('What happened', () => {
     expect(texts(follow(view, say('New', true)))).toEqual(['New'])
   })
 
+  it('says whether the other PC shares its clipboard, for one connection', () => {
+    const share = (on: boolean): News => ({ e: 'message', message: { t: 'share', on } })
+    expect(beginning.shares).toBe(true)
+    const off = follow(beginning, share(false))
+    expect(off.shares).toBe(false)
+    expect(follow(off, share(true)).shares).toBe(true)
+    // It says it again, but only if it still does not.
+    expect(follow(off, { e: 'link', state: 'reconnecting' }).shares).toBe(true)
+  })
+
   it('may be something that a newer version knows', () => {
     expect(follow(beginning, { e: 'stats' } as never)).toBe(beginning)
     expect(follow(beginning, { e: 'message', message: { t: 'clipboard' } } as never)).toBe(beginning)

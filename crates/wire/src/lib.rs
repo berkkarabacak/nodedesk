@@ -54,6 +54,14 @@ pub const FILES: u8 = 3;
 pub const VOICE: u8 = 4;
 /// The only byte of a one-way stream that goes behind more urgent ones, to see when they have arrived.
 pub const MARK: u8 = 5;
+/// First byte of the one-way stream of a picture that somebody copied. It goes like a file, in either direction.
+pub const COPIED: u8 = 6;
+/// The largest copied picture, in bytes of PNG.
+pub const MAX_COPIED: usize = 24 << 20;
+/// The largest copied picture, in pixels. Unpacked it needs four bytes for each.
+pub const MAX_COPIED_PIXELS: u32 = 40_000_000;
+/// Whoever sends a copied picture gives it a number from here on. The numbers of files never get this far.
+pub const FIRST_COPIED: u32 = 1 << 31;
 /// So many files are offered or sent at a time.
 pub const MAX_FILES: usize = 500;
 /// The largest text for the helper and from it, in bytes.
@@ -88,6 +96,9 @@ pub enum ToHost {
         display: Option<u32>,
         #[serde(default, deserialize_with = "lenient", skip_serializing_if = "std::ops::Not::not")]
         paused: bool,
+        /// The viewer takes pictures that were copied on the PC, see [`COPIED`].
+        #[serde(default, deserialize_with = "lenient", skip_serializing_if = "std::ops::Not::not")]
+        copied: bool,
     },
     /// This picture and every earlier one has been shown or dropped. The host
     /// waits for this, so a viewer answers every picture it receives. It also
@@ -150,6 +161,9 @@ pub enum ToViewer {
         /// The PC also takes files through a connection of their own, see [`post`].
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         door: bool,
+        /// The PC takes pictures that were copied at the viewer, see [`COPIED`].
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        copied: bool,
     },
     /// The size of every picture after this one, in pixels.
     Picture { width: u32, height: u32 },
@@ -167,6 +181,9 @@ pub enum ToViewer {
     /// The pointer's look: `width * height * 4` bytes of straight RGBA in base64.
     CursorShape { width: u32, height: u32, hot_x: u32, hot_y: u32, rgba: String },
     Clipboard { text: String },
+    /// Whether the PC has the same clipboard as its viewers. Said at the beginning if it does not, and after every
+    /// change. Then nothing that is copied goes over, in neither direction.
+    Share { on: bool },
     /// Somebody copied files on the PC. Takes the place of every earlier offer. Empty when something else was
     /// copied since.
     Files {
@@ -582,7 +599,7 @@ mod tests {
             ToHost::Hello {
                 version: VERSION, name: "Phone".into(), platform: "android".into(),
                 width: 2712, height: 1220, fps: 60, sound: true, again: true, files: true,
-                quality: Quality::Sharp, display: Some(2), paused: true,
+                quality: Quality::Sharp, display: Some(2), paused: true, copied: true,
             },
             ToHost::Fetch { offer: 3, file: 0, id: 9 },
             ToHost::File { id: 9, news: News::Got { bytes: 5_000_000_000, held: 12 } },
@@ -654,9 +671,9 @@ mod tests {
     #[test]
     fn a_version_that_knows_nothing_about_files_says_so_by_silence() {
         let old = br#"{"t":"hello","version":1,"name":"P","platform":"android","width":9,"height":9,"fps":60,"sound":true}"#;
-        assert!(matches!(parse(old), Some(ToHost::Hello { files: false, .. })));
+        assert!(matches!(parse(old), Some(ToHost::Hello { files: false, copied: false, .. })));
         let old = br#"{"t":"welcome","version":1,"name":"PC","displays":[],"display":1}"#;
-        assert!(matches!(parse(old), Some(ToViewer::Welcome { files: false, microphone: false, door: false, .. })));
+        assert!(matches!(parse(old), Some(ToViewer::Welcome { files: false, microphone: false, door: false, copied: false, .. })));
         // A newer one may know more reasons and more to say.
         assert_eq!(parse(br#"{"n":"failed","why":"rain"}"#), Some(News::Failed { why: Trouble::Failed }));
         assert_eq!(parse(br#"{"n":"halfway"}"#), Some(News::Unknown));

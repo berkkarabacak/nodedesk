@@ -413,7 +413,7 @@ async fn main() -> Fallible<()> {
     shared.lock().unwrap().folder = folder.clone();
     let desk: Arc<dyn Desk> = if real {
         let downloads = folder.join("downloads");
-        Arc::new(ThisPc::new(&folder, move || downloads.clone(), |device, names| println!("notice about files from {device}: {names:?}")))
+        Arc::new(ThisPc::new(&folder, move || downloads.clone(), || true, |device, names| println!("notice about files from {device}: {names:?}")))
     } else {
         Arc::new(PretendDesk(shared.clone()))
     };

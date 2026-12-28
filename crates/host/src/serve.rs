@@ -10,15 +10,16 @@ use crate::show::{Order, Pulse, Show};
 use crate::voice::{self, Mouth};
 use crate::Log;
 use nodedesk_helper::Helper;
-use nodedesk_link::{Reader, Session, Writer};
+use nodedesk_link::{copied, Reader, Session, Writer};
 use nodedesk_wire::{
-    frame, parse, Button, Display, End, Input, Pace, Quality, ToHost, ToViewer, MAX_CLIPBOARD, FILES, PICTURES, SOUND,
-    VERSION, VOICE,
+    frame, parse, Button, Display, End, Input, Pace, Quality, ToHost, ToViewer, COPIED, FILES, FIRST_COPIED,
+    MAX_CLIPBOARD, PICTURES, SOUND, VERSION, VOICE,
 };
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::sync::{mpsc as threads, Arc};
 use std::time::{Duration, Instant};
 use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
+use tokio::sync::oneshot;
 use tokio::time::{interval, timeout};
 
 const GREETING: Duration = Duration::from_secs(10);
@@ -38,14 +39,16 @@ pub struct Greeting {
     quality: Quality,
     display: Option<u32>,
     paused: bool,
+    /// It takes pictures that were copied here.
+    copied: bool,
 }
 
 pub async fn greeting(inn: &mut Reader) -> Result<Greeting, End> {
     let record = timeout(GREETING, inn.next()).await.ok().and_then(Result::ok);
     match record.and_then(|record| parse(&record)) {
         Some(ToHost::Hello {
-            version: VERSION, width, height, fps, sound, again, files, quality, display, paused, ..
-        }) => Ok(Greeting { size: (width, height), fps, sound, again, files, quality, display, paused }),
+            version: VERSION, width, height, fps, sound, again, files, quality, display, paused, copied, ..
+        }) => Ok(Greeting { size: (width, height), fps, sound, again, files, quality, display, paused, copied }),
         Some(ToHost::Hello { .. }) => Err(End::OldVersion),
         _ => Err(End::Closed),
     }
@@ -65,7 +68,7 @@ pub async fn serve(
     (mut out, mut inn): (Writer, Reader),
     mouth: Mouth,
 ) {
-    let Greeting { size, fps, sound: loud, files: with_files, quality, display: wanted, mut paused, .. } = hello;
+    let Greeting { size, fps, sound: loud, files: with_files, quality, display: wanted, mut paused, copied: with_copied, .. } = hello;
     let mut displays = desk.displays();
     // The one that the viewer had before can be gone.
     let wanted = wanted.filter(|id| displays.iter().any(|d| d.id == *id));
@@ -79,6 +82,7 @@ pub async fn serve(
         files: true,
         microphone: microphone.await.unwrap_or(false),
         door,
+        copied: true,
     };
     if out.send(&frame(&welcome)).await.is_err() {
         return;
@@ -93,6 +97,10 @@ pub async fn serve(
     let (counter, counter_box) = mpsc::unbounded_channel();
     let (file, file_box) = mpsc::unbounded_channel();
     let (voices, voice_box) = mpsc::unbounded_channel();
+    // Pictures that were copied: here, what the viewer says about them, and those from there.
+    let (copies, copy_box) = mpsc::unbounded_channel();
+    let (heard_of, heard_box) = mpsc::unbounded_channel();
+    let (copied_there, copied_box) = mpsc::unbounded_channel();
     let (words, word_box) = threads::channel();
     switch.send(loud && !paused).ok();
 
@@ -118,9 +126,12 @@ pub async fn serve(
         thread("hands", {
             let (desk, say, vital, counter) = (desk.clone(), say.clone(), vital("Input"), counter.clone());
             let delay = delay.clone();
-            let copied = move |paths| {
+            let copied = move |paths, picture: Option<Vec<u8>>| {
                 if with_files {
                     counter.send(files::Order::Copied(paths)).ok();
+                }
+                if with_copied {
+                    copies.send(picture.map(Arc::from)).ok();
                 }
             };
             move || hands(desk, display, touch_box, say, &vital.log, &delay, copied, || vital.session.over())
@@ -136,7 +147,21 @@ pub async fn serve(
         tokio::spawn(send_pictures(session.clone(), picture_records)),
         tokio::spawn(send_sound(session.clone(), noises)),
         tokio::spawn(files::offer(session.clone(), log.clone(), say.clone(), counter.clone(), counter_box)),
-        tokio::spawn(sort(session.clone(), file, voices)),
+        tokio::spawn(sort(session.clone(), file, voices, copied_there)),
+        tokio::spawn(copied::send(session.clone(), copy_box, heard_box, |_| {})),
+        tokio::spawn(copied::receive(
+            copied_box,
+            { let desk = desk.clone(); move || desk.shares() },
+            { let say = say.clone(); move |id, news| drop(say.send(ToViewer::File { id, news })) },
+            {
+                let touches = touches.clone();
+                move |png| {
+                    let (done, there) = oneshot::channel();
+                    touches.send(Touch::Picture(png, done)).ok();
+                    async { there.await.unwrap_or(false) }
+                }
+            },
+        )),
         tokio::spawn(voice::listen(voice_box, words)),
     ];
     let receiving = tokio::spawn(files::receive(session.id(), file_box, desk.clone(), log.clone(), say.clone()));
@@ -247,6 +272,7 @@ pub async fn serve(
                 touch = Some(Touch::Fields(on));
             }
             ToHost::Fetch { offer, file, id } => drop(counter.send(files::Order::Fetch { offer, file, id })),
+            ToHost::File { id, news } if id >= FIRST_COPIED => drop(heard_of.send((id, news))),
             ToHost::File { id, news } => drop(counter.send(files::Order::News(id, news))),
             ToHost::Hello { .. } | ToHost::Display { .. } | ToHost::Clipboard { .. } | ToHost::Unknown => {}
         }
@@ -313,11 +339,14 @@ async fn tell(mut out: Writer, mut news: UnboundedReceiver<ToViewer>) {
 }
 
 /// Hands every stream of the viewer to whoever knows what to do with it. A voice must not wait for a file.
-async fn sort(session: Session, files: UnboundedSender<Reader>, voices: UnboundedSender<Reader>) {
+async fn sort(
+    session: Session, files: UnboundedSender<Reader>, voices: UnboundedSender<Reader>, copied: UnboundedSender<Reader>,
+) {
     while let Ok((kind, stream)) = session.next_stream().await {
         match kind {
             FILES => drop(files.send(stream)),
             VOICE => drop(voices.send(stream)),
+            COPIED => drop(copied.send(stream)),
             _ => {}
         }
     }

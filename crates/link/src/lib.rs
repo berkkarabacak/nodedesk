@@ -8,6 +8,7 @@
 //! Whether two devices belong together is not decided here: a [`Knock`] says
 //! who is at the door.
 
+pub mod copied;
 pub mod files;
 mod session;
 #[cfg(any(test, feature = "pretend"))]
