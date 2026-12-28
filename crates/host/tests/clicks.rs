@@ -107,7 +107,7 @@ impl Desk for Pc {
         Err(Unsupported.into())
     }
 
-    fn arrived(&self, _: &[String]) {}
+    fn arrived(&self, _: &str, _: &[String]) {}
 }
 
 struct Finger(Arc<Scene>);

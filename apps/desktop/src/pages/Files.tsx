@@ -2,9 +2,9 @@ import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { X } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Button } from '../components/parts'
-import { otherPc, sentence, type Files as Moving, type Job } from '../lib/remote'
+import { files as received, otherPc, sentence, type Files as Moving, type Job } from '../lib/remote'
 import type { News, View } from '../lib/session'
-import { offered, progress } from '../lib/words'
+import { DROP, offered, progress } from '../lib/words'
 
 /** So long a good end stays. A bad one waits for the person. */
 const READ = 8000
@@ -15,9 +15,12 @@ type Props = { pc: string; view: View; tell: (news: News) => void }
 export function useFiles({ pc, view, tell }: Props) {
   const [problem, setProblem] = useState('')
   const [over, setOver] = useState(false)
+  const [hint, setHint] = useState(false)
   const can = view.files && view.link.state === 'connected'
+  // Before the first picture a sentence covers everything, and the hint would be wasted.
+  const ready = can && view.seen
 
-  async function send(what: () => Promise<void>) {
+  async function attempt(what: () => Promise<void>) {
     setProblem('')
     try {
       await what()
@@ -25,6 +28,22 @@ export function useFiles({ pc, view, tell }: Props) {
       setProblem(sentence(error))
     }
   }
+
+  function send(what: () => Promise<void>) {
+    // Whoever sends something has found out how.
+    setHint(false)
+    return attempt(what)
+  }
+
+  useEffect(() => {
+    if (!ready) return
+    let gone = false
+    received.hint().then(first => gone || setHint(first), () => {})
+    return () => {
+      gone = true
+      setHint(false)
+    }
+  }, [ready])
 
   useEffect(() => {
     if (!can) return
@@ -50,9 +69,10 @@ export function useFiles({ pc, view, tell }: Props) {
   const shown = [jobs.send, jobs.save].filter(files => files !== undefined)
   const bars = (
     <>
+      {hint && !over && <Bar end={<Close onClick={() => setHint(false)} />}>{DROP}</Bar>}
       {over && <Bar>Let go to send the files to {pc}.</Bar>}
       {problem && <Bar end={<Close onClick={() => setProblem('')} />}>{problem}</Bar>}
-      {shown.map(files => <Job key={files.job} files={files} pc={pc} tell={tell} />)}
+      {shown.map(files => <Job key={files.job} files={files} pc={pc} tell={tell} open={() => void attempt(received.open)} />)}
       {(what || missing) && (
         <Bar
           more={what && missing}
@@ -77,14 +97,25 @@ export function useFiles({ pc, view, tell }: Props) {
   return { can, pick: () => void send(otherPc.pick), bars }
 }
 
-function Job({ files, pc, tell }: { files: Moving; pc: string; tell: (news: News) => void }) {
+type JobProps = { files: Moving; pc: string; tell: (news: News) => void; open: () => void }
+
+function Job({ files, pc, tell, open }: JobProps) {
   const { job, state, bytes, size } = files
   useEffect(() => {
     if (state !== 'done') return
     const timer = setTimeout(tell, READ, { e: 'dismissed', what: job })
     return () => clearTimeout(timer)
   }, [files, state, job, tell])
-  if (state !== 'moving') return <Bar end={<Close onClick={() => tell({ e: 'dismissed', what: job })} />}>{progress(files, pc)}</Bar>
+  if (state !== 'moving') return (
+    <Bar
+      end={<>
+        {state === 'done' && job === 'save' && <Button look="text" className="!text-accent" onClick={open}>Open folder</Button>}
+        <Close onClick={() => tell({ e: 'dismissed', what: job })} />
+      </>}
+    >
+      {progress(files, pc)}
+    </Bar>
+  )
   const part = size ? Math.floor((bytes / size) * 100) : 0
   return (
     <Bar

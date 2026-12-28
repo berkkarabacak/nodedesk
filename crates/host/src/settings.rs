@@ -31,6 +31,11 @@ impl Settings {
         self.0.settle()
     }
 
+    /// False as long as another program holds the file since the start. Until then connections seem to be on.
+    pub fn is_read(&self) -> bool {
+        self.0.is_read()
+    }
+
     /// Other devices may connect.
     pub fn access(&self) -> bool {
         self.0.read().access

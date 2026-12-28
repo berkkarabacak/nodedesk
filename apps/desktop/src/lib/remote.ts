@@ -110,8 +110,8 @@ export type Offer = {
 }
 
 export type ToViewer =
-  /** `files` is missing if the other PC cannot do anything with files. */
-  | { t: 'welcome'; displays: Display[]; display: number; files?: boolean }
+  /** `files` is missing if the other PC cannot do anything with files. With `door` they need no open screen. */
+  | { t: 'welcome'; displays: Display[]; display: number; files?: boolean; door?: boolean }
   | { t: 'displays'; displays: Display[]; display: number }
   | ({ t: 'files' } & Offer)
   | { t: 'screen'; state: ScreenState }
@@ -142,6 +142,72 @@ export type Files = {
   bytes: number
   size: number
 } & ({ state: 'moving' } | { state: 'done' } | { state: 'failed'; why: Trouble })
+
+/** Why one file or all of them did not arrive. */
+export type PostWhy =
+  | 'cancelled' | 'full' | 'gone' | 'changed' | 'inUse' | 'denied' | 'long' | 'many' | 'folders' | 'anew' | 'failed'
+
+/** What was sent at once, on its way in one of the two directions. */
+export type PostJob = {
+  id: string
+  /** This PC is the one that sends. */
+  out: boolean
+  with: { id: string; name: string }
+  state: 'waiting' | 'looking' | 'checking' | 'moving'
+  /** What it waits for. Null while another one is before it. */
+  why: 'away' | 'noInternet' | 'off' | 'older' | null
+  /** Of the one file or folder. Null if there are several. */
+  name: string | null
+  /** Without folders. `nth` is the present one, and 0 before the first. */
+  files: number
+  nth: number
+  bytes: number
+  size: number
+  /** Seconds. Null at the beginning and while nothing moves. */
+  left: number | null
+  /** No server in between. Null without a connection. */
+  direct: boolean | null
+}
+
+/** The same when it is over. */
+export type PostPast = Pick<PostJob, 'id' | 'out' | 'with' | 'name' | 'files' | 'size'> & {
+  /** Seconds since 1970. */
+  at: number
+  /** It is `done` also if some of the files did not arrive. */
+  state: 'done' | 'failed' | 'cancelled'
+  /** If it was cancelled: null for here, and `cancelled` for the other side. */
+  why: PostWhy | 'removed' | 'late' | 'closed' | null
+  /** So many files did not arrive. */
+  failed: number
+  /** The first of them. */
+  first: { name: string; why: PostWhy } | null
+  /** So many links to other folders were left out. */
+  left: number
+  /** Whether it can be tried again, and whether there is something to open. */
+  again: boolean
+  open: boolean
+}
+
+/** The files that need no open screen. */
+export type Post = {
+  jobs: PostJob[]
+  /** The newest comes first. */
+  past: PostPast[]
+  /** The ids of PCs whose NodeDesk is too old for this. */
+  older: string[]
+}
+
+/** What somebody chose on this PC. The native half keeps it. */
+export type Choices = {
+  /** The name of the folder for received files. Null for Downloads. */
+  folder: string | null
+  /** Windows says when files arrive. */
+  tell: boolean
+  /** Somebody closed the line about the lid. */
+  lidRead: boolean
+  /** Picture and sound of each PC, by its id. */
+  pcs: Record<string, { quality: Quality; sound: boolean }>
+}
 
 export type RemoteEvent = ({ e: 'link' } & Link) | { e: 'message'; message: ToViewer } | ({ e: 'files' } & Files)
 
@@ -174,6 +240,34 @@ export const thisPc = {
     forThisPc<void>('remote_settings', { keepAwake, startWithWindows }),
   /** Keep working with the lid closed while plugged in. */
   lid: () => forThisPc<void>('remote_lid'),
+}
+
+export const files = {
+  status: () => invoke<Post>('files_status'),
+  onChange: (tell: (post: Post) => void) => listen<Post>('files-changed', event => tell(event.payload)),
+  /** Windows has one window for files and another one for folders. It stays open as long as the person likes. */
+  pick: (to: string, folder: boolean) => invoke<void>('files_pick', { to, folder }),
+  send: (to: string, paths: string[]) => invoke<void>('files_send', { to, paths }),
+  cancel: (id: string) => invoke<void>('files_cancel', { id }),
+  again: (id: string) => invoke<void>('files_again', { id }),
+  /** Empties the list of what is over. The files stay. */
+  clear: () => invoke<void>('files_clear'),
+  /** Shows what arrived with this one, or only the folder with the files from other devices. */
+  open: (id: string | null = null) => invoke<void>('files_open', { id }),
+  /** Somebody wants to quit NodeDesk while files are on their way. */
+  onQuit: (ask: () => void) => listen('files-quit', () => ask()),
+  quit: () => invoke<void>('files_quit'),
+  /** Whether to say that files can be dropped. Only the first question ever gets a yes. */
+  hint: () => invoke<boolean>('files_hint'),
+}
+
+export const choices = {
+  status: () => invoke<Choices>('choices_status'),
+  onChange: (tell: (choices: Choices) => void) => listen<Choices>('choices-changed', event => tell(event.payload)),
+  /** `pcs` only needs the PCs that are different now. */
+  change: (patch: Partial<Omit<Choices, 'folder'>>) => forThisPc<void>('choices_change', { patch }),
+  /** Asks for another folder in a window of Windows. */
+  folder: () => invoke<void>('choices_folder'),
 }
 
 export const update = {

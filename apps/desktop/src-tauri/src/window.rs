@@ -5,6 +5,7 @@ use crate::{log, toast, voice};
 use std::ptr::{null, null_mut};
 use std::sync::{LazyLock, Mutex, PoisonError};
 use tauri::webview::{NewWindowResponse, PageLoadEvent};
+use tauri::window::Color;
 use tauri::{AppHandle, Manager, Result, WebviewWindow, WebviewWindowBuilder, Window, WindowEvent};
 use webview2_com::Microsoft::Web::WebView2::Win32::{
     COREWEBVIEW2_PROCESS_FAILED_KIND, COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED as BROWSER_ENDED,
@@ -12,6 +13,7 @@ use webview2_com::Microsoft::Web::WebView2::Win32::{
 };
 use webview2_com::ProcessFailedEventHandler;
 use windows_sys::core::w;
+use windows_sys::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_CAPTION_COLOR};
 use windows_sys::Win32::System::Com::{
     CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE,
 };
@@ -76,7 +78,32 @@ fn show(app: &AppHandle) -> Result<()> {
     if home.test {
         window = window.title(format!("{} (test)", config.title));
     }
-    close_after_a_crash(&window.build()?)
+    let window = window.build()?;
+    if let Some(ground) = config.background_color {
+        paint_title_bar(&window, ground);
+    }
+    close_after_a_crash(&window)
+}
+
+/// Gives the title bar the colour of the page, so that both look like one piece.
+fn paint_title_bar(window: &WebviewWindow, ground: Color) {
+    let Ok(handle) = window.hwnd() else { return };
+    let colour = for_windows(ground);
+    // Windows 10 does not know this and answers with an error. Its title bar stays dark grey then.
+    // SAFETY: `colour` lives until the call is over, and the size is its own.
+    unsafe {
+        DwmSetWindowAttribute(
+            handle.0,
+            DWMWA_CAPTION_COLOR as u32,
+            (&raw const colour).cast(),
+            size_of_val(&colour) as u32,
+        )
+    };
+}
+
+/// Windows wants blue first, and nothing in the highest byte.
+fn for_windows(Color(red, green, blue, _): Color) -> u32 {
+    u32::from_be_bytes([0, blue, green, red])
 }
 
 /// Without the browser part of Windows the window would stay empty for ever. The next one works again.
@@ -142,4 +169,21 @@ fn leave(app: &AppHandle) {
     app.state::<Remote>().leave();
     // This waits for the microphone.
     tauri::async_runtime::spawn_blocking(voice::stop);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn colours_are_turned_around_for_windows() {
+        assert_eq!(for_windows(Color(0x11, 0x22, 0x33, 0xff)), 0x0033_2211);
+    }
+
+    #[test]
+    fn the_title_bar_gets_the_colour_of_the_page() {
+        let config: tauri::Config = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let window = config.app.windows.iter().find(|window| window.label == LABEL).unwrap();
+        assert_eq!(window.background_color.map(for_windows), Some(0x000b_0909));
+    }
 }

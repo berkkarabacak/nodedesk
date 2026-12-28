@@ -5,7 +5,7 @@ use crate::home::Home;
 use crate::signin::{sentence, Membership};
 use crate::vault::{Vault, KEY};
 use crate::{autostart, files, helper, key, log, toast, tray, window};
-use nodedesk_account::{Problem, Safe, State as Signed, Status as Account};
+use nodedesk_account::{Device, Problem, Safe, State as Signed, Status as Account};
 use nodedesk_controls::{clipboard, desk};
 use nodedesk_host::desk::ThisPc;
 use nodedesk_host::{Host, Log};
@@ -56,6 +56,11 @@ impl Status {
         let other = self.devices.iter().find(|other| other.device.id == *id);
         Some(other.map_or("A device", |other| &other.device.name))
     }
+}
+
+/// Who sent files, for the middle of a sentence. It may have been removed while they were on their way.
+fn sender(devices: &[Device], id: &str) -> String {
+    devices.iter().find(|device| device.id == id).map_or("another device", |device| &device.name).into()
 }
 
 /// The goodbye to a device takes a moment, but it can do nothing here any more.
@@ -260,9 +265,10 @@ impl Remote {
             news.send(Some(status)).ok();
         };
         let teller = self.app.clone();
-        let arrived = move |names: &[String]| {
-            let (title, text) = files::arrival(names);
-            toast::show(&teller, &title, text);
+        let known = account.clone();
+        let arrived = move |device: &str, names: &[String]| {
+            let (title, text) = files::arrival(names, &sender(&known.devices(), device));
+            toast::show_with(&teller, &title, text, files::show_downloads);
         };
         let desk = Arc::new(ThisPc::new(&self.home.data, self.home.downloads(&self.app), arrived));
         let log = Log::new(log::say);
@@ -647,7 +653,6 @@ pub fn computer_disconnect(remote: State<'_, Remote>) -> Answer {
 #[cfg(test)]
 pub mod tests {
     use super::*;
-    use nodedesk_account::Device;
     use nodedesk_viewer::{Event, Here, Last, State as Is, Why};
     use nodedesk_wire::ToViewer;
     use serde_json::json;
@@ -712,6 +717,13 @@ pub mod tests {
         assert_eq!(now.guest(), Some("A device"));
         now.host.connected = None;
         assert_eq!(now.guest(), None);
+    }
+
+    #[test]
+    fn files_have_a_sender_even_after_it_was_removed() {
+        let devices: Vec<_> = status().devices.into_iter().map(|other| other.device).collect();
+        assert_eq!(sender(&devices, "b"), "My phone");
+        assert_eq!(sender(&devices, "x"), "another device");
     }
 
     #[test]

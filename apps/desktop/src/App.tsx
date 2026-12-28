@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
-import { thisPc, type Remote } from './lib/remote'
+import { Question } from './components/parts'
+import { files, thisPc, type Remote } from './lib/remote'
 import { useShowing } from './lib/showing'
+import { quitting } from './lib/words'
 import Home from './pages/Home'
 import type { Pc } from './pages/home/Devices'
 import HelperSettings from './pages/HelperSettings'
@@ -16,6 +18,10 @@ const PATIENCE = 6000
 type Place = 'home' | 'settings' | 'helper' | 'voice' | 'desktop' | 'licences' | { pc: Pc }
 
 export default function App() {
+  return <><Pages /><Quit /></>
+}
+
+function Pages() {
   const remote = useRemote()
   const offline = useLasting(remote?.online === false, PATIENCE)
   const showing = useShowing()
@@ -45,6 +51,17 @@ export default function App() {
     default:
       return <Viewer pc={place.pc} showing={showing} onLeave={home} />
   }
+}
+
+/** Asks on every page before NodeDesk ends while files are on their way. */
+function Quit() {
+  const [asked, setAsked] = useState(false)
+  useEffect(() => {
+    const listening = files.onQuit(() => setAsked(true))
+    return () => void listening.then(stop => stop(), () => {})
+  }, [])
+  const [title, text] = quitting
+  return asked && <Question title={title} text={text} no="Keep running" yes="Quit" doing="Quitting…" action={files.quit} onClose={() => setAsked(false)} />
 }
 
 /** The state of this PC. Null until it is known. */

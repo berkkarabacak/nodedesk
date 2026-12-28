@@ -66,6 +66,8 @@ fn main() {
             files::computer_give,
             files::computer_save,
             files::computer_stop,
+            files::files_open,
+            files::files_hint,
             helper::helper_status,
             helper::helper_start,
             helper::helper_settings,

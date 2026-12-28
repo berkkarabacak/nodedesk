@@ -35,10 +35,12 @@ pub trait Desk: Send + Sync + 'static {
     }
     /// `wanted`: stay reachable at any time. `session`: someone is connected now.
     fn awake(&self, wanted: bool, session: bool);
+    /// Files are on their way in either direction, so the PC must not fall asleep. Its display may.
+    fn busy(&self, _on: bool) {}
     /// A place for a file that the viewer sends. Both the name and the size come from there.
     fn save(&self, name: &str, size: u64) -> std::io::Result<Box<dyn Target>>;
-    /// The viewer sent these files, and they are complete.
-    fn arrived(&self, names: &[String]);
+    /// The viewer sent these files, and they are complete. `device` is the id of the device it runs on.
+    fn arrived(&self, device: &str, names: &[String]);
 }
 
 /// See [`nodedesk_screen::Screen`].
@@ -89,8 +91,8 @@ pub trait Voice {
     fn play(&mut self, samples: &[i16]) -> Result<(), String>;
 }
 
-/// Tells the person at this PC about files that arrived.
-type Notice = Box<dyn Fn(&[String]) + Send + Sync>;
+/// Tells the person at this PC about files that arrived: from which device, and their names.
+type Notice = Box<dyn Fn(&str, &[String]) + Send + Sync>;
 
 /// The PC NodeDesk runs on.
 pub struct ThisPc {
@@ -104,7 +106,7 @@ pub struct ThisPc {
 impl ThisPc {
     /// `data` is a folder of NodeDesk. Files go to the folder `downloads`, and `arrived` tells the person at this PC
     /// about them. The program must call [`only_waits`] first of all.
-    pub fn new(data: &Path, downloads: PathBuf, arrived: impl Fn(&[String]) + Send + Sync + 'static) -> Self {
+    pub fn new(data: &Path, downloads: PathBuf, arrived: impl Fn(&str, &[String]) + Send + Sync + 'static) -> Self {
         let awake = nodedesk_controls::awake::Awake::new();
         let this = Self { awake, downloads, own_microphone: data.join("microphone"), arrived: Box::new(arrived) };
         this.mend();
@@ -178,12 +180,16 @@ impl Desk for ThisPc {
         self.mend();
     }
 
+    fn busy(&self, on: bool) {
+        self.awake.busy(on);
+    }
+
     fn save(&self, name: &str, size: u64) -> std::io::Result<Box<dyn Target>> {
         Ok(Box::new(Landing::begin(&self.downloads, name, size)?))
     }
 
-    fn arrived(&self, names: &[String]) {
-        (self.arrived)(names);
+    fn arrived(&self, device: &str, names: &[String]) {
+        (self.arrived)(device, names);
     }
 }
 

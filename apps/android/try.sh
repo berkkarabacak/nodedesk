@@ -179,7 +179,18 @@ start() {
 }
 
 order() { adb shell "am broadcast -n $app/.Orders --es $1 '$2'" > /dev/null; }
-turn() { adb shell settings put system user_rotation "$1"; }
+# Some phones only listen to the order, others only to the setting.
+turn() {
+  local end=$((SECONDS + 20)) now
+  adb shell "settings put system user_rotation $1; cmd window user-rotation lock $1" > /dev/null 2>&1 || true
+  until
+    now=$(adb shell dumpsys window displays | tr -d '\r' | sed -n 's/.* cur=\([0-9]*\)x\([0-9]*\) .*/\1 \2/p' | head -1)
+    [ -n "$now" ] && [ "$([ "${now% *}" -gt "${now#* }" ] && echo 1 || echo 0)" = "$1" ]
+  do
+    [ $SECONDS -lt $end ] || fail "the phone did not turn"
+    sleep 1
+  done
+}
 key() { adb shell input keyevent "$@"; }
 
 # It removes everything that NodeDesk keeps on the phone, so nobody's own phone may be used.

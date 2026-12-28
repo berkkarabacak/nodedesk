@@ -43,7 +43,7 @@ export function SignIn({ now }: { now: Account }) {
           <a href={PRIVACY} target="_blank" rel="noreferrer" className="text-accent hover:underline">Privacy</a>
         </span>
       </p>
-      <Update className="mt-6 rounded-card border bg-card text-left" />
+      <Update className="mt-6 text-left" />
     </main>
   )
 }

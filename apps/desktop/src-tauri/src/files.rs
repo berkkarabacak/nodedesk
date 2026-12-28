@@ -1,13 +1,14 @@
 //! What the window asks for about files, see "Files" in docs/one-app.md.
 
 use crate::remote::{Answer, Remote};
+use crate::{log, window};
 use nodedesk_viewer::Job;
 use nodedesk_wire::files::{clean, Source};
 use nodedesk_wire::MAX_FILES;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use tauri::async_runtime::spawn_blocking;
-use tauri::{State, WebviewWindow};
+use tauri::{AppHandle, Manager, State, WebviewWindow};
 use windows_sys::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED};
 use windows_sys::Win32::UI::Controls::Dialogs::{
     GetOpenFileNameW, OFN_ALLOWMULTISELECT, OFN_EXPLORER, OFN_FILEMUSTEXIST, OFN_HIDEREADONLY, OFN_NOCHANGEDIR,
@@ -16,15 +17,40 @@ use windows_sys::Win32::UI::Controls::Dialogs::{
 
 const FOLDERS: &str = "Folders do not work yet. Pack them into a zip file first.";
 const MANY: &str = "Only the first 500 files.";
+const CLOSED: &str = "The Downloads folder could not be opened.";
 /// Room for the names of all files that somebody can choose at once.
 const ROOM: usize = 1 << 19;
 
-/// The title and the text of the message about files from another device.
-pub fn arrival(names: &[String]) -> (String, &'static str) {
+/// The title and the text of the message about files from this device.
+pub fn arrival(names: &[String], device: &str) -> (String, &'static str) {
     match names {
-        [name] => (format!("{name} was sent to this PC"), "It is in your Downloads folder."),
-        _ => (format!("{} files were sent to this PC", names.len()), "They are in your Downloads folder."),
+        [name] => (format!("{name} from {device}"), "It is in your Downloads folder."),
+        _ => (format!("{} files from {device}", names.len()), "They are in your Downloads folder."),
     }
+}
+
+/// For the click on that message. Nobody waits for an answer there.
+pub fn show_downloads(app: &AppHandle) {
+    let app = app.clone();
+    spawn_blocking(move || open_downloads(&app).ok());
+}
+
+/// May take a moment, for example when the folder is on another computer.
+fn open_downloads(app: &AppHandle) -> Answer {
+    let folder = app.state::<Remote>().home.downloads(app);
+    // Nothing has arrived yet, or somebody deleted it.
+    std::fs::create_dir_all(&folder).ok();
+    let opened = as_folder(&folder).is_some_and(|folder| window::browse(&folder));
+    if opened {
+        return Ok(());
+    }
+    log::say("The Downloads folder could not be opened");
+    Err(CLOSED.into())
+}
+
+/// With `\` at the end, Windows cannot take a program with the same name for it.
+fn as_folder(path: &Path) -> Option<String> {
+    path.is_dir().then(|| path.join("").to_str().map(String::from)).flatten()
 }
 
 /// The files among these, and what the person has to know about the rest.
@@ -83,6 +109,16 @@ pub fn computer_save(remote: State<'_, Remote>, offer: u32) -> Answer {
 pub fn computer_stop(remote: State<'_, Remote>, job: Job) -> Answer {
     remote.viewer()?.stop(job);
     Ok(())
+}
+
+#[tauri::command]
+pub async fn files_open(app: AppHandle) -> Answer {
+    spawn_blocking(move || open_downloads(&app)).await.map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub async fn files_hint(remote: State<'_, Remote>) -> Answer<bool> {
+    Ok(remote.home.first_hint())
 }
 
 /// Shows the window of Windows for choosing files. Returns nothing if the person closes it.
@@ -146,15 +182,27 @@ mod tests {
     }
 
     #[test]
+    fn only_a_real_folder_is_opened() {
+        let folder = std::env::temp_dir().join(format!("nodedesk-open-{}", std::process::id()));
+        assert_eq!(as_folder(&folder), None);
+        std::fs::create_dir_all(&folder).unwrap();
+        assert_eq!(as_folder(&folder), Some(format!("{}\\", folder.display())));
+        std::fs::write(folder.join("a.exe"), "").unwrap();
+        assert_eq!(as_folder(&folder.join("a.exe")), None);
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
     fn the_sentences_are_those_of_the_contract() {
         let contract = include_str!("../../../../docs/one-app.md");
         let line = |names: &[&str]| {
-            let (title, text) = arrival(&names.iter().map(|name| name.to_string()).collect::<Vec<_>>());
+            let names: Vec<_> = names.iter().map(|name| name.to_string()).collect();
+            let (title, text) = arrival(&names, "{device}");
             format!("{title}. {text}")
         };
         assert!(contract.contains(&line(&["{name}"])));
         assert!(contract.contains(&line(&["a", "b"]).replace('2', "{count}")));
-        assert!(contract.contains(FOLDERS) && contract.contains(MANY));
+        assert!(contract.contains(FOLDERS) && contract.contains(MANY) && contract.contains(CLOSED));
         assert_eq!(MANY, format!("Only the first {MAX_FILES} files."));
     }
 }

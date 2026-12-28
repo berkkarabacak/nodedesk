@@ -1,12 +1,14 @@
 // A pretended native half, for tests and for looking at the window in a
 // browser: "npm run dev", then for example http://localhost:1420/?pc=failed or
 // http://localhost:1420/?then=added. Everything that can be asked for is in
-// `states`, `later` and `start`. No build contains this folder.
+// `states`, `later`, `posts`, `ends` and `start`. No build contains this folder.
 
 import type { Channel } from '@tauri-apps/api/core'
 import { emit } from '@tauri-apps/api/event'
 import { mockIPC, mockWindows } from '@tauri-apps/api/mocks'
-import type { Account, Device, Helper, Here, Job, Maker, Problem, Remote, RemoteEvent, ToHost, Update, Want } from '../lib/remote'
+import type {
+  Account, Choices, Device, Helper, Here, Job, Maker, Post, PostJob, PostPast, PostWhy, Problem, Remote, RemoteEvent, ToHost, Update, Want,
+} from '../lib/remote'
 
 const daysAgo = (days: number) => Math.round(Date.now() / 1000 - days * 86_400)
 
@@ -60,6 +62,7 @@ const states: Record<string, Partial<Remote>> = {
   ...Object.fromEntries(problems.map(problem => [problem, out(problem)])),
   alone: { devices: [] },
   one: { devices: [phone] },
+  two: { devices: [office, phone] },
   many: { devices: [...usual.devices, tablet, ...['Workshop', 'Studio', 'Server in the basement'].map((name): Device => ({ ...living, id: name, name }))] },
   long: {
     name: 'WORKSTATION-IN-THE-BASEMENT-NEXT-TO-THE-PRINTER',
@@ -74,6 +77,7 @@ const states: Record<string, Partial<Remote>> = {
   offline: { online: false },
   off: { access: false },
   connected: { connected: 'phone' },
+  visited: { connected: 'office' },
   speaking: { connected: 'phone', microphone: true },
   lid: { lidSleeps: true },
 }
@@ -81,13 +85,89 @@ const states: Record<string, Partial<Remote>> = {
 /** What happens after three seconds: ?then=… */
 const later: Record<string, (remote: Remote) => Partial<Remote>> = {
   added: ({ devices }) => ({ devices: [...devices, tablet] }),
+  'added-pc': ({ devices }) => ({ devices: [...devices, { ...office, id: 'studio', name: 'Studio' }] }),
   offline: ({ devices }) => ({ devices: devices.map(device => (device.here ? { ...device, ...says('no') } : device)) }),
   gone: ({ devices }) => ({ devices: devices.slice(1) }),
   connected: () => ({ connected: 'phone' }),
   removed: () => out('removed'),
 }
 
+const nothing: Post = { jobs: [], past: [], older: [] }
+const who = ({ id, name }: Device) => ({ id, name })
+/** 3 of 12 files to the office. */
+export const job = (more: Partial<PostJob> = {}): PostJob => ({
+  id: 'job', out: true, with: who(office), state: 'moving', why: null, name: null, files: 12, nth: 3, bytes: 700e6, size: 2e9, left: 130, direct: true, ...more,
+})
+const still = { nth: 0, bytes: 0, left: null, direct: null }
+/** 12 files that arrived in the office just now. */
+export const past = (more: Partial<PostPast> = {}): PostPast => ({
+  id: 'past', out: true, with: who(office), at: daysAgo(0), state: 'done', why: null, name: null, files: 12, size: 2e9, failed: 0, first: null, left: 0,
+  again: false, open: false, ...more,
+})
+const waits = (why: PostJob['why']): Partial<Post> => ({ jobs: [job({ state: 'waiting', why, left: null, direct: null })] })
+
+/** The list of what was sent and received some time ago. */
+const list: PostPast[] = [
+  past({ id: 'plan', out: false, with: who(laptop), at: daysAgo(1), name: 'Garden plan.pdf', files: 1, size: 2.1e6, open: true }),
+  past({ id: 'invoice', at: daysAgo(1), name: 'Invoice December.pdf', files: 1, size: 184e3 }),
+  past({ id: 'film', with: who(living), at: daysAgo(2), state: 'failed', why: 'full', name: 'Birthday film.mp4', files: 1, size: 8.4e9, failed: 1, again: true }),
+]
+
+/** Files on their way, and what the list already has: ?files=… */
+const posts: Record<string, Partial<Post>> = {
+  sending: { jobs: [job()], past: list },
+  receiving: { jobs: [job({ out: false })] },
+  one: { jobs: [job({ name: 'Garden film.mp4', files: 1, nth: 1, left: 40 })] },
+  // So it is for the first three seconds.
+  starting: { jobs: [job({ nth: 1, bytes: 0, left: null })] },
+  next: { jobs: [job(), job({ ...still, id: 'next', state: 'waiting', files: 2, size: 9e6 })] },
+  slow: { jobs: [job({ direct: false, left: 4000 })] },
+  looking: { jobs: [job({ ...still, state: 'looking', name: 'Holiday pictures' })] },
+  checking: { jobs: [job({ ...still, state: 'checking' })] },
+  waiting: waits('away'),
+  'waiting-noInternet': waits('noInternet'),
+  'waiting-off': waits('off'),
+  'waiting-older': { ...waits('older'), older: [office.id] },
+  // More than the page has lines for.
+  several: {
+    jobs: [
+      job(), job({ id: 'in', out: false, with: who(phone), name: 'Lake in the morning.mp4', files: 1, nth: 1 }),
+      ...[living, laptop, { ...living, id: 'studio', name: 'Studio' }].map(pc => job({ ...still, id: pc.id, with: who(pc), state: 'waiting', why: pc === laptop ? 'off' : 'away' })),
+    ],
+  },
+  older: { older: [office.id] },
+  list: { past: list },
+  many: {
+    past: [
+      ...list, past({ id: 'some', failed: 2, first: { name: 'Letter.docx', why: 'inUse' }, at: daysAgo(3), again: true }),
+      past({ id: 'links', name: 'Holiday pictures', left: 3, at: daysAgo(4) }), past({ id: 'here', state: 'cancelled', at: daysAgo(5) }),
+      past({ id: 'there', state: 'cancelled', why: 'cancelled', at: daysAgo(6) }),
+      past({ id: 'long', out: false, name: 'The minutes of the meeting about the new offices in spring, with all the changes from last week.docx', files: 1, size: 88e3, at: daysAgo(400), open: true }),
+    ],
+  },
+}
+
+/** Everything that can be a reason for a file. */
+const whys: PostWhy[] = ['full', 'gone', 'changed', 'inUse', 'denied', 'long', 'many', 'folders', 'failed']
+const lake = { name: 'Lake in the morning.mp4', files: 1, size: 44e6 }
+const lost = (why: PostPast['why'], more: Partial<PostPast> = {}) => past({ ...lake, state: 'failed', why, failed: 1, again: true, ...more })
+
+/** Files that come to this end after a moment, because the page only tells what it saw: ?files=… */
+const ends: Record<string, PostPast> = {
+  sent: past(),
+  received: past({ out: false, files: 3, size: 14e6, open: true }),
+  'received-one': past({ out: false, ...lake, open: true }),
+  some: past({ failed: 2, first: { name: 'Letter.docx', why: 'inUse' }, again: true }),
+  'received-some': past({ out: false, failed: 2, first: { name: 'Letter.docx', why: 'changed' }, open: true }),
+  links: past({ name: 'Holiday pictures', left: 3 }),
+  cancelled: past({ state: 'cancelled' }),
+  'cancelled-there': past({ state: 'cancelled', why: 'cancelled' }),
+  ...Object.fromEntries([...whys, 'removed' as const, 'late' as const].map(why => ['failed-' + why, lost(why)])),
+  'received-full': lost('full', { out: false, again: false }),
+}
+
 export type Args = Want & {
+  to: string; folder: boolean; patch: Partial<Choices>
   id: string; name: string; pc: string | null; on: boolean; keepAwake: boolean; startWithWindows: boolean
   key: string; model: string; maker: Maker; paths: string[]; offer: number; job: Job; message: ToHost; events: Channel<RemoteEvent>; media: Channel<ArrayBuffer>
 }
@@ -95,14 +175,18 @@ export type Other = { take(message: ToHost): void; shown(id: number): void; stop
 
 /** The person in the browser, who needs a moment. */
 let browser: ReturnType<typeof setTimeout> | undefined
+/** Files on their way. */
+let moving: ReturnType<typeof setInterval> | undefined
 
 /** `connect` plays the other PC. `signingIn` is how the person in the browser decides. */
 export function pretend(remote = usual, connect?: (args: Args) => Other, signingIn: Problem | null = null, refuse = false) {
   clearTimeout(browser)
+  clearInterval(moving)
   let other: Other | undefined
   let voice = { phase: 'idle', message: '' }
   let lastPc: string | null = null
   let admin = false
+  let hinted = false
   let helper: Helper = { on: false, model: models.anthropic[0].id, makers: makers.map(id => ({ id, key: false, models: models[id] })) }
   const keep = (id: Maker | undefined, key: boolean) => helper.makers.map(maker => (maker.id === id ? { ...maker, key } : maker))
   const calls: [string, Record<string, unknown>][] = []
@@ -115,7 +199,65 @@ export function pretend(remote = usual, connect?: (args: Args) => Other, signing
     update = next
     return emit('update-changed', update)
   }
+  let choices: Choices = { folder: null, tell: true, lidRead: false, pcs: {} }
+  const choose = (patch: Partial<Choices>) => {
+    choices = { ...choices, ...patch, pcs: { ...choices.pcs, ...patch.pcs } }
+    return emit('choices-changed', choices)
+  }
+  let post = nothing
+  const deliver = (patch: Partial<Post>) => {
+    post = { ...post, ...patch }
+    return emit('files-changed', post)
+  }
+  /** Moves all files a little. One batch needs about ten seconds, and each device gets one after the other. */
+  function carry() {
+    const busy = new Set<string>()
+    const over: PostPast[] = []
+    const jobs = post.jobs.flatMap((now): PostJob[] => {
+      if (now.why) return [now]
+      if (busy.has(now.with.id)) return [{ ...now, state: 'waiting' }]
+      busy.add(now.with.id)
+      if (now.state !== 'moving') return [{ ...now, state: now.state === 'waiting' ? 'looking' : 'moving', direct: true }]
+      const bytes = Math.min(now.size, now.bytes + now.size / 50)
+      if (bytes < now.size) return [{ ...now, bytes, nth: Math.ceil((bytes / now.size) * now.files), left: Math.ceil((1 - bytes / now.size) * 10) }]
+      const { id, out, with: pc, name, files, size } = now
+      over.push(past({ id, out, with: pc, name, files, size, open: !out }))
+      return []
+    })
+    if (!busy.size) clearInterval(moving)
+    else void deliver({ jobs, past: [...over, ...post.past] })
+  }
+  function begin(more: Partial<PostJob>) {
+    clearInterval(moving)
+    moving = setInterval(carry, 200)
+    return deliver({ jobs: [...post.jobs, job({ ...still, id: crypto.randomUUID(), state: 'waiting', ...more })] })
+  }
+  function give(to: string, more: Partial<PostJob>) {
+    const pc = remote.devices.find(device => device.id === to)
+    if (pc?.platform !== 'windows') throw 'Files cannot go to a phone yet.'
+    return begin({ with: who(pc), ...more })
+  }
   const answers: Record<string, (args: Args) => unknown> = {
+    choices_status: () => choices,
+    choices_change: ({ patch }) => choose(patch),
+    choices_folder: () => choose({ folder: 'Pictures' }),
+    files_status: () => post,
+    files_pick: ({ to, folder }) => give(to, folder ? { name: 'Holiday pictures', files: 48 } : { files: 3, size: 14e6 }),
+    files_send: ({ to, paths }) => give(to, { name: paths.length === 1 ? paths[0].replace(/^.*[\\/]/, '') : null, files: paths.length, size: paths.length * 5e6 }),
+    files_cancel({ id }) {
+      const gone = post.jobs.find(one => one.id === id)
+      if (!gone) return
+      const { out, with: pc, name, files, size } = gone
+      return deliver({ jobs: post.jobs.filter(one => one !== gone), past: [past({ id, out, with: pc, name, files, size, state: 'cancelled' }), ...post.past] })
+    },
+    files_again({ id }) {
+      const old = post.past.find(one => one.id === id)
+      if (!old) return
+      post = { ...post, past: post.past.filter(one => one !== old) }
+      return begin({ with: old.with, name: old.name, files: old.failed || old.files, size: old.size })
+    },
+    files_clear: () => deliver({ past: [] }),
+    files_quit: () => {},
     update_status: () => update,
     update_install: () => offer({ ...update, state: 'installing' }),
     remote_status: () => remote,
@@ -144,6 +286,8 @@ export function pretend(remote = usual, connect?: (args: Args) => Other, signing
     computer_give: () => other?.files?.('send', false),
     computer_save: () => other?.files?.('save', false),
     computer_stop: ({ job }) => other?.files?.(job, true),
+    files_open: () => {},
+    files_hint: () => !hinted && (hinted = true),
     helper_status: () => helper,
     async helper_start({ key, model }) {
       await new Promise(done => setTimeout(done, 300))
@@ -171,13 +315,18 @@ export function pretend(remote = usual, connect?: (args: Args) => Other, signing
     calls.push([command, args as Record<string, unknown>])
     return answers[command]?.(args as Args)
   }, { shouldMockEvents: true })
-  return { calls, change, offer, answers }
+  return { calls, change, offer, deliver, begin, choose, answers }
 }
 
 /**
  * Starts what the address of the page asks for. ?answer=failed is how signing
  * in ends, ?fails=device_rename lets a command fail after a moment,
  * ?update=ready offers a newer version, and ?other=… is what desktop.ts shows.
+ * ?files=sending stands still, ?files=moving really moves, ?then=quit asks before
+ * quitting. ?folder=Pictures is another folder for received files. ?held=Office PC holds files over what has this name, ?held=beside
+ * somewhere else, and with &then=dropped they are let go. ?press=Settings
+ * presses what has this name, and several of them one after the other.
+ * Everything can stand together: ?pc=connected&files=sending.
  */
 export async function start(address: string) {
   const asked = new URLSearchParams(address)
@@ -193,6 +342,48 @@ export async function start(address: string) {
   }
   const state = (['ready', 'installing', 'failed'] as const).find(state => state === word('update'))
   if (state) void pc.offer({ state, version: '2.1.0' })
+  if (word('folder')) void pc.choose({ folder: word('folder') })
+  const files = word('files')
+  if (files === 'moving') void pc.begin({ size: 2e9, nth: 0 })
+  else if (posts[files]) void pc.deliver(posts[files])
+  const end = ends[files]
+  if (end) {
+    const { id, out, with: from, name, files: count, size } = end
+    void pc.deliver({ jobs: [job({ id, out, with: from, name, files: count, nth: count, size, bytes: size * 0.95, left: 1 })], past: list })
+    setTimeout(() => void pc.deliver({ jobs: [], past: [end, ...list] }), 1500)
+  }
+  void use(asked.getAll('press'), word('held'), word('then') === 'dropped')
+  if (word('then') === 'quit') setTimeout(() => void emit('files-quit'), 3000)
   const happens = later[word('then')]
   if (happens) setTimeout(() => void pc.change(happens(remote)), 3000)
+}
+
+const named = (element: Element) => (element.getAttribute('aria-label') ?? element.textContent ?? '').trim()
+
+/** What has this name, as soon as it is there. */
+async function find(kind: string, name: string): Promise<Element | undefined> {
+  for (let tries = 0; tries < 100; tries++) {
+    const found = [...document.querySelectorAll(kind)].find(element => named(element) === name && !element.closest('[inert]'))
+    if (found) return found
+    await new Promise(done => setTimeout(done, 100))
+  }
+  console.warn(`Nothing is called ${name}`)
+}
+
+/** The mouse of somebody who looks at the page. A program without a window has none. */
+async function use(names: string[], over: string, drop: boolean) {
+  for (const name of names) {
+    const found = await find('button, a, summary, input, [role^=menuitem], [role=radio]', name)
+    if (found instanceof HTMLElement) found.click()
+  }
+  if (!over) return
+  const place = over === 'beside' ? undefined : (await find('p, h2, h3, span', over))?.getBoundingClientRect()
+  // The page begins to listen a moment after it is there, and that of another PC only when it is connected.
+  await new Promise(done => setTimeout(done, 1500))
+  // Windows counts real points of the screen.
+  const position = { x: ((place?.x ?? 0) + 2) * devicePixelRatio, y: ((place?.y ?? 0) + 2) * devicePixelRatio }
+  const paths = ['C:\\Pictures\\Lake.jpg', 'C:\\Pictures\\Boat.jpg', 'C:\\Pictures\\House.jpg']
+  await emit('tauri://drag-enter', { paths, position })
+  await emit('tauri://drag-over', { position })
+  if (drop) setTimeout(() => void emit('tauri://drag-drop', { paths, position }), 3000)
 }

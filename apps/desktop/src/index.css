@@ -12,8 +12,7 @@
 }
 
 body {
-  @apply cursor-default select-none bg-ground text-sm text-ink;
-  font-family: 'Segoe UI', system-ui, sans-serif;
+  @apply cursor-default select-none bg-ground font-sans text-sm text-ink;
 }
 
 :focus-visible {
@@ -34,5 +33,39 @@ dialog::backdrop {
   * {
     animation: none !important;
     transition: none !important;
+  }
+}
+
+/* A contrast theme of Windows takes all colours away. What is chosen and what cannot be pressed has to stay visible. */
+@media (forced-colors: active) {
+  [role='radio'][aria-checked='true'],
+  [aria-pressed='true'] {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  button:disabled,
+  [aria-disabled='true'] {
+    border-color: GrayText;
+    color: GrayText;
+  }
+
+  progress {
+    forced-color-adjust: none;
+  }
+
+  progress::-webkit-progress-bar {
+    background: Canvas !important;
+  }
+
+  progress::-webkit-progress-value {
+    background: Highlight !important;
+  }
+
+  dialog,
+  [role='menu'],
+  [role='dialog'] {
+    border: 2px solid CanvasText;
   }
 }

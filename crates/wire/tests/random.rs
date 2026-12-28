@@ -1,7 +1,7 @@
 //! Nonsense from the other side of a connection. Release builds stop at a panic, so nothing that reads it may have
 //! one. The nonsense is the same in every run, and a failure prints the seed that made it.
 
-use nodedesk_wire::{cut, files, fit, frame, h264, parse, Picture, SoundPacket, ToHost, ToViewer};
+use nodedesk_wire::{cut, files, fit, frame, h264, parse, post::Post, Picture, SoundPacket, ToHost, ToViewer};
 use serde_json::Value;
 use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
 
@@ -51,6 +51,9 @@ fn read_all(body: &[u8]) {
     }
     if let Some(message) = parse::<ToViewer>(body) {
         assert_eq!(parse::<ToViewer>(&frame(&message)[4..]), Some(message));
+    }
+    if let Some(message) = parse::<Post>(body) {
+        assert_eq!(parse::<Post>(&frame(&message)[4..]), Some(message));
     }
 }
 

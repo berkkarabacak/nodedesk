@@ -1,8 +1,9 @@
 //! Two or three devices on one computer, without the internet.
 
 use iroh::address_lookup::memory::MemoryLookup;
-use iroh::{EndpointAddr, SecretKey};
-use nodedesk_link::{new_key, ConnectError, Gone, Knock, Link, Net};
+use iroh::endpoint::presets;
+use iroh::{Endpoint, EndpointAddr, SecretKey};
+use nodedesk_link::{new_key, ConnectError, Gone, Knock, Link, Net, PostError};
 use nodedesk_wire::{frame, parse, End, Picture, ToHost, ToViewer, PICTURES};
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::time::{Duration, Instant};
@@ -130,6 +131,82 @@ async fn a_pc_says_whether_it_can_be_controlled() {
         assert_eq!(phone.here(&pc.id()).await, Some(answer));
         assert!(begun.elapsed() < Duration::from_secs(3), "{:?}", begun.elapsed());
     }
+}
+
+/// The PC runs a version from before the door for files. "Older" decides what people read, so it must be certain.
+#[tokio::test(flavor = "multi_thread")]
+async fn only_a_pc_without_the_door_for_files_is_older() {
+    let list = MemoryLookup::new();
+    let world = World(Net::Only(list.clone()));
+    let phone = world.device().await;
+    let old = Endpoint::builder(presets::Minimal)
+        .alpns(vec![b"nodedesk/session/1".to_vec(), b"nodedesk/here/1".to_vec()])
+        .bind()
+        .await
+        .unwrap();
+    list.set_endpoint_info(old.addr());
+    let door = old.clone();
+    tokio::spawn(async move {
+        while let Some(arrival) = door.accept().await {
+            tokio::spawn(async move {
+                if let Ok(connection) = arrival.await {
+                    connection.closed().await;
+                }
+            });
+        }
+    });
+    let id = old.id().to_string();
+    let mut slowest = Duration::ZERO;
+    for _ in 0..10 {
+        let begun = Instant::now();
+        assert_eq!(soon(phone.post(&id)).await.err(), Some(PostError::Older));
+        slowest = slowest.max(begun.elapsed());
+    }
+    println!("older: known after {slowest:?} at most");
+    assert!(slowest < Duration::from_secs(3), "{slowest:?}");
+    // Its first door still opens.
+    soon(phone.connect(&id)).await.unwrap().0.end(End::Closed);
+
+    let off = world.device().await;
+    off.close().await;
+    for id in [off.id().as_str(), "not an id", ""] {
+        let why = soon(phone.post(id)).await.err();
+        assert_eq!(why, Some(PostError::Other(ConnectError::Unreachable)), "{id}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn screen_files_and_a_question_at_the_same_time() {
+    let world = World::new();
+    let (met, mut visitors) = tokio::sync::mpsc::unbounded_channel();
+    let pc = world
+        .answering(move |knock| {
+            if knock.only_asks() {
+                assert!(!knock.brings_files());
+                return knock.end(End::Closed);
+            }
+            let (met, files) = (met.clone(), knock.brings_files());
+            tokio::spawn(async move { met.send((files, knock.welcome().await.unwrap())).ok() });
+        })
+        .await;
+    let (phone, id) = (world.device().await, pc.id());
+    let (screen, files) = tokio::join!(soon(phone.connect(&id)), soon(phone.post(&id)));
+    let (mut screen, mut files) = (screen.unwrap(), files.unwrap());
+    screen.1.send(&frame(&ToHost::NeedKey)).await.unwrap();
+    files.1.send(&frame(&ToHost::NeedKey)).await.unwrap();
+    assert_eq!(phone.here(&id).await, Some(End::Closed));
+    let mut there = [soon(visitors.recv()).await.unwrap(), soon(visitors.recv()).await.unwrap()];
+    there.sort_by_key(|(files, _)| *files);
+    let [(false, mut at_screen), (true, mut at_files)] = there else { panic!("not one of each") };
+    for (mine, theirs) in [(&mut screen, &mut at_screen), (&mut files, &mut at_files)] {
+        assert_eq!(parse::<ToHost>(&soon(theirs.2.next()).await.unwrap()), Some(ToHost::NeedKey));
+        theirs.1.send(&frame(&ToViewer::Alive)).await.unwrap();
+        assert_eq!(parse::<ToViewer>(&soon(mine.2.next()).await.unwrap()), Some(ToViewer::Alive));
+    }
+    // The end of one is not the end of the other.
+    at_files.0.end(End::Off);
+    assert_eq!(soon(files.0.ended()).await, Some(End::Off));
+    assert!(!screen.0.over());
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -1,11 +1,11 @@
-import { Ellipsis, Monitor, Smartphone } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { Ellipsis, FileUp, Monitor, Pencil, Smartphone, Trash2 } from 'lucide-react'
+import { useEffect, useState, type KeyboardEvent } from 'react'
 import { useAttempt } from '../../components/attempt'
-import { Button, card, Dialog, field, Question } from '../../components/parts'
+import { Button, Dialog, field, Icon, Question, Status, Tile } from '../../components/parts'
+import { useMenu } from '../../components/Menu'
 import { devices as others, type Device, type Remote } from '../../lib/remote'
-import { nobody, removing, whereabouts } from '../../lib/words'
-import { Drawing } from './Drawing'
-import { Tile, type Light } from './Tile'
+import { grey, HERE, PHONE, removing, sending, standing, type Around } from '../../lib/words'
+import type { Held, Move } from './Move'
 
 /** How long a device that was just added stands out. */
 const NEW = 8000
@@ -14,130 +14,183 @@ const LONGEST = 64
 
 export type Pc = Pick<Device, 'id' | 'name'>
 
-/** The other devices of the account. */
-export function Devices({ remote: { devices, account, connected, asking }, offline, onOpen }: { remote: Remote; offline: boolean; onOpen: (pc: Pc) => void }) {
-  const { rows, added } = useRows(devices)
-  const [chosen, setChosen] = useState('')
-  const device = devices.find(one => one.id === chosen)
-  const heading = useRef<HTMLHeadingElement>(null)
-  useMinutes()
+/** So many stand beside each other that none is left alone in a row, if that is possible. */
+const columns = (count: number) =>
+  count === 1 ? 'two:max-w-[520px]' : count === 2 || count === 4 ? 'two:grid-cols-2' : 'two:grid-cols-2 wide:grid-cols-3 huge:grid-cols-4'
 
-  // Whoever had the focus on a device that is gone now goes on at the top of the list.
+type Props = {
+  remote: Remote
+  offline: boolean
+  /** Only devices with this in their names. */
+  find: string
+  move: Move
+  onOpen: (pc: Pc) => void
+  /** Somebody wants to know why files cannot go to the device with this id. */
+  onWhy: (id: string) => void
+}
+
+/** The other devices of the account. */
+export function Devices({ remote: { devices, connected, asking }, offline, find, move, onOpen, onWhy }: Props) {
+  const { rows, added } = useRows(devices)
+  const [question, setQuestion] = useState<{ id: string; remove: boolean } | null>(null)
+  const device = devices.find(({ id }) => id === question?.id)
+  const close = () => setQuestion(null)
+  const wanted = find.trim().toLocaleLowerCase()
+  const shown = rows.filter(({ name }) => name.toLocaleLowerCase().includes(wanted))
+
+  // Whoever had the focus on a device that is gone now goes on at the top of the page.
   useEffect(() => {
-    if (document.activeElement === document.body) heading.current?.focus({ preventScroll: true })
+    if (document.activeElement === document.body) document.getElementById('devices')?.focus({ preventScroll: true })
   }, [devices.length])
   useEffect(() => {
-    if (!device) setChosen('')
+    if (!device) setQuestion(null)
   }, [device])
 
   return (
-    <section aria-labelledby="devices">
-      <div className="mb-2 flex items-baseline justify-between gap-6 px-1">
-        <h2 ref={heading} id="devices" tabIndex={-1} className="shrink-0 font-semibold text-quiet">Your devices</h2>
-        {account.email && <p title={account.email} className="truncate text-[13px] text-quiet"><span className="sr-only">Signed in as </span>{account.email}</p>}
-      </div>
+    <section aria-labelledby="devices" className="min-w-0">
       <p role="status" className="sr-only">{added.map(one => `${one.name} was added to your devices.`).join(' ')}</p>
-      {devices.length === 0
-        ? <Nobody />
-        : <ul className={`${card} divide-y divide-line overflow-hidden`}>
-            {rows.map(one => (
-              <Row
-                // Without internet, silence says nothing about the others. An answer still does.
-                key={one.id} device={offline && one.here === 'no' ? { ...one, here: null } : one} connected={one.id === connected}
-                isNew={added.includes(one)} asking={asking} offline={offline}
-                onOpen={() => onOpen(one)} onEdit={() => setChosen(one.id)}
-              />
-            ))}
-          </ul>}
-      {device && <Edit key={device.id} device={device} onClose={() => setChosen('')} />}
+      <ul onKeyDown={walk} className={`m-0 grid list-none grid-cols-1 gap-3 p-0 mid:gap-4 ${columns(devices.length)}`}>
+        {shown.map(one => {
+          const { held, ...files } = move.about(one)
+          return (
+            <Card
+              key={one.id} device={one} held={held} big={devices.length < 3}
+              around={{ ...files, connected: one.id === connected, added: added.includes(one), asking, offline }}
+              onOpen={() => onOpen(one)} onSend={() => move.send(one)} onWhy={() => onWhy(one.id)}
+              onRename={() => setQuestion({ id: one.id, remove: false })} onRemove={() => setQuestion({ id: one.id, remove: true })}
+            />
+          )
+        })}
+      </ul>
+      {!shown.length && <p role="status" className="break-words text-quiet">No device has “{find.trim()}” in its name.</p>}
+      {device && (question?.remove
+        ? <Remove key={device.id} device={device} onClose={close} />
+        : <Rename key={device.id} device={device} onClose={close} />)}
     </section>
   )
 }
 
-function Row({ device, connected, isNew, asking, offline, onOpen, onEdit }: {
-  device: Device; connected: boolean; isNew: boolean; asking: boolean; offline: boolean; onOpen: () => void; onEdit: () => void
-}) {
-  const { name, platform, here } = device
+/** In a contrast theme every card has an edge, so this one gets the colour of Windows for what is chosen. */
+const CHOSEN = 'forced-colors:!outline-4 forced-colors:!outline-[Highlight]'
+
+type CardProps = {
+  device: Device
+  around: Around
+  held?: Held
+  /** With one or two devices in a high window there is more room. */
+  big: boolean
+  onOpen: () => void
+  onSend: () => void
+  onWhy: () => void
+  onRename: () => void
+  onRemove: () => void
+}
+
+function Card({ device, around, held, big, onOpen, onSend, onWhy, onRename, onRemove }: CardProps) {
+  const { id, name, platform, here } = device
+  const [light, words] = standing(device, around)
+  const why = grey(device, around) ?? undefined
+  const { menu, opener, onContextMenu } = useMenu(`More for ${name}`, [
+    { icon: Pencil, label: 'Rename', onSelect: onRename }, { icon: Trash2, label: 'Remove', bad: true, onSelect: onRemove },
+  ])
+  const edge = held === 'over' ? `bg-accent-deep outline-accent ${CHOSEN}` : held === 'can' ? 'bg-card outline-dashed outline-accent/70'
+    : around.added ? `bg-card outline-accent ${CHOSEN}` : 'bg-card outline-transparent'
+  // All that can stand here is equally high, so nothing jumps when files come over the window.
+  const place = 'mt-auto flex min-h-10 items-center low:min-h-9'
+  const press = `flex-1 low:!h-9 ${big ? 'high:!h-12' : ''}`
   return (
-    <li className={`flex flex-wrap items-center gap-x-4 gap-y-2 py-3 pl-5 pr-3 transition-colors duration-1000 ${isNew ? 'bg-accent/15' : ''}`}>
-      <Tile icon={platform === 'windows' ? Monitor : Smartphone} light={light(device, connected, asking)} />
-      <div className="min-w-0 flex-1 basis-36">
-        <p className="break-words font-medium">{name}</p>
-        <p className={`text-[13px] ${connected || isNew ? 'text-accent' : 'text-quiet'}`}>{isNew ? 'Added just now' : whereabouts(device, connected, offline)}</p>
+    <li
+      data-device={id} onContextMenu={onContextMenu}
+      className={`relative flex min-w-0 flex-col gap-4 rounded-card border border-transparent p-4 outline outline-2 -outline-offset-2 transition-colors duration-100 low:gap-1.5 low:p-3 ${big ? 'high:gap-8 high:p-6' : ''} ${edge}`}
+    >
+      <div className="flex min-h-11 items-start gap-3 low:min-h-10">
+        <Tile icon={platform === 'windows' ? Monitor : Smartphone} lit={light === 'on'} />
+        <div className="min-w-0 flex-1">
+          <p title={name} className={`line-clamp-2 break-words text-name font-semibold ${big ? 'high:text-xl' : ''}`}>{name}</p>
+          {/* As wide as it can be beside "...", so that "Connections are turned off there" needs one line only. */}
+          <div className="-mr-3"><Status light={light}>{words}</Status></div>
+        </div>
+        <Icon icon={Ellipsis} label={`More for ${name}`} data-do="more" {...opener} className={`-mr-1.5 -mt-1.5 ${held ? 'invisible' : ''}`} />
       </div>
-      <div className="ml-auto flex items-center gap-1.5">
-        {platform === 'windows' && <Button look={here === 'yes' ? 'main' : 'plain'} aria-label={`Connect to ${name}`} onClick={onOpen}>Connect</Button>}
-        <Button look="text" title="Rename or remove" aria-label={`Rename or remove ${name}`} onClick={onEdit} className="!px-2.5"><Ellipsis aria-hidden="true" size={18} /></Button>
-      </div>
+      {held === 'over' || held === 'can'
+        ? <p className={`${place} justify-center gap-2 rounded-key px-3 font-semibold ${big ? 'high:min-h-12' : ''} ${held === 'over' ? 'bg-accent text-accent-ink forced-colors:bg-[Highlight] forced-colors:text-[HighlightText] forced-colors:forced-color-adjust-none' : 'text-accent'}`}>
+            <FileUp aria-hidden="true" size={18} className="shrink-0" /><span className="truncate">{held === 'over' ? HERE : sending(name)[0]}</span>
+          </p>
+        : held ? <p className={`${place} justify-center text-pretty text-center text-note text-quiet`}>{why}</p>
+        : platform !== 'windows' ? <p className={`${place} text-pretty text-note text-quiet`}>{PHONE}</p>
+        : <div className="mt-auto flex gap-2">
+            <Button look={here === 'yes' ? 'main' : 'plain'} aria-label={`Connect to ${name}`} data-do="connect" onClick={onOpen} className={press}>Connect</Button>
+            <Button off={why} onOff={onWhy} aria-label={`Send files to ${name}`} data-do="send" onClick={onSend} className={`!px-3 ${press}`}>
+              <FileUp aria-hidden="true" size={17} />Send files
+            </Button>
+          </div>}
+      {menu}
     </li>
   )
 }
 
-function light({ platform, here, last }: Device, connected: boolean, asking: boolean): Light | undefined {
-  if (connected || here === 'yes') return 'accent'
-  if (platform !== 'windows' || here) return undefined
-  return asking ? 'asking' : last?.here === 'yes' ? 'before' : undefined
+/** The arrows go from device to device, and stay on the same button if the next one has it. */
+function walk(event: KeyboardEvent<HTMLElement>) {
+  if (event.ctrlKey || event.altKey || event.shiftKey || event.metaKey || !(event.target instanceof HTMLElement)) return
+  const cards = [...event.currentTarget.children]
+  const here = cards.findIndex(card => card.contains(event.target as Node))
+  if (here < 0) return
+  const next = event.key === 'ArrowLeft' ? cards[here - 1] : event.key === 'ArrowRight' ? cards[here + 1]
+    : event.key === 'ArrowUp' ? beside(cards, here, -1) : event.key === 'ArrowDown' ? beside(cards, here, 1) : undefined
+  const same = next?.querySelector<HTMLElement>(`[data-do="${event.target.dataset.do}"]`)
+  const button = same ?? next?.querySelector<HTMLElement>('button')
+  if (!button) return
+  event.preventDefault()
+  button.focus()
 }
 
-function Nobody() {
-  return (
-    <div className={`${card} px-6 py-9 text-center`}>
-      <Drawing missing className="mx-auto w-44" />
-      <p className="mt-5 text-base font-semibold">{nobody[0]}</p>
-      <p className="mx-auto mt-1.5 max-w-md text-balance leading-relaxed text-quiet">{nobody[1]}</p>
-    </div>
-  )
+/** The nearest card in the next row below (1) or above (-1). */
+function beside(cards: Element[], here: number, way: 1 | -1): Element | undefined {
+  const places = cards.map(card => card.getBoundingClientRect())
+  const { left, top } = places[here]
+  const far = (n: number) => (places[n].top - top) * way * 10_000 + Math.abs(places[n].left - left)
+  const [nearest] = places.map((_, n) => n).filter(n => (places[n].top - top) * way > 1).sort((a, b) => far(a) - far(b))
+  return cards[nearest]
 }
 
-function Edit({ device: { id, name }, onClose }: { device: Device; onClose: () => void }) {
+// Whoever cancels does not want it any more. If Google has heard of it already, the list shows that.
+const stop = () => void others.cancel().catch(() => {})
+
+function Remove({ device: { id, name }, onClose }: { device: Device; onClose: () => void }) {
+  const [title, words] = removing(name)
+  return <Question title={title} text={words} no="Keep" yes="Remove" doing="Removing…" action={() => others.remove(id)} stop={stop} onClose={onClose} />
+}
+
+function Rename({ device: { id, name }, onClose }: { device: Device; onClose: () => void }) {
   const { problem, busy, attempt } = useAttempt()
   const [text, setText] = useState(name)
-  const [leaving, setLeaving] = useState(false)
+  // What it is called now, also when the new name arrives a moment before the end.
+  const [title] = useState(`Rename ${name}`)
 
-  // Whoever cancels does not want it any more. If Google has heard of it already, the list shows that.
-  const stop = () => void others.cancel().catch(() => {})
   function close() {
     if (busy) stop()
     onClose()
-  }
-
-  if (leaving) {
-    const [title, words] = removing(name)
-    return <Question key="remove" title={title} text={words} no="Keep" yes="Remove" doing="Removing…" action={() => others.remove(id)} stop={stop} onClose={onClose} />
   }
   async function save() {
     if (text.trim() === name || await attempt(() => others.rename(id, text.trim()))) onClose()
   }
   return (
-    <Dialog key="rename" title={name} onClose={close}>
-      <form onSubmit={event => { event.preventDefault(); void save() }}>
-        <label className="mt-4 block text-quiet">
-          Name on all your devices
-          <input
-            value={text} maxLength={LONGEST} readOnly={busy} spellCheck={false} aria-describedby="name-hint"
-            onFocus={event => event.target.select()} onChange={event => setText(event.target.value)} className={`${field} mt-1.5 text-ink`}
-          />
-        </label>
-        <p id="name-hint" role={problem ? 'alert' : undefined} className={`mt-2 text-[13px] ${problem ? 'text-fail' : 'text-quiet'}`}>
-          {problem || 'Leave it empty for its own name.'}
+    <Dialog title={title} onClose={close}>
+      <form onSubmit={event => { event.preventDefault(); if (!busy) void save() }}>
+        <input
+          value={text} maxLength={LONGEST} readOnly={busy} spellCheck={false} aria-label="Name on all your devices" aria-describedby="name-hint"
+          onFocus={event => event.target.select()} onChange={event => setText(event.target.value)} className={`${field} mt-4`}
+        />
+        <p id="name-hint" role={problem ? 'alert' : undefined} className={`mt-2 text-note ${problem ? 'text-fail' : 'text-soft'}`}>
+          {problem || 'All your devices see this name. Leave it empty for its own name.'}
         </p>
-        <div className="mt-5 flex flex-wrap justify-end gap-2">
-          <Button look="text" disabled={busy} onClick={() => setLeaving(true)} className="-ml-3.5 mr-auto !text-fail">Remove</Button>
-          <Button onClick={close}>Cancel</Button>
-          <Button look="main" type="submit" busy={busy} className="w-24">{busy ? 'Saving…' : 'Save'}</Button>
+        <div className="mt-6 flex flex-wrap justify-end gap-2">
+          <Button look="text" onClick={close}>Cancel</Button>
+          <Button look="main" type="submit" busy={busy}>{busy ? 'Saving…' : 'Save'}</Button>
         </div>
       </form>
     </Dialog>
   )
-}
-
-/** Shows everything again every minute, because the list says how long ago something was. */
-function useMinutes() {
-  const [, setMinutes] = useState(0)
-  useEffect(() => {
-    const timer = setInterval(() => setMinutes(minutes => minutes + 1), 60_000)
-    return () => clearInterval(timer)
-  }, [])
 }
 
 /**

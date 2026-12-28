@@ -13,7 +13,7 @@ mod session;
 #[cfg(any(test, feature = "pretend"))]
 pub mod slow;
 
-pub use session::{Arrival, ConnectError, Gone, Knock, Reader, Session, Way, Writer};
+pub use session::{Arrival, ConnectError, Gone, Knock, PostError, Reader, Session, Way, Writer};
 
 use iroh::address_lookup::memory::MemoryLookup;
 use iroh::endpoint::{presets, QuicTransportConfig, VarInt};
@@ -25,6 +25,8 @@ use tokio::sync::{watch, Mutex};
 const SESSION: &[u8] = b"nodedesk/session/1";
 /// Only asks whether this device could connect.
 const HERE: &[u8] = b"nodedesk/here/1";
+/// Brings or fetches files, without a screen.
+const POST: &[u8] = b"nodedesk/files/1";
 
 /// After this long without any answer the other side counts as gone.
 const SILENCE: Duration = Duration::from_secs(12);
@@ -156,7 +158,7 @@ async fn bind(key: &SecretKey, net: &Net) -> Result<Endpoint, String> {
     };
     let endpoint = builder
         .secret_key(key.clone())
-        .alpns(vec![SESSION.to_vec(), HERE.to_vec()])
+        .alpns(vec![SESSION.to_vec(), HERE.to_vec(), POST.to_vec()])
         .transport_config(transport.build())
         .bind()
         .await

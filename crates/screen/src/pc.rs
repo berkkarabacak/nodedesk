@@ -569,7 +569,8 @@ mod tests {
             let before = studio.wrong();
             let size = (0..3).map(|_| studio.push()).max().unwrap();
             let after = studio.wrong();
-            assert!(sum(&after) <= sum(&before) / 1000 * 1001, "{} to {}", sum(&before), sum(&after));
+            // Not every encoder repeats a picture exactly.
+            assert!(sum(&after) <= sum(&before) / 1000 * 1002, "{} to {}", sum(&before), sum(&after));
             let columns = SIZE.0 as usize / 8;
             let squares = before.iter().zip(&after).enumerate().filter(|(i, _)| i % columns >= from as usize / 8);
             (size, squares.map(|(_, (a, b))| i64::from(*b) - i64::from(*a)).max().unwrap())

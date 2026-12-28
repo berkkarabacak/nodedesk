@@ -1,8 +1,12 @@
 // The sentences of docs/one-app.md, so that the phone and the PC say the same.
 
-import type { Account, Device, Files, HelperLine, HelperState, Link, Offer, ScreenState, Why } from './remote'
+import {
+  WEBSITE, type Account, type Device, type Files, type HelperLine, type HelperState, type Link, type Offer, type PostJob, type PostPast,
+  type PostWhy, type Remote, type ScreenState, type Why,
+} from './remote'
 
 const DAY = 86_400_000
+const DOWNLOADS = 'Downloads'
 const SIGN_IN = 'Sign in with the same Google account on all your devices. They find each other by themselves.'
 
 /** A title and what belongs below it. */
@@ -57,6 +61,69 @@ export function whereabouts({ platform, here, seen, used }: Device, connected: b
       return offline ? lastUsed(used, now) : 'Checking…'
   }
 }
+
+/** `ring`: that was so some time ago. `asking`: nobody knows, and it is being asked. */
+export type Light = 'on' | 'warn' | 'ring' | 'asking'
+/** What else the page knows about a device. `job`: files that go there or come from there. */
+export type Around = { connected?: boolean; added?: boolean; asking?: boolean; offline?: boolean; older?: boolean; job?: PostJob }
+
+/** Without internet, silence says nothing about the others. An answer still does. */
+const answer = ({ here }: Device, offline = false) => (offline && here === 'no' ? null : here)
+
+/** The dot and the words on the card of a device. A phone that is not connected has no dot, because nobody asks it. */
+export function standing(device: Device, { connected, added, asking, offline, older, job }: Around = {}, now = Date.now()): [Light | undefined, string] {
+  const here = answer(device, offline)
+  const light = connected || here === 'yes' ? 'on' : device.platform !== 'windows' ? undefined
+    : here === 'off' ? 'warn' : here === null && asking ? 'asking' : 'ring'
+  if (added) return [light, 'Added just now']
+  if (connected) return [light, 'Connected to this PC now']
+  if (here === 'yes' && job?.state === 'moving') return [light, `Online · ${job.out ? 'sending' : 'receiving'} ${counted(job)}`]
+  if (here === 'yes' && older) return [light, 'Online, NodeDesk there is older']
+  return [light, whereabouts({ ...device, here }, false, offline, now)]
+}
+
+/** Why files cannot go to this device now. Null if they can, or if they wait there until they can. */
+export function grey(device: Device, { offline, older }: Around = {}): string | null {
+  if (device.platform !== 'windows') return 'Files cannot go to a phone yet.'
+  const here = answer(device, offline)
+  if (here === 'no') return `${device.name} is not there at the moment.`
+  if (here === 'off') return ended('off', device.name)
+  return older ? `NodeDesk on ${device.name} is older. It updates itself.` : null
+}
+
+/** The row of this PC: a title, a line below it, and what stands beside the switch. That is null while a device is connected. */
+export function reachable({ name, access, connected, microphone, devices }: Remote, offline = false): [title: string, text: string, beside: string | null] {
+  if (connected) {
+    const guest = `${devices.find(device => device.id === connected)?.name ?? 'A device'} is connected to this PC`
+    return microphone
+      ? [`${guest}, its microphone is on`, "Programs on this PC hear it in place of the PC's own microphone.", null]
+      : [guest, 'It sees this screen and can use the pointer and the keyboard.', null]
+  }
+  if (!access) return ['This PC', 'No device can connect to this PC or send files to it.', 'Connections are off']
+  return ['This PC', `Your devices see it as “${name}”.`, offline ? 'No internet connection' : 'Your devices can connect']
+}
+
+/** Where to get NodeDesk, as somebody types it on another device. */
+export const PLACE = WEBSITE.replace(/^https:\/\/|\/$/g, '')
+export const WELCOME = 'Connect to see and control a PC. Drop files on it to send them.'
+export const FIND = 'Find a device'
+export const EXIT = 'Exit full screen'
+
+/** What to do at the first start. */
+export const first: Notice[] = [
+  ['This PC', 'Sign in here. Your browser opens for it.'],
+  ['Your phone or another PC', `Open ${PLACE} there and sign in too.`],
+]
+/** What to do when there is no other device yet, and what happens then. */
+export const second = (email: string): Notice[] => [
+  ['Install NodeDesk on your phone or on another PC', `Open ${PLACE} there.`],
+  ['Sign in there with the same account', email],
+]
+export const APPEARS = 'The other device appears here by itself.'
+
+export const SAVE_IN = 'Save received files in'
+export const TELL: Notice = ['Tell me when files arrive', 'A message of Windows says who sent them. A click on it opens the folder.']
+export const LID: Notice = ['Stay on with the lid closed', 'Now this PC sleeps when you close the lid, and your devices cannot reach it.']
 
 /** What went wrong. Null if the person left. */
 function ended(why: Why, pc: string): string | null {
@@ -154,6 +221,13 @@ export function amount(bytes: number): string {
   return `${value < 9.95 ? Number(value.toFixed(1)) : Math.round(value)} ${units[unit]}`
 }
 
+/** Where files from other devices are. `folder` is the name of another one that somebody chose. */
+export const received = (folder = DOWNLOADS) => `Files you receive are in ${folder}.`
+export const RECEIVED = received()
+export const openFolder = (folder = DOWNLOADS) => `Open ${folder}`
+/** Said once, because nothing on the page of another PC shows it. */
+export const DROP = 'You can drop files here to send them.'
+
 const FOLDERS = 'Folders do not work yet. Pack them into a zip file first.'
 
 /** What the other PC offers, and what is missing in it. The first is null if there are only folders. */
@@ -182,3 +256,127 @@ export function progress(files: Files, pc: string): string {
       return `${name} could not be ${send ? 'sent' : 'saved'}.`
   }
 }
+
+// Files that need no open screen.
+
+type Sent = Pick<PostJob, 'out' | 'with' | 'name' | 'files'>
+
+/** The name of the one file or folder. While NodeDesk still looks through folders, it may not know how many files there are. */
+export const what = ({ name, files }: Sent) => name ?? (files === 1 ? '1 file' : files ? `${files} files` : 'files')
+/** Behind the name, because a long name is cut there and this is not. */
+export const toward = ({ out, with: { name } }: Sent) => `${out ? 'to' : 'from'} ${name}`
+const whole = (sent: Sent) => (sent.name === null && !sent.files ? `Files ${toward(sent)}` : `${what(sent)} ${toward(sent)}`)
+
+const counted = ({ nth, files }: PostJob) => (files > 1 ? `${Math.max(nth, 1)} of ${files} files` : '1 file')
+
+/** `seconds` that something still needs. */
+export function timeLeft(seconds: number): string {
+  const minutes = Math.floor(seconds / 60)
+  if (minutes < 1) return 'less than a minute left'
+  if (minutes < 60) return minutes === 1 ? 'a minute left' : `${minutes} minutes left`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return hours === 1 ? 'an hour left' : `${hours} hours left`
+  return 'more than a day left'
+}
+
+function waiting({ why, with: { name } }: PostJob): string {
+  switch (why) {
+    case 'noInternet':
+      return 'This PC has no internet connection. It goes on by itself.'
+    case 'off':
+      return `Connections are turned off on ${name}. It goes on when they are on again.`
+    case 'older':
+      return `NodeDesk on ${name} is older. It updates itself, and then it goes on.`
+    default:
+      return `Waiting for ${name}. It goes on by itself.`
+  }
+}
+
+/** What waits behind the one that moves. */
+export const next = (job: PostJob) => `Next: ${what(job)} ${toward(job)}`
+
+/** Files on their way, in two lines. `behind` is what comes after them. */
+export function underway(job: PostJob, behind?: PostJob): Notice {
+  const { state, why, name, nth, bytes, size, left, direct, with: { name: pc } } = job
+  const much = size ? `${amount(bytes)} of ${amount(size)}` : ''
+  if (state === 'looking') return [whole(job), `Looking through the files for ${pc}…`]
+  if (state === 'checking') return [whole(job), `Checking what ${pc} has already…`]
+  if (state === 'waiting') return why ? [whole(job), waiting(job)] : [next(job), much]
+  const title = name === null && job.files > 1 && nth ? `${counted(job)} ${toward(job)}` : whole(job)
+  return [
+    left === null ? title : `${title}, ${timeLeft(left)}`,
+    direct === false ? 'This can take longer, there is no direct way between the devices.' : behind ? next(behind) : much,
+  ]
+}
+
+/** Why `name` did not arrive, or everything. */
+function reason({ out, with: { name: pc } }: PostPast, why: PostWhy | PostPast['why'], name: string): string {
+  switch (why) {
+    case 'full':
+      return `${out ? pc : 'This PC'} does not have enough free space.`
+    case 'gone':
+      return `${name} is not there any more.`
+    case 'changed':
+      return `${name} was changed while it was on its way. Try it again.`
+    case 'inUse':
+      return `${name} is open in another program. Close it there and try again.`
+    case 'denied':
+      return `NodeDesk may not read ${name}.`
+    case 'long':
+      return `The name ${name} is too long, or it lies in too many folders.`
+    case 'many':
+      return 'These are too many files at once. Send the folders one by one, or pack them into a zip file.'
+    case 'folders':
+      return `Folders cannot go to ${pc} yet.`
+    case 'removed':
+      return `${pc} does not know this PC. Check that both are signed in with the same Google account.`
+    case 'late':
+      return `${pc} was not there for 7 days.`
+    default:
+      return `${name} could not be ${out ? 'sent' : 'saved'}.`
+  }
+}
+
+/** The sentence `good` if everything arrived, otherwise what did not. */
+function result(past: PostPast, good: string): string {
+  const { state, why, out, files, failed, first, left } = past
+  if (state === 'failed') return reason(past, why ?? first?.why ?? 'failed', first?.name ?? what(past))
+  const said = failed ? [`${failed} of ${files} files ${out ? 'were not sent' : 'did not arrive'}.`] : [good]
+  if (failed && first) said.push(reason(past, first.why, first.name))
+  if (left) said.push(left === 1 ? 'A link to another folder was left out.' : `${left} links to other folders were left out.`)
+  return said.join(' ')
+}
+
+/** How it ended, in two lines, for the moment after it. */
+export function finished(past: PostPast, folder = DOWNLOADS, now = Date.now()): Notice {
+  const { state, out, name, files } = past
+  if (state === 'cancelled') return [whole(past), told(past, folder, now)]
+  if (state === 'failed') return [out ? `${what(past)} did not get ${toward(past)}` : whole(past), result(past, '')]
+  const are = name !== null || files === 1 ? 'It is' : 'They are'
+  return [whole(past), result(past, `${are} in ${out ? 'the Downloads folder there' : `your ${folder} folder`}.`)]
+}
+
+/** The second line in the list of what was sent and received. */
+export function told(past: PostPast, folder = DOWNLOADS, now = Date.now()): string {
+  const { state, why, out, with: { name: pc }, at, size, left } = past
+  const when = ago(at, now)
+  if (state === 'cancelled') return `Cancelled${why === 'cancelled' ? ` on ${pc}` : ''}, ${when}`
+  return result(past, `In ${out ? `Downloads on ${pc}` : folder}, ${when} · ${amount(size)}${left ? '.' : ''}`)
+}
+
+/** What choosing files says. `inside`: in the window of the other PC, where nothing else says how to get a file from there. */
+export const sending = (pc: string, inside = false): [title: string, text: string, more: string | null] => [
+  `Send to ${pc}`,
+  `Choose files or a whole folder. You can also drop them on the ${inside ? 'picture' : 'name of a PC'}.`,
+  inside ? `To get a file from ${pc}, copy it there. NodeDesk then offers to save it here.` : null,
+]
+/** While files are held over the window. */
+export const HERE = 'Let go to send'
+export const letGo = (pc: string) => `Let go to send the files to ${pc}.`
+export const BESIDE = 'Let go and choose a PC.'
+/** After files were dropped beside the PCs. */
+export const WHICH = 'Send to which PC?'
+export const NONE = 'None of your PCs is there at the moment.'
+export const PHONE = 'To send files here, open NodeDesk on the phone.'
+export const copied = (pc: string) => `Copied on ${pc}. Save it on this PC?`
+export const quitting: Notice = ['Quit NodeDesk?', 'Files are still on their way. They go on when NodeDesk is open again.']

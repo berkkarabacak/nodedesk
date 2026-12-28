@@ -1,66 +1,34 @@
-import { Laptop, Monitor } from 'lucide-react'
-import { useState } from 'react'
+import { Monitor, Smartphone } from 'lucide-react'
 import { useAttempt } from '../../components/attempt'
-import { Button, card, Title } from '../../components/parts'
+import { useFocusKept } from '../../components/focus'
+import { Button, Tile, Toggle } from '../../components/parts'
 import { thisPc, type Remote } from '../../lib/remote'
-import type { Notice } from '../../lib/words'
-import { Tile } from './Tile'
-import { Update } from './Update'
+import { reachable } from '../../lib/words'
 
-/** The name of this PC, and whether the others can connect to it at the moment. */
+/** Always at the lower edge: whether others can come in, and who is in. */
 export function ThisPc({ remote, offline }: { remote: Remote; offline: boolean }) {
   const { problem, busy, attempt } = useAttempt()
-  const guest = remote.connected && (remote.devices.find(device => device.id === remote.connected)?.name ?? 'A device')
-
-  // One title and one line in every state, so that nothing moves when it changes.
-  const [title, text]: Notice = guest && remote.microphone ? [`${guest} is connected, its microphone is on`, 'Programs on this PC hear it in place of the PC\'s own microphone.']
-    : guest ? [`${guest} is connected`, 'It sees this screen and can use the pointer and the keyboard.']
-    : !remote.access ? ['Connections are turned off', 'No device can connect to this PC.']
-    : offline ? ['This PC has no internet connection', 'Your devices can connect again as soon as it is back.']
-    : ['Your devices can connect', 'They then see this screen and can use the pointer and the keyboard.']
+  const kept = useFocusKept()
+  const [title, text, beside] = reachable(remote, offline)
+  const guest = !!remote.connected
+  const phone = remote.devices.find(device => device.id === remote.connected)?.platform === 'android'
+  const shut = !guest && !remote.access
 
   return (
-    <section aria-labelledby="this-pc">
-      <Title id="this-pc" className="mb-2 px-1 font-semibold text-quiet">This PC</Title>
-      <div className={`${card} overflow-hidden transition-colors ${guest ? '!border-accent/50' : ''}`}>
-        <div className={`flex flex-wrap items-center gap-4 p-5 transition-colors ${guest ? 'bg-accent/10' : ''}`}>
-          <Tile icon={Monitor} light={!remote.access ? undefined : offline ? 'warn' : 'accent'} />
-          <div className="min-w-0 flex-1 basis-52">
-            <p className="break-words text-lg font-semibold leading-6">{remote.name}</p>
-            <div role="status" className="mt-1">
-              <p className={`break-words font-medium ${guest ? 'text-accent' : offline && remote.access ? 'text-warn' : ''}`}>{title}</p>
-              <p className={`text-[13px] ${problem ? 'text-fail' : 'text-quiet'}`}>{problem || text}</p>
-            </div>
-          </div>
-          {guest && <Button busy={busy} onClick={() => attempt(thisPc.end)}>End connection</Button>}
-          {!guest && !remote.access && <Button look="main" busy={busy} onClick={() => attempt(() => thisPc.access(true))}>Allow connections</Button>}
-        </div>
-        <Lid sleeps={remote.access && remote.lidSleeps} />
-        <Update className="border-t" />
+    <section aria-label="This PC" {...kept} className={`flex min-h-16 shrink-0 items-center gap-3 border-t px-6 py-2.5 transition-colors wide:px-page low:min-h-14 low:py-1.5 ${guest ? 'border-accent-deep bg-accent-deep' : 'border-line bg-low'}`}>
+      <Tile small icon={phone ? Smartphone : Monitor} strong={guest} />
+      <div role="status" className="min-w-0 flex-1">
+        <p title={title} className={`line-clamp-2 break-words font-semibold ${guest ? 'text-accent' : ''}`}>{title}</p>
+        <p title={problem || text} className={`line-clamp-2 break-words text-note ${problem ? 'text-fail' : guest ? 'text-accent-soft' : shut ? 'text-warn' : 'text-quiet'}`}>{problem || text}</p>
       </div>
+      {guest
+        ? <Button busy={busy} onClick={() => attempt(thisPc.end)}>End connection</Button>
+        : (
+          <label className="flex shrink-0 items-center gap-3">
+            <span className={shut || offline ? 'text-warn' : 'text-soft'}>{beside}</span>
+            <Toggle on={remote.access} aria-label="Allow connections to this PC" onChange={on => busy || void attempt(() => thisPc.access(on))} />
+          </label>
+        )}
     </section>
-  )
-}
-
-function Lid({ sleeps }: { sleeps: boolean }) {
-  const { problem, busy, attempt } = useAttempt()
-  const [asked, setAsked] = useState(false)
-  // Another program or power plan can change it back while this is open.
-  const done = asked && !sleeps
-  if (!sleeps && !done) return null
-  return (
-    <div className="flex min-h-14 flex-wrap items-center justify-end gap-x-4 border-t border-line py-2 pl-5 pr-3 text-[13px] text-quiet">
-      <Laptop aria-hidden="true" size={18} className="mx-[11px] shrink-0" />
-      <p role={problem || done ? 'status' : undefined} className="flex-1 basis-52 text-balance">
-        {problem || (done
-          ? 'This PC now stays on with the lid closed while it is plugged in. To undo this, open Control Panel, then Power Options, then "Choose what closing the lid does".'
-          : 'When you close the lid, this PC sleeps and your devices cannot reach it.')}
-      </p>
-      {!done && (
-        <Button look="text" busy={busy} className="!text-accent" onClick={async () => setAsked(await attempt(thisPc.lid))}>
-          Keep it on while plugged in
-        </Button>
-      )}
-    </div>
   )
 }

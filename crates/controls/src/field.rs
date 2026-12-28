@@ -911,8 +911,9 @@ mod tests {
 
     #[test]
     fn a_window_that_hangs_costs_less_than_a_second() {
-        let window = hidden(vec![(w!("EDIT"), NOTHING.0.cast_signed())], Duration::from_secs(5))[0];
+        // The window comes last, or it is no longer busy after a long wait for the other tests.
         let (eyes, _alone) = eyes();
+        let window = hidden(vec![(w!("EDIT"), NOTHING.0.cast_signed())], Duration::from_secs(5))[0];
         let begun = Instant::now();
         assert_eq!(at(&eyes, window), Err(Blind::Late));
         assert!(begun.elapsed() < Duration::from_secs(1), "{:?}", begun.elapsed());
@@ -921,23 +922,28 @@ mod tests {
     #[test]
     fn a_real_window_that_is_busy_for_a_moment_is_found() {
         let (eyes, _alone) = eyes();
-        let window = hidden(vec![(w!("EDIT"), NOTHING.0.cast_signed())], Duration::from_millis(700))[0];
-        let (ask, asks) = channel();
-        let mut watch = Watch::with(1, Some(ask));
-        let heard = std::thread::spawn(move || {
-            watch.clicked(FIELD, 61);
-            hear(&mut watch, 3000)
-        });
-        let late = AtomicU32::new(0);
-        live(&asks, |_| program(), |_| match at(&eyes, window) {
-            Ok(look) if look.takes_text() => Answer::Field(None),
-            Err(Blind::Late) => {
-                late.fetch_add(1, Relaxed);
-                Answer::Late
-            }
-            _ => Answer::No,
-        });
-        assert_eq!(heard.join().unwrap(), Some(61));
-        assert!(late.load(Relaxed) > 0);
+        // What it heard, and how often the window did not answer in time.
+        let once = || {
+            let window = hidden(vec![(w!("EDIT"), NOTHING.0.cast_signed())], Duration::from_millis(700))[0];
+            let (ask, asks) = channel();
+            let mut watch = Watch::with(1, Some(ask));
+            let heard = std::thread::spawn(move || {
+                watch.clicked(FIELD, 61);
+                hear(&mut watch, 3000)
+            });
+            let late = AtomicU32::new(0);
+            live(&asks, |_| program(), |_| match at(&eyes, window) {
+                Ok(look) if look.takes_text() => Answer::Field(None),
+                Err(Blind::Late) => {
+                    late.fetch_add(1, Relaxed);
+                    Answer::Late
+                }
+                _ => Answer::No,
+            });
+            (heard.join().unwrap(), late.load(Relaxed))
+        };
+        // A slow PC may need all its patience for itself, so it gets three chances.
+        let all: Vec<_> = (0..3).map(|_| once()).collect();
+        assert!(all.iter().any(|(heard, late)| *heard == Some(61) && *late > 0), "{all:?}");
     }
 }

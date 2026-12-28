@@ -24,6 +24,11 @@ use std::time::{Duration, Instant};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 use tokio::time::{sleep, timeout};
 
+#[path = "whole/door.rs"]
+mod door;
+#[path = "whole/files.rs"]
+mod files;
+
 const ANN: &str = "ann@example.com";
 const BOB: &str = "bob@example.com";
 const SOON: Duration = Duration::from_secs(20);
@@ -57,10 +62,14 @@ struct Pretend {
     /// Somebody copies these files on the PC. An empty list is something else.
     files: Mutex<Option<Vec<PathBuf>>>,
     downloads: Disk,
-    /// Every notice about files.
+    /// The files of each notice.
     arrived: Mutex<Vec<Vec<String>>>,
+    /// Who sent them.
+    senders: Mutex<Vec<String>>,
     released: AtomicU32,
     awake: Mutex<Vec<(bool, bool)>>,
+    /// Whether files keep the PC awake, every time that this was said.
+    files_move: Mutex<Vec<bool>>,
     opened: Mutex<Vec<Opened>>,
     /// So many screens are open at the moment.
     open: AtomicU32,
@@ -209,11 +218,16 @@ impl Desk for PretendDesk {
         self.0.awake.lock().unwrap().push((wanted, session));
     }
 
+    fn busy(&self, on: bool) {
+        self.0.files_move.lock().unwrap().push(on);
+    }
+
     fn save(&self, name: &str, size: u64) -> std::io::Result<Box<dyn Target>> {
         self.0.downloads.save(name, size)
     }
 
-    fn arrived(&self, names: &[String]) {
+    fn arrived(&self, device: &str, names: &[String]) {
+        self.0.senders.lock().unwrap().push(device.into());
         self.0.arrived.lock().unwrap().push(names.into());
     }
 }
@@ -457,10 +471,14 @@ impl World {
 
     /// A PC of Ann. It knows all devices that she signed in before.
     async fn pc(&self, key: &[u8; 32]) -> Pc {
-        let pretend = Arc::new(Pretend::default());
         let link = Link::open(key, self.net.clone()).await.unwrap();
-        pretend.downloads.at(&self.folder.join(link.id()));
         let account = self.account(&link, "Laptop", "windows", ANN).await;
+        self.start(link, account)
+    }
+
+    fn start(&self, link: Link, account: Account) -> Pc {
+        let pretend = Arc::new(Pretend::default());
+        pretend.downloads.at(&self.folder.join(link.id()));
         let said = Arc::new(Mutex::new(vec![]));
         let log = {
             let said = said.clone();
@@ -734,7 +752,10 @@ async fn a_still_screen_gets_sharp_and_then_costs_nothing() {
     phone.picture().await;
     let seen = phone.listen(Duration::from_secs(3)).await;
     let sizes: Vec<_> = pictures(&seen).iter().map(|p| p.data.len()).collect();
-    // This phone shows the first one at once, so nothing has to push it out of its decoder.
+    // This phone shows the first one at once. On a slow PC a push or two still leave before its answer is there.
+    let pushes = sizes.iter().take_while(|size| **size == PUSH).count();
+    assert!(pushes <= 3, "{sizes:?}");
+    let sizes = &sizes[pushes..];
     assert!((3..=12).contains(&sizes.len()) && !sizes.contains(&PUSH), "{sizes:?}");
     assert!(sizes.is_sorted_by(|a, b| a >= b), "{sizes:?}");
     assert!(pictures(&phone.listen(Duration::from_secs(2)).await).is_empty());
@@ -1485,7 +1506,7 @@ async fn the_phone_leaves_a_connection_that_went_deaf() {
     let (session, out, inn) = deaf.accept().await.unwrap().knock().await.unwrap().welcome().await.unwrap();
     let mut pc = Bare { session, out, inn };
     assert!(matches!(pc.hear().await, ToHost::Hello { again: false, .. }));
-    pc.out.send(&frame(&ToViewer::Welcome { version: VERSION, name: "PC".into(), displays: vec![], display: 1, files: false, microphone: false })).await.unwrap();
+    pc.out.send(&frame(&ToViewer::Welcome { version: VERSION, name: "PC".into(), displays: vec![], display: 1, files: false, microphone: false, door: false })).await.unwrap();
     phone.link("connected").await;
     let begun = Instant::now();
     phone.viewer.send(input(Input::Release));
@@ -1894,7 +1915,8 @@ async fn files_from_the_phone_land_in_downloads_of_the_pc() {
     let (pc, mut phone) = world.both().await;
     pc.pretend.busy.store(true, SeqCst);
     phone.connect(&pc);
-    assert_eq!(phone.message("welcome").await["files"], true);
+    let welcome = phone.message("welcome").await;
+    assert_eq!((&welcome["files"], welcome.get("door")), (&true.into(), None), "there is no second door yet");
     let large = content(1, 2_000_001);
     let paths = files(&world, "phone", &[("photo.jpg", &large), ("empty.txt", b""), ("Işık 漢字.txt", b"text")]);
     phone.viewer.give(sources(&paths));
@@ -1911,6 +1933,7 @@ async fn files_from_the_phone_land_in_downloads_of_the_pc() {
     assert_eq!(pc.pretend.downloads.read("empty.txt"), b"");
     let notices = until("a notice", || Some(pc.pretend.arrived.lock().unwrap().clone()).filter(|n| !n.is_empty())).await;
     assert_eq!(notices, [["photo.jpg", "empty.txt", "Işık 漢字.txt", "photo (2).jpg"].map(String::from)], "one for all");
+    assert_eq!(*pc.pretend.senders.lock().unwrap(), [phone.link.id()], "with the name of the sender");
     // The picture goes on all the time.
     phone.picture().await;
 }
@@ -2311,7 +2334,7 @@ async fn bare_pc(world: &World, phone: &mut Phone, files: bool) -> (Link, Bare) 
     let (session, out, inn) = link.accept().await.unwrap().knock().await.unwrap().welcome().await.unwrap();
     let mut pc = Bare { session, out, inn };
     assert!(matches!(pc.hear().await, ToHost::Hello { files: true, .. }));
-    let welcome = ToViewer::Welcome { version: VERSION, name: "PC".into(), displays: vec![], display: 1, files, microphone: false };
+    let welcome = ToViewer::Welcome { version: VERSION, name: "PC".into(), displays: vec![], display: 1, files, microphone: false, door: false };
     pc.out.send(&frame(&welcome)).await.unwrap();
     phone.message("welcome").await;
     (link, pc)

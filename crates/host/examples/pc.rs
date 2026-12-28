@@ -165,8 +165,8 @@ impl Desk for PretendDesk {
         Ok(Box::new(Landing::begin(&folder, name, size)?))
     }
 
-    fn arrived(&self, names: &[String]) {
-        println!("notice about files: {names:?}");
+    fn arrived(&self, device: &str, names: &[String]) {
+        println!("notice about files from {device}: {names:?}");
     }
 }
 
@@ -410,7 +410,7 @@ async fn main() -> Fallible<()> {
     let shared = Shared::default();
     shared.lock().unwrap().folder = folder.clone();
     let desk: Arc<dyn Desk> = if real {
-        Arc::new(ThisPc::new(&folder, folder.join("downloads"), |names| println!("notice about files: {names:?}")))
+        Arc::new(ThisPc::new(&folder, folder.join("downloads"), |device, names| println!("notice about files from {device}: {names:?}")))
     } else {
         Arc::new(PretendDesk(shared.clone()))
     };

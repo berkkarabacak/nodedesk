@@ -18,8 +18,14 @@ const QUIET: Duration = Duration::from_millis(1500);
 /// More than this never waits.
 const WAITING: usize = 4 * MAX_FILES;
 
-/// Saves what the viewer sends, one file after the other, until the connection is over.
-pub async fn receive(mut streams: UnboundedReceiver<Reader>, desk: Arc<dyn Desk>, log: Log, say: UnboundedSender<ToViewer>) {
+/// Saves what the viewer on this device sends, one file after the other, until the connection is over.
+pub async fn receive(
+    device: String,
+    mut streams: UnboundedReceiver<Reader>,
+    desk: Arc<dyn Desk>,
+    log: Log,
+    say: UnboundedSender<ToViewer>,
+) {
     let mut arrived = vec![];
     loop {
         let mut stream = tokio::select! {
@@ -28,7 +34,7 @@ pub async fn receive(mut streams: UnboundedReceiver<Reader>, desk: Arc<dyn Desk>
                 None => break,
             },
             () = sleep(QUIET), if !arrived.is_empty() => {
-                desk.arrived(&std::mem::take(&mut arrived));
+                desk.arrived(&device, &std::mem::take(&mut arrived));
                 continue;
             }
         };
@@ -55,7 +61,7 @@ pub async fn receive(mut streams: UnboundedReceiver<Reader>, desk: Arc<dyn Desk>
         }
     }
     if !arrived.is_empty() {
-        desk.arrived(&arrived);
+        desk.arrived(&device, &arrived);
     }
 }
 

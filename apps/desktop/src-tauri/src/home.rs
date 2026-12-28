@@ -23,6 +23,8 @@ pub struct Settings {
     pub start_with_windows: Option<bool>,
     /// The person was told that NodeDesk stays open without its window.
     pub knows_the_icon: bool,
+    /// The person was told that files can be dropped on the picture of another PC.
+    pub knows_dropping: bool,
     /// The PC that Windows Remote Desktop opened last, if the person wants it to be remembered.
     pub last_pc: Option<String>,
     /// The devices may give orders to the helper.
@@ -109,6 +111,16 @@ impl Home {
         self.settings.lock().unwrap_or_else(PoisonError::into_inner).clone()
     }
 
+    /// True only the first time, also after a restart.
+    pub fn first_hint(&self) -> bool {
+        if self.settings().knows_dropping {
+            return false;
+        }
+        let mut first = false;
+        self.change(|settings| first = !std::mem::replace(&mut settings.knows_dropping, true)).ok();
+        first
+    }
+
     /// After an error the change only holds until the next start.
     pub fn change(&self, change: impl FnOnce(&mut Settings)) -> std::io::Result<()> {
         let mut settings = self.settings.lock().unwrap_or_else(PoisonError::into_inner);
@@ -184,6 +196,19 @@ mod tests {
 
         std::fs::write(folder.join("settings.json"), b"{broken").unwrap();
         assert_eq!(open().settings(), Settings::default());
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn the_hint_about_dropping_comes_once() {
+        let folder = std::env::temp_dir().join(format!("nodedesk-hint-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        // From a version that did not have the hint.
+        std::fs::write(folder.join("settings.json"), r#"{"knowsTheIcon":true}"#).unwrap();
+        let home = Home::at(&folder);
+        assert_eq!([home.first_hint(), home.first_hint()], [true, false]);
+        let next = Home::at(&folder);
+        assert!(!next.first_hint() && next.settings().knows_the_icon);
         std::fs::remove_dir_all(&folder).unwrap();
     }
 

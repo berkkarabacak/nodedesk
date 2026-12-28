@@ -19,7 +19,7 @@ pub use nodedesk_helper as helper;
 use desk::Desk;
 use helper::{Helper, Service};
 use nodedesk_account::{Account, State};
-use nodedesk_link::{Knock, Link, Session};
+use nodedesk_link::{Knock, Link, Reader, Session, Writer};
 use nodedesk_wire::End;
 use serde::Serialize;
 use settings::Settings;
@@ -39,6 +39,8 @@ const CROWD: usize = 500;
 const STRANGERS: usize = 8;
 /// How long one of them waits for an answer if it only asks. It gives up after six seconds.
 const ANSWER: Duration = Duration::from_secs(4);
+/// So many devices may bring files at the same time.
+const POSTS: usize = 8;
 
 /// Everything a window needs to show.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -76,6 +78,26 @@ struct Current {
     task: JoinHandle<()>,
 }
 
+type Take = Arc<dyn Fn(Session, Writer, Reader) + Send + Sync>;
+
+/// The connections for files. They have nothing to do with the one that sees the screen.
+#[derive(Default)]
+struct Posts {
+    /// Whoever takes care of them. `None`: NodeDesk is starting or closing.
+    take: Option<Take>,
+    /// One for each device. Some of them may be over.
+    open: Vec<(String, Session)>,
+}
+
+impl Posts {
+    /// Nobody has time for another connection of this device.
+    fn full(&mut self, device: &str) -> Option<End> {
+        self.open.retain(|(_, session)| !session.over());
+        let others = self.open.iter().filter(|(id, _)| id != device).count();
+        (self.take.is_none() || others >= POSTS).then_some(End::Closing)
+    }
+}
+
 struct Inner {
     link: Link,
     account: Account,
@@ -92,6 +114,7 @@ struct Inner {
     online: Mutex<bool>,
     changed: Box<dyn Fn(Status) + Send + Sync>,
     current: tokio::sync::Mutex<Option<Current>>,
+    posts: Mutex<Posts>,
     /// Counts the connections, so that one that takes long to end does not
     /// undo what the next one did.
     turn: AtomicU64,
@@ -118,7 +141,7 @@ impl Host {
         log: Log,
         changed: impl Fn(Status) + Send + Sync + 'static,
     ) -> Self {
-        let changes = account.changes();
+        let (changes, news) = (account.changes(), account.changes());
         let lines = log.clone();
         let host = Self(Arc::new(Inner {
             link,
@@ -134,10 +157,12 @@ impl Host {
             online: Mutex::new(false),
             changed: Box::new(changed),
             current: tokio::sync::Mutex::new(None),
+            posts: Mutex::default(),
             turn: AtomicU64::new(0),
         }));
         tokio::spawn(host.clone().doors());
         tokio::spawn(host.clone().follow(changes));
+        tokio::spawn(host.clone().follow_posts(news));
         tokio::spawn(host.clone().weather());
         host
     }
@@ -163,7 +188,19 @@ impl Host {
         self.tell();
     }
 
-    /// Ends the running connection. The device may connect again, but not by itself.
+    /// Whoever takes care of files from now on. Before that, the door for files says [`End::Closing`]. `take` must
+    /// return quickly. The device has proved who it is and may be here, but nothing that it said was read yet. Each
+    /// connection has to be ended with [`Session::end`], because letting go of it is not enough.
+    pub fn files_go_to(&self, take: impl Fn(Session, Writer, Reader) + Send + Sync + 'static) {
+        hold(&self.0.posts).take = Some(Arc::new(take));
+    }
+
+    /// Files are on their way in either direction, so this PC must not fall asleep.
+    pub fn busy(&self, on: bool) {
+        self.0.desk.busy(on);
+    }
+
+    /// Ends the connection that sees the screen. The device may connect again, but not by itself. Its files go on.
     pub async fn end_session(&self) {
         *hold(&self.0.sent_away) = hold(&self.0.connected).clone();
         self.end(End::EndedThere).await;
@@ -171,6 +208,10 @@ impl Host {
 
     /// Says goodbye before NodeDesk closes.
     pub async fn stop(&self) {
+        let posts = std::mem::take(&mut *hold(&self.0.posts));
+        for (_, session) in posts.open {
+            session.end(End::Closing);
+        }
         // Another program may hold the file for a moment. What was turned off must stay off after a restart.
         for _ in 0..5 {
             if self.0.settings.settle() {
@@ -188,8 +229,21 @@ impl Host {
         }
     }
 
-    /// Ends the running connection if its device must not be here any more.
+    /// Ends every connection for files whose device must not be here any more.
+    fn check_posts(&self) {
+        hold(&self.0.posts).open.retain(|(device, session)| match self.objection(device) {
+            Some(why) => {
+                session.end(why);
+                false
+            }
+            None => !session.over(),
+        });
+    }
+
+    /// Ends the running connections if their devices must not be here any more.
     async fn check(&self) {
+        // The end of a connection with a screen can take seconds, and no file may go on for so long.
+        self.check_posts();
         let mut current = self.0.current.lock().await;
         let Some(why) = current.as_ref().and_then(|c| self.objection(&c.device)) else { return };
         if let Some(old) = current.take() {
@@ -205,6 +259,13 @@ impl Host {
             }
             self.check().await;
             self.tell();
+        }
+    }
+
+    /// The same for files. [`Self::follow`] may still wait for the end of a screen when the next device is removed.
+    async fn follow_posts(self, mut changes: watch::Receiver<()>) {
+        while changes.changed().await.is_ok() {
+            self.check_posts();
         }
     }
 
@@ -300,10 +361,17 @@ impl Host {
 
     async fn answer(self, knock: Knock) {
         let device = knock.id();
+        // Until both are read, nobody can tell who may come. "Removed" would end a delivery for good, so it comes later.
+        if knock.brings_files() && !(self.0.account.is_read() && self.0.settings.is_read()) {
+            return knock.end(End::Closing);
+        }
         // Decided before anything the device says is read.
         let objection = self.judge(&knock).await;
         if knock.only_asks() {
             return knock.end(objection.unwrap_or(End::Closed));
+        }
+        if knock.brings_files() {
+            return self.take_in(knock, objection).await;
         }
         if let Some(why) = objection {
             if why != End::Closing {
@@ -351,7 +419,8 @@ impl Host {
                     listener.tell();
                 }
             };
-            serve::serve(desk, log, helper, &account.name(), &line, hello, (out, inn), heard).await;
+            let door = hold(&host.0.posts).take.is_some();
+            serve::serve(desk, log, helper, &account.name(), door, &line, hello, (out, inn), heard).await;
             line.end(End::Closed);
             host.0.log.say(&format!("Disconnected: {}", line.fate()));
             if host.0.turn.load(Relaxed) == turn {
@@ -362,6 +431,44 @@ impl Host {
             }
         });
         *current = Some(Current { device, session, task });
+    }
+
+    /// Lets in a device that brings files. Whoever sees the screen does not notice.
+    async fn take_in(self, knock: Knock, objection: Option<End>) {
+        let device = knock.id();
+        let refused = |why| {
+            if why != End::Closing {
+                self.0.log.say(&format!("Files: refused a device: {why:?}"));
+            }
+        };
+        if let Some(why) = objection.or_else(|| hold(&self.0.posts).full(&device)) {
+            refused(why);
+            return knock.end(why);
+        }
+        // One that says nothing gets no place, and has to leave after ten seconds.
+        let Ok((session, out, inn)) = knock.welcome().await else { return };
+        let answer = {
+            // The last look and the place in the list belong together. A device that is removed in between would stay.
+            let mut posts = hold(&self.0.posts);
+            match (self.objection(&device).or_else(|| posts.full(&device)), posts.take.clone()) {
+                (None, Some(take)) => {
+                    // The old one is often lost already, and only this side has not noticed.
+                    for (_, old) in posts.open.extract_if(.., |(id, _)| *id == device) {
+                        old.end(End::Replaced);
+                    }
+                    posts.open.push((device, session.clone()));
+                    Ok(take)
+                }
+                (why, _) => Err(why.unwrap_or(End::Closing)),
+            }
+        };
+        match answer {
+            Ok(take) => take(session, out, inn),
+            Err(why) => {
+                refused(why);
+                session.end(why);
+            }
+        }
     }
 
     /// Keep this PC awake all the time, not only while someone is connected.

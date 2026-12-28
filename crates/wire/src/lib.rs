@@ -22,10 +22,14 @@
 //! - one-way streams that hold nothing but their first byte, [`MARK`]. The
 //!   viewer sees from them whether its voice gets through. Every version reads
 //!   past kinds of streams that it does not know.
+//!
+//! Files can also have a connection of their own, without a screen. [`post`] has
+//! what is said there.
 
 pub mod files;
 pub mod h264;
 pub mod pacer;
+pub mod post;
 pub mod store;
 pub mod window;
 
@@ -143,6 +147,9 @@ pub enum ToViewer {
         /// Programs on the PC can hear the microphone of the viewer, see [`VOICE`].
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         microphone: bool,
+        /// The PC also takes files through a connection of their own, see [`post`].
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        door: bool,
     },
     /// The size of every picture after this one, in pixels.
     Picture { width: u32, height: u32 },
@@ -649,7 +656,7 @@ mod tests {
         let old = br#"{"t":"hello","version":1,"name":"P","platform":"android","width":9,"height":9,"fps":60,"sound":true}"#;
         assert!(matches!(parse(old), Some(ToHost::Hello { files: false, .. })));
         let old = br#"{"t":"welcome","version":1,"name":"PC","displays":[],"display":1}"#;
-        assert!(matches!(parse(old), Some(ToViewer::Welcome { files: false, microphone: false, .. })));
+        assert!(matches!(parse(old), Some(ToViewer::Welcome { files: false, microphone: false, door: false, .. })));
         // A newer one may know more reasons and more to say.
         assert_eq!(parse(br#"{"n":"failed","why":"rain"}"#), Some(News::Failed { why: Trouble::Failed }));
         assert_eq!(parse(br#"{"n":"halfway"}"#), Some(News::Unknown));

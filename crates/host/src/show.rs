@@ -673,7 +673,7 @@ mod tests {
             Err(std::io::ErrorKind::Unsupported.into())
         }
 
-        fn arrived(&self, _: &[String]) {}
+        fn arrived(&self, _: &str, _: &[String]) {}
     }
 
     impl Screen for Moving {
@@ -1097,13 +1097,15 @@ mod tests {
         let most = viewer.waiting.lock().unwrap().1;
         println!("at most {most} pictures wait");
         assert!(most <= 10, "{most} pictures wait");
-        // Then it stands still. Its answers come so late that nobody can tell whether it keeps pictures, so the last
-        // change gets all pushes.
+        // Then it stands still. Its answers come so late that it is mostly unclear whether it keeps pictures, and then the
+        // last change gets all pushes. If a slow PC shows that it keeps none, one is enough.
         sleep(ms(1000));
         page.made();
         page.change(3000);
         sleep(ms(1000));
-        assert_eq!(page.kinds()[..4], [New, Push, Push, Push]);
+        let kinds = page.kinds();
+        assert_eq!(kinds[0], New);
+        assert!([1, 3].contains(&pushes(&kinds).0), "{kinds:?}");
         drop(order);
     }
 

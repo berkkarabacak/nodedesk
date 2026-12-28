@@ -138,17 +138,17 @@ impl Drop for Landing {
 /// Tells Windows that the file comes from another computer, so that it warns before it starts a program. Some
 /// disks cannot remember that.
 #[cfg(windows)]
-fn mark(path: &Path) {
+pub fn mark(path: &Path) {
     let mut mark = path.as_os_str().to_owned();
     mark.push(":Zone.Identifier");
     fs::write(mark, "[ZoneTransfer]\r\nZoneId=3\r\n").ok();
 }
 
 #[cfg(not(windows))]
-fn mark(_: &Path) {}
+pub fn mark(_: &Path) {}
 
 /// The name for the first, second and so on file with this name.
-fn numbered(name: &str, number: u32) -> String {
+pub fn numbered(name: &str, number: u32) -> String {
     if number < 2 {
         return name.into();
     }

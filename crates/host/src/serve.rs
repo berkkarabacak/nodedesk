@@ -51,13 +51,14 @@ pub async fn greeting(inn: &mut Reader) -> Result<Greeting, End> {
 }
 
 /// Returns when the connection is over and every key is released. `heard` learns whether the programs here hear
-/// the microphone of the viewer.
+/// the microphone of the viewer. `door`: somebody takes files that come without a screen.
 #[allow(clippy::too_many_arguments)]
 pub async fn serve(
     desk: &Arc<dyn Desk>,
     log: &Log,
     helper: &Helper,
     name: &str,
+    door: bool,
     session: &Session,
     hello: Greeting,
     (mut out, mut inn): (Writer, Reader),
@@ -76,6 +77,7 @@ pub async fn serve(
         display,
         files: true,
         microphone: microphone.await.unwrap_or(false),
+        door,
     };
     if out.send(&frame(&welcome)).await.is_err() {
         return;
@@ -136,7 +138,7 @@ pub async fn serve(
         tokio::spawn(sort(session.clone(), file, voices)),
         tokio::spawn(voice::listen(voice_box, words)),
     ];
-    let receiving = tokio::spawn(files::receive(file_box, desk.clone(), log.clone(), say.clone()));
+    let receiving = tokio::spawn(files::receive(session.id(), file_box, desk.clone(), log.clone(), say.clone()));
     let place = Arc::new(Place {
         desk: desk.clone(),
         log: log.clone(),

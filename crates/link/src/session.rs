@@ -1,9 +1,9 @@
 //! An open connection between a viewer and a host.
 
-use crate::{parse_id, Link, Net, HERE, SESSION};
+use crate::{parse_id, Link, Net, HERE, POST, SESSION};
 use iroh::endpoint::{
-    ConnectError as Trouble, ConnectWithOptsError, Connection, ConnectionError, Incoming, RecvStream, SendStream,
-    VarInt,
+    ConnectError as Trouble, ConnectWithOptsError, ConnectingError, Connection, ConnectionError, Incoming, RecvStream,
+    SendStream, TransportErrorCode, VarInt,
 };
 use iroh::{EndpointId, Watcher};
 pub use nodedesk_wire::Way;
@@ -23,6 +23,8 @@ const ANSWER: &[u8] = b"answer";
 const FIRST: i32 = 2;
 /// Parts closer together than this came in together.
 const TOGETHER: Duration = Duration::from_micros(500);
+/// What a device answers that does not know the door somebody knocks at: "no application protocol" of TLS.
+const NO_SUCH_DOOR: u8 = 0x78;
 
 /// The other side is no longer there.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -36,6 +38,14 @@ pub enum ConnectError {
     NoInternet,
     /// The PC has sent this device away already.
     Refused(End),
+}
+
+/// Why the door for files stays closed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PostError {
+    /// NodeDesk there is older and does not know this door.
+    Older,
+    Other(ConnectError),
 }
 
 /// Someone at the door, not yet known.
@@ -148,15 +158,33 @@ impl Link {
     /// Connects to a PC. Whether the PC lets this device in shows in its first answer, or already here if
     /// the PC was faster than this device.
     pub async fn connect(&self, id: &str) -> Result<(Session, Writer, Reader), ConnectError> {
-        let id = parse_id(id).ok_or(ConnectError::Unreachable)?;
-        let connection = self.dial(id, SESSION).await.map_err(|trouble| match trouble {
+        self.call(id, SESSION).await.map_err(|error| match error {
+            // Every version knows the first door.
+            PostError::Older => ConnectError::Unreachable,
+            PostError::Other(error) => error,
+        })
+    }
+
+    /// Like [`Link::connect`], but at the door for files, which needs no screen there. The PC notices this device
+    /// only when it says something, so it has to speak first. Read a stream of files with [`Reader::raw`]:
+    /// [`Reader::next`] would keep up to 8 MiB of it in memory.
+    pub async fn post(&self, id: &str) -> Result<(Session, Writer, Reader), PostError> {
+        self.call(id, POST).await
+    }
+
+    async fn call(&self, id: &str, protocol: &[u8]) -> Result<(Session, Writer, Reader), PostError> {
+        let id = parse_id(id).ok_or(PostError::Other(ConnectError::Unreachable))?;
+        let connection = self.dial(id, protocol).await.map_err(|trouble| match trouble {
             // The PC could not even be looked up.
             Trouble::Connect { source: ConnectWithOptsError::NoAddress { .. }, .. } if !self.has_internet() => {
-                ConnectError::NoInternet
+                PostError::Other(ConnectError::NoInternet)
             }
-            _ => ConnectError::Unreachable,
+            trouble if no_such_door(&trouble) => PostError::Older,
+            _ => PostError::Other(ConnectError::Unreachable),
         })?;
-        let refused = |error| reason(error).map_or(ConnectError::Unreachable, ConnectError::Refused);
+        let refused = |error| {
+            PostError::Other(reason(error).map_or(ConnectError::Unreachable, ConnectError::Refused))
+        };
         let (send, receive) = connection.open_bi().await.map_err(refused)?;
         // On a slow line a voice would take everything, and no click would ever arrive.
         send.set_priority(FIRST).ok();
@@ -211,6 +239,11 @@ impl Knock {
     /// The device does not want to connect. It only asks whether it could, see [`Link::here`].
     pub fn only_asks(&self) -> bool {
         self.connection.alpn() == HERE
+    }
+
+    /// The device brings files or wants some. It does not want to see the screen, see [`Link::post`].
+    pub fn brings_files(&self) -> bool {
+        self.connection.alpn() == POST
     }
 
     /// Sends the device away. For one that only asks the reason is the answer.
@@ -317,6 +350,16 @@ impl Session {
     }
 }
 
+/// Only this one answer proves that somebody is there who does not know the door.
+fn no_such_door(trouble: &Trouble) -> bool {
+    let error = match trouble {
+        Trouble::Connecting { source: ConnectingError::ConnectionError { source, .. }, .. } => source,
+        Trouble::Connection { source, .. } => source,
+        _ => return false,
+    };
+    matches!(error, ConnectionError::ConnectionClosed(close) if close.error_code == TransportErrorCode::crypto(NO_SUCH_DOOR))
+}
+
 fn reason(error: ConnectionError) -> Option<End> {
     match error {
         ConnectionError::ApplicationClosed(close) => End::from_code(close.error_code.into_inner()),
@@ -332,17 +375,17 @@ impl Writer {
     }
 
     /// Sends the beginning of `data` and returns how much that was. May be dropped at any time.
-    pub(crate) async fn some(&mut self, data: &[u8]) -> Result<usize, Gone> {
+    pub async fn some(&mut self, data: &[u8]) -> Result<usize, Gone> {
         self.0.write(data).await.map_err(|_| Gone)
     }
 
     /// Nothing more comes, and the other side has everything.
-    pub(crate) fn finish(&mut self) {
+    pub fn finish(&mut self) {
         self.0.finish().ok();
     }
 
     /// Nothing more comes, and what came before counts for nothing.
-    pub(crate) fn break_off(&mut self) {
+    pub fn break_off(&mut self) {
         self.0.reset(VarInt::from_u32(0)).ok();
     }
 }
@@ -354,7 +397,7 @@ impl Reader {
     }
 
     /// What comes next, whatever it is, after the last record. `None` at the end. May be dropped at any time.
-    pub(crate) async fn raw(&mut self, into: &mut [u8]) -> Result<Option<usize>, Gone> {
+    pub async fn raw(&mut self, into: &mut [u8]) -> Result<Option<usize>, Gone> {
         if !self.buffer.is_empty() {
             let count = self.buffer.len().min(into.len());
             into[..count].copy_from_slice(&self.buffer[..count]);

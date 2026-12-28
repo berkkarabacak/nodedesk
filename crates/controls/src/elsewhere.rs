@@ -10,6 +10,8 @@ pub mod awake {
         }
 
         pub fn set(&self, _wanted: bool, _session: bool) {}
+
+        pub fn busy(&self, _on: bool) {}
     }
 }
 

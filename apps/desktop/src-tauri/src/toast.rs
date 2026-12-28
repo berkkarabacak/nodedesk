@@ -19,6 +19,11 @@ const HELD: usize = 5;
 
 /// A click opens the window. The person may have turned notifications off.
 pub fn show(app: &AppHandle, title: &str, text: &str) {
+    show_with(app, title, text, window::open);
+}
+
+/// The same, but a click does this.
+pub fn show_with(app: &AppHandle, title: &str, text: &str, click: fn(&AppHandle)) {
     let home = &app.state::<Remote>().home;
     if home.test {
         // Whoever sits at this PC would think that it is about their own devices.
@@ -26,7 +31,7 @@ pub fn show(app: &AppHandle, title: &str, text: &str) {
         file.and_then(|mut file| writeln!(file, "{title} | {text}")).ok();
         return;
     }
-    match make(app, title, text) {
+    match make(app, title, text, click) {
         Ok(toast) => {
             let mut last = LAST.lock().unwrap_or_else(PoisonError::into_inner);
             last.push_back(toast);
@@ -38,13 +43,13 @@ pub fn show(app: &AppHandle, title: &str, text: &str) {
     }
 }
 
-fn make(app: &AppHandle, title: &str, text: &str) -> Result<ToastNotification> {
+fn make(app: &AppHandle, title: &str, text: &str, click: fn(&AppHandle)) -> Result<ToastNotification> {
     let toast = ToastNotification::CreateToastNotification(&page(title, text)?)?;
     toast.SetTag(&tag(title))?;
     let app_id = HSTRING::from(&app.config().identifier);
     let app = app.clone();
     toast.Activated(&TypedEventHandler::new(move |_, _| {
-        window::open(&app);
+        click(&app);
         Ok(())
     }))?;
     ToastNotificationManager::CreateToastNotifierWithId(&app_id)?.Show(&toast)?;

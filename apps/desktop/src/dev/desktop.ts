@@ -54,8 +54,9 @@ const copied = [{ name: 'report.pdf', size: 2_100_000 }, { name: 'The minutes of
 const troubles: Trouble[] = ['full', 'gone', 'changed', 'lost', 'failed']
 
 /**
- * `state` is a screen state, a link state, a reason for the end, something about files: `offer`, `offers`, `folder`,
- * or why files fail half-way, or `helper-off`: ?other=…
+ * `state` is a screen state, a link state, a reason for the end (`ended-off`), something about files: `offer`,
+ * `offers`, `folder`, `older` for a PC that takes files only through its screen, or why files fail half-way there,
+ * something about the helper: `helper-off`, `helper-works`, or `single` for a PC with one screen: ?other=…
  */
 export function desktop(state: string, want: Want & { events: Channel<RemoteEvent>; media: Channel<ArrayBuffer> }): Other {
   const { events, media } = want
@@ -63,6 +64,7 @@ export function desktop(state: string, want: Want & { events: Channel<RemoteEven
   const scene: Scene = { screen: displays[0], text: '', at: { x: 9000, y: 40000 }, pressed: false }
   const paper = new OffscreenCanvas(1, 1).getContext('2d', { alpha: false })
   let limit: Size = want
+  const screens = state === 'single' ? displays.slice(0, 1) : displays
   let encoder: VideoEncoder | undefined
   let [id, waiting, key, paused] = [0, 0, true, false]
   const moving: Partial<Record<Job, ReturnType<typeof setInterval>>> = {}
@@ -166,7 +168,7 @@ export function desktop(state: string, want: Want & { events: Channel<RemoteEven
       if (state === 'connecting') return
       if (why) return events.onmessage({ e: 'link', state: 'ended', why })
       events.onmessage({ e: 'link', state: 'connected' })
-      tell({ t: 'welcome', displays, display: 1, files: true })
+      tell({ t: 'welcome', displays: screens, display: 1, files: true, door: state !== 'older' })
       tell(arrow())
       tell({ t: 'cursor', ...scene.at, shown: true })
       now(state === 'helper-off' ? 'off' : 'ready')
@@ -177,6 +179,7 @@ export function desktop(state: string, want: Want & { events: Channel<RemoteEven
       if (state === 'reconnecting') events.onmessage({ e: 'link', state })
       const count = ['folder', 'offer', 'offers'].indexOf(state)
       if (count >= 0) tell({ t: 'files', offer: 1, files: copied.slice(0, count), folders: state !== 'offer' })
+      if (state === 'helper-works') order({ k: 'say', text: 'Open the letter to Ada' })
       if (state === 'locked' || state === 'dark') tell({ t: 'screen', state: (state === 'dark' ? 'off' : state) as ScreenState })
     }, 2000),
   ]
@@ -189,7 +192,7 @@ export function desktop(state: string, want: Want & { events: Channel<RemoteEven
       if (message.t === 'helper') order(message.order)
       if (message.t === 'size') limit = message
       if (message.t === 'display') scene.screen = displays.find(one => one.id === message.id) ?? scene.screen
-      if (message.t === 'display') tell({ t: 'displays', displays, display: message.id })
+      if (message.t === 'display') tell({ t: 'displays', displays: screens, display: message.id })
       if (message.t === 'size' || message.t === 'display') begin()
     },
     shown: () => void waiting--,

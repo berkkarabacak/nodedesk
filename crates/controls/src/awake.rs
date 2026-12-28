@@ -30,6 +30,7 @@ impl Awake {
         let needs = Arc::new(Mutex::new(Needs {
             wanted: false,
             session: false,
+            files: false,
             plugged: plugged_in(),
             closed: false,
             request: Request::new(),
@@ -75,6 +76,13 @@ impl Awake {
             wake();
         }
     }
+
+    /// Files are on their way. The PC stays on for them, but nobody has to look at it.
+    pub fn busy(&self, on: bool) {
+        let mut needs = hold(&self.needs);
+        needs.files = on;
+        needs.update();
+    }
 }
 
 impl Default for Awake {
@@ -90,6 +98,7 @@ fn hold(needs: &Mutex<Needs>) -> MutexGuard<'_, Needs> {
 struct Needs {
     wanted: bool,
     session: bool,
+    files: bool,
     plugged: bool,
     closed: bool,
     request: Option<Request>,
@@ -98,10 +107,10 @@ struct Needs {
 }
 
 /// Whether the PC and its display must stay on.
-fn needed(wanted: bool, session: bool, plugged: bool, closed: bool) -> (bool, bool) {
-    let system = session || (wanted && plugged);
-    // Behind a closed lid Windows switches the display off and then locks itself.
-    (system, session || (system && closed))
+fn needed(wanted: bool, session: bool, files: bool, plugged: bool, closed: bool) -> (bool, bool) {
+    let reachable = wanted && plugged;
+    // Behind a closed lid Windows switches the display off and then locks itself. Files do not mind that.
+    (session || files || reachable, session || (reachable && closed))
 }
 
 impl Needs {
@@ -115,7 +124,7 @@ impl Needs {
     }
 
     fn update(&mut self) {
-        let need = needed(self.wanted, self.session, self.plugged, self.closed);
+        let need = needed(self.wanted, self.session, self.files, self.plugged, self.closed);
         let before = std::mem::replace(&mut self.held, need);
         let Some(request) = &self.request else { return };
         if need.0 != before.0 {
@@ -229,14 +238,27 @@ mod tests {
             (true, true, false, true, (true, true)),
         ];
         for (wanted, session, plugged, closed, needs) in cases {
-            assert_eq!(needed(wanted, session, plugged, closed), needs, "{wanted} {session} {plugged} {closed}");
+            assert_eq!(needed(wanted, session, false, plugged, closed), needs, "{wanted} {session} {plugged} {closed}");
+        }
+    }
+
+    #[test]
+    fn files_keep_the_pc_on_but_never_its_display() {
+        for case in 0..32 {
+            let [wanted, session, files, plugged, closed] = [1, 2, 4, 8, 16].map(|bit| case & bit != 0);
+            let (system, display) = needed(wanted, session, files, plugged, closed);
+            let without = needed(wanted, session, false, plugged, closed);
+            let all = format!("{wanted} {session} {files} {plugged} {closed}");
+            assert_eq!(system, session || files || (wanted && plugged), "{all}");
+            assert_eq!(display, session || (wanted && plugged && closed), "{all}");
+            assert_eq!((system, display), (files || without.0, without.1), "{all}");
         }
     }
 
     #[test]
     fn after_a_sleep_windows_is_asked_again_for_the_same() {
         let (request, held) = (Request::new(), (false, false));
-        let mut needs = Needs { wanted: true, session: false, plugged: true, closed: false, request, held };
+        let mut needs = Needs { wanted: true, session: false, files: false, plugged: true, closed: false, request, held };
         needs.update();
         let before = needs.request.as_ref().unwrap().0;
         needs.renew();

@@ -1,0 +1,43 @@
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { expect, it, vi } from 'vitest'
+import { job, pretend, usual } from '../../dev/pretend'
+import { Devices } from './Devices'
+import type { Move } from './Move'
+
+/** The cards, with this known about the files of each device. */
+function show(about: Record<string, ReturnType<Move['about']>>) {
+  pretend()
+  const send = vi.fn(), onOpen = vi.fn(), onWhy = vi.fn()
+  const move: Move = { about: ({ id }) => about[id] ?? {}, send, problem: '', dismiss: () => {}, strip: null, list: null, over: null }
+  render(<Devices remote={usual} offline={false} find="" move={move} onOpen={onOpen} onWhy={onWhy} />)
+  return { send, onOpen, onWhy, user: userEvent.setup(), cards: screen.getAllByRole('listitem').map(card => card.textContent) }
+}
+
+it('says on the card what happens with files, and "Send files" asks for this PC', async () => {
+  const { cards, send, onWhy, user } = show({ office: { job: job() } })
+  expect(cards[0]).toBe('Office PCOnline · sending 3 of 12 filesConnectSend files')
+  await user.click(screen.getByRole('button', { name: 'Send files to Office PC' }))
+  expect(send).toHaveBeenCalledExactlyOnceWith(usual.devices[0])
+  await user.click(screen.getByRole('button', { name: 'Send files to Living room' }))
+  expect(send).toHaveBeenCalledTimes(1)
+  expect(onWhy).toHaveBeenCalledExactlyOnceWith('living')
+})
+
+it('sends nothing to an older NodeDesk, but still connects', async () => {
+  const { cards, onOpen, onWhy, user } = show({ office: { older: true } })
+  expect(cards[0]).toContain('Online, NodeDesk there is older')
+  await user.click(screen.getByRole('button', { name: 'Send files to Office PC' }))
+  expect(onWhy).toHaveBeenCalledExactlyOnceWith('office')
+  await user.click(screen.getByRole('button', { name: 'Connect to Office PC' }))
+  expect(onOpen).toHaveBeenCalledTimes(1)
+})
+
+it('says on every card whether files that are held over the window can go there', () => {
+  const { cards } = show({ office: { held: 'over' }, phone: { held: 'cannot' }, living: { held: 'cannot' }, laptop: { held: 'can' } })
+  expect(cards).toEqual([
+    'Office PCOnlineLet go to send', 'My phoneUsed todayFiles cannot go to a phone yet.',
+    'Living roomOffline · last online yesterdayLiving room is not there at the moment.', 'Travel laptopConnections are turned off thereSend to Travel laptop',
+  ])
+  expect(screen.queryByRole('button', { name: /^(Connect|Send files)/ })).toBeNull()
+})

@@ -360,7 +360,39 @@ describe('Another PC', () => {
       expect(screen.queryByText(/a\.txt/)).toBeNull()
     })
 
+    it('says once that files can be dropped, and not before there is a picture', async () => {
+      const { user, unmount } = show()
+      await waitFor(() => expect(connections).toHaveLength(1))
+      await link({ state: 'connecting' })
+      await link({ state: 'connected' })
+      await welcome()
+      const hint = 'You can drop files here to send them.'
+      expect(asked('files_hint')).toHaveLength(0)
+      await picture()
+      expect(await screen.findByText(hint)).toBeVisible()
+      await user.click(screen.getByRole('button', { name: 'Dismiss' }))
+      expect(screen.queryByText(hint)).toBeNull()
+      expect(field()).toHaveFocus()
+      unmount()
+      connections = []
+      show()
+      await connect()
+      await welcome()
+      await waitFor(() => expect(asked('files_hint')).toHaveLength(2))
+      expect(screen.queryByText(hint)).toBeNull()
+    })
+
+    it('needs no hint any more once files were sent', async () => {
+      const { user } = show()
+      await connect()
+      await welcome()
+      expect(await screen.findByText(/^You can drop files/)).toBeVisible()
+      await user.click(screen.getByRole('button', { name: 'Send files' }))
+      expect(screen.queryByText(/^You can drop files/)).toBeNull()
+    })
+
     it('offers what was copied there, and nothing moves before the person wants it', async () => {
+      native.answers.files_hint = () => false
       const { user } = show()
       await connect()
       await welcome()
@@ -372,6 +404,8 @@ describe('Another PC', () => {
       expect(screen.queryByText('report.pdf, 2 MB')).toBeNull()
       await files({ job: 'save', state: 'done', name: 'report.pdf' })
       expect(screen.getByText('report.pdf is in your Downloads folder.')).toBeVisible()
+      await user.click(screen.getByRole('button', { name: 'Open folder' }))
+      expect(asked('files_open')).toHaveLength(1)
       await user.click(screen.getByRole('button', { name: 'Dismiss' }))
       expect(screen.queryByText(/report/)).toBeNull()
       await message({ ...offer, offer: 8, folders: true })

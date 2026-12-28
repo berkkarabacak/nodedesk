@@ -13,6 +13,7 @@ This page is the contract between the parts. Change it in the same commit as the
 | `crates/wire` | Messages, picture records, H.264 header repair, speed control. No I/O. |
 | `crates/account` | Whose devices belong together: signing in with Google and the list of devices. |
 | `crates/link` | Connects devices by their ids. Encrypted, direct where possible. |
+| `crates/files` | Sends and receives files without a screen. Being built, no app uses it yet. |
 | `crates/viewer` | What a viewer does on every platform: which PCs answer, connecting, coming back, events. |
 | `crates/host` | Lets the devices of the account in, one session at a time. |
 | `crates/screen` | Windows: reads a screen and encodes it with the PC's video hardware. |
@@ -83,17 +84,112 @@ Whoever gets into the Google account of the person can add a device and control 
 
 ## Files
 
-Files go in both directions through the connection that shows the screen. There is no second connection, and nothing about files happens before the PC has let the viewer in.
+There are two ways: through the connection that shows the screen, and through [a door of their own](#the-second-door), which is being built. Whatever the way, nothing about files happens before the PC has let the device in.
+
+### Through the connection of the screen
 
 - **Who can.** Both sides say `files: true` in `hello` and `welcome`. Without it from the other side, the apps show nothing about files, so older versions keep working.
-- **To the PC.** The viewer opens a stream for each file, one after the other. The file lands in the Downloads folder of the PC. When all have arrived, the PC shows one notice.
+- **To the PC.** The viewer opens a stream for each file, one after the other. The file lands in the Downloads folder of the PC. When all have arrived, the PC shows one notice with the name of the device that sent them. A click on it opens the folder.
 - **From the PC.** Somebody copies files on the PC as usual. The PC sends an offer (`files`) with names and sizes, and a new one, perhaps empty, when something else is copied. Nothing else is sent before the person presses Save. Then the viewer asks with `fetch` for a file of the present offer by its number, never by a path. What was asked for goes on when something else is copied. Like text, files that a program marks as private are never offered, and neither is what was on the clipboard before the viewer came.
 - **On the stream.** The first byte is `FILES`, then one record with a `FileHead` (number, name, size), then the bytes of the file. The one who receives says with `file` how much is written and how long this answer had to wait there (`got`), that all is done (`done`) or why not (`failed`). The viewer chooses the number of every file.
 - **Pictures come first.** Files have a lower priority than everything else. That alone is not enough, because what is in the network already cannot be overtaken. So `Window` in `crates/wire` limits how much of a file is on its way: it grows while the answers come as quickly as usual and shrinks when they are more than 25 ms late.
 - **Nothing is trusted.** Of a name only the last part counts. Names that Windows reserves, control characters, `:` and dots at the end are taken out, and it is cut to 180 bytes. An existing file is never overwritten, the new one gets " (2)". A file has a temporary name until its last byte is written, and is deleted if that never happens. More or fewer bytes than announced are a failure. On Windows it gets the mark of files from another computer (`Zone.Identifier`). NodeDesk never opens a file by itself.
 - **When something fails,** the rest of the same selection is not sent either, and the person reads which file it was. Files before it are complete. After a lost connection nothing goes on by itself.
 - **On Android 9** the phone can send files but not save them, because Downloads would need a permission for the whole storage there. So it shows no offers.
-- Folders do not work yet. At most 500 files at a time. Log files never contain names of files.
+- **The second door.** `welcome` has a field `door`, false when it is missing. It says that the PC takes files through a connection of their own. It is true as soon as the app takes such files, and no version does that yet.
+- Folders do not work this way. At most 500 files at a time. Log files never contain names of files.
+
+### The second door
+
+This is being built. Until a PC says `door: true` in `welcome`, everything above is the only way. The way above stays for older versions and does not change.
+
+Files get a connection of their own, `nodedesk/files/1`. It needs no open screen, and nobody who is connected has to go for it. The **giver** sends and the **taker** receives. A **batch** is what a person sent at once, for example 12 files or one folder. An **item** is one file or one folder in it. The words are in `crates/wire/src/post.rs`, the work is done in `crates/files`.
+
+**The guard** is the host, as at the first door. Before it reads a byte, it asks the same questions: is the device in the list, and is the access switch on. It asks once more when it lets the device in, and puts it into its list of file connections in the same moment, so that nobody who is removed right then stays.
+
+| When | The connection ends with |
+| --- | --- |
+| The device is not in the list, is removed, or this PC is signed out, also in the middle of a file | `removed` |
+| Connections are or get turned off | `off` |
+| NodeDesk is starting or closing, could not read its list or its settings yet, or 8 file connections are open | `closing` |
+| The same device comes a second time | `replaced`, for the older one |
+
+- A file connection throws nobody out, does not count as "connected" and shows no message about a visit. "End connection" ends only the screen, and files go on. Turning connections off ends what comes in, not what goes out.
+- Who is removed or signs out loses what waits, the notes and the unfinished files.
+- **Who called gives, who was called takes.** An offer in the other direction is answered with `stop` and `failed`. So no PC can push a file to a device that only wanted to send one. A phone has no door and turns everybody away. Sending to a phone comes later.
+- **An older PC** does not know this door, and the connection fails with the error 0x0178. Only this one error means "older". Every other error means that the PC is not there.
+
+**Messages.** On the two-way stream of the connection, written like all others. The one who called speaks first. A field with its usual value is left out.
+
+| `t` | From | Fields |
+| --- | --- | --- |
+| `hello` | the one who called, always first | `version`, `folders`: takes folders too |
+| `welcome` | the answer | `version`, `folders`, `waiting`: so many batches wait here for the caller |
+| `fetch` | taker | Give me what waits for me. `stay`: and what comes later |
+| `offer` | giver | `batch`, `files`, `folders`, `bytes`, `after`: the earlier batch whose folders this one goes into |
+| `take` | taker | `batch`, `next`: go on with this item, `part`: `bytes` and `check` of what is here of it already |
+| `got` | taker | `batch`, `bytes` of the stream after its first byte, `held` as in `file`, `next`: everything before this item is settled |
+| `failed` | taker | `batch`, `n`, `why`: this item does not work here, the others go on |
+| `over` | taker | `batch`, `done`: so many files are in their place, `failed`: a list of `n` and `why` |
+| `stop` | both | `batch`, `why`: the batch ends here |
+
+- `batch` is a random number, 32 small hex letters. It is always looked up together with the device, so no device can ask about the batch of another one.
+- `why` is `cancelled`, `full`, `gone`, `changed`, `inUse`, `denied`, `long`, `many`, `folders`, `anew` or `failed`. An unknown word counts as `failed`.
+- `fetch`, `waiting` and `stay` are only a form for later. A PC leaves `waiting` out and ignores `fetch`. The version that can do it says so with a field of its own in `welcome`.
+- `version` goes up only when old and new cannot talk any more. New things come as new fields and new messages. A giver sends a new kind of item only if the other side named it, as with `folders`.
+- **A delivery:** `hello`, `welcome`, `offer`, `take`, one stream with all items, `got` at most every 10 ms, `over`. Then the next offer. After 10 seconds with nothing to do, the caller leaves.
+- **Waiting times:** 10 seconds for `hello` and `welcome`, 60 for `take`, 60 without a `got` while something has no answer. After that it counts as a break.
+- **The last word got lost.** The taker keeps the numbers of finished batches for 7 days, 200 at most, and answers such an offer with the same `over`. So nothing arrives twice.
+- **Cancel** on either side is `stop` with `cancelled`. The unfinished file is deleted, complete ones stay. Without a connection it is said at the next one.
+- **"Try again"** for files that failed is a new batch with only these files and with `after`. After `full` it is the same batch, and it goes on with the file that did not fit.
+
+**The stream** is one-way, one for each `take`. Its first byte is `FILES`. Then come records: 4 bytes length, high byte first, and the content.
+
+| Record | Content |
+| --- | --- |
+| Start | `{"batch": "…"}` |
+| Head of a folder | `{"n": 0, "path": ["Photos"], "folder": true}` |
+| Head of a file | `{"n": 1, "path": ["Photos", "a.txt"], "size": 3, "time": 1766880000000}`, and `from` if it goes on. `time` is the last change in milliseconds since 1970. Without it, it is not known |
+| Head of a file that cannot be opened | `{"n": 2, "path": ["Photos", "b.txt"], "why": "gone"}`. Nothing follows for this item |
+| Data of a file | 1 to 131,072 bytes |
+| End of the data | an empty record |
+| Tail of a file | `{"check": "…"}`, or `{"why": "changed"}` if something is wrong |
+
+- `n` counts files and folders together, from 0 and without gaps. A folder comes before everything in it, first its files, then its folders, both sorted by name.
+- The head counts, not the offer. An empty file has no `size`.
+- A file that changes on its way: the tail says `anew`, and the same `n` comes once more from its beginning. If it changes again, the tail says `changed` and the next one follows.
+- After `failed` from the taker, the giver ends the data with an empty record and any tail. The taker ignores both.
+- A stream that ends before the last item is a break. A head of more than 64 KB or data of more than 128 KB ends the batch with `failed`, before anything of it is kept. More or fewer bytes than `size` are `changed`, and nothing beyond `size` is written.
+- `Window` in `crates/wire` works with the `bytes` of `got`, and pictures come first as above. There is one stream at a time for each device and direction.
+
+**Breaks.** A block has 4 MiB. `check` is the SHA-256 of the SHA-256 values of all blocks, 64 small hex letters. The taker notes a block only after it is on the disk, at most every 2 seconds and at once when the connection breaks. After a break it cuts the unfinished file to the last block in its notes and says `part`. The giver goes on there only if size and time of the file are the same and its own `check` over these bytes is equal. Otherwise the file starts anew. So a break costs at most 4 MB, and a crash also the last 2 seconds. If the `check` at the end is wrong, the file is deleted and fails with `changed`.
+
+**Names and folders.** A path is a list of parts and is never used as a path. It has 1 to 64 parts, each with at most 1,024 bytes and together at most 8,192. Each part is cleaned alone, with the rules above.
+
+- NodeDesk only writes into folders that it made itself for this batch. A folder or file that exists already is never touched, the new one gets " (2)". So do two names that are equal after cleaning.
+- Before each file, every folder on the way is looked at, from the top one of the batch down. If a link took the place of one, it is made anew.
+- A path of more than 259 characters for a file or 247 for a folder is `long`.
+- The time of a file in a folder stays. A file that lands directly in Downloads gets the time of its arrival, so it is on top there.
+- Inside a folder that somebody sends, links to other folders are left out and counted. Files that are hidden and belong to the system are left out without a word.
+
+**Unfinished files** are in the hidden folder `NodeDesk unfinished` in Downloads. The notes are in the folder `files` of NodeDesk's data. Unfinished files are deleted when somebody cancels, when the disk is full, when the check is wrong, when the device is removed and at sign-out. Otherwise 7 days after their last byte, or after 1 day while less than 5 GB are free. Nothing is deleted before NodeDesk knows who is signed in. 500 MB of the disk always stay free, and everything that is on its way counts for that.
+
+| What | Limit |
+| --- | --- |
+| Files and folders in a batch | 100,000 |
+| Size | only the free space |
+| Batches that wait for one device | 50 |
+| Batches at the same time | 1 for each device and direction |
+| Failed items, before the batch ends | 1,000 |
+| Time that the giver tries | 7 days |
+
+**Old and new.** With a PC that has the door, everything uses it, also what is dropped on the picture. With an older one, a job from the start page waits until it was updated, and never sends a folder as loose files. While its screen is shown, the way above works as always.
+
+**Trying again.** A job is `waiting`, `looking` (walks through folders), `checking` (after a restart) or `moving`. After a break it tries again after 1, 2, 4, 8, 15 and 30 seconds, then every minute for an hour, then every 5 minutes, and at once when something says that the PC is there. With an older PC every 5 minutes. On the PC, jobs go on after a restart. On the phone they end with the app, because Android lends it the files only so long.
+
+**While files move,** both PCs stay awake until 60 seconds after the last byte. The display may go dark. Closing the window changes nothing. Before "Quit" the app asks. An update waits while bytes move, but not longer than 24 hours.
+
+**The log** has numbers and words like `off` for files, never a name, a path, the id of a device, the number of a batch or the text of an error of Windows.
 
 ## Helper
 
@@ -271,6 +367,8 @@ computer_give({ paths })                                   // sends files that w
 computer_save({ offer })                                   // saves everything in this offer in the Downloads folder
 computer_stop({ job })                                     // 'send' or 'save'
 computer_disconnect()
+files_open()                                               // opens the Downloads folder in Explorer
+files_hint(): boolean                                      // whether to say that files can be dropped. True only the first time
 type Helper = { on: boolean; key: boolean; model: string; models: { id: string; name: string }[] }   // of this PC. The key itself never gets to the window
 helper_status(): Helper
 helper_start({ key, model })                               // asks the AI service of this model whether the key works, keeps it and turns the helper on
@@ -281,6 +379,53 @@ admin_change({ on })                                       // Windows asks the p
 type Update = { state: 'none' | 'ready' | 'installing' | 'failed'; version: string }   // a newer version, see docs/adr/0004
 update_status(): Update                                    // also sent as the event "update-changed" with an Update
 update_install()                                           // closes NodeDesk, so it only answers if it did not work
+```
+
+For files through [the second door](#the-second-door). They are being built. `computer_pick` and `computer_give` stay for older PCs. The window gets names and numbers, never a path.
+
+```ts
+type Why = 'cancelled' | 'full' | 'gone' | 'changed' | 'inUse' | 'denied' | 'long' | 'many' | 'folders' | 'anew' | 'failed'
+type Post = {
+  jobs: {
+    id: string; out: boolean                               // out: this device sends
+    with: { id: string; name: string }
+    state: 'waiting' | 'looking' | 'checking' | 'moving'
+    why: null | 'away' | 'noInternet' | 'off' | 'older'    // why it waits. null: another one is before it
+    name: string | null                                    // of the one file or folder. null: several
+    files: number; nth: number                             // without folders
+    bytes: number; size: number
+    left: number | null                                    // seconds. null for the first 3 and while nothing moves
+    direct: boolean | null
+  }[]
+  past: {                                                  // the newest first, 30 at most
+    id: string; out: boolean; with: { id: string; name: string }
+    at: number                                             // unix seconds
+    state: 'done' | 'failed' | 'cancelled'
+    why: null | Why | 'removed' | 'late' | 'closed'        // for cancelled: null if it was done here, 'cancelled' if on the other side
+    name: string | null; files: number; size: number
+    failed: number; first: { name: string; why: Why } | null   // so many files failed, and the first of them
+    left: number                                           // so many links were left out
+    again: boolean; open: boolean                          // there is a button "Try again", "Open folder"
+  }[]
+  older: string[]                                          // ids of PCs whose NodeDesk has no second door
+}
+files_status(): Post                                       // also sent as the event "files-changed", at most 5 times a second
+files_pick({ to, folder })                                 // asks for files or for folders in a window of Windows and sends them
+files_send({ to, paths })                                  // sends what was dropped
+files_cancel({ id })
+files_again({ id })
+files_clear()                                              // empties the list of what is over, deletes no received file
+files_open({ id })                                         // opens the folder and marks what arrived. id null: opens Downloads
+files_quit()                                               // the answer "Quit" to the question that the event "files-quit" asks for
+```
+
+On the phone the same `Post` comes as the event `post`, with these functions beside those above:
+
+```kotlin
+external fun giveFiles(to: String, names: Array<String>, sizes: LongArray, files: IntArray)   // open files that nobody here uses any more. The engine closes them. The PC does not have to be shown
+external fun cancelGiving(id: String)
+external fun giveAgain(id: String)
+external fun clearFiles()
 ```
 
 `media` carries one record per message. Byte 0 is 1 for a picture, 2 for sound, 3 for a sound format and 4 for "start over, a key picture follows". A picture continues with its wire record (4 bytes id, 1 byte key, 8 bytes time, then H.264 in Annex B form), a sound packet with its own (8 bytes time, then AAC), a sound format with JSON.
@@ -339,6 +484,10 @@ Both apps use these sentences, so that phone and PC say the same. `{pc}` is the 
 | `helper: working` | Working… |
 | `helper: paused` | Paused, so that you can use {pc} yourself. |
 | an offer of files | {name}, {size}. For several: {count} files, {size}. With the buttons Save and Dismiss |
+| connections are off, card of this PC, PC | Connections are turned off. No device can connect to this PC or send files to it. |
+| where received files are, PC | Files you receive are in Downloads. With the button Open folder |
+| the folder does not open, PC | The Downloads folder could not be opened. |
+| the first picture of a PC that takes files, once, PC | You can drop files here to send them. |
 | files held over the picture, PC | Let go to send the files to {pc}. |
 | a folder in it | Folders do not work yet. Pack them into a zip file first. |
 | more than 500 | Only the first 500 files. |
@@ -350,9 +499,101 @@ Both apps use these sentences, so that phone and PC say the same. `{pc}` is the 
 | `files: changed` | {name} changed in the meantime. Try it again. |
 | `files: lost` | The connection was lost before {name} was complete. |
 | `files: failed` | {name} could not be sent. or {name} could not be saved. |
-| files arrived, message of Windows | {name} was sent to this PC. It is in your Downloads folder. For several: {count} files were sent to this PC. They are in your Downloads folder. |
+| files arrived, message of Windows | {name} from {device}. It is in your Downloads folder. For several: {count} files from {device}. They are in your Downloads folder. |
 
 **When a PC was there.** {time} is "just now" for less than a minute, then "a minute ago" or "5 minutes ago", "an hour ago" or "3 hours ago" on the same day, "yesterday", and otherwise the date: "on 3 September", with the year if it is another one. `here` counts also while Google cannot be reached: a PC that answers proves that there is a network. What a PC said before never looks like what it says now: the colour is quiet, and there is a ring in place of the full dot. The dot breathes softly only while `asking` is true and `here` is null. Without internet and without anything known, the phone says nothing about the PC, and the PC app says when it was used last, as it does for phones.
+
+### Files through the second door
+
+These sentences are for what is [being built](#the-second-door). They have a table of their own, because the tests of the phone compare the first one with what the phone says today. `{what}` is the name of the one file or folder, otherwise "12 files". `{device}` is the name on the person's list. On the phone "this PC" is "this phone".
+
+Buttons: Send files · Choose files · Choose a folder · Open folder · Open Downloads · Try again · Clear · Cancel · Dismiss · Show all · Quit · Keep running
+
+| When | Sentence |
+| --- | --- |
+| `post: choose`, the title | Send to {pc} |
+| `post: choose`, on the start page | Choose files or a whole folder. You can also drop them on the name of a PC. |
+| `post: choose`, beside the picture | Choose files or a whole folder. You can also drop them on the picture. |
+| `post: choose`, how to get a file, beside the picture | To get a file from {pc}, copy it there. NodeDesk then offers to save it here. |
+| `post: choose`, title of the window of Windows | Send files to {pc} or Send folders to {pc} |
+| `post: held`, over the window, on each PC | Send to {pc} |
+| `post: held`, over a PC, on it | Let go to send |
+| `post: held`, over a PC, or beside with one PC | Let go to send the files to {pc}. |
+| `post: held`, beside, with several PCs | Let go and choose a PC. |
+| `post: held`, over a phone | Files cannot go to a phone yet. |
+| `post: dropped`, with several PCs | Send to which PC? |
+| `post: dropped`, no PC is there | None of your PCs is there at the moment. |
+| `post: card of a phone` | To send files here, open NodeDesk on the phone. |
+| `post: grey, no` | {pc} is not there at the moment. |
+| `post: grey, off` | Connections are turned off on {pc}. Turn them on in NodeDesk there. |
+| `post: grey, older` | NodeDesk on {pc} is older. It updates itself. |
+| `post: busy` | Too many files are waiting for {pc} already. Try again when some of them are there. |
+| `post: looking` | Looking through the files for {pc}… |
+| `post: checking` | Checking what {pc} has already… |
+| `post: waiting`, another one is before it | Next: {what} to {pc} |
+| `post: waiting, away` | Waiting for {pc}. It goes on by itself. |
+| `post: waiting, noInternet` | This PC has no internet connection. It goes on by itself. |
+| `post: waiting, off` | Connections are turned off on {pc}. It goes on when they are on again. |
+| `post: waiting, older` | NodeDesk on {pc} is older. It updates itself, and then it goes on. |
+| `post: moving` | {what} to {pc}, {time} or {what} from {device}, {time} |
+| `post: moving`, several | {nth} of {count} files to {pc}, {time} or {nth} of {count} files from {device}, {time} |
+| `post: time` | less than a minute left, a minute left, {n} minutes left, an hour left, {n} hours left, more than a day left |
+| `post: how much` | {bytes} of {size} |
+| `post: no direct way` | This can take longer, there is no direct way between the devices. |
+| `post: moving`, phone | Keep NodeDesk open until it is done. |
+| `post: on the card of the PC` | Online · sending {nth} of {count} files or Online · receiving {nth} of {count} files |
+| `post: sent`, just now | They are in the Downloads folder there. For one: It is in the Downloads folder there. |
+| `post: received`, just now | They are in your Downloads folder. For one: It is in your Downloads folder. |
+| `post: list` | {what} to {pc} or {what} from {device} |
+| `post: list, sent` | In Downloads on {pc}, {time} |
+| `post: list, received` | In Downloads, {time} |
+| `post: list, empty` | Files you receive are in Downloads. |
+| `post: list, some failed` | {count} of {files} files were not sent. or {count} of {files} files did not arrive. Then the sentence of the first one |
+| `post: list, cancelled` | Cancelled, {time} |
+| `post: list, cancelled there` | Cancelled on {pc}, {time} |
+| `post: links` | {count} links to other folders were left out. For one: A link to another folder was left out. |
+| `post: did not get there` | {what} did not get to {pc} |
+| `post: full` | {pc} does not have enough free space. or This PC does not have enough free space. |
+| `post: gone` | {name} is not there any more. |
+| `post: changed` | {name} was changed while it was on its way. Try it again. |
+| `post: inUse` | {name} is open in another program. Close it there and try again. |
+| `post: denied` | NodeDesk may not read {name}. |
+| `post: long` | The name {name} is too long, or it lies in too many folders. |
+| `post: many` | These are too many files at once. Send the folders one by one, or pack them into a zip file. |
+| `post: folders` | Folders cannot go to {pc} yet. |
+| `post: failed` | {name} could not be sent. or {name} could not be saved. |
+| `post: removed` | {pc} does not know this PC. Check that both are signed in with the same Google account. |
+| `post: late` | {pc} was not there for 7 days. |
+| `post: closed`, phone | NodeDesk was closed before {name} was sent. Choose it again. |
+| `post: nothing to open` | It is not in Downloads any more. |
+| `post: some missing`, message of Windows | {count} files from {device}. They are in your Downloads folder. {failed} did not arrive. |
+| `post: sent`, message of Windows while the window is closed | {what} to {pc}. It is in the Downloads folder there. For several: They are in the Downloads folder there. |
+| `post: quit` | Quit NodeDesk? Files are still on their way. They go on when NodeDesk is open again. |
+| `post: update by hand` | Files are on their way at the moment. Try again when they are done. |
+
+### The new look of the PC app
+
+This is being built too. These words are new, all others stay.
+
+| When | Sentence |
+| --- | --- |
+| `look: line at the top` | Connect to see and control a PC. Drop files on it to send them. |
+| `look: name of this PC` | Your devices see it as “{pc}”. |
+| `look: connections are off` | Connections are off |
+| `look: connections are off, below it` | No device can connect to this PC or send files to it. |
+| `look: no internet` | No internet connection |
+| `look: a new device` | Added just now |
+| `look: many devices` | Find a device |
+| `look: full screen` | Exit full screen |
+| `look: an offer of files` | Copied on {pc}. Save it on this PC? |
+| `look: first step` | Sign in here. Your browser opens for it. |
+| `look: second step` | Your phone or another PC. Open berkkarabacak.github.io/nodedesk there and sign in too. |
+| `look: no other device` | Install NodeDesk on your phone or on another PC. Sign in there with the same account. The other device appears here by itself. |
+| `look: folder`, setting | Save received files in |
+| `look: message`, setting | Tell me when files arrive. A message of Windows says who sent them. A click on it opens the folder. |
+| `look: lid`, setting | Stay on with the lid closed. Now this PC sleeps when you close the lid, and your devices cannot reach it. |
+
+### More about what people see
 
 The sentence for `helper: ready` is there until somebody has said something. What comes as a `helperLine` is shown as it is, and the sentences for that are in `crates/helper`. If the helper ends with a question, there are buttons for Yes and No. While it works, the last step and the button Stop stay visible even if the rest is closed, and at the end the rest opens again, but not before the person has closed the phone's keyboard.
 

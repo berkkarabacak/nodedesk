@@ -1,8 +1,11 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import type { Account, Device, Files, HelperLine, HelperState, Link, Problem, Trouble, Why } from './remote'
+import { job, past, usual } from '../dev/pretend'
+import type { Account, Device, Files, HelperLine, HelperState, Link, PostJob, PostPast, PostWhy, Problem, Trouble, Why } from './remote'
 import {
-  ago, amount, asks, helping, lastUsed, news, nobody, offered, progress, refused, removing, signingIn, whereabouts, type Notice,
+  APPEARS, BESIDE, DROP, EXIT, FIND, HERE, LID, NONE, PHONE, RECEIVED, SAVE_IN, TELL, WELCOME, WHICH,
+  ago, amount, asks, copied, finished, first, grey, helping, lastUsed, letGo, news, next, nobody, offered, openFolder, progress, quitting,
+  reachable, received, refused, removing, second, sending, signingIn, standing, timeLeft, told, underway, whereabouts, type Notice,
 } from './words'
 
 /** The table of sentences in the contract, as this PC says them. */
@@ -152,8 +155,190 @@ describe('What the window says about files', () => {
     expect(offered({ offer: 1, files: [{ name: 'report.pdf', size: 2_000_000 }] })).toEqual(['report.pdf, 2 MB', null])
   })
 
+  it('says where files are and how to send them in the words of docs/one-app.md', () => {
+    expect(agreed.get('the first picture of a PC that takes files, once, PC')).toBe(DROP)
+    expect(agreed.get('where received files are, PC')).toContain(RECEIVED)
+  })
+
   it('says how much it is in few digits', () => {
     const sizes = [0, 1, 999, 1000, 9_940, 9_960, 999_400, 999_600, 1_449_999, 12_345_678, 5e9, 4.2e15].map(amount)
     expect(sizes).toEqual(['0 bytes', '1 byte', '999 bytes', '1 KB', '9.9 KB', '10 KB', '999 KB', '1 MB', '1.4 MB', '12 MB', '5 GB', '4200 TB'])
+  })
+})
+
+/** A sentence of the tables for the second door and the new look, with everything filled in. */
+function agreedOn(key: string, filled: Record<string, string | number> = {}): string {
+  const sentence = agreed.get(key)
+  expect(sentence, key).toBeDefined()
+  return Object.entries({ device: 'Office', ...filled }).reduce((text, [name, value]) => text.replaceAll(`{${name}}`, `${value}`), sentence!)
+}
+const office = { id: 'office', name: 'Office' }
+
+describe('What the window says about files without an open screen', () => {
+  const now = new Date(2026, 11, 23, 8, 0).getTime()
+  const time = '5 minutes ago'
+  const moves = (more: Partial<PostJob> = {}) => job({ with: office, ...more })
+  const over = (more: Partial<PostPast> = {}) => past({ with: office, at: now / 1000 - 300, ...more })
+  const one = { name: 'My phone', files: 1 }
+
+  it('uses the sentences of docs/one-app.md on the way', () => {
+    const [title, much] = underway(moves())
+    expect(`${title} or ${underway(moves({ out: false }))[0]}`)
+      .toBe(agreedOn('post: moving, several', { nth: 3, count: 12, time: '2 minutes left' }))
+    expect(`${underway(moves(one))[0]} or ${underway(moves({ ...one, out: false }))[0]}`)
+      .toBe(agreedOn('post: moving', { what: 'My phone', time: '2 minutes left' }))
+    expect(much).toBe(agreedOn('post: how much', { bytes: '700 MB', size: '2 GB' }))
+    expect(underway(moves({ direct: false }), moves())[1]).toBe(agreedOn('post: no direct way'))
+    const behind = moves({ state: 'waiting', files: 2 })
+    const then = agreedOn('post: waiting, another one is before it', { what: '2 files' })
+    expect([next(behind), underway(moves(), behind)[1], underway(behind)[0]]).toEqual([then, then, then])
+    for (const state of ['looking', 'checking'] as const) expect(underway(moves({ state }))).toEqual(['12 files to Office', agreedOn('post: ' + state)])
+    for (const why of ['away', 'noInternet', 'off', 'older'] as const) {
+      expect(underway(moves({ state: 'waiting', why }))).toEqual(['12 files to Office', agreedOn('post: waiting, ' + why)])
+    }
+  })
+
+  it('has something to say while numbers are missing', () => {
+    expect(underway(moves({ nth: 0, bytes: 0, left: null }))).toEqual(['12 files to Office', '0 bytes of 2 GB'])
+    expect(underway(moves({ state: 'looking', files: 0 }))[0]).toBe('Files to Office')
+    expect(underway(moves({ state: 'waiting', files: 0, size: 0 }))).toEqual(['Next: files to Office', ''])
+    expect(underway(moves({ files: 1, nth: 1, left: null }))[0]).toBe('1 file to Office')
+  })
+
+  it('says how long it still takes', () => {
+    const times = [0, 59, 60, 119, 130, 3599, 3600, 7199, 7200, 86_399, 86_400].map(timeLeft)
+    expect(times).toEqual([
+      'less than a minute left', 'less than a minute left', 'a minute left', 'a minute left', '2 minutes left', '59 minutes left',
+      'an hour left', 'an hour left', '2 hours left', '23 hours left', 'more than a day left',
+    ])
+    expect(new Set(times.map(text => text.replace(/\d+/, '{n}')))).toEqual(new Set(agreedOn('post: time').split(', ')))
+  })
+
+  it('uses the sentences of docs/one-app.md at the end', () => {
+    expect(finished(over())).toEqual(['12 files to Office', agreedOn('post: sent, just now').split(' For one: ')[0]])
+    expect(finished(over(one))[1]).toBe(agreedOn('post: sent, just now').split(' For one: ')[1])
+    expect(finished(over({ out: false }))).toEqual(['12 files from Office', agreedOn('post: received, just now').split(' For one: ')[0]])
+    expect(finished(over({ ...one, out: false }))[1]).toBe(agreedOn('post: received, just now').split(' For one: ')[1])
+    expect(`${finished(over())[0]} or ${finished(over({ out: false }))[0]}`).toBe(agreedOn('post: list', { what: '12 files' }))
+    expect(finished(over({ state: 'failed', why: 'full' }))[0]).toBe(agreedOn('post: did not get there', { what: '12 files' }))
+    expect(finished(over({ state: 'failed', why: 'full', out: false }))[0]).toBe('12 files from Office')
+    expect(told(over(), undefined, now)).toBe(agreedOn('post: list, sent', { time }) + ' · 2 GB')
+    expect(told(over({ out: false }), undefined, now)).toBe(agreedOn('post: list, received', { time }) + ' · 2 GB')
+    for (const [why, key] of [[null, 'post: list, cancelled'], ['cancelled', 'post: list, cancelled there']] as const) {
+      const cancelled = over({ state: 'cancelled', why })
+      expect([told(cancelled, undefined, now), finished(cancelled, undefined, now)[1]]).toEqual([agreedOn(key, { time }), agreedOn(key, { time })])
+    }
+  })
+
+  it('says why something did not arrive', () => {
+    const failed = (why: PostPast['why'], out = true) => told(over({ ...one, state: 'failed', why, out }))
+    for (const why of ['full', 'failed'] as const) expect(`${failed(why)} or ${failed(why, false)}`).toBe(agreedOn('post: ' + why))
+    for (const why of ['gone', 'changed', 'inUse', 'denied', 'long', 'many', 'folders', 'removed', 'late'] as const) {
+      expect(failed(why), why).toBe(agreedOn('post: ' + why))
+    }
+    // From a newer version.
+    expect(failed('somethingNew' as PostWhy)).toBe('My phone could not be sent.')
+  })
+
+  it('says what is missing when only some of it arrived', () => {
+    const some = { failed: 2, first: { name: 'My phone', why: 'inUse' as const } }
+    const [sent, came] = agreedOn('post: list, some failed', { count: 2, files: 12 }).replace(/ Then .+$/, '').split(' or ')
+    expect(told(over(some))).toBe(`${sent} ${agreedOn('post: inUse')}`)
+    expect(finished(over({ ...some, out: false }))[1]).toBe(`${came.replace(/\.?$/, '.')} ${agreedOn('post: inUse')}`)
+    const [many, single] = agreedOn('post: links', { count: 3 }).split(' For one: ')
+    expect(told(over({ left: 3 }), undefined, now)).toBe(`In Downloads on Office, ${time} · 2 GB. ${many}`)
+    expect(finished(over({ left: 1 }))[1]).toBe(`They are in the Downloads folder there. ${single}`)
+  })
+
+  it('names the folder that somebody chose, but only for this PC', () => {
+    expect(told(over({ out: false }), 'Pictures', now)).toBe(`In Pictures, ${time} · 2 GB`)
+    expect(finished(over({ out: false }), 'Pictures')[1]).toBe('They are in your Pictures folder.')
+    expect(told(over(), 'Pictures', now)).toBe(`In Downloads on Office, ${time} · 2 GB`)
+    expect([received('Pictures'), openFolder('Pictures'), openFolder()]).toEqual(['Files you receive are in Pictures.', 'Open Pictures', 'Open Downloads'])
+  })
+
+  it('uses the sentences of docs/one-app.md for choosing and dropping', () => {
+    expect(sending('Office')).toEqual([agreedOn('post: choose, the title'), agreedOn('post: choose, on the start page'), null])
+    expect(sending('Office', true).slice(1)).toEqual([
+      agreedOn('post: choose, beside the picture'), agreedOn('post: choose, how to get a file, beside the picture'),
+    ])
+    expect(sending('Office')[0]).toBe(agreedOn('post: held, over the window, on each PC'))
+    expect(HERE).toBe(agreedOn('post: held, over a PC, on it'))
+    expect(letGo('Office')).toBe(agreedOn('post: held, over a PC, or beside with one PC'))
+    expect(BESIDE).toBe(agreedOn('post: held, beside, with several PCs'))
+    expect(WHICH).toBe(agreedOn('post: dropped, with several PCs'))
+    expect(NONE).toBe(agreedOn('post: dropped, no PC is there'))
+    expect(PHONE).toBe(agreedOn('post: card of a phone'))
+    expect(RECEIVED).toBe(agreedOn('post: list, empty'))
+    expect(quitting.join(' ')).toBe(agreedOn('post: quit'))
+  })
+})
+
+describe('What a card says about a device', () => {
+  const now = new Date(2026, 11, 23, 8, 0).getTime()
+  const pc: Device = { ...office, platform: 'windows', used: now / 1000, here: 'yes', last: null, seen: null }
+  const phone: Device = { ...pc, platform: 'android', here: null }
+  const seen = now / 1000 - 300
+
+  it('has a dot and words for every state', () => {
+    expect(standing(pc)).toEqual(['on', 'Online'])
+    expect(standing({ ...pc, here: null }, { asking: true })).toEqual(['asking', 'Checking…'])
+    expect(standing({ ...pc, here: null, seen }, {}, now)).toEqual(['ring', 'Last online 5 minutes ago'])
+    expect(standing({ ...pc, here: 'no', seen }, {}, now)).toEqual(['ring', 'Offline · last online 5 minutes ago'])
+    expect(standing({ ...pc, here: 'off' })).toEqual(['warn', 'Connections are turned off there'])
+    expect(standing(pc, { older: true })).toEqual(['on', 'Online, NodeDesk there is older'])
+    expect(standing({ ...pc, here: 'no' }, { connected: true })).toEqual(['on', 'Connected to this PC now'])
+    expect(standing(pc, { added: true })).toEqual(['on', agreedOn('look: a new device')])
+    expect(standing(phone, { asking: true }, now)).toEqual([undefined, 'Used today'])
+    expect(standing(phone, { connected: true })).toEqual(['on', 'Connected to this PC now'])
+  })
+
+  it('says that files are on their way, and only while they move', () => {
+    const says = (more: Partial<PostJob>) => standing(pc, { job: job(more) })[1]
+    expect(`${says({})} or ${says({ out: false })}`).toBe(agreedOn('post: on the card of the PC', { nth: 3, count: 12 }))
+    expect(says({ files: 1, nth: 1 })).toBe('Online · sending 1 file')
+    expect(says({ state: 'waiting', why: 'away' })).toBe('Online')
+  })
+
+  it('never says that a PC is offline while this one has no internet', () => {
+    expect(standing({ ...pc, here: 'no', seen }, { offline: true }, now)).toEqual(['ring', 'Last online 5 minutes ago'])
+    expect(grey({ ...pc, here: 'no' }, { offline: true })).toBeNull()
+  })
+
+  it('says why files cannot go there', () => {
+    for (const here of ['no', 'off'] as const) expect(grey({ ...pc, here }, { older: true })).toBe(agreedOn('post: grey, ' + here))
+    expect(grey(pc, { older: true })).toBe(agreedOn('post: grey, older'))
+    expect(grey(phone)).toBe(agreedOn('post: held, over a phone'))
+    expect([grey(pc), grey({ ...pc, here: null })]).toEqual([null, null])
+  })
+})
+
+describe('The words of the new look', () => {
+  it('are those of docs/one-app.md', () => {
+    expect(WELCOME).toBe(agreedOn('look: line at the top'))
+    expect(FIND).toBe(agreedOn('look: many devices'))
+    expect(EXIT).toBe(agreedOn('look: full screen'))
+    expect(copied('Office')).toBe(agreedOn('look: an offer of files'))
+    expect(first[0][1]).toBe(agreedOn('look: first step'))
+    expect(whole(first[1])).toBe(agreedOn('look: second step'))
+    const [install, sign] = second('ann@example.com')
+    expect(`${install[0]}. ${sign[0]}. ${APPEARS}`).toBe(agreedOn('look: no other device'))
+    expect(SAVE_IN).toBe(agreedOn('look: folder, setting'))
+    expect(whole(TELL)).toBe(agreedOn('look: message, setting'))
+    expect(whole(LID)).toBe(agreedOn('look: lid, setting'))
+  })
+
+  it('say whether this PC can be reached and who uses it', () => {
+    const pc = { ...usual, name: 'Office' }
+    expect(reachable(pc)).toEqual(['This PC', agreedOn('look: name of this PC'), 'Your devices can connect'])
+    expect(reachable(pc, true)[2]).toBe(agreedOn('look: no internet'))
+    expect(reachable({ ...pc, access: false }, true).slice(1)).toEqual([
+      agreedOn('look: connections are off, below it'), agreedOn('look: connections are off'),
+    ])
+    expect(reachable({ ...pc, connected: 'phone' })).toEqual([
+      'My phone is connected to this PC', 'It sees this screen and can use the pointer and the keyboard.', null,
+    ])
+    expect(reachable({ ...pc, connected: 'phone', microphone: true })[0]).toBe('My phone is connected to this PC, its microphone is on')
+    expect(reachable({ ...pc, connected: 'nobody knows' })[0]).toBe('A device is connected to this PC')
   })
 })
