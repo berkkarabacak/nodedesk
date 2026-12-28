@@ -1,4 +1,4 @@
-import { ArrowLeft, ChevronDown, FileUp, Maximize, Minimize, Monitor, Sparkles, Volume2, VolumeX } from 'lucide-react'
+import { ChevronDown, FileUp, Maximize, Minimize, Monitor, Sparkles, Volume2, VolumeX } from 'lucide-react'
 import { useSyncExternalStore, type ComponentProps, type MouseEvent, type ReactNode } from 'react'
 import { useMenu } from '../../components/Menu'
 import { Button, Icon } from '../../components/parts'
@@ -21,14 +21,14 @@ export type Controls = {
 }
 
 type Props = Omit<ComponentProps<'nav'>, 'children'> & {
-  pc: string
-  /** Null while there is nothing to control. The ways out stay. */
+  /** The list of all PCs that are open. It is the way out, too. */
+  tabs: ReactNode
+  /** Null while there is nothing to control. */
   controls: Controls | null
   full: boolean
   /** It lies over the picture and comes only when somebody wants it. */
   floats: boolean
   shown: boolean
-  onLeave: () => void
   onFull: (event: MouseEvent) => void
 }
 
@@ -46,11 +46,11 @@ function useWide(): boolean {
 const tool = '!px-3'
 
 // Nothing here may have a lasting `transform`: the menus count their place from the window.
-const lies = 'absolute inset-x-0 top-0 z-30 mx-auto h-14 w-fit max-w-full rounded-b-card bg-card px-3 shadow-over transition-[transform,visibility] duration-150'
-const stands = 'relative z-30 h-12 border-b border-line bg-low px-2'
+const lies = 'absolute inset-x-0 top-0 z-30 mx-auto h-14 w-fit max-w-full rounded-b-card bg-card px-3 shadow-over transition-[transform,visibility] duration-150 [[inert]_&]:transition-none'
+export const stands = 'relative z-30 h-12 border-b border-line bg-low px-2'
 
-/** The controls above the picture of another PC. */
-export function Bar({ pc, controls, full, floats, shown, onLeave, onFull, ...rest }: Props) {
+/** The tabs, and beside them the controls for the PC in front. */
+export function Bar({ tabs, controls, full, floats, shown, onFull, ...rest }: Props) {
   const wide = useWide()
   const sound = controls?.look.sound
   return (
@@ -60,8 +60,7 @@ export function Bar({ pc, controls, full, floats, shown, onLeave, onFull, ...res
       onMouseDown={event => event.preventDefault()}
       className={`peer flex shrink-0 items-center gap-1 ${floats ? lies : stands} ${shown ? '' : 'invisible -translate-y-full'}`} {...rest}
     >
-      <Button look="text" onClick={onLeave} className={tool}><ArrowLeft aria-hidden="true" size={18} />Leave</Button>
-      <p title={pc} className={`min-w-0 truncate px-2 font-semibold ${floats ? 'mr-4 max-w-80' : 'mr-auto'}`}>{pc}</p>
+      {tabs}
       {controls && wide && <>
         {controls.displays.length > 1 && (
           <Choice
@@ -73,7 +72,11 @@ export function Bar({ pc, controls, full, floats, shown, onLeave, onFull, ...res
         <Choice label="Picture" value={controls.look.quality} options={PICTURES} onChange={quality => controls.onLook({ quality })}>{() => 'Picture'}</Choice>
         <span aria-hidden="true" className="mx-1 h-6 w-px shrink-0 bg-top" />
       </>}
-      {controls?.onSend && <Button onClick={controls.onSend} className={`${tool} !h-9`}><FileUp aria-hidden="true" size={17} />Send files</Button>}
+      {controls?.onSend && (
+        <Button onClick={controls.onSend} aria-label="Send files" title="Send files" className={`${tool} !h-9`}>
+          <FileUp aria-hidden="true" size={17} /><span className="max-two:hidden">Send files</span>
+        </Button>
+      )}
       {controls && wide && <>
         <Button look="text" title={sound ? 'Turn sound off' : 'Turn sound on'} onClick={() => controls.onLook({ sound: !sound })} className={tool}>
           {sound ? <Volume2 aria-hidden="true" size={18} /> : <VolumeX aria-hidden="true" size={18} />}{sound ? 'Sound' : 'Sound off'}

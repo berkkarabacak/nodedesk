@@ -4,6 +4,7 @@ import {
   WEBSITE, type Account, type Device, type Files, type HelperLine, type HelperState, type Link, type Offer, type PostJob, type PostPast,
   type PostWhy, type Quality, type Remote, type ScreenState, type Why,
 } from './remote'
+import type { Going } from './tabs'
 
 const DAY = 86_400_000
 export const DOWNLOADS = 'Downloads'
@@ -115,6 +116,11 @@ export const PLACE = WEBSITE.replace(/^https:\/\/|\/$/g, '')
 export const WELCOME = 'Connect to see and control a PC. Drop files on it to send them.'
 export const FIND = 'Find a device'
 export const EXIT = 'Exit full screen'
+
+/** The tab of the start page. */
+export const DEVICES = 'Devices'
+/** What a tab says about its connection beside the name of the PC. Nothing if all is well. */
+export const goings: Record<Going, string> = { busy: 'connecting', on: '', over: 'not connected' }
 
 /** What to do at the first start. */
 export const first: Notice[] = [

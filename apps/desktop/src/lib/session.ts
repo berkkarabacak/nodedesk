@@ -5,7 +5,7 @@ import { read } from './media'
 import { Pictures } from './pictures'
 import { Pointer } from './pointer'
 import {
-  otherPc, sentence, type Display, type Files, type HelperLine, type HelperState, type Job, type Link, type Offer,
+  sentence, type Display, type Files, type HelperLine, type HelperState, type Job, type Link, type Offer, type OtherPc,
   type RemoteEvent, type ScreenState, type ToHost,
 } from './remote'
 import { Sound } from './sound'
@@ -116,7 +116,7 @@ type Wishes = Pick<Around, 'whole' | 'touchpad'> & {
 }
 
 /** Connects to a PC, shows it and passes on what the person does. */
-export function open(id: string, parts: Parts, { whole, touchpad, look }: Wishes, tell: (news: News) => void) {
+export function open(otherPc: OtherPc, id: string, parts: Parts, { whole, touchpad, look }: Wishes, tell: (news: News) => void) {
   const { room, frame, canvas, field, arrow } = parts
   const send = (message: ToHost) => void otherPc.send(message).catch(() => {})
   const sound = new Sound()

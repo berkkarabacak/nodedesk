@@ -27,7 +27,7 @@ use serde::Serialize;
 use std::collections::VecDeque;
 use std::future::Future;
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
 use tokio::task::{JoinHandle, JoinSet};
@@ -124,6 +124,7 @@ enum Order {
 }
 
 struct Running {
+    id: String,
     orders: mpsc::UnboundedSender<Order>,
     task: JoinHandle<()>,
 }
@@ -133,7 +134,9 @@ struct Inner {
     link: Link,
     account: Account,
     memory: Memory,
-    watch: Watch,
+    watch: Arc<Watch>,
+    /// Everybody who came from the same [`Viewer::open`].
+    all: Arc<Mutex<Vec<Weak<Inner>>>>,
     stage: Arc<dyn Stage>,
     running: Mutex<Option<Running>>,
     pictures: Mutex<Pictures>,
@@ -164,12 +167,30 @@ fn hold<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 impl Viewer {
     /// Must be called inside the runtime, and works for as long as that runs.
     pub fn open(link: Link, account: Account, memory: Memory, stage: Arc<dyn Stage>) -> Self {
+        let viewer = Self::new(link, account, memory, Arc::default(), Arc::default(), stage);
+        tokio::spawn(viewer.clone().report());
+        tokio::spawn(viewer.clone().ask());
+        tokio::spawn(viewer.clone().keep());
+        viewer
+    }
+
+    /// Holds a connection of its own, beside those of this one, to another PC. Both know the same devices, but only the
+    /// stage of the first one hears about them, with [`Event::Account`].
+    pub fn another(&self, stage: Arc<dyn Stage>) -> Self {
+        let Inner { link, account, memory, watch, all, .. } = &*self.0;
+        Self::new(link.clone(), account.clone(), memory.clone(), watch.clone(), all.clone(), stage)
+    }
+
+    fn new(
+        link: Link, account: Account, memory: Memory, watch: Arc<Watch>, all: Arc<Mutex<Vec<Weak<Inner>>>>, stage: Arc<dyn Stage>,
+    ) -> Self {
         let viewer = Self(Arc::new(Inner {
             begun: Instant::now(),
             link,
             account,
             memory,
-            watch: Watch::default(),
+            watch,
+            all: all.clone(),
             stage,
             running: Mutex::new(None),
             pictures: Mutex::default(),
@@ -177,9 +198,10 @@ impl Viewer {
             received: AtomicU32::new(0),
             files: AtomicU32::new(1),
         }));
-        tokio::spawn(viewer.clone().report());
-        tokio::spawn(viewer.clone().ask());
-        tokio::spawn(viewer.clone().keep());
+        let mut all = hold(&all);
+        all.retain(|one| one.strong_count() > 0);
+        all.push(Arc::downgrade(&viewer.0));
+        drop(all);
         viewer
     }
 
@@ -196,15 +218,16 @@ impl Viewer {
         };
         let task = tokio::spawn(async move {
             // The old connection says its last word before the new one says its first.
-            if let Some(Running { orders, mut task }) = before {
+            if let Some(Running { id, orders, mut task }) = before {
                 orders.send(Order::Leave).ok();
                 if timeout(Duration::from_secs(2), &mut task).await.is_err() {
                     task.abort();
+                    run.viewer.connection(&id, State::Ended, None);
                 }
             }
             run.go().await;
         });
-        *running = Some(Running { orders, task });
+        *running = Some(Running { id: id.into(), orders, task });
     }
 
     /// Sends a message to the PC. Without a connection only settings are remembered.
@@ -276,6 +299,20 @@ impl Viewer {
 
     pub fn connected_or_trying(&self) -> bool {
         hold(&self.0.running).as_ref().is_some_and(|r| !r.task.is_finished())
+    }
+
+    fn all(&self) -> Vec<Self> {
+        hold(&self.0.all).iter().filter_map(Weak::upgrade).map(Self).collect()
+    }
+
+    /// Leaves every PC, also those of [`Viewer::another`].
+    pub fn disconnect_all(&self) {
+        self.all().iter().for_each(Self::disconnect);
+    }
+
+    /// Whether there is a connection to any PC, or somebody tries to make one.
+    pub fn any_connected_or_trying(&self) -> bool {
+        self.all().iter().any(Self::connected_or_trying)
     }
 
     /// This device is on another network now or has one again. If `other` is false, something is different about the

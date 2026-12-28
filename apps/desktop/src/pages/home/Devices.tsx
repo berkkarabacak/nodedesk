@@ -4,6 +4,7 @@ import { useAttempt } from '../../components/attempt'
 import { Button, Dialog, field, Icon, Question, Status, Tile } from '../../components/parts'
 import { useMenu } from '../../components/Menu'
 import { devices as others, type Device, type Remote } from '../../lib/remote'
+import type { Pc } from '../../lib/tabs'
 import { answer, grey, HERE, PHONE, removing, sending, standing, type Around } from '../../lib/words'
 import type { Held, Move } from './Move'
 
@@ -11,8 +12,6 @@ import type { Held, Move } from './Move'
 const NEW = 8000
 /** The account keeps this many letters, or fewer of those that need more room. */
 const LONGEST = 64
-
-export type Pc = Pick<Device, 'id' | 'name'>
 
 /** So many stand beside each other that none is left alone in a row, if that is possible. */
 const columns = (count: number) =>
@@ -24,13 +23,15 @@ type Props = {
   /** Only devices with this in their names. */
   find: string
   move: Move
+  /** The ids of the PCs that have a tab. */
+  open: string[]
   onOpen: (pc: Pc) => void
   /** Somebody wants to know why files cannot go to the device with this id. */
   onWhy: (id: string) => void
 }
 
 /** The other devices of the account. */
-export function Devices({ remote: { devices, connected, asking }, offline, find, move, onOpen, onWhy }: Props) {
+export function Devices({ remote: { devices, connected, asking }, offline, find, move, open, onOpen, onWhy }: Props) {
   const { rows, added } = useRows(devices)
   const [question, setQuestion] = useState<{ id: string; remove: boolean } | null>(null)
   const device = devices.find(({ id }) => id === question?.id)
@@ -54,7 +55,7 @@ export function Devices({ remote: { devices, connected, asking }, offline, find,
           const { held, ...files } = move.about(one)
           return (
             <Card
-              key={one.id} device={one} held={held} big={devices.length < 3}
+              key={one.id} device={one} held={held} big={devices.length < 3} open={open.includes(one.id)}
               around={{ ...files, connected: one.id === connected, added: added.includes(one), asking, offline }}
               onOpen={() => onOpen(one)} onSend={() => move.send(one)} onWhy={() => onWhy(one.id)}
               onRename={() => setQuestion({ id: one.id, remove: false })} onRemove={() => setQuestion({ id: one.id, remove: true })}
@@ -79,6 +80,8 @@ type CardProps = {
   held?: Held
   /** With one or two devices in a high window there is more room. */
   big: boolean
+  /** It has a tab already. */
+  open: boolean
   onOpen: () => void
   onSend: () => void
   onWhy: () => void
@@ -86,7 +89,7 @@ type CardProps = {
   onRemove: () => void
 }
 
-function Card({ device, around, held, big, onOpen, onSend, onWhy, onRename, onRemove }: CardProps) {
+function Card({ device, around, held, big, open, onOpen, onSend, onWhy, onRename, onRemove }: CardProps) {
   const { id, name, platform } = device
   const [light, words] = standing(device, around)
   const why = grey(device, around) ?? undefined
@@ -119,7 +122,7 @@ function Card({ device, around, held, big, onOpen, onSend, onWhy, onRename, onRe
         : held ? <p className={`${place} justify-center text-pretty text-center text-note text-quiet`}>{why}</p>
         : platform !== 'windows' ? <p className={`${place} text-pretty text-note text-quiet`}>{PHONE}</p>
         : <div className="mt-auto flex gap-2">
-            <Button look={answer(device, around) === 'yes' ? 'main' : 'plain'} aria-label={`Connect to ${name}`} data-do="connect" onClick={onOpen} className={press}>Connect</Button>
+            <Button look={answer(device, around) === 'yes' ? 'main' : 'plain'} aria-label={`${open ? 'Show' : 'Connect to'} ${name}`} data-do="connect" onClick={onOpen} className={press}>{open ? 'Show' : 'Connect'}</Button>
             <Button off={why} onOff={onWhy} aria-label={`Send files to ${name}`} data-do="send" onClick={onSend} className={`!px-3 ${press}`}>
               <FileUp aria-hidden="true" size={17} />Send files
             </Button>

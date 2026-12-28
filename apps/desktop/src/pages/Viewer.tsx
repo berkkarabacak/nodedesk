@@ -1,23 +1,36 @@
-import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useReducer, useRef, useState, type Dispatch, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
+import { chosenTab, inTabs } from '../components/focus'
 import { viewOf, type View as Look } from '../lib/choices'
-import { useFullScreen, type FullScreen } from '../lib/fullscreen'
-import { choices, type Choices, type Order } from '../lib/remote'
+import type { FullScreen } from '../lib/fullscreen'
+import { choices, pcIn, type Choices, type Order, type OtherPc } from '../lib/remote'
 import { beginning, follow, open } from '../lib/session'
-import { useTitle } from '../lib/showing'
+import type { Going, Pc, Turn } from '../lib/tabs'
 import { news, refused } from '../lib/words'
 import { useFiles } from './Files'
 import { Helper, HelperBar } from './Helper'
-import type { Pc } from './home/Devices'
 import { Bar, type Controls } from './viewer/Bar'
 import { Cover, Dropping, Hint, Lines } from './viewer/Over'
 
 type Props = {
+  /** The number of its tab. */
+  tab: number
   pc: Pc
+  /** The tab is in front. The others stay connected, but they get no pictures and no sound. */
+  front: boolean
+  /** Somebody can see this window. */
   showing: boolean
+  /** The list of all tabs, for the bar. */
+  tabs: ReactNode
+  /** Now there is another PC to go to, and the person may not know how. */
+  several: boolean
+  screen: FullScreen
+  /** In full screen: the bar has come. It stays while somebody goes from tab to tab. */
+  barOpen: boolean
+  onBar: (open: boolean) => void
   /** What somebody chose on this PC. Undefined until that is known, and null if nothing can be kept. */
   kept: Choices | null | undefined
-  onLeave: () => void
+  turn: Dispatch<Turn>
 }
 
 /** The start page knows the choices already. If not, the connection does not wait longer for them, in milliseconds. */
@@ -28,7 +41,8 @@ const ON_BAR = 64
 
 /** Another PC. */
 export default function Viewer({ kept, ...props }: Props) {
-  const page = useRef<HTMLDivElement>(null)
+  // The goodbye of one attempt comes before the hello of the next.
+  const [otherPc] = useState(() => pcIn(props.tab))
   const [attempt, setAttempt] = useState(0)
   // What was chosen here counts at once, and also if it cannot be kept.
   const [own, setOwn] = useState<Partial<Look>>({})
@@ -39,12 +53,11 @@ export default function Viewer({ kept, ...props }: Props) {
     const timer = setTimeout(setLate, PATIENCE, true)
     return () => clearTimeout(timer)
   }, [known])
-  const screen = useFullScreen(page, kept?.keys !== false)
-  useTitle(props.pc.name)
   return (
-    <div ref={page} className="h-screen bg-ground">
+    // As large as the one in front, so that its pictures fit as soon as somebody comes back.
+    <div inert={!props.front} className={`absolute inset-0 bg-ground ${props.front ? '' : 'invisible'}`}>
       <Connection
-        key={attempt} {...props} {...screen} ready={known || late} look={{ ...viewOf(kept, props.pc.id), ...own }}
+        key={attempt} {...props} otherPc={otherPc} ready={known || late} look={{ ...viewOf(kept, props.pc.id), ...own }}
         touchpad={kept?.touchpad === true} folder={kept?.folder ?? undefined}
         onLook={change => setOwn({ ...own, ...change })} onAgain={() => setAttempt(attempt + 1)}
       />
@@ -52,7 +65,8 @@ export default function Viewer({ kept, ...props }: Props) {
   )
 }
 
-type ConnectionProps = Omit<Props, 'kept'> & FullScreen & {
+type ConnectionProps = Omit<Props, 'kept'> & {
+  otherPc: OtherPc
   /** Nothing begins before this. */
   ready: boolean
   look: Look
@@ -62,7 +76,10 @@ type ConnectionProps = Omit<Props, 'kept'> & FullScreen & {
   onAgain: () => void
 }
 
-function Connection({ pc, showing, ready, look, touchpad, folder, full, finger, whole, toggle, onLook, onLeave, onAgain }: ConnectionProps) {
+function Connection({
+  tab, pc, front, showing, tabs, several, screen: { full, finger, whole, toggle }, barOpen, onBar, turn, otherPc,
+  ready, look, touchpad, folder, onLook, onAgain,
+}: ConnectionProps) {
   const bar = useRef<HTMLElement>(null)
   const room = useRef<HTMLDivElement>(null)
   const frame = useRef<HTMLDivElement>(null)
@@ -73,7 +90,6 @@ function Connection({ pc, showing, ready, look, touchpad, folder, full, finger, 
   const message = useRef<HTMLParagraphElement>(null)
   const session = useRef<ReturnType<typeof open>>(null)
   const [view, tell] = useReducer(follow, beginning)
-  const [barOpen, setBarOpen] = useState(false)
   const [helperOpen, setHelperOpen] = useState(false)
   const [hint, setHint] = useState('')
   const hinted = useRef(false)
@@ -86,13 +102,13 @@ function Connection({ pc, showing, ready, look, touchpad, folder, full, finger, 
   const ended = failed !== null || link.state === 'ended'
   const why = link.state === 'ended' ? link.why : null
   const connected = link.state === 'connected'
-  const files = useFiles({ pc, view, tell, folder, few: text || helperOpen ? 1 : 3 })
+  const files = useFiles({ pc, otherPc, front, view, tell, folder, few: text || helperOpen ? 1 : 3 })
   const give = (order: Order) => session.current?.send({ t: 'helper', order })
   const helper = view.helper && !ended ? { pc: pc.name, ...view.helper, there: connected, give } : null
 
   useEffect(() => {
     if (!ready) return
-    session.current = open(pc.id, {
+    session.current = open(otherPc, pc.id, {
       room: room.current!, frame: frame.current!, canvas: canvas.current!, field: field.current!, arrow: arrow.current!,
     }, { whole, touchpad: () => pad.current, look: { quality, sound } }, tell)
     return () => {
@@ -100,27 +116,33 @@ function Connection({ pc, showing, ready, look, touchpad, folder, full, finger, 
       session.current = null
     }
     // What is chosen later goes to the same connection, below.
-  }, [pc.id, whole, ready])
+  }, [otherPc, pc.id, whole, ready])
   useEffect(() => session.current?.look({ quality, sound }), [quality, sound])
 
+  const going: Going = ended ? 'over' : connected ? 'on' : 'busy'
+  useEffect(() => turn({ t: 'going', tab, going }), [turn, tab, going])
   useEffect(() => {
-    if (why === 'closed') onLeave()
-  }, [why, onLeave])
+    if (why === 'closed') turn({ t: 'close', tab })
+  }, [why, turn, tab])
 
+  const seeing = front && showing
   useEffect(() => {
-    if (showing) return
+    if (seeing) return
     session.current?.send({ t: 'pause', on: true })
     return () => session.current?.send({ t: 'pause', on: false })
-  }, [showing])
+    // A connection that begins only now has to hear it too.
+  }, [seeing, ready])
 
   // Without a picture, nothing may reach the other PC. At the end the keyboard goes to the message and not to a
   // button, because somebody who is still typing would press it.
   useEffect(() => {
+    if (!front) return field.current?.blur()
+    if (inTabs()) return chosenTab(bar.current)?.focus()
     // Whoever is writing to the helper goes on with that.
     if (!text) beside.current?.contains(document.activeElement) || field.current?.focus()
     else if (ended) message.current?.focus()
     else field.current?.blur()
-  }, [text, ended])
+  }, [text, ended, front])
 
   /** The keys go to the other PC again, unless a sentence covers it. */
   const back = () => { if (!text) field.current?.focus() }
@@ -135,20 +157,25 @@ function Connection({ pc, showing, ready, look, touchpad, folder, full, finger, 
 
   // The way out for somebody who has only a keyboard.
   useEffect(() => {
+    if (!front) return
     const shortcut = (event: KeyboardEvent) => {
       if (event.key !== 'Home' || !event.ctrlKey || !event.altKey) return
       event.preventDefault()
       event.stopPropagation()
-      flushSync(() => setBarOpen(true))
-      bar.current?.querySelector('button')?.focus()
+      flushSync(() => onBar(true))
+      chosenTab(bar.current)?.focus()
     }
     window.addEventListener('keydown', shortcut, true)
     return () => window.removeEventListener('keydown', shortcut, true)
-  }, [])
+  }, [front, onBar])
 
   useEffect(() => {
     setHint(full ? 'For the controls, move the pointer to the top edge or press Ctrl+Alt+Home.' : '')
   }, [full])
+  // Said as soon as there is something to change to.
+  useEffect(() => {
+    if (several && front) setHint('Press Ctrl+Alt+Page Down to go to the next tab.')
+  }, [several])
   useEffect(() => {
     if (admin) setHint(refused(admin.all))
   }, [admin])
@@ -183,14 +210,14 @@ function Connection({ pc, showing, ready, look, touchpad, folder, full, finger, 
       className="relative flex h-full flex-col overflow-hidden"
       // Beside an open list. The keyboard goes back to where it was, and not to nothing.
       onMouseDown={event => event.target === event.currentTarget && event.preventDefault()}
-      onPointerMove={event => floats && !event.buttons && setBarOpen(event.clientY < (barOpen ? ON_BAR : NEAR) || inBar())}
+      onPointerMove={event => floats && !event.buttons && onBar(event.clientY < (barOpen ? ON_BAR : NEAR) || inBar())}
     >
       <Bar
-        ref={bar} pc={pc.name} controls={controls} full={full} floats={floats} shown={barShown} onLeave={onLeave} onFull={toggle}
+        ref={bar} tabs={tabs} controls={controls} full={full} floats={floats} shown={barShown} onFull={toggle}
         onKeyDown={event => event.key === 'Escape' && back()}
         // While somebody uses it, also in a list that belongs to it, it stays.
-        onFocus={() => setBarOpen(true)}
-        onBlur={event => bar.current?.contains(event.relatedTarget) || setBarOpen(false)}
+        onFocus={() => onBar(true)}
+        onBlur={event => bar.current?.contains(event.relatedTarget) || onBar(false)}
       />
       {/* A press beside an open list only closes it. */}
       <div className="flex min-h-0 flex-1 peer-has-[.raised]:pointer-events-none">
@@ -218,7 +245,7 @@ function Connection({ pc, showing, ready, look, touchpad, folder, full, finger, 
             />
           </div>
           <div role="status">
-            {text && <Cover text={text} ended={ended} locked={connected && screen === 'locked'} message={message} onLeave={onLeave} onAgain={onAgain} />}
+            {text && <Cover text={text} ended={ended} locked={connected && screen === 'locked'} message={message} onLeave={() => turn({ t: 'close', tab })} onAgain={onAgain} />}
           </div>
           <Hint shown={!!hint && !text && !(full && barShown)}>{hint}</Hint>
           {files.held && <Dropping pc={pc.name} />}

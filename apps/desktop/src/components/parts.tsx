@@ -1,6 +1,7 @@
 import { ArrowLeft, LoaderCircle, type LucideIcon } from 'lucide-react'
 import { useEffect, useId, useLayoutEffect, useRef, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react'
 import { useAttempt } from './attempt'
+import { inTabs } from './focus'
 
 /** The sign of NodeDesk, as on the icon of the app. */
 export function Mark() {
@@ -226,14 +227,14 @@ export function Spinner() {
  */
 export function Title({ children, ...rest }: ComponentProps<'h1'> & { children: string }) {
   const title = useRef<HTMLHeadingElement>(null)
-  useEffect(() => title.current?.focus(), [children])
+  useEffect(() => { if (!inTabs()) title.current?.focus() }, [children])
   return <h1 ref={title} tabIndex={-1} {...rest}>{children}</h1>
 }
 
 /** Everything on a page scrolls, also what only a screen reader sees. It is as wide as the window, so nothing moves aside for a scrollbar. */
 export function Sheet({ header, children }: { header: ReactNode; children: ReactNode }) {
   return (
-    <div className="relative h-screen overflow-y-auto overflow-x-hidden">
+    <div className="relative h-full overflow-y-auto overflow-x-hidden">
       <div className="w-screen">
         <div className="mx-auto max-w-[864px] px-6 pb-10 wide:px-8">
           <header className="flex items-start gap-2 pb-4 pt-4 wide:pb-5 wide:pt-6 low:pb-1.5 low:pt-2">{header}</header>

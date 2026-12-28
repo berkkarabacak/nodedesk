@@ -7,9 +7,10 @@ async function look(): Promise<boolean> {
   return !document.hidden && (await here.isVisible()) && !(await here.isMinimized())
 }
 
-/** The title of this window, also in the taskbar. It says which PC this is, for whoever has several windows open. */
-export function useTitle(pc: string) {
+/** The title of this window, also in the taskbar. It says which PC is in front. */
+export function useTitle(pc?: string) {
   useEffect(() => {
+    if (!pc) return
     const title = (text: string) => void getCurrentWindow().setTitle(text).catch(() => {})
     title(`${pc} · NodeDesk`)
     return () => title('NodeDesk')

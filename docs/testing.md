@@ -9,11 +9,11 @@
 | [`crates/link`](../crates/link/) | Two devices connect by their ids, a refused device learns why, asking whether a PC is there, and on a slow line a click does not wait for the voice |
 | [`crates/files`](../crates/files/) | Files and folders between two devices without a screen, on real disks and real connections. The disk: 100,000 made-up names, links, a full disk, unfinished files, a file that changes while it is read, and that nothing lands outside of Downloads. The way there: a connection that breaks ten times in one file, a restart and a crash on either side, cancelling on both sides, a lost last word, 10,000 small files, devices that lie, and that nothing arrives twice |
 | [`crates/viewer`](../crates/viewer/) | What the list says about the PCs. If a line is too slow for the voice, words are lost and do not come later and later |
-| [`crates/host`](../crates/host/tests/whole.rs) | Whole connections between real viewers and a real host with a pretended PC, all signed in to a pretended Google: who gets in and who does not, removing, signing out, turning access off, taking over, coming back after a break, locked screen, slow links, a phone whose decoder keeps the newest picture, the voice from the phone, also after a long silence, clipboard, released keys, and files in both directions with cancelling, a lost connection, a full disk, false names and sizes, and older versions. [Files from PC to PC](../crates/host/tests/whole/files.rs) go through their own connection while a phone watches the screen, wait for an older PC until it is updated, go on after connections were off, keep both PCs awake, and leave nothing in the log that says what they were. [The guard of that connection](../crates/host/tests/whole/door.rs) lets nobody in who may not see the screen. [Another test](../crates/host/tests/clicks.rs) measures how long it takes from a click until the phone shows the result, with the phone's own code for pictures and decoders that keep up to four of them |
+| [`crates/host`](../crates/host/tests/whole.rs) | Whole connections between real viewers and a real host with a pretended PC, all signed in to a pretended Google: who gets in and who does not, removing, signing out, turning access off, taking over, coming back after a break, locked screen, slow links, a phone whose decoder keeps the newest picture, the voice from the phone, also after a long silence, clipboard, released keys, one device that is connected to two PCs, and files in both directions with cancelling, a lost connection, a full disk, false names and sizes, and older versions. [Files from PC to PC](../crates/host/tests/whole/files.rs) go through their own connection while a phone watches the screen, wait for an older PC until it is updated, go on after connections were off, keep both PCs awake, and leave nothing in the log that says what they were. [The guard of that connection](../crates/host/tests/whole/door.rs) lets nobody in who may not see the screen. [Another test](../crates/host/tests/clicks.rs) measures how long it takes from a click until the phone shows the result, with the phone's own code for pictures and decoders that keep up to four of them |
 | [`crates/helper`](../crates/helper/tests/work.rs) | Whole tasks with a pretended AI service: steps, questions, pausing, stopping, a PC that nobody watches, a service that refuses, is busy or does not know the key, and that nothing gets to Windows after **Stop** |
 | [`crates/admin`](../crates/admin/) | Events stay the same on the way to the part with more rights, it ends with NodeDesk and refuses nonsense, and nobody else can be given these rights. The test of the setup file on GitHub turns it on, lets it move the pointer and removes it |
 | [`crates/screen`](../crates/screen/), [`crates/controls`](../crates/controls/) | Picture sizes, encoding, that a picture without news changes nothing for the viewer (with the encoders of the PC and made-up pictures), pointer positions, keys, clipboard rules. Tests that need a real screen or sound device are ignored by default. GitHub runs those that click and type in windows of their own |
-| [`apps/desktop`](../apps/desktop/) | The window's pages with a pretended engine, the commands, the settings, and that the microphone of a device is announced once in a visit. A look at every page in windows of many sizes: text that is cut off, too small or hard to read, buttons without a name, and lists without room |
+| [`apps/desktop`](../apps/desktop/) | The window's pages with a pretended engine, tabs with several PCs, the commands, the settings, and that the microphone of a device is announced once in a visit. A look at every page in windows of many sizes: text that is cut off, too small or hard to read, buttons without a name, and lists without room |
 | [`apps/android`](../apps/android/) | Touch, zoom and keyboard translation, the texts for every event. Thousands of made-up movements of fingers: no button stays down, a resting finger is one right-click, a slow phone sends the same clicks as a fast one. The microphone is never on without the permission, while nobody sees it or against the last choice, tried with every combination of its rules. On networks that cost by the amount, silence is not sent and no first word is cut. The buttons beside the round button leave the line that is typed into and the microphone's sign free, in 20,000 made-up windows. Messages of every version are understood, and damaged ones do not stop the app. The Kotlin and the Rust half know the same functions. A script uses the whole app on a simulated phone |
 | [`installer/names.mjs`](../installer/names.mjs) | Nothing that people read names another product |
 
@@ -73,6 +73,28 @@ For voice control, follow [its guide](voice.md) with a real headset: start, list
 Write each result into the table below with the date, version, devices, network and what you saw. Leave out names, addresses and pictures of private content.
 
 ## Results
+
+### 28 December 2026, version 2.0.0-preview.14
+
+New are tabs in the Windows app, and files that use the whole network while nobody looks at a screen.
+
+- **The real Windows app with two pretended PCs**, on a laptop with Windows 11, in a part of Windows of its own without a screen, so the app was told that its window can be seen. Both PCs were connected at the same time. After changing the tab, a new picture of the other PC was there after 190 to 217 thousandths of a second. In 3 seconds the PC in front sent 90 pictures and the other one none.
+- **What belongs to the tab in front:** a click, a letter and text that was copied on that PC. The PC behind got nothing, and what was copied there did not come over.
+- **A PC that ended** showed so in its tab, and the other one went on. 5 seconds after it was started again it was connected by itself and showed its screen. Changing the tab in full screen, closing one tab and signing out with two open worked, too.
+- **A look at every page** with one to three tabs, in five sizes up to letters at 200 %. **Found and repaired:** in a very narrow window, the tab in front could be out of sight, and the arrow keys lost their place between the start page and a PC.
+
+**Files**, with two pretended PCs on the same laptop, real connections and a real disk:
+
+| | Now | 2.0.0-preview.13 |
+| --- | --- | --- |
+| 1 GB while nobody looks at a screen | 175 to 176 MB a second | About 60 MB a second |
+| 1 GB beside an open screen | 59 MB a second | Not measured |
+| Pictures in 20 seconds beside a file | 1,206 | 1,200 to 1,205 |
+| From a click to its picture beside a file, at worst | 17 thousandths of a second | 32 |
+
+When somebody opens a screen in the middle of a file, the file is back at the slower rule after 0.3 to 0.4 seconds.
+
+Not tried yet: tabs with two real PCs, Wi-Fi, and how fast files are between two real devices.
 
 ### 28 December 2026, version 2.0.0-preview.13
 

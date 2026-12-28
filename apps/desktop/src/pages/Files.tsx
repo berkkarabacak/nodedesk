@@ -5,10 +5,10 @@ import { Button, Icon } from '../components/parts'
 import { SendTo } from '../components/SendTo'
 import { Strip, Strips } from '../components/Strip'
 import { useHeld } from '../lib/drop'
-import { files, otherPc, type Files as Moving } from '../lib/remote'
+import { files, type Files as Moving, type OtherPc } from '../lib/remote'
 import type { News, View } from '../lib/session'
+import type { Pc } from '../lib/tabs'
 import { copied, DROP, LAND, offered, progress } from '../lib/words'
-import type { Pc } from './home/Devices'
 import { usePost } from './home/Move'
 
 /** So long a good end stays. A bad one waits for the person. */
@@ -16,6 +16,9 @@ const READ = 8000
 
 type Props = {
   pc: Pc
+  otherPc: OtherPc
+  /** Its tab is in front. Files that somebody drops go only there. */
+  front: boolean
   view: View
   tell: (news: News) => void
   /** The name of another folder for received files than Downloads. */
@@ -25,12 +28,12 @@ type Props = {
 }
 
 /** Files in the window of another PC: what is sent there, what was copied there, and everything else that is on its way. */
-export function useFiles({ pc, view, tell, folder, few }: Props) {
+export function useFiles({ pc, otherPc, front, view, tell, folder, few }: Props) {
   const { problem, attempt, setProblem } = useAttempt()
   const { post, ends, forget } = usePost()
   const [asking, setAsking] = useState(false)
   const [hint, setHint] = useState(false)
-  const can = view.files && view.link.state === 'connected'
+  const can = front && view.files && view.link.state === 'connected'
   // Before the first picture a sentence covers everything, and the hint would be wasted.
   const ready = can && view.seen
   // It takes files only through its screen, without folders, and they end with the connection.
@@ -96,7 +99,7 @@ export function useFiles({ pc, view, tell, folder, few }: Props) {
           </>}
         />
       )}
-      {moving.map(files => <Through key={files.job} files={files} pc={pc.name} folder={folder} tell={tell} onOpen={() => void attempt(openFolder)} />)}
+      {moving.map(files => <Through key={files.job} files={files} pc={pc.name} otherPc={otherPc} folder={folder} tell={tell} onOpen={() => void attempt(openFolder)} />)}
     </>,
     /** What needs no open screen. It goes on when somebody leaves. */
     strips: <Strips over few={few} jobs={post.jobs} ends={ends} folder={folder} attempt={attempt} onDismiss={forget} />,
@@ -106,10 +109,10 @@ export function useFiles({ pc, view, tell, folder, few }: Props) {
 
 const openFolder = () => files.open()
 
-type ThroughProps = { files: Moving; pc: string; folder?: string; tell: (news: News) => void; onOpen: () => void }
+type ThroughProps = { files: Moving; pc: string; otherPc: OtherPc; folder?: string; tell: (news: News) => void; onOpen: () => void }
 
 /** Files that go through the connection of the screen. */
-function Through({ files, pc, folder, tell, onOpen }: ThroughProps) {
+function Through({ files, pc, otherPc, folder, tell, onOpen }: ThroughProps) {
   const { job, state, bytes, size } = files
   const words = progress(files, pc, folder)
   useEffect(() => {

@@ -43,7 +43,7 @@ The link runs in an async runtime. Everything that talks to Windows about the sc
 
 ## The PC app
 
-[`apps/desktop/src-tauri`](../apps/desktop/src-tauri/) is a Tauri 2 app. `remote.rs` connects the window's commands with `crates/account`, `crates/host` and `crates/viewer`, which share one `Link` and one key. `signin.rs` opens the browser for signing in. The window in [`apps/desktop/src`](../apps/desktop/src/) is React. It shows another PC with the video decoder of the browser runtime that belongs to Windows.
+[`apps/desktop/src-tauri`](../apps/desktop/src-tauri/) is a Tauri 2 app. `remote.rs` connects the window's commands with `crates/account`, `crates/host` and `crates/viewer`, which share one `Link` and one key. `signin.rs` opens the browser for signing in. The window in [`apps/desktop/src`](../apps/desktop/src/) is React. It shows other PCs with the video decoder of the browser runtime that belongs to Windows. Several can be open: each has a tab, a `Viewer` of its own and a connection of its own, and only the one in front sends pictures.
 
 Voice control is separate: [`voice.rs`](../apps/desktop/src-tauri/src/voice.rs) runs the helper in [`apps/desktop/voice`](../apps/desktop/voice/).
 

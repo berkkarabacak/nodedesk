@@ -4,6 +4,7 @@ use super::*;
 use nodedesk_account::pretend::Person;
 use nodedesk_link::PostError;
 use nodedesk_wire::post::{self, Post};
+use nodedesk_wire::window::MOST_ALONE;
 use std::sync::atomic::AtomicU64;
 
 /// Whoever takes care of files on the PC. Reads everything and answers nothing.
@@ -165,9 +166,20 @@ async fn ends_a_running_file(change: Change, why: End, limit: f32) {
     if matches!(change, Change::Off | Change::Stop) {
         assert!(whole > Duration::from_secs(2), "the screen should have been slow: {whole:?}");
     }
-    let came = taker.bytes.load(SeqCst);
-    sleep(Duration::from_millis(300)).await;
-    assert_eq!(taker.bytes.load(SeqCst), came, "nothing comes in any more");
+    // What had arrived before may still be in the memory of the PC, and a slow one needs a moment to read that.
+    let end = taker.bytes.load(SeqCst);
+    let mut came = end;
+    let rest = async {
+        loop {
+            sleep(Duration::from_millis(300)).await;
+            match taker.bytes.load(SeqCst) {
+                now if now == came => break,
+                now => came = now,
+            }
+        }
+    };
+    timeout(SOON, rest).await.expect("it goes on coming in");
+    assert!(came - end <= MOST_ALONE.into(), "{} bytes came in after the end", came - end);
     // Coming back does not help.
     assert_eq!(turned_away(&phone.link, &pc).await, Some(why));
     assert_eq!(taker.count(), 1);

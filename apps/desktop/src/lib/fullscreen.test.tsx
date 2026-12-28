@@ -24,7 +24,7 @@ afterEach(() => {
   for (const [thing, name] of [[document, 'fullscreenElement'], [navigator, 'keyboard']] as const) Reflect.deleteProperty(thing, name)
 })
 
-const begin = (keys: boolean) => renderHook(({ keys }) => useFullScreen(part, keys), { initialProps: { keys } })
+const begin = (keys: boolean) => renderHook(({ some = true, keys }: { some?: boolean; keys: boolean }) => useFullScreen(part, some, keys), { initialProps: { keys } as { some?: boolean; keys: boolean } })
 const press = { nativeEvent: {} } as MouseEvent
 
 it('takes the Windows key and Alt+Tab in full screen, and gives them back', async () => {
@@ -51,6 +51,14 @@ it('leaves them to this PC if somebody wants that', async () => {
   await act(async () => rerender({ keys: false }))
   expect(result.current.whole()).toBe(false)
   expect(unlock).toHaveBeenCalled()
+})
+
+it('ends full screen when nothing is left to show', async () => {
+  const { result, rerender } = begin(true)
+  await act(async () => result.current.toggle(press))
+  await act(async () => rerender({ some: false, keys: false }))
+  expect(filled).toBeNull()
+  expect(result.current.full).toBe(false)
 })
 
 it('ends full screen when the page is left', async () => {

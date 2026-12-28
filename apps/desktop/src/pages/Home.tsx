@@ -2,8 +2,9 @@ import { Settings as Gear } from 'lucide-react'
 import { useEffect, useLayoutEffect, useState } from 'react'
 import { Button, Spinner, Title } from '../components/parts'
 import { thisPc, type Remote } from '../lib/remote'
+import type { Pc } from '../lib/tabs'
 import { FIND, grey, WELCOME } from '../lib/words'
-import { Devices, type Pc } from './home/Devices'
+import { Devices } from './home/Devices'
 import { useMove } from './home/Move'
 import { Nobody } from './home/Nobody'
 import { TheOneLine } from './home/Notice'
@@ -20,10 +21,12 @@ type Props = {
   /** Somebody can see this window. */
   showing: boolean
   onSettings: () => void
+  /** The ids of the PCs that have a tab. */
+  open: string[]
   onOpen: (pc: Pc) => void
 }
 
-export default function Home({ remote, offline, showing, onSettings, onOpen }: Props) {
+export default function Home({ remote, offline, showing, onSettings, open, onOpen }: Props) {
   const signedIn = remote?.account.state === 'in'
   useEffect(() => {
     if (!signedIn || !showing) return
@@ -31,9 +34,9 @@ export default function Home({ remote, offline, showing, onSettings, onOpen }: P
     return () => void thisPc.looking(false).catch(() => {})
   }, [signedIn, showing])
 
-  if (remote && signedIn) return <Start remote={remote} offline={offline} onSettings={onSettings} onOpen={onOpen} />
+  if (remote && signedIn) return <Start remote={remote} offline={offline} onSettings={onSettings} open={open} onOpen={onOpen} />
   return (
-    <div className="relative h-screen overflow-y-auto px-6 pt-14">
+    <div className="relative h-full overflow-y-auto px-6 pt-14">
       <ToSettings onClick={onSettings} className="absolute right-[11px] top-4 wide:right-[19px] wide:top-6 low:top-2" />
       {remote
         ? <SignIn key={remote.account.state} now={remote.account} />
@@ -43,7 +46,7 @@ export default function Home({ remote, offline, showing, onSettings, onOpen }: P
 }
 
 /** The page of somebody who is signed in. Only its middle part scrolls, so who uses this PC is always there to see. */
-function Start({ remote, offline, onSettings, onOpen }: Omit<Props, 'remote' | 'showing'> & { remote: Remote }) {
+function Start({ remote, offline, onSettings, open, onOpen }: Omit<Props, 'remote' | 'showing'> & { remote: Remote }) {
   const { devices, account } = remote
   const move = useMove(remote, offline)
   const [text, setText] = useState('')
@@ -67,7 +70,7 @@ function Start({ remote, offline, onSettings, onOpen }: Omit<Props, 'remote' | '
   }
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden">
+    <div className="flex h-full flex-col overflow-hidden">
       {/* What gets the focus keeps a little room above and below, for the line around it. */}
       <main className="min-h-0 flex-1 scroll-py-3 overflow-y-auto overflow-x-hidden">
         {/* As wide as the window, also beside a scrollbar. So the edges stay those of the rows below. */}
@@ -97,7 +100,7 @@ function Start({ remote, offline, onSettings, onOpen }: Omit<Props, 'remote' | '
             />
             {devices.length === 0 ? <Nobody email={account.email} /> : (
               <div className="full:grid full:grid-cols-[minmax(0,1fr)_440px] full:items-start full:gap-6">
-                <Devices remote={remote} offline={offline} find={many ? text : ''} move={move} onOpen={onOpen} onWhy={id => { move.dismiss(); setAsked({ id }) }} />
+                <Devices remote={remote} offline={offline} find={many ? text : ''} move={move} open={open} onOpen={onOpen} onWhy={id => { move.dismiss(); setAsked({ id }) }} />
                 {move.list}
               </div>
             )}

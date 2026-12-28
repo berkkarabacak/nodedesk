@@ -11,11 +11,27 @@ Your PC is in the list on the phone. Tap it, and its screen appears. Do the same
 
 You need Windows 10 (64-bit, version 2004) or later and Android 9 or later. The setup is not signed yet. If Windows warns, choose **More info → Run anyway**. Android asks once whether you allow the installation. `SHA256SUMS.txt` has the checksums of both files.
 
-### New in this version: the phone tells you about new versions
+### New in this version: several PCs in one window, and faster files
 
-**This is the last version that you have to install on the phone by hand.** Open the new file there and install it over the old app. You stay signed in.
+**Tabs in the Windows app**
 
-From now on:
+- **Open as many PCs as you like.** Each one gets a tab with its name, next to the start page. One click changes from one to the other, without connecting again.
+- **Only the PC in front sends its picture and sound.** The others stay connected and wait, so the one that you use stays fast. Mouse, keyboard and the shared clipboard belong to the PC in front, too.
+- **A tab shows when its connection is lost**, and goes on by itself. The other tabs do not notice.
+- **With the keyboard:** Ctrl + Alt + Page Up and Page Down change the tab, also in full screen.
+
+Only the PC that you sit at needs this version.
+
+**Large files go almost three times as fast**
+
+- While nobody looks at a screen, files may use the whole network. Between two copies of NodeDesk on one laptop, 1 GB went at about 175 MB a second. Before, it was 60. A normal Wi-Fi is slower than that.
+- As soon as somebody opens a screen, the files step back, so that the picture stays smooth.
+- Both devices need this version for it.
+
+**On the phone:** with 2.0.0-preview.13, NodeDesk there tells you about this version, and you tap **Update**. If yours is older, open the new file there once and install it over the old app. You stay signed in.
+
+### New in 2.0.0-preview.13: the phone tells you about new versions
+
 
 - **NodeDesk on the phone says when there is a new version**, below the list of your PCs. Tap **Update**, and it loads and installs itself. Android asks once whether NodeDesk may do that.
 - **Nothing is loaded before you say so.** You see how large it is, and whether your network may cost money.
@@ -130,7 +146,7 @@ You can click and type in programs such as the Task Manager, if you turn it on.
 Please know this before you turn it on:
 
 - It is off by default. A small part of NodeDesk then runs as administrator while a device is connected.
-- Other programs in your Windows account could misuse that part to get the same rights. So turn it on only if you need it. [What you give up](https://github.com/berkkarabacak/nodedesk/blob/v2.0.0-preview.13/docs/security.md#programs-that-run-as-administrator)
+- Other programs in your Windows account could misuse that part to get the same rights. So turn it on only if you need it. [What you give up](https://github.com/berkkarabacak/nodedesk/blob/v2.0.0-preview.14/docs/security.md#programs-that-run-as-administrator)
 - The AI helper does not get these rights. The lock screen and permission questions of Windows stay out of reach.
 - It needs a Windows account that is an administrator itself. Turning it off removes the part again, and so does uninstalling NodeDesk.
 
@@ -150,7 +166,7 @@ Please know this before you turn it on:
 
 - You use your own account at the AI service and pay for what the helper does. A task with 20 steps costs roughly 2 to 65 US cents, depending on the model. After each task the helper tells you about how much it was.
 - While it works, pictures of the whole screen go to the AI service. At any other time none do. [Privacy](https://berkkarabacak.github.io/nodedesk/privacy.html#helper)
-- It can make mistakes, and websites, mails or documents can try to trick it. It is told to ask before it sends, buys, deletes or installs something and never to type passwords, but that is not certain. Close what it must not see or touch, and watch it. [What to think of](https://github.com/berkkarabacak/nodedesk/blob/v2.0.0-preview.13/docs/security.md#the-ai-helper)
+- It can make mistakes, and websites, mails or documents can try to trick it. It is told to ask before it sends, buys, deletes or installs something and never to type passwords, but that is not certain. Close what it must not see or touch, and watch it. [What to think of](https://github.com/berkkarabacak/nodedesk/blob/v2.0.0-preview.14/docs/security.md#the-ai-helper)
 - It cannot use the lock screen, permission questions or programs that run as administrator.
 - Both devices need 2.0.0-preview.5 or later. With an older one everything else works as before, and the button for the helper is not there.
 
@@ -192,11 +208,11 @@ The first one needs 2.0.0-preview.4 or later on the PC that you control, the oth
 ### What it cannot do yet
 
 - Use the lock screen or answer permission questions of Windows. After a restart, somebody has to sign in to Windows once.
-- Let two devices connect at the same time. The new one takes over.
+- Let two devices connect to the same PC at the same time. The new one takes over.
 - Send the microphone of the phone to a PC that has no virtual microphone, or the microphone of one PC to another.
 
 ### Tested so far
 
-Signing in with Google, controlling a laptop from an Android phone and from another laptop, and sound work with real devices. The new things since 2.0.0-preview.11 were tried with automatic tests and a simulated phone, not yet with a real one. Files were tried between two copies of the real Windows app on one laptop, and from a simulated phone to a pretended PC. Between two real devices they have not been tried yet. The AI helper was tried on the real screen of a laptop, but with a program that pretends to be the AI service, not yet with a real AI. The part for programs that run as administrator was tried with the mouse and the keyboard in the real Task Manager of a laptop, but not yet from another device. So begin with something harmless, and [tell us](https://github.com/berkkarabacak/nodedesk/issues) if something is odd. Mobile data, Windows 10, older Android versions and several screens have not been tried yet.
+Signing in with Google, controlling a laptop from an Android phone and from another laptop, and sound work with real devices. The new things since 2.0.0-preview.11 were tried with automatic tests and a simulated phone, not yet with a real one. Files were tried between two copies of the real Windows app on one laptop, and from a simulated phone to a pretended PC. The tabs were tried in the real Windows app with two pretended PCs. Between two real devices neither has been tried yet. The AI helper was tried on the real screen of a laptop, but with a program that pretends to be the AI service, not yet with a real AI. The part for programs that run as administrator was tried with the mouse and the keyboard in the real Task Manager of a laptop, but not yet from another device. So begin with something harmless, and [tell us](https://github.com/berkkarabacak/nodedesk/issues) if something is odd. Mobile data, Windows 10, older Android versions and several screens have not been tried yet.
 
-Please try it once before you rely on it far from home. [Connections](https://github.com/berkkarabacak/nodedesk/blob/v2.0.0-preview.13/docs/networking.md) helps if something does not work.
+Please try it once before you rely on it far from home. [Connections](https://github.com/berkkarabacak/nodedesk/blob/v2.0.0-preview.14/docs/networking.md) helps if something does not work.

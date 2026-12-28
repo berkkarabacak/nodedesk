@@ -1,5 +1,5 @@
 //! Everything the window asks for: this PC with the devices of its account, and the
-//! connection to another PC. Both use one link with one permanent key.
+//! connections to other PCs, one for each tab. All use one link with one permanent key.
 
 use crate::home::Home;
 use crate::signin::{sentence, Membership};
@@ -16,7 +16,7 @@ use nodedesk_wire::files::{Landing, Target};
 use nodedesk_wire::{Picture, SoundFormat, SoundPacket, ToHost, MAX_CLIPBOARD};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::io::ErrorKind;
 use std::path::Path;
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
@@ -27,8 +27,12 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::time::{sleep, timeout};
 
 const STARTING: &str = "NodeDesk is still starting. Try again in a moment.";
+const CLOSED: &str = "This PC is not open any more.";
 const STARTUP: &str =
     "Windows did not accept this. Check that the disk is not full, or look for startup apps in the Windows settings.";
+
+/// What was copied in a tab may arrive so long after the person has gone to another one.
+const ON_ITS_WAY: Duration = Duration::from_secs(2);
 
 /// A device that comes back this soon does not need to be announced again.
 const SHORT_BREAK: Duration = Duration::from_secs(60);
@@ -77,6 +81,7 @@ fn settled(mut host: nodedesk_host::Status, account: &Account) -> nodedesk_host:
 struct Engine {
     link: Link,
     host: Host,
+    /// Knows which PCs are there. Those that are open have one of their own, see [`Tab`].
     viewer: Viewer,
     files: Files,
 }
@@ -85,6 +90,39 @@ struct Engine {
 struct Page {
     events: ToPage,
     media: ToPage,
+}
+
+/// Another PC that is open in the window.
+struct Tab {
+    pc: String,
+    viewer: Viewer,
+    /// Where text goes that was copied on that PC.
+    copied: Mutex<Option<Sender<String>>>,
+    /// Knows after a short break of the connection what was copied meanwhile.
+    seen: Mutex<Option<clipboard::Watch>>,
+}
+
+/// Which tab the person looks at. Only that PC has the same clipboard as this one.
+#[derive(Default)]
+struct Front {
+    /// Zero if it is none that shows a PC.
+    tab: u32,
+    before: Option<(u32, Instant)>,
+}
+
+impl Front {
+    fn turn(&mut self, tab: u32, at: Instant) {
+        if tab != self.tab {
+            self.before = Some((self.tab, at));
+            self.tab = tab;
+        }
+    }
+
+    /// Whether text that was copied on the PC of this tab still comes here.
+    fn takes(&self, tab: u32, at: Instant) -> bool {
+        let just_now = |(before, left): (u32, Instant)| before == tab && at.saturating_duration_since(left) < ON_ITS_WAY;
+        self.tab == tab || self.before.is_some_and(just_now)
+    }
 }
 
 pub struct Remote {
@@ -98,11 +136,9 @@ pub struct Remote {
     looking: Mutex<bool>,
     /// A new status of the host, or nothing if something else changed.
     news: Sender<Option<nodedesk_host::Status>>,
-    page: Mutex<Option<Page>>,
-    /// Where text goes that was copied on the other PC.
-    copied: Mutex<Option<Sender<String>>>,
-    /// Knows after a short break of the connection what was copied meanwhile.
-    seen: Arc<Mutex<Option<clipboard::Watch>>>,
+    /// The PCs that are open, by the number that the page gave them.
+    tabs: Mutex<HashMap<u32, Arc<Tab>>>,
+    front: Mutex<Front>,
     /// Whoever holds this may tell the host about the helper.
     helping: Mutex<()>,
     /// The one before NodeDesk ends.
@@ -124,9 +160,8 @@ pub fn start(app: &AppHandle, home: Home) {
         engine: OnceLock::new(),
         looking: Mutex::new(false),
         news,
-        page: Mutex::new(None),
-        copied: Mutex::new(None),
-        seen: Arc::default(),
+        tabs: Mutex::default(),
+        front: Mutex::default(),
         helping: Mutex::default(),
         question: post::Question::default(),
     });
@@ -290,7 +325,7 @@ impl Remote {
         };
         // Without the key of this PC there is no link either.
         let Some(Membership { account, memory, .. }) = self.member.get() else { return };
-        let viewer = Viewer::open(link.clone(), account.clone(), memory.clone(), Arc::new(Screen(self.app.clone())));
+        let viewer = Viewer::open(link.clone(), account.clone(), memory.clone(), Arc::new(List(self.app.clone())));
         let news = self.news.clone();
         let changed = move |status| {
             news.send(Some(status)).ok();
@@ -349,8 +384,13 @@ impl Remote {
         self.member.get().ok_or_else(|| STARTING.into())
     }
 
-    pub fn viewer(&self) -> Answer<&Viewer> {
-        Ok(&self.engine()?.viewer)
+    fn tab(&self, tab: u32) -> Answer<Arc<Tab>> {
+        hold(&self.tabs).get(&tab).cloned().ok_or_else(|| CLOSED.into())
+    }
+
+    /// What holds the connection of this tab.
+    pub fn viewer(&self, tab: u32) -> Answer<Viewer> {
+        Ok(self.tab(tab)?.viewer.clone())
     }
 
     pub fn files(&self) -> Answer<&Files> {
@@ -402,7 +442,7 @@ impl Remote {
     pub fn in_use(&self) -> bool {
         let signing_in = self.member.get().is_some_and(|member| member.account.status().state == Signed::Opening);
         let connected = self.engine.get().is_some_and(|engine| {
-            engine.host.status().connected.is_some() || engine.viewer.connected_or_trying()
+            engine.host.status().connected.is_some() || engine.viewer.any_connected_or_trying()
         });
         signing_in || connected
     }
@@ -427,7 +467,7 @@ impl Remote {
     pub fn leave(&self) {
         self.look(false);
         if let Some(engine) = self.engine.get() {
-            engine.viewer.disconnect();
+            engine.viewer.disconnect_all();
         }
     }
 
@@ -451,51 +491,57 @@ impl Remote {
     /// Ends all connections within three seconds. The other sides learn why.
     pub async fn goodbye(&self) {
         let Some(Engine { link, host, viewer, files }) = self.engine.get() else { return };
-        viewer.disconnect();
+        viewer.disconnect_all();
         // Beside each other, because there is not enough time for one after the other.
         tokio::join!(timeout(Duration::from_millis(1500), host.stop()), files.stop()).0.ok();
         timeout(Duration::from_millis(1000), link.close()).await.ok();
     }
 
-    /// Does what this side has to do by itself when something happens on the other one.
-    fn notice(&self, event: &str) {
+    /// Does what this side has to do by itself when something happens on the PC of this tab.
+    fn notice(&self, number: u32, event: &str) {
+        // The last words of a tab that is closed already.
+        let Ok(tab) = self.tab(number) else { return };
         match Notice::of(event) {
             Notice::Connected => {
-                let Some(engine) = self.engine.get() else { return };
                 let (sender, inbox) = channel();
-                *hold(&self.copied) = Some(sender);
-                let (viewer, seen) = (engine.viewer.clone(), self.seen.clone());
-                std::thread::Builder::new().name("clipboard".into()).spawn(move || share(&viewer, inbox, &seen)).ok();
+                *hold(&tab.copied) = Some(sender);
+                let app = self.app.clone();
+                let front = move || hold(&app.state::<Self>().front).tab == number;
+                let shares = tab.clone();
+                std::thread::Builder::new().name("clipboard".into()).spawn(move || share(&shares, inbox, front)).ok();
                 self.refresh();
             }
             Notice::Copied(text) => {
-                if let Some(copied) = &*hold(&self.copied) {
+                if let Some(copied) = hold(&tab.copied).as_ref().filter(|_| hold(&self.front).takes(number, Instant::now())) {
                     copied.send(text).ok();
                 }
             }
-            Notice::Lost => *hold(&self.copied) = None,
-            Notice::Devices => self.refresh(),
+            Notice::Lost => *hold(&tab.copied) = None,
             Notice::Nothing => {}
         }
     }
 }
 
-/// Keeps the clipboards of both PCs the same until the connection is gone.
-fn share(viewer: &Viewer, copied_there: Receiver<String>, seen: &Mutex<Option<clipboard::Watch>>) {
-    let mut clipboard = hold(seen).take().unwrap_or_default();
+/// Keeps the clipboards of both PCs the same until the connection is gone. What is copied here while another tab is in
+/// `front` goes to that PC only, and to this one as soon as the person comes back to it.
+fn share(tab: &Tab, copied_there: Receiver<String>, front: impl Fn() -> bool) {
+    let mut clipboard = hold(&tab.seen).take().unwrap_or_default();
     loop {
         match copied_there.recv_timeout(Duration::from_millis(50)) {
             // The person sees at once whether it worked, and can simply copy again.
             Ok(text) => _ = clipboard.set(&text),
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => {
-                *hold(seen) = Some(clipboard);
+                *hold(&tab.seen) = Some(clipboard);
                 return;
             }
         }
+        if !front() {
+            continue;
+        }
         // Half of a long text would look like all of it.
         match clipboard.changed() {
-            Some(clipboard::Copied::Text(text)) if text.len() <= MAX_CLIPBOARD => viewer.send(ToHost::Clipboard { text }),
+            Some(clipboard::Copied::Text(text)) if text.len() <= MAX_CLIPBOARD => tab.viewer.send(ToHost::Clipboard { text }),
             _ => {}
         }
     }
@@ -506,8 +552,6 @@ enum Notice {
     Connected,
     Copied(String),
     Lost,
-    /// Something in the list of devices is different.
-    Devices,
     Nothing,
 }
 
@@ -516,7 +560,6 @@ impl Notice {
         let event: Value = serde_json::from_str(event).unwrap_or_default();
         let message = &event["message"];
         match (event["e"].as_str(), event["state"].as_str(), message["t"].as_str()) {
-            (Some("account"), ..) => Self::Devices,
             (Some("link"), Some("connected"), _) => Self::Connected,
             (Some("link"), ..) => Self::Lost,
             (_, _, Some("clipboard")) => Self::Copied(message["text"].as_str().unwrap_or_default().into()),
@@ -525,14 +568,32 @@ impl Notice {
     }
 }
 
+/// Hears that something in the list of devices is different. It never connects.
+struct List(AppHandle);
+
+impl Stage for List {
+    fn event(&self, _: String) {
+        self.0.state::<Remote>().refresh();
+    }
+    fn restart(&self) {}
+    fn picture(&self, _: Picture) {}
+    fn sound_format(&self, _: SoundFormat) {}
+    fn sound(&self, _: SoundPacket) {}
+    fn save(&self, _: &str, _: u64) -> std::io::Result<Box<dyn Target>> {
+        Err(ErrorKind::Unsupported.into())
+    }
+}
+
 /// Hands on what comes from the other PC to the page that shows it.
-struct Screen(AppHandle);
+struct Screen {
+    app: AppHandle,
+    tab: u32,
+    page: Page,
+}
 
 impl Screen {
     fn media(&self, kind: u8, record: &[u8]) {
-        if let Some(page) = &*hold(&self.0.state::<Remote>().page) {
-            page.media.send(InvokeResponseBody::Raw([&[kind], record].concat())).ok();
-        }
+        self.page.media.send(InvokeResponseBody::Raw([&[kind], record].concat())).ok();
     }
 }
 
@@ -543,12 +604,8 @@ fn without_length(record: &[u8]) -> &[u8] {
 
 impl Stage for Screen {
     fn event(&self, json: String) {
-        let remote = self.0.state::<Remote>();
-        remote.notice(&json);
-        let page = hold(&remote.page);
-        if let Some(page) = &*page {
-            page.events.send(InvokeResponseBody::Json(json)).ok();
-        }
+        self.app.state::<Remote>().notice(self.tab, &json);
+        self.page.events.send(InvokeResponseBody::Json(json)).ok();
     }
 
     fn picture(&self, picture: Picture) {
@@ -568,7 +625,7 @@ impl Stage for Screen {
     }
 
     fn save(&self, name: &str, size: u64) -> std::io::Result<Box<dyn Target>> {
-        let folder = self.0.state::<Remote>().home.downloads(&self.0);
+        let folder = self.app.state::<Remote>().home.downloads(&self.app);
         Ok(Box::new(Landing::begin(&folder, name, size)?))
     }
 }
@@ -658,10 +715,13 @@ pub async fn remote_lid(remote: State<'_, Remote>) -> Answer {
     result
 }
 
+/// Opens another PC in this tab, which has a number other than zero.
 #[tauri::command]
 #[allow(clippy::too_many_arguments)] // This is how the page passes them.
 pub async fn computer_connect(
+    app: AppHandle,
     remote: State<'_, Remote>,
+    tab: u32,
     id: String,
     width: u32,
     height: u32,
@@ -670,40 +730,55 @@ pub async fn computer_connect(
     events: ToPage,
     media: ToPage,
 ) -> Answer {
-    let viewer = &remote.engine()?.viewer;
-    // The last words of an old connection belong to its own page.
-    viewer.disconnect();
+    let first = &remote.engine()?.viewer;
+    // A PC is open only once, and a tab has one PC. The goodbye to a PC comes before the next hello to it.
+    let old = |tabs: &HashMap<u32, Arc<Tab>>| -> Vec<_> {
+        let same = |(number, open): &(&u32, &Arc<Tab>)| **number == tab || open.pc == id;
+        tabs.iter().filter(same).map(|(_, open)| open.viewer.clone()).collect()
+    };
+    let old = old(&hold(&remote.tabs));
+    old.iter().for_each(Viewer::disconnect);
     for _ in 0..100 {
-        if !viewer.connected_or_trying() {
+        if !old.iter().any(Viewer::connected_or_trying) {
             break;
         }
         sleep(Duration::from_millis(25)).await;
     }
-    // What was copied before the person connected stays here.
-    hold(&remote.seen).take();
-    *hold(&remote.page) = Some(Page { events, media });
+    let viewer = first.another(Arc::new(Screen { app, tab, page: Page { events, media } }));
+    // What was copied before the person connected stays here, so nothing was seen yet.
+    let new = Tab { pc: id.clone(), viewer: viewer.clone(), copied: Mutex::default(), seen: Mutex::default() };
+    // All at once, otherwise the next tab could take this one for one that is over.
+    let mut tabs = hold(&remote.tabs);
+    tabs.retain(|_, open| open.viewer.connected_or_trying());
+    tabs.insert(tab, Arc::new(new));
     viewer.connect(&id, Want { width, height, fps, sound });
     Ok(())
+}
+
+/// The person looks at this tab now. Zero: at none that shows a PC.
+#[tauri::command]
+pub fn computer_front(remote: State<'_, Remote>, tab: u32) {
+    hold(&remote.front).turn(tab, Instant::now());
 }
 
 // The next three are quick enough for the main thread. That saves every key and
 // every picture a detour. The page waits for one message before it sends the next.
 
 #[tauri::command]
-pub fn computer_send(remote: State<'_, Remote>, message: ToHost) -> Answer {
-    remote.engine()?.viewer.send(message);
+pub fn computer_send(remote: State<'_, Remote>, tab: u32, message: ToHost) -> Answer {
+    remote.viewer(tab)?.send(message);
     Ok(())
 }
 
 #[tauri::command]
-pub fn computer_shown(remote: State<'_, Remote>, id: u32) -> Answer {
-    remote.engine()?.viewer.shown(id);
+pub fn computer_shown(remote: State<'_, Remote>, tab: u32, id: u32) -> Answer {
+    remote.viewer(tab)?.shown(id);
     Ok(())
 }
 
 #[tauri::command]
-pub fn computer_disconnect(remote: State<'_, Remote>) -> Answer {
-    remote.engine()?.viewer.disconnect();
+pub fn computer_disconnect(remote: State<'_, Remote>, tab: u32) -> Answer {
+    remote.viewer(tab)?.disconnect();
     Ok(())
 }
 
@@ -882,14 +957,28 @@ pub mod tests {
         let text = "connected \"ended\" \u{1F642}".to_string();
         assert_eq!(of(Event::Message { message: ToViewer::Clipboard { text: text.clone() } }), Notice::Copied(text));
         assert_eq!(of(Event::Stats { fps: 60, ms: 5, direct: true, kbps: 900 }), Notice::Nothing);
-        let account = Account { state: Signed::Out, email: None, problem: None };
-        assert_eq!(of(Event::Account(Overview { account, name: "Desk".into(), devices: vec![], asking: false })), Notice::Devices);
         assert_eq!(Notice::of("damaged"), Notice::Nothing);
     }
 
     #[test]
+    fn only_the_pc_in_front_shares_the_clipboard() {
+        let (mut front, start) = (Front::default(), Instant::now());
+        let at = |milliseconds| start + Duration::from_millis(milliseconds);
+        assert!(!front.takes(1, at(0)));
+        front.turn(1, at(0));
+        assert!(front.takes(1, at(9000)) && !front.takes(2, at(9000)));
+        front.turn(2, at(10_000));
+        assert!(front.takes(2, at(10_000)) && front.takes(1, at(11_900)), "copied, and then quickly to the other PC");
+        assert!(!front.takes(1, at(12_100)));
+        front.turn(2, at(60_000));
+        assert!(!front.takes(1, at(60_001)), "nothing has changed");
+        front.turn(0, at(61_000));
+        assert!(!front.takes(2, at(64_000)));
+    }
+
+    #[test]
     fn every_problem_is_a_finished_sentence() {
-        for text in [STARTING, STARTUP, newcomer(true), newcomer(false)] {
+        for text in [STARTING, CLOSED, STARTUP, newcomer(true), newcomer(false)] {
             assert!(text.ends_with('.') && text.starts_with(char::is_uppercase), "{text}");
         }
     }

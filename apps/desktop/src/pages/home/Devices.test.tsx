@@ -6,11 +6,11 @@ import { Devices } from './Devices'
 import type { Move } from './Move'
 
 /** The cards, with this known about the files of each device. */
-function show(about: Record<string, ReturnType<Move['about']>>) {
+function show(about: Record<string, ReturnType<Move['about']>>, open: string[] = []) {
   pretend()
   const send = vi.fn(), onOpen = vi.fn(), onWhy = vi.fn()
   const move: Move = { about: ({ id }) => about[id] ?? {}, send, problem: '', dismiss: () => {}, strip: null, list: null, over: null }
-  render(<Devices remote={usual} offline={false} find="" move={move} onOpen={onOpen} onWhy={onWhy} />)
+  render(<Devices remote={usual} offline={false} find="" move={move} open={open} onOpen={onOpen} onWhy={onWhy} />)
   return { send, onOpen, onWhy, user: userEvent.setup(), cards: screen.getAllByRole('listitem').map(card => card.textContent) }
 }
 
@@ -33,6 +33,14 @@ it('treats a PC as there while files move to it, also if its last answer is olde
   await user.click(screen.getByRole('button', { name: 'Send files to Living room' }))
   expect(send).toHaveBeenCalledExactlyOnceWith(usual.devices[2])
   expect(onWhy).not.toHaveBeenCalled()
+})
+
+it('goes to the tab of a PC that is open already', async () => {
+  const { cards, onOpen, user } = show({}, ['office'])
+  expect(cards[0]).toBe('Office PCOnlineShowSend files')
+  expect(cards[1]).not.toContain('Show')
+  await user.click(screen.getByRole('button', { name: 'Show Office PC' }))
+  expect(onOpen).toHaveBeenCalledTimes(1)
 })
 
 it('sends nothing to an older NodeDesk, but still connects', async () => {

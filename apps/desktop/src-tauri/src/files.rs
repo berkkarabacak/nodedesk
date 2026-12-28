@@ -92,8 +92,8 @@ fn sentence(path: &Path, error: ErrorKind) -> String {
     }
 }
 
-async fn give(remote: &Remote, paths: Vec<PathBuf>) -> Answer {
-    let viewer = remote.viewer()?;
+async fn give(remote: &Remote, tab: u32, paths: Vec<PathBuf>) -> Answer {
+    let viewer = remote.viewer(tab)?;
     // A disk or another computer in the network may need a while.
     let chosen = spawn_blocking(move || choose(&paths)).await;
     let (files, result) = chosen.map_err(|error| error.to_string())?;
@@ -102,26 +102,26 @@ async fn give(remote: &Remote, paths: Vec<PathBuf>) -> Answer {
 }
 
 #[tauri::command]
-pub async fn computer_give(remote: State<'_, Remote>, paths: Vec<PathBuf>) -> Answer {
-    give(&remote, paths).await
+pub async fn computer_give(remote: State<'_, Remote>, tab: u32, paths: Vec<PathBuf>) -> Answer {
+    give(&remote, tab, paths).await
 }
 
 #[tauri::command]
-pub async fn computer_pick(remote: State<'_, Remote>, window: WebviewWindow) -> Answer {
+pub async fn computer_pick(remote: State<'_, Remote>, tab: u32, window: WebviewWindow) -> Answer {
     let owner = window.hwnd().map_err(|error| error.to_string())?.0 as isize;
     let picked = spawn_blocking(move || pick(owner)).await;
-    give(&remote, picked.map_err(|error| error.to_string())?).await
+    give(&remote, tab, picked.map_err(|error| error.to_string())?).await
 }
 
 #[tauri::command]
-pub fn computer_save(remote: State<'_, Remote>, offer: u32) -> Answer {
-    remote.viewer()?.save(offer);
+pub fn computer_save(remote: State<'_, Remote>, tab: u32, offer: u32) -> Answer {
+    remote.viewer(tab)?.save(offer);
     Ok(())
 }
 
 #[tauri::command]
-pub fn computer_stop(remote: State<'_, Remote>, job: Job) -> Answer {
-    remote.viewer()?.stop(job);
+pub fn computer_stop(remote: State<'_, Remote>, tab: u32, job: Job) -> Answer {
+    remote.viewer(tab)?.stop(job);
     Ok(())
 }
 

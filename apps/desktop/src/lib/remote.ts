@@ -233,7 +233,6 @@ function queue(): Ask {
 }
 
 const forThisPc = queue()
-const forOtherPc = queue()
 const forHelper = queue()
 
 export const thisPc = {
@@ -317,19 +316,28 @@ export const admin = {
   change: (on: boolean) => invoke<void>('admin_change', { on }),
 }
 
-export const otherPc = {
-  connect: (id: string, want: Want, onEvent: (event: RemoteEvent) => void, onMedia: (record: ArrayBuffer) => void) =>
-    forOtherPc<void>('computer_connect', { id, ...want, events: new Channel(onEvent), media: new Channel(onMedia) }),
-  send: (message: ToHost) => forOtherPc<void>('computer_send', { message }),
-  /** This picture is on the screen or was dropped. The other PC waits for it. */
-  shown: (id: number) => invoke<void>('computer_shown', { id }),
-  disconnect: () => forOtherPc<void>('computer_disconnect'),
-  // Choosing files takes as long as the person likes, so nothing waits for these.
-  pick: () => invoke<void>('computer_pick'),
-  give: (paths: string[]) => invoke<void>('computer_give', { paths }),
-  save: (offer: number) => invoke<void>('computer_save', { offer }),
-  stop: (job: Job) => invoke<void>('computer_stop', { job }),
+/** The PC in this tab. What concerns it waits for nothing that another PC does. */
+export function pcIn(tab: number) {
+  const forOtherPc = queue()
+  return {
+    connect: (id: string, want: Want, onEvent: (event: RemoteEvent) => void, onMedia: (record: ArrayBuffer) => void) =>
+      forOtherPc<void>('computer_connect', { tab, id, ...want, events: new Channel(onEvent), media: new Channel(onMedia) }),
+    send: (message: ToHost) => forOtherPc<void>('computer_send', { tab, message }),
+    /** This picture is on the screen or was dropped. The other PC waits for it. */
+    shown: (id: number) => invoke<void>('computer_shown', { tab, id }),
+    disconnect: () => forOtherPc<void>('computer_disconnect', { tab }),
+    // Choosing files takes as long as the person likes, so nothing waits for these.
+    pick: () => invoke<void>('computer_pick', { tab }),
+    give: (paths: string[]) => invoke<void>('computer_give', { tab, paths }),
+    save: (offer: number) => invoke<void>('computer_save', { tab, offer }),
+    stop: (job: Job) => invoke<void>('computer_stop', { tab, job }),
+  }
 }
+
+export type OtherPc = ReturnType<typeof pcIn>
+
+/** The person looks at this tab now, or with zero at none that shows a PC. Only that PC shares the clipboard. */
+export const inFront = (tab: number) => invoke<void>('computer_front', { tab })
 
 /** Errors of the native half are finished sentences. */
 export const sentence = (error: unknown) =>

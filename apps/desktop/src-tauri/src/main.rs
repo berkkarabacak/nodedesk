@@ -61,6 +61,7 @@ fn main() {
             remote::remote_settings,
             remote::remote_lid,
             remote::computer_connect,
+            remote::computer_front,
             remote::computer_send,
             remote::computer_shown,
             remote::computer_disconnect,

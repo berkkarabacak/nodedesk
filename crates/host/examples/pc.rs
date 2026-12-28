@@ -1,7 +1,7 @@
 //! A PC for trying out viewers, without the NodeDesk window.
 //!
 //!     cargo run --example pc -- <folder> --google <address> --person <e-mail address> [--real] [--port 5599]
-//!         [--helper <address>]
+//!         [--helper <address>] [--name <name>]
 //!
 //! It signs in as this person at the pretended Google at this address, which is
 //! `crates/account/examples/google.rs`. A viewer of the same person finds it there.
@@ -9,7 +9,8 @@
 //! a pointer that goes where the viewer puts it, and a beeping sound. The videos
 //! are made with ffmpeg when they are first needed. With `--real` it shows and
 //! controls this very PC instead. `--helper` turns the helper on with the
-//! pretended AI service at this address, which is `crates/helper/examples/service.rs`.
+//! pretended AI service at this address, which is `crates/helper/examples/service.rs`. `--name` tells several of them
+//! apart.
 //!
 //! `folder` keeps the PC's key, its settings and the last list of devices, so
 //! that it is the same PC after a restart. Commands go to a local port, for
@@ -406,7 +407,8 @@ async fn main() -> Fallible<()> {
     let real = args.iter().any(|a| a == "--real");
     let port = take(&mut args, "--port").map_or(Ok(5599), |port| port.parse())?;
     let service = take(&mut args, "--helper");
-    let (link, account) = enter(&mut args, &folder, if real { "This PC" } else { "Test PC" }, "windows").await?;
+    let name = take(&mut args, "--name").unwrap_or_else(|| if real { "This PC" } else { "Test PC" }.into());
+    let (link, account) = enter(&mut args, &folder, &name, "windows").await?;
     let shared = Shared::default();
     shared.lock().unwrap().folder = folder.clone();
     let desk: Arc<dyn Desk> = if real {

@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, type FocusEvent } from 'react'
+import { flushSync } from 'react-dom'
 
 /**
  * Some buttons go away when they are pressed. Whoever pressed one with the keyboard then goes on at the title of the page,
@@ -18,3 +19,21 @@ export function useFocusKept(next = 'h1, [data-rest]') {
     onBlur: (event: FocusEvent) => { if (event.relatedTarget) last.current = null },
   }
 }
+
+let walking = false
+
+/** Goes to another tab with the keys. The list that had the focus may be gone afterwards, so this remembers it. */
+export function walk(step: () => void) {
+  walking = true
+  try {
+    flushSync(step)
+  } finally {
+    walking = false
+  }
+}
+
+/** Somebody goes through the tabs with the keys, and must not lose the focus to the page that comes to the front. */
+export const inTabs = () => walking || !!document.activeElement?.closest('[role=tablist]')
+
+/** The tab in front, in the list inside this. */
+export const chosenTab = (inside: HTMLElement | null) => inside?.querySelector<HTMLElement>('[role=tab][aria-selected=true]')

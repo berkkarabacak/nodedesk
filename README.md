@@ -50,7 +50,14 @@ The menu of a right-click opens when you lift your finger. In the settings you c
 - **Buttons.** The keyboard and the microphone each have a button, below the picture or beside the round button on it. In the settings you choose which buttons are there.
 - **Toolbar.** The round button opens it, and so does the last button below the picture: **Right-click** for your next tap, touchpad or touch, the screens of the PC, quality, sound, paste, **Send files**, **AI helper**, help, settings and **Leave**.
 
-From PC to PC there is nothing to choose: the pointer goes straight to the place where yours is. Text you copy on one device can be pasted on the other.
+Text you copy on one device can be pasted on the other.
+
+## From PC to PC
+
+There is nothing to choose: the pointer goes straight to the place where yours is.
+
+- **Several PCs at once.** Each PC that you open gets a tab next to the start page. Click a tab to go to that PC. The others stay connected, but only the one in front sends its picture and sound and gets your mouse, keyboard and clipboard.
+- **With the keyboard,** Ctrl + Alt + Page Up and Page Down change the tab, also in full screen. The cross on a tab ends that connection.
 
 ## Send and save files
 

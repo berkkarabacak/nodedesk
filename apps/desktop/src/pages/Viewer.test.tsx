@@ -1,9 +1,13 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent, { type UserEvent } from '@testing-library/user-event'
 import { emit } from '@tauri-apps/api/event'
+import { useRef, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { TabList } from '../components/TabList'
 import { job, past, pretend, usual, type Args } from '../dev/pretend'
+import { useFullScreen } from '../lib/fullscreen'
 import type { Choices, Files, HelperLine, HelperState, Link, ScreenState, ToHost, ToViewer, Why } from '../lib/remote'
+import type { Turn } from '../lib/tabs'
 import Viewer from './Viewer'
 
 // The browser of the tests has no video decoder.
@@ -20,7 +24,9 @@ const displays = [
   { id: 1, name: 'Screen 1', width: 1920, height: 1200, primary: true },
   { id: 2, name: 'Screen 2', width: 1920, height: 1080, primary: false },
 ]
-const leave = vi.fn()
+const turn = vi.fn<(turn: Turn) => void>()
+/** Its tab is closed. */
+const left = () => turn.mock.calls.some(([{ t }]) => t === 'close')
 let connections: Args[]
 let sent: ToHost[]
 let native: ReturnType<typeof pretend>
@@ -29,13 +35,27 @@ const usualChoices: Choices = {
   folder: null, tell: true, lidRead: false, quality: 'auto', sound: true, keys: true, touchpad: false, pcs: {},
 }
 
+const office = { id: 'office', name: 'Office' }
+
+/** What App.tsx does around it. */
+function Window({ showing, kept }: { showing: boolean; kept: Choices | null | undefined }) {
+  const page = useRef<HTMLDivElement>(null)
+  const screen = useFullScreen(page, true, kept?.keys !== false)
+  const [barOpen, setBarOpen] = useState(false)
+  return (
+    <div ref={page}>
+      <Viewer
+        tab={1} pc={office} front showing={showing} several={false} kept={kept} screen={screen} barOpen={barOpen} onBar={setBarOpen} turn={turn}
+        tabs={<TabList tabs={{ open: [{ tab: 1, pc: office, going: 'on' }], front: 1, last: 1 }} turn={turn} />}
+      />
+    </div>
+  )
+}
+
 /** `unknown`: nobody has said yet what was chosen on this PC. */
 function show(kept: Partial<Choices> | null | 'unknown' = {}) {
   const page = (showing: boolean, kept: Partial<Choices> | null | 'unknown') => (
-    <Viewer
-      pc={{ id: 'office', name: 'Office' }} showing={showing} onLeave={leave}
-      kept={kept === 'unknown' ? undefined : kept && { ...usualChoices, ...kept }}
-    />
+    <Window showing={showing} kept={kept === 'unknown' ? undefined : kept && { ...usualChoices, ...kept }} />
   )
   const view = render(page(true, kept))
   return {
@@ -73,7 +93,7 @@ async function connect() {
 }
 
 beforeEach(() => {
-  leave.mockClear()
+  turn.mockClear()
   connections = []
   sent = []
   native = pretend(usual, args => {
@@ -94,12 +114,6 @@ describe('Another PC', () => {
     await picture()
     expect(card()).toBeEmptyDOMElement()
     expect(field()).toHaveFocus()
-  })
-
-  it('has its name in the title of the window as long as it is open', () => {
-    const { unmount } = show()
-    unmount()
-    expect(asked('plugin:window|set_title').map(({ value }) => value)).toEqual(['Office · NodeDesk', 'NodeDesk'])
   })
 
   it('gets no keys while a sentence covers it', async () => {
@@ -134,7 +148,7 @@ describe('Another PC', () => {
     await user.keyboard('{Enter}')
     await waitFor(() => expect(connections).toHaveLength(2))
     expect(card()).toHaveTextContent('Connecting to Office…')
-    expect(leave).not.toHaveBeenCalled()
+    expect(left()).toBe(false)
   })
 
   it('can be tried again after somebody has looked at the accounts', async () => {
@@ -146,15 +160,15 @@ describe('Another PC', () => {
     await waitFor(() => expect(connections).toHaveLength(2))
     await link({ state: 'connecting' })
     await link({ state: 'ended', why: 'removed' })
-    await user.click(screen.getByRole('button', { name: 'Back' }))
-    expect(leave).toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'Close' }))
+    expect(left()).toBe(true)
   })
 
   it('is left without a word when the person wanted that', async () => {
     show()
     await connect()
     await link({ state: 'ended', why: 'closed' as Why })
-    expect(leave).toHaveBeenCalled()
+    expect(left()).toBe(true)
   })
 
   it('does as the controls say, and the keyboard stays with it', async () => {
@@ -174,8 +188,8 @@ describe('Another PC', () => {
     expect(button('Screen: Screen 1')).toBeVisible()
     await message({ t: 'displays', displays, display: 2 })
     expect(button('Screen: Screen 2')).toHaveTextContent('Screen 2')
-    await user.click(button('Leave'))
-    expect(leave).toHaveBeenCalled()
+    await user.click(button('Close Office'))
+    expect(left()).toBe(true)
   })
 
   it('has lists that say what counts now and close without a choice', async () => {
@@ -207,7 +221,7 @@ describe('Another PC', () => {
     expect(field()).not.toHaveFocus()
     await choose(user, 'Picture', 'Less data')
     expect(field()).not.toHaveFocus()
-    fireEvent.keyDown(button('Leave'), { key: 'Escape', code: 'Escape', keyCode: 27 })
+    fireEvent.keyDown(button('Close Office'), { key: 'Escape', code: 'Escape', keyCode: 27 })
     expect(field()).not.toHaveFocus()
     await message({ t: 'screen', state: 'shown' })
     expect(field()).toHaveFocus()
@@ -234,14 +248,14 @@ describe('Another PC', () => {
   it('has only the ways out while there is no picture', async () => {
     show()
     const bar = () => within(screen.getByRole('navigation', { name: 'Controls' }))
-    const names = () => bar().getAllByRole('button').map(one => one.textContent)
+    const names = () => bar().getAllByRole('button').map(one => one.textContent || one.ariaLabel)
     await waitFor(() => expect(connections).toHaveLength(1))
-    expect(names()).toEqual(['Leave', 'Full screen'])
+    expect(names()).toEqual(['Close Office', 'Full screen'])
     await connect()
-    expect(names()).toEqual(['Leave', 'Screen 1', 'Picture', 'Sound', 'Full screen'])
+    expect(names()).toEqual(['Close Office', 'Screen 1', 'Picture', 'Sound', 'Full screen'])
     for (const state of [{ state: 'reconnecting' }, { state: 'ended', why: 'off' }] as const) {
       await link(state)
-      expect(names()).toEqual(['Leave', 'Full screen'])
+      expect(names()).toEqual(['Close Office', 'Full screen'])
       expect(bar().getByText('Office')).toBeVisible()
     }
   })
@@ -258,7 +272,7 @@ describe('Another PC', () => {
       await message({ t: 'welcome', displays, display: 1, files: true })
       await message({ t: 'helper', state: 'ready' })
       expect(within(screen.getByRole('navigation')).getAllByRole('button').map(one => one.ariaLabel ?? one.textContent)).toEqual([
-        'Leave', 'Send files', 'Full screen', 'More',
+        'Close Office', 'Send files', 'Full screen', 'More',
       ])
       await user.click(button('More'))
       expect(more().getByRole('radio', { name: 'Screen 1' })).toHaveFocus()
@@ -444,7 +458,7 @@ describe('Another PC', () => {
     fireEvent.keyDown(field(), { key: 'Tab', code: 'Tab', keyCode: 9 })
     expect(screen.getByText('Your keys go to Office. For the controls, press Ctrl+Alt+Home.')).toBeVisible()
     fireEvent.keyDown(field(), { key: 'Home', code: 'Home', keyCode: 36, ctrlKey: true, altKey: true })
-    expect(screen.getByRole('button', { name: 'Leave' })).toHaveFocus()
+    expect(screen.getByRole('tab', { name: 'Office' })).toHaveFocus()
     fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
     expect(field()).toHaveFocus()
     await waitFor(() => expect(sent).toEqual([
@@ -620,14 +634,14 @@ describe('Another PC', () => {
       await hold('enter')
       expect(screen.getByText('Let go to send the files to Office.')).toBeVisible()
       await hold('drop')
-      expect(asked('computer_give')).toEqual([{ paths: ['C:\\a.txt'] }])
+      expect(asked('computer_give')).toEqual([{ tab: 1, paths: ['C:\\a.txt'] }])
       expect(asked('files_send')).toEqual([])
       expect(screen.queryByText('Only the first 500 files.')).toBeNull()
       await files()
       expect(screen.getByText('Sending a.txt…')).toBeVisible()
       expect(screen.getByRole('progressbar')).toHaveAttribute('value', '0.25')
       await user.click(button('Cancel'))
-      expect(asked('computer_stop')).toEqual([{ job: 'send' }])
+      expect(asked('computer_stop')).toEqual([{ tab: 1, job: 'send' }])
       expect(field()).toHaveFocus()
       await files({ state: 'failed', why: 'cancelled' } as Partial<Files>)
       expect(screen.queryByText(/a\.txt/)).toBeNull()
@@ -752,7 +766,7 @@ describe('Another PC', () => {
       expect(lines()).toEqual(['report.pdf, 2 MBCopied on Office. Save it on this PC?Save'])
       expect(asked('computer_save')).toEqual([])
       await user.click(button('Save'))
-      expect(asked('computer_save')).toEqual([{ offer: 7 }])
+      expect(asked('computer_save')).toEqual([{ tab: 1, offer: 7 }])
       expect(lines()).toEqual([])
       await files({ job: 'save', state: 'done', name: 'report.pdf' })
       expect(lines()).toEqual(['report.pdf is in your Pictures folder.Open folder'])

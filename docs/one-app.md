@@ -63,7 +63,7 @@ Whoever gets into the Google account of the person can add a device and control 
 ## Link
 
 - Each installation makes one permanent Ed25519 key. Its public half is the device's id. Connections are QUIC with TLS 1.3 between these keys. They go directly between the devices when the networks allow it. Otherwise a public forwarding server passes on data it cannot read.
-- **Connecting.** `nodedesk/session/1`. The viewer connects to the PC's id. One viewer at a time: a new one takes over.
+- **Connecting.** `nodedesk/session/1`. The viewer connects to the PC's id. One viewer at a time: a new one takes over. A viewer can be connected to several PCs at once, each with a connection of its own.
 - **Asking whether a PC is there.** `nodedesk/here/1`. The viewer connects, sends nothing and waits for the end of the connection. The reason is the answer: `closed` means that the PC can be controlled now, `off` that connections are turned off, `removed` that the PC does not know this device. No answer within six seconds means that the PC is not there. Viewers ask only while the list can be seen, every 30 seconds. A PC that is suddenly silent is asked once more at once, because perhaps only the way there was slow to open.
   - An answer also carries the text `answer`. A connection that merely breaks off ends with the code of `closed` too, and must not count as an answer.
   - `closing` is no answer either: the PC has too many unknown devices at its door or could not read its settings yet, and the viewer asks again after a second.
@@ -359,14 +359,15 @@ remote_access({ on })                                      // allow connections 
 remote_end()                                               // end the running connection to this PC
 remote_settings({ keepAwake, startWithWindows })
 remote_lid()                                               // keep working with the lid closed while plugged in
-computer_connect({ id, width, height, fps, sound, events, media })   // events: Channel<the same JSON events link, message, stats and files as on the phone>, media: Channel<ArrayBuffer>
-computer_send({ message })                                 // a wire ToHost message as an object
-computer_shown({ id })                                     // the picture with this id is on the screen, or was dropped
-computer_pick()                                            // asks for files in a window of Windows and sends them
-computer_give({ paths })                                   // sends files that were dropped on the picture. The error says it if there is a folder among them
-computer_save({ offer })                                   // saves everything in this offer in the Downloads folder
-computer_stop({ job })                                     // 'send' or 'save'
-computer_disconnect()
+computer_connect({ tab, id, width, height, fps, sound, events, media })   // events: Channel<the same JSON events link, message, stats and files as on the phone>, media: Channel<ArrayBuffer>
+computer_front({ tab })                                    // the person looks at this tab now, or at none that shows a PC: 0
+computer_send({ tab, message })                            // a wire ToHost message as an object
+computer_shown({ tab, id })                                // the picture with this id is on the screen, or was dropped
+computer_pick({ tab })                                     // asks for files in a window of Windows and sends them
+computer_give({ tab, paths })                              // sends files that were dropped on the picture. The error says it if there is a folder among them
+computer_save({ tab, offer })                              // saves everything in this offer in the Downloads folder
+computer_stop({ tab, job })                                // 'send' or 'save'
+computer_disconnect({ tab })
 files_hint(): boolean                                      // whether to say that files can be dropped. True only the first time
 type Helper = { on: boolean; key: boolean; model: string; models: { id: string; name: string }[] }   // of this PC. The key itself never gets to the window
 helper_status(): Helper
@@ -379,6 +380,8 @@ type Update = { state: 'none' | 'ready' | 'installing' | 'failed'; version: stri
 update_status(): Update                                    // also sent as the event "update-changed" with an Update
 update_install()                                           // closes NodeDesk, so it only answers if it did not work
 ```
+
+**Tabs.** Several PCs are open at once. The window gives each one a number that never comes again, `tab`, and says with every command which one is meant. Behind each tab is a `Viewer` of its own, made with `Viewer::another`: they share the link, the account and what is known about the PCs, and only the first one reports `account`. The window says with `computer_front` which tab is in front, and only that one shares the clipboard. What was copied on a PC may arrive up to 2 seconds after its tab was left. The window itself sends `pause` to every PC that is not in front, so those stay connected and send neither pictures nor sound. Signing out closes them all.
 
 For files through [the second door](#the-second-door). `computer_pick` and `computer_give` stay for older PCs. The window gets names and numbers, never a path.
 
@@ -663,6 +666,16 @@ Since 2.0.0-preview.12. These words are new there, all others stayed.
 | `look: lid`, setting | Stay on with the lid closed. Now this PC sleeps when you close the lid, and your devices cannot reach it. |
 | `look: picture`, setting | Automatic, Less data or Sharpest |
 
+Since 2.0.0-preview.14, with tabs:
+
+| When | Sentence |
+| --- | --- |
+| `tabs: the start page` | Devices |
+| `tabs: a PC that has a tab, its button` | Show |
+| `tabs: for a screen reader, waiting` | {pc}, connecting |
+| `tabs: for a screen reader, over` | {pc}, not connected |
+| `tabs: the cross` | Close {pc} |
+
 ### More about what people see
 
 The sentence for `helper: ready` is there until somebody has said something. What comes as a `helperLine` is shown as it is, and the sentences for that are in `crates/helper`. If the helper ends with a question, there are buttons for Yes and No. While it works, the last step and the button Stop stay visible even if the rest is closed, and at the end the rest opens again, but not before the person has closed the phone's keyboard.
@@ -671,7 +684,7 @@ When Android itself reports no network, the phone says "This phone has no intern
 
 **Look.** Dark on both devices. Background `#09090b`, cards `#18181b`, lines `#27272a`, text `#fafafa`, quiet text `#a1a1aa`, one accent `#6ee7b7` with `#022c22` on it, warnings `#fcd34d`, errors `#fca5a5`. Corners 16. The PC uses Segoe UI, the phone its own font. The pages of the phone app have a few more shades and larger corners, all of them in `Look.kt`: rows that belong together are one card with rounded corners outside only. A person may choose the colours of the phone's wallpaper for the pages. What lies around the picture of a PC always keeps the usual ones. Green is only for what is there or on now, and for the main button, yellow for connections that are turned off. Every text has a contrast of at least 4.5, and a test checks that. The button for signing in follows the rules of Google and looks the same on both: white `#ffffff`, edge `#747775`, text `#1f1f1f`, the coloured letter in front of the text.
 
-**The PC app** has one main page. Signed out, it shows the button for signing in and one sentence. Signed in, it shows two things. First this PC: its name, whether the others can connect to it, and which device is connected now, with a button to end that. Then one list with the other devices of the account: name, whether it is there, and for PCs the button Connect. Each has a menu with Rename and Remove. The e-mail address of the account is on the page, signing out is in the settings. Settings hold the switches, and a page of their own for the helper, where the person puts in the key for the AI service. Next to the picture of another PC there is a place to talk to the helper there. Two extra tools stay because nothing needs to be installed for them: voice control, and opening Windows Remote Desktop. Closing the window leaves NodeDesk running next to the clock, because the phone could not connect otherwise. Removed in version 2: the account and private network, the separate streaming programs, internet support with its relay, the local network tools, and sending the microphone of one PC to another.
+**The PC app** has one main page. Signed out, it shows the button for signing in and one sentence. Signed in, it shows two things. First this PC: its name, whether the others can connect to it, and which device is connected now, with a button to end that. Then one list with the other devices of the account: name, whether it is there, and for PCs the button Connect. Each has a menu with Rename and Remove. The e-mail address of the account is on the page, signing out is in the settings. Settings hold the switches, and a page of their own for the helper, where the person puts in the key for the AI service. Each PC that is open has a tab in one row at the top, next to the start page, and the controls of the one in front are at the right end of that row. The arrow keys, Home and End change the tab, Delete closes it, and Ctrl+Alt+Page Up and Page Down go to the next one from everywhere. Next to the picture of another PC there is a place to talk to the helper there. Two extra tools stay because nothing needs to be installed for them: voice control, and opening Windows Remote Desktop. Closing the window leaves NodeDesk running next to the clock, because the phone could not connect otherwise. Removed in version 2: the account and private network, the separate streaming programs, internet support with its relay, the local network tools, and sending the microphone of one PC to another.
 
 **Fingers.** A phone begins as a **Touchpad**: the pointer can be seen there, and no finger hides it. Whoever would rather tap on the picture itself chooses **Touch**. The PC app begins with **Touch**: the pointer goes straight to the place where the person's own mouse is, or their finger on a touch screen. In its settings, **Fingers on this screen** can be changed to **Touchpad**. A mouse always works the same.
 

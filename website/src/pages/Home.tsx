@@ -6,7 +6,7 @@ import {
 import Devices from '../sections/Devices'
 
 const repo = 'https://github.com/berkkarabacak/nodedesk'
-const version = '2.0.0-preview.13'
+const version = '2.0.0-preview.14'
 const release = `${repo}/releases/download/v${version}/`
 const windows = release + 'NodeDesk-Setup-x64.exe'
 const android = release + 'NodeDesk-Android.apk'
@@ -168,6 +168,7 @@ const questions = [
   ['What can I not do from my phone?', <>Unlock Windows or answer its permission questions. Programs that run as administrator, such as the Task Manager, work only if you turn that on at the PC under <strong>Settings</strong>. Read <a href={docs + 'security.md#programs-that-run-as-administrator'}>what you give up</a> first. Everything else works without it.</>],
   ['How do I use the mouse and the keyboard from my phone?', <>Your phone works like the touchpad of a laptop. Move the pointer with one finger and tap to click. Tap with two fingers for a right-click, and drag with two fingers to scroll. If you would rather tap on the picture itself, choose <strong>Touch</strong> in the toolbar. The keyboard of your phone opens by itself when you tap a field for text on the PC. From another PC there is nothing to choose: the pointer goes straight to the place where yours is.</>],
   ['Can I copy and paste between the devices?', <>Yes, plain text in both directions while you are connected. Text that a password manager marks as private stays on the PC.</>],
+  ['Can I open several PCs at once?', <>Yes, on a PC. Each one gets a tab in the window of NodeDesk, and one click changes from one to the other. The others stay connected and wait. On the phone you see one PC at a time.</>],
   ['Can I send files?', <>Yes. Tap <strong>Send files</strong> on the phone, or drop files or whole folders on the name of a PC in NodeDesk. You do not have to open its screen. If the connection breaks, they go on where they stopped, and from a PC they wait for another PC that is off. To get files, copy them on the PC you control and press <strong>Save</strong> on your device. They land in the Downloads folder. Folders go only from one PC to another, and saving on the phone needs Android 10 or later.</>],
   ['Can an AI do something for me on the PC?', <>Yes, if you want. Turn on the <strong>AI helper</strong> on the PC under <strong>Settings</strong> and paste your own key from Anthropic, OpenAI or Google. Then write or say on your phone what you want, and watch the AI do it. You pay that company for it, and pictures of the screen go there while it works. It can make mistakes, so read <a href={docs + 'security.md#the-ai-helper'}>what to think of</a> first.</>],
   ['Can I control the laptop with just a headset?', <>Yes, with fixed English commands: open programs, switch windows, read selected text, take short notes. It does not listen until you start it. <a href="?mode=voice#setup">See the voice guide</a>.</>],

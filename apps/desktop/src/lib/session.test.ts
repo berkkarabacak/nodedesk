@@ -2,7 +2,7 @@ import { fireEvent } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { pretend, usual, type Args } from '../dev/pretend'
 import type { View as Look } from './choices'
-import type { Display, RemoteEvent, ToHost } from './remote'
+import { pcIn, type Display, type RemoteEvent, type ToHost } from './remote'
 import { beginning, follow, open, type News } from './session'
 
 const screen: Display = { id: 1, name: 'Screen 1', width: 1920, height: 1200, primary: true }
@@ -87,7 +87,7 @@ describe('A connection', () => {
     field = document.createElement('textarea')
     const element = <K extends keyof HTMLElementTagNameMap>(name: K) => document.createElement(name)
     const parts = { room, frame: element('div'), canvas: element('canvas'), field, arrow: element('img') }
-    return open('office', parts, { whole: () => false, touchpad: () => false, look }, news => told.push(news))
+    return open(pcIn(1), 'office', parts, { whole: () => false, touchpad: () => false, look }, news => told.push(news))
   }
 
   beforeEach(() => {

@@ -1,22 +1,27 @@
-import { useCallback, useEffect, useState } from 'react'
-import { Question } from './components/parts'
+import { Minimize } from 'lucide-react'
+import { useCallback, useEffect, useReducer, useRef, useState, type ReactNode } from 'react'
+import { chosenTab, inTabs } from './components/focus'
+import { Button, Question } from './components/parts'
+import { TabList } from './components/TabList'
 import { useChoices } from './lib/choices'
-import { files, thisPc, type Remote } from './lib/remote'
-import { useShowing } from './lib/showing'
-import { quitting } from './lib/words'
+import { useFullScreen, type FullScreen } from './lib/fullscreen'
+import { files, inFront, thisPc, type Remote } from './lib/remote'
+import { useShowing, useTitle } from './lib/showing'
+import { nothing, turn as next } from './lib/tabs'
+import { EXIT, quitting } from './lib/words'
 import Home from './pages/Home'
-import type { Pc } from './pages/home/Devices'
 import HelperSettings from './pages/HelperSettings'
 import Licences from './pages/Licences'
 import RemoteDesktop from './pages/RemoteDesktop'
 import Settings from './pages/Settings'
 import Viewer from './pages/Viewer'
 import Voice from './pages/Voice'
+import { stands } from './pages/viewer/Bar'
 
 /** Reaching the internet takes a moment after the start. Until then it is not missing. */
 const PATIENCE = 6000
 
-type Place = 'home' | 'settings' | 'helper' | 'voice' | 'desktop' | 'licences' | { pc: Pc }
+type Place = 'home' | 'settings' | 'helper' | 'voice' | 'desktop' | 'licences'
 
 export default function App() {
   return <><Pages /><Quit /></>
@@ -32,28 +37,81 @@ function Pages() {
   const home = useCallback(() => setPlace('home'), [])
   const settings = () => setPlace('settings')
 
-  // Another PC and the settings of the account are gone with it. The main page says what happened.
+  const [tabs, turn] = useReducer(next, nothing)
+  const { open, front } = tabs
+  const some = open.length > 0
+  const whole = useRef<HTMLDivElement>(null)
+  const screen = useFullScreen(whole, some, front > 0 && kept?.keys !== false)
+  const [barOpen, setBarOpen] = useState(false)
+
+  // The other PCs and the settings of the account are gone with it. The main page says what happened.
   const signedIn = remote?.account.state === 'in'
   useEffect(() => {
-    if (!signedIn) setPlace(place => (typeof place === 'object' || place === 'settings' ? 'home' : place))
+    if (signedIn) return
+    turn({ t: 'none' })
+    setPlace(place => (place === 'settings' ? 'home' : place))
   }, [signedIn])
 
-  switch (place) {
-    case 'home':
-      return <Home remote={remote} offline={offline} showing={showing} onSettings={settings} onOpen={pc => setPlace({ pc })} />
-    case 'settings':
-      return <Settings remote={remote} onBack={home} onOpen={setPlace} />
-    case 'helper':
-      return <HelperSettings onBack={settings} />
-    case 'voice':
-      return <Voice onBack={settings} />
-    case 'desktop':
-      return <RemoteDesktop onBack={settings} />
-    case 'licences':
-      return <Licences onBack={settings} />
-    default:
-      return <Viewer pc={place.pc} showing={showing} kept={kept} onLeave={home} />
+  /** As it is called now. */
+  const name = (id: string, before: string) => remote?.devices.find(device => device.id === id)?.name ?? before
+  const named = { ...tabs, open: open.map(one => ({ ...one, pc: { ...one.pc, name: name(one.pc.id, one.pc.name) } })) }
+  useTitle(named.open.find(({ tab }) => tab === front)?.pc.name)
+  useEffect(() => void inFront(front).catch(() => {}), [front])
+  useEffect(() => {
+    if (!some) return
+    const shortcut = (event: KeyboardEvent) => {
+      const by = event.key === 'PageDown' ? 1 : event.key === 'PageUp' ? -1 : 0
+      if (!by || !event.ctrlKey || !event.altKey || document.querySelector('dialog[open]')) return
+      event.preventDefault()
+      event.stopPropagation()
+      if (!event.repeat) turn({ t: 'step', by })
+    }
+    window.addEventListener('keydown', shortcut, true)
+    return () => window.removeEventListener('keydown', shortcut, true)
+  }, [some])
+
+  const pages: Record<Place, () => ReactNode> = {
+    home: () => (
+      <Home
+        remote={remote} offline={offline} showing={showing} onSettings={settings}
+        open={open.map(({ pc }) => pc.id)} onOpen={pc => turn({ t: 'open', pc })}
+      />
+    ),
+    settings: () => <Settings remote={remote} onBack={home} onOpen={setPlace} />,
+    helper: () => <HelperSettings onBack={settings} />,
+    voice: () => <Voice onBack={settings} />,
+    desktop: () => <RemoteDesktop onBack={settings} />,
+    licences: () => <Licences onBack={settings} />,
   }
+  const list = <TabList tabs={named} turn={turn} />
+  return (
+    <div ref={whole} className="relative h-screen overflow-hidden bg-ground">
+      {!front && (
+        <div className="flex h-full flex-col">
+          {some && <Above screen={screen}>{list}</Above>}
+          <div className="min-h-0 flex-1">{pages[place]()}</div>
+        </div>
+      )}
+      {named.open.map(({ tab, pc }) => (
+        <Viewer
+          key={tab} tab={tab} pc={pc} front={tab === front} showing={showing} kept={kept} tabs={list} several={open.length === 2}
+          screen={screen} barOpen={barOpen} onBar={setBarOpen} turn={turn}
+        />
+      ))}
+    </div>
+  )
+}
+
+/** The tabs above the pages that show no PC. */
+function Above({ screen: { full, toggle }, children }: { screen: FullScreen; children: ReactNode }) {
+  const bar = useRef<HTMLElement>(null)
+  useEffect(() => { if (inTabs()) chosenTab(bar.current)?.focus() }, [])
+  return (
+    <nav ref={bar} aria-label="Tabs" className={`flex shrink-0 items-center gap-1 ${stands}`}>
+      {children}
+      {full && <Button look="text" onClick={toggle} className="!px-3"><Minimize aria-hidden="true" size={17} />{EXIT}</Button>}
+    </nav>
+  )
 }
 
 /** Asks on every page before NodeDesk ends while files are on their way. */

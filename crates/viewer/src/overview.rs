@@ -147,8 +147,8 @@ pub(crate) struct Watch {
     refreshed: watch::Sender<()>,
     round: Mutex<Round>,
     answers: Mutex<HashMap<String, Said>>,
-    /// The PC that this device is connected to.
-    connected: Mutex<Option<String>>,
+    /// The PCs that this device is connected to.
+    connected: Mutex<HashSet<String>>,
     /// Told when [`Watch::here`] may be different.
     news: watch::Sender<()>,
 }
@@ -232,7 +232,7 @@ impl Watch {
     }
 
     fn here(&self, pc: &str) -> Option<Here> {
-        if hold(&self.connected).as_deref() == Some(pc) {
+        if hold(&self.connected).contains(pc) {
             return Some(Here::Yes);
         }
         let new = |(_, at, time): &&Said| {
@@ -273,7 +273,7 @@ impl Viewer {
         let stale = match state {
             Going::Connected => watch.here(pc) != Some(Here::Yes),
             // Only when it breaks. This comes again after every try, and what the PC answers meanwhile counts.
-            Going::Reconnecting => hold(&watch.connected).is_some(),
+            Going::Reconnecting => hold(&watch.connected).contains(pc),
             Going::Connecting | Going::Ended => false,
         };
         if off {
@@ -282,11 +282,15 @@ impl Viewer {
         } else if stale {
             hold(&watch.answers).remove(pc);
         }
-        let now = (state == Going::Connected).then(|| pc.to_string());
-        let before = std::mem::replace(&mut *hold(&watch.connected), now.clone());
         // It was there until now, or is from now on.
-        for there in before.iter().chain(&now).filter(|there| !off || *there != pc) {
-            self.remember(there, Here::Yes);
+        let there = if state == Going::Connected {
+            hold(&watch.connected).insert(pc.into());
+            true
+        } else {
+            hold(&watch.connected).remove(pc)
+        };
+        if there && !off {
+            self.remember(pc, Here::Yes);
         }
         watch.news.send_replace(());
     }
@@ -307,8 +311,8 @@ impl Viewer {
         loop {
             if timeout(SAVE, self.0.memory.wanted()).await.is_err() {
                 let connected = hold(&self.0.watch.connected).clone();
-                if let Some(pc) = connected {
-                    self.remember(&pc, Here::Yes);
+                for pc in &connected {
+                    self.remember(pc, Here::Yes);
                 }
             }
             self.0.memory.save().await;
@@ -332,7 +336,7 @@ impl Viewer {
             let overview = self.overview();
             if overview.account.state != State::In {
                 // A device that is not in the account any more does not go on seeing the others.
-                self.disconnect();
+                self.disconnect_all();
             }
             if !last.as_ref().is_some_and(|last| last.like(&overview)) {
                 self.tell(Event::Account(overview.clone()));
@@ -441,7 +445,7 @@ mod tests {
             hold(&watch.answers).insert(pc.into(), (Some(here), at, time));
         }
         assert_eq!(["new", "old", "slept", "future", "never"].map(|pc| watch.here(pc)), [Some(Here::Off), None, None, None, None]);
-        *hold(&watch.connected) = Some("new".into());
+        hold(&watch.connected).insert("new".into());
         assert_eq!(watch.here("new"), Some(Here::Yes));
     }
 

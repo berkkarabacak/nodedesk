@@ -28,6 +28,8 @@ use tokio::time::{sleep, timeout};
 mod door;
 #[path = "whole/files.rs"]
 mod files;
+#[path = "whole/tabs.rs"]
+mod tabs;
 
 const ANN: &str = "ann@example.com";
 const BOB: &str = "bob@example.com";

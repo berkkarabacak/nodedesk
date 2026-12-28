@@ -39,7 +39,8 @@ export function probe() {
     const cut = element.scrollWidth > element.clientWidth + 1 || (dots && element.scrollHeight > element.clientHeight + 1)
     if (cut && element.clientWidth && !(dots && element.closest('[title]'))) wrong.push(`CUT OFF: ${text}`)
     const { left, right } = element.getBoundingClientRect()
-    if (right > innerWidth + 0.5 || left < -0.5) wrong.push(`OUTSIDE: ${text}`)
+    // The list of tabs goes sideways, and the one in front is always in sight.
+    if ((right > innerWidth + 0.5 || left < -0.5) && !element.closest('[role=tab][aria-selected=false]')) wrong.push(`OUTSIDE: ${text}`)
   }
   for (const element of document.querySelectorAll('button, a, input, select, textarea, summary')) {
     if (!shown(element)) continue

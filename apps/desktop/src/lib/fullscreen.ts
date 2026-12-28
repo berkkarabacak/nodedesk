@@ -9,8 +9,11 @@ export type FullScreen = {
   toggle: (event: MouseEvent) => void
 }
 
-/** Full screen for one part of the page. `keys`: the Windows key and Alt+Tab belong to it then. */
-export function useFullScreen(part: RefObject<HTMLElement | null>, keys: boolean): FullScreen {
+/**
+ * Full screen for one part of the page. `some`: there is something to show in it, otherwise it ends. `keys`: the Windows
+ * key and Alt+Tab belong to it then.
+ */
+export function useFullScreen(part: RefObject<HTMLElement | null>, some: boolean, keys: boolean): FullScreen {
   const [full, setFull] = useState(!!document.fullscreenElement)
   const [finger, setFinger] = useState(false)
   const locked = useRef(false)
@@ -23,6 +26,10 @@ export function useFullScreen(part: RefObject<HTMLElement | null>, keys: boolean
       if (document.fullscreenElement) void document.exitFullscreen()
     }
   }, [])
+
+  useEffect(() => {
+    if (!some && document.fullscreenElement) void document.exitFullscreen()
+  }, [some])
 
   useEffect(() => {
     if (!full || !keys) return

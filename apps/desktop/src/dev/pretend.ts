@@ -167,7 +167,7 @@ const ends: Record<string, PostPast> = {
 }
 
 export type Args = Want & {
-  to: string; folder: boolean; patch: Partial<Choices>
+  tab: number; to: string; folder: boolean; patch: Partial<Choices>
   id: string; name: string; pc: string | null; on: boolean; keepAwake: boolean; startWithWindows: boolean
   key: string; model: string; maker: Maker; paths: string[]; offer: number; job: Job; message: ToHost; events: Channel<RemoteEvent>; media: Channel<ArrayBuffer>
 }
@@ -182,7 +182,8 @@ let moving: ReturnType<typeof setInterval> | undefined
 export function pretend(remote = usual, connect?: (args: Args) => Other, signingIn: Problem | null = null, refuse = false) {
   clearTimeout(browser)
   clearInterval(moving)
-  let other: Other | undefined
+  /** The PCs that are open, by the numbers of their tabs. */
+  const others = new Map<unknown, Other | undefined>()
   let voice = { phase: 'idle', message: '' }
   let lastPc: string | null = null
   let admin = false
@@ -280,14 +281,14 @@ export function pretend(remote = usual, connect?: (args: Args) => Other, signing
     device_rename: ({ id, name }) => change({ devices: remote.devices.map(device => (device.id === id ? { ...device, name: name || 'DESKTOP-4K7QX' } : device)) }),
     device_remove: ({ id }) => change({ devices: remote.devices.filter(device => device.id !== id) }),
     device_cancel: () => {},
-    computer_connect: args => void (other = connect?.(args)),
-    computer_send: ({ message }) => other?.take(message),
-    computer_shown: ({ id }) => other?.shown(id as unknown as number),
-    computer_disconnect: () => other?.stop(),
-    computer_pick: () => other?.files?.('send', false),
-    computer_give: () => other?.files?.('send', false),
-    computer_save: () => other?.files?.('save', false),
-    computer_stop: ({ job }) => other?.files?.(job, true),
+    computer_connect: args => void others.set(args.tab, connect?.(args)),
+    computer_send: ({ tab, message }) => others.get(tab)?.take(message),
+    computer_shown: ({ tab, id }) => others.get(tab)?.shown(id as unknown as number),
+    computer_disconnect: ({ tab }) => others.get(tab)?.stop(),
+    computer_pick: ({ tab }) => others.get(tab)?.files?.('send', false),
+    computer_give: ({ tab }) => others.get(tab)?.files?.('send', false),
+    computer_save: ({ tab }) => others.get(tab)?.files?.('save', false),
+    computer_stop: ({ tab, job }) => others.get(tab)?.files?.(job, true),
     files_open: () => {},
     files_hint: () => !hinted && (hinted = true),
     helper_status: () => helper,
@@ -381,6 +382,8 @@ async function use(names: string[], over: string, drop: boolean) {
   for (const name of names) {
     const found = await find('button, a, summary, input, [role^=menuitem], [role=radio]', name)
     if (found instanceof HTMLElement) found.click()
+    // The page changes a moment later.
+    await new Promise(done => setTimeout(done, 50))
   }
   if (!over) return
   const place = over === 'beside' ? undefined : (await find('p, h2, h3, span', over))?.getBoundingClientRect()

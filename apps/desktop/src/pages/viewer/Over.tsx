@@ -24,7 +24,7 @@ export function Cover({ text, ended, locked, message, onLeave, onAgain }: CoverP
         <p ref={message} tabIndex={-1} data-rest={ended || undefined} className="mt-4 text-balance text-head outline-none">{text}</p>
         {ended && (
           <div className="mt-6 flex justify-center gap-2">
-            <Button onClick={onLeave}>Back</Button>
+            <Button onClick={onLeave}>Close</Button>
             <Button look="main" onClick={onAgain}>Try again</Button>
           </div>
         )}

@@ -31,6 +31,10 @@ const open = '&press=Using another PCAutomatic picture, sound on, touch&press=Ab
 /** The window of another PC. `then` is what gets pressed there. */
 const other = (more = '', then = '') => `pc=two&press=Connect to Office PC${more}${then && `&press=${then}`}`
 
+/** Three PCs are open. `then` is what gets pressed after that. */
+const tabs = (...then) => ['Connect to Office PC', 'Devices', 'Connect to Living room', 'Devices', 'Connect to Travel laptop', ...then]
+  .map(name => `press=${name}`).join('&') + '&other=single'
+
 /** Name, what the page is asked for, and sizes. What there is to ask for stands in src/dev/pretend.ts. */
 const pages = [
   ['home', '', all],
@@ -56,6 +60,9 @@ const pages = [
   ['pc-helper', other('&other=helper-works', 'AI helper'), [[1280, 768]]],
   ['pc-locked', other('&other=locked'), [small, larger]],
   ['pc-lost', other('&other=lost'), [small, larger]],
+  ['tabs', tabs(), [small, usual, wide, large, larger]],
+  ['tabs-start', tabs('Devices'), [small, usual, larger]],
+  ['tabs-settings', tabs('Devices', 'Settings'), [small]],
 ]
 
 const server = await createServer({ root: join(dirname(fileURLToPath(import.meta.url)), '..'), logLevel: 'error', server: { port: 14700, strictPort: false } })
