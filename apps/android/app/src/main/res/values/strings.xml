@@ -78,6 +78,8 @@
     <string name="unreachable">%s does not answer. Check that it is on, connected to the internet and that NodeDesk is open there.</string>
     <string name="removed">%s does not know this phone. Check that both are signed in with the same Google account.</string>
     <string name="old_version">NodeDesk is older on one of the two devices. Update it on both.</string>
+    <string name="old_version_here">NodeDesk on this phone is too old for %s.</string>
+    <string name="old_version_there">NodeDesk on %s is older. It updates itself there while nobody uses it. Try again later.</string>
     <string name="off">Connections are turned off on %s. Turn them on in NodeDesk there.</string>
     <string name="replaced">Another device is connected to %s now.</string>
     <string name="ended_there">The connection was ended on %s.</string>
@@ -472,6 +474,50 @@
     <string name="did_drag">Drag</string>
     <string name="did_zoom">Zoom</string>
     <string name="did_move">Move the picture</string>
+
+    <!-- New versions -->
+    <string name="news">New versions</string>
+    <string name="news_dot">Settings. There is a new version.</string>
+    <string name="news_there">There is a new version</string>
+    <string name="news_what">NodeDesk %1$s, %2$s</string>
+    <string name="news_closes">NodeDesk closes while Android installs it. Then open it again. You stay signed in.</string>
+    <string name="news_costs">Your network may cost money now. The new version needs %s.</string>
+    <string name="news_update">Update</string>
+    <string name="news_later">Later</string>
+    <string name="news_loading">Loading the new version</string>
+    <string name="news_checking">Checking the file…</string>
+    <string name="news_ready">NodeDesk %s is loaded</string>
+    <string name="news_install">Install</string>
+    <string name="news_installing">Android installs it now. NodeDesk closes for that.</string>
+    <string name="news_waits_pc">Waiting until you leave the PC.</string>
+    <string name="news_waits_net">No internet at the moment. It goes on by itself.</string>
+    <string name="news_allow_title">Let NodeDesk update itself</string>
+    <string name="news_allow_text">Android first wants your permission for this. On the next page, allow it for NodeDesk and come back. If NodeDesk closes, open it again and tap Update. NodeDesk only installs its own new versions.</string>
+    <string name="news_allow">Open the page</string>
+    <string name="news_not_allowed">Android does not let NodeDesk install new versions yet.</string>
+    <string name="news_allow_again">Allow it</string>
+    <string name="news_website">Get it from the website</string>
+    <string name="news_done">NodeDesk is up to date</string>
+    <string name="news_done_text">This is version %s.</string>
+    <string name="news_failed">NodeDesk was not updated</string>
+    <string name="news_no_room">There is not enough space on this phone. NodeDesk needs %s for a moment.</string>
+    <string name="news_gone">This version is not offered any more.</string>
+    <string name="news_wrong">The file was damaged on the way, so NodeDesk deleted it.</string>
+    <string name="news_android">Android could not install the new version.</string>
+    <string name="news_blocked">This phone does not allow the new version. NodeDesk goes on working as it is.</string>
+    <string name="news_other_copy">This copy of NodeDesk cannot be updated. Remove it and install the one from the website. Then sign in again.</string>
+    <string name="news_unfit">The new version does not work on this phone.</string>
+    <string name="news_given_up">The new version could not be installed. Get it from the website.</string>
+    <string name="news_newest">You have the newest version.</string>
+    <string name="news_looking">Looking…</string>
+    <string name="news_row_there">Version %s is available</string>
+    <string name="news_unfit_android">There is a newer version, but it needs a newer Android.</string>
+    <string name="news_unknown">NodeDesk has not looked yet.</string>
+    <string name="news_off">NodeDesk does not look by itself.</string>
+    <string name="news_look">Look now</string>
+    <string name="news_looks">Look for new versions</string>
+    <string name="news_looks_text">When you open NodeDesk. It asks GitHub, where NodeDesk is published. Nothing is loaded before you say so.</string>
+    <string name="news_busy">Leave the PC first. Then NodeDesk can update itself.</string>
 
     <!-- About -->
     <string name="about">About NodeDesk</string>

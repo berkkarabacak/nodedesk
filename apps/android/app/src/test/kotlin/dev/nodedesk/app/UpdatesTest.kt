@@ -112,7 +112,7 @@ class UpdatesTest {
         val other = Updates(engine, choices, NoInstalls, clock)
         other.seen(true)
         other.look()
-        other.tooOld()
+        other.sooner()
         other.update()
         clock.pass(DAY)
         assertEquals(emptyList<String>(), calls())
@@ -201,7 +201,7 @@ class UpdatesTest {
         updates.looks(false)
         open()
         clock.pass(DAY)
-        updates.tooOld()
+        updates.sooner()
         assertEquals(emptyList<String>(), calls())
         updates.look()
         assertEquals("only when the person wants it", listOf("look"), calls())
@@ -221,7 +221,7 @@ class UpdatesTest {
         hear(Tidings.None)
         updates.busy(true)
         updates.busy(false)
-        updates.tooOld()
+        updates.sooner()
         assertEquals(listOf("look", "look"), calls())
     }
 
@@ -240,6 +240,11 @@ class UpdatesTest {
         updates.look()
         hear(Tidings.There, "2.0.0-preview.15")
         assertTrue("an even newer one is news", updates.card)
+        updates.later()
+        assertFalse(updates.card)
+        updates.update()
+        assertTrue("whoever begins it in the settings sees it in the list too", updates.card)
+        updates.toldWhy(false)
         updates.later()
         clock.today -= 400 * DAY
         assertTrue("a wrong clock does not hide it for a year", updates.card)
@@ -262,14 +267,21 @@ class UpdatesTest {
         offered()
         updates.update()
         assertEquals(Update.Asks, updates.state)
+        assertTrue(updates.explains)
         assertNull(updates.page)
         updates.toldWhy(false)
         assertEquals(Update.There(), updates.state)
+        assertFalse(updates.explains)
         updates.update()
         updates.toldWhy(true)
         assertEquals(AndroidPage.Permission, updates.page)
         updates.opened(AndroidPage.Permission, true)
         assertNull(updates.page)
+        assertFalse("not below the page of Android", updates.explains)
+        updates.update()
+        assertTrue("Android has lost the way back, so it is said once more", updates.explains)
+        updates.toldWhy(true)
+        updates.opened(AndroidPage.Permission, true)
         close()
         clock.pass(5 * MINUTE)
         open()
@@ -452,9 +464,33 @@ class UpdatesTest {
         fail(Fault.Gone)
         assertEquals(Update.Failed(Fault.Gone), updates.state)
         assertNull(updates.offer)
+        assertTrue(updates.card)
         updates.later()
         assertEquals(Update.Unknown, updates.state)
         assertFalse(updates.card)
+    }
+
+    @Test
+    fun whatIsLoadedCanWait() {
+        loading()
+        updates.busy(true)
+        updates.busy(false)
+        hear(Tidings.Ready)
+        assertEquals(Update.Ready, updates.state)
+        assertTrue(updates.card)
+        updates.later()
+        assertFalse(updates.card)
+        assertEquals("the settings still have it", Update.Ready, updates.state)
+        assertTrue(updates.dot)
+    }
+
+    /** The list can be without a size, but whoever pays for the network has to read one. */
+    @Test
+    fun aSizeIsAlwaysSaid() {
+        open()
+        clock.pass(SECOND)
+        updates.on(Event.News(Tidings.There, NEW))
+        assertTrue(updates.offer!!.size > 20_000_000)
     }
 
     @Test
@@ -554,6 +590,8 @@ class UpdatesTest {
         }
         updates.later()
         assertEquals(Update.There(), updates.state)
+        assertFalse("it does not come back at once", updates.card)
+        assertTrue(updates.dot)
     }
 
     @Test
@@ -613,7 +651,23 @@ class UpdatesTest {
         model.away()
         assertEquals(Update.Waits(Until.Back), updates.state)
         updates.cancel()
+        model.back()
+        calls()
+        model.refresh()
+        assertEquals("pulling the list down looks too", listOf("look"), calls())
+        hear(Tidings.There)
+        model.connect("a")
+        model.on(Event.Link(LinkState.Ended, Why.OldVersion))
+        calls()
+        model.updateNow()
+        assertEquals(Page.Home, model.page)
+        assertTrue(model.toNews)
+        assertEquals(listOf("load"), calls())
+        updates.cancel()
         choices.news = false
+        calls()
+        model.refresh()
+        assertEquals("not for whoever has turned it off", emptyList<String>(), calls())
         model.putBack()
         assertTrue(choices.news)
     }

@@ -27,4 +27,4 @@ NodeDesk runs on many PCs, and nobody wants to update each of them by hand. Some
 - If the private half of the key is lost, every PC needs one installation by hand.
 - An update can only be called back from PCs that have not installed it yet ([how](../releases.md#steps)). For the others, the way to repair it is a higher version.
 - GitHub sees the internet address of every PC that asks for updates, and nothing else.
-- The phone app does not update itself. Android asks the person for each installation.
+- The phone app offers its new versions since 2.0.0-preview.13, see [ADR 0005](0005-phone-updates.md).

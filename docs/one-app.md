@@ -593,6 +593,50 @@ Buttons: Send files · Choose files · Choose a folder · Open folder · Open Do
 | `post: quit` | Quit NodeDesk? Files are still on their way. They go on when NodeDesk is open again. |
 | `post: update by hand` | Files are on their way at the moment. Try again when they are done. |
 
+### New versions of the phone app
+
+Only the phone says these, see [how the phone updates itself](adr/0005-phone-updates.md). The PC app updates itself without a question. `{version}` is the newer version, `{size}` the size of its file. A card has a title, one or more sentences and buttons.
+
+| When | Sentence |
+| --- | --- |
+| `news: there` | There is a new version. NodeDesk {version}, {size} NodeDesk closes while Android installs it. Then open it again. You stay signed in. [Update] [Later] |
+| `news: there, the network costs` | There is a new version. NodeDesk {version}, {size} Your network may cost money now. The new version needs {size}. NodeDesk closes while Android installs it. Then open it again. You stay signed in. [Update] [Later] |
+| `news: there, not allowed yet` | There is a new version. NodeDesk {version}, {size} Android does not let NodeDesk install new versions yet. NodeDesk closes while Android installs it. Then open it again. You stay signed in. [Allow it] [Later] |
+| `news: before Android asks` | Let NodeDesk update itself. Android first wants your permission for this. On the next page, allow it for NodeDesk and come back. If NodeDesk closes, open it again and tap Update. NodeDesk only installs its own new versions. [Open the page] [Not now] |
+| `news: loading` | Loading the new version. {bytes} of {size} [Cancel] |
+| `news: checking` | Loading the new version. Checking the file… [Cancel] |
+| `news: waits, pc` | Loading the new version. Waiting until you leave the PC. [Cancel] |
+| `news: waits, net` | Loading the new version. No internet at the moment. It goes on by itself. [Cancel] |
+| `news: ready` | NodeDesk {version} is loaded. NodeDesk closes while Android installs it. Then open it again. You stay signed in. [Install] [Later] |
+| `news: installing` | NodeDesk {version} is loaded. Android installs it now. NodeDesk closes for that. |
+| `news: installing, no answer` | NodeDesk {version} is loaded. Android installs it now. NodeDesk closes for that. [Install] |
+| `news: done` | NodeDesk is up to date. This is version {version}. [Dismiss] |
+| `news: noInternet` | NodeDesk was not updated. This phone has no internet connection. [Try again] [Dismiss] |
+| `news: noRoom` | NodeDesk was not updated. There is not enough space on this phone. NodeDesk needs {size} for a moment. [Try again] [Dismiss] |
+| `news: gone` | NodeDesk was not updated. This version is not offered any more. [Dismiss] |
+| `news: wrong` | NodeDesk was not updated. The file was damaged on the way, so NodeDesk deleted it. [Try again] [Dismiss] |
+| `news: android` | NodeDesk was not updated. Android could not install the new version. [Try again] [Get it from the website] [Dismiss] |
+| `news: blocked` | NodeDesk was not updated. This phone does not allow the new version. NodeDesk goes on working as it is. [Get it from the website] [Dismiss] |
+| `news: otherCopy` | NodeDesk was not updated. This copy of NodeDesk cannot be updated. Remove it and install the one from the website. Then sign in again. [Get it from the website] [Dismiss] |
+| `news: unfit` | NodeDesk was not updated. The new version does not work on this phone. [Dismiss] |
+| `news: failed` | NodeDesk was not updated. That did not work. Try again in a moment. [Try again] [Dismiss] |
+| `news: failed three times` | NodeDesk was not updated. The new version could not be installed. Get it from the website. [Get it from the website] [Dismiss] |
+| `news: settings` | New versions |
+| `news: settings, there` | Version {version} is available |
+| `news: settings, looking` | Looking… |
+| `news: settings, newest` | You have the newest version. |
+| `news: settings, newer Android` | There is a newer version, but it needs a newer Android. |
+| `news: settings, not looked` | NodeDesk has not looked yet. |
+| `news: settings, turned off` | NodeDesk does not look by itself. |
+| `news: settings, noInternet` | This phone has no internet connection. |
+| `news: settings, failed` | That did not work. Try again in a moment. |
+| `news: settings, a PC is open` | Leave the PC first. Then NodeDesk can update itself. |
+| `news: settings, switch` | Look for new versions. When you open NodeDesk. It asks GitHub, where NodeDesk is published. Nothing is loaded before you say so. |
+| `news: settings, button` | Look now |
+| `news: the dot, for a screen reader` | Settings. There is a new version. |
+| `ended: oldVersion`, there is a newer one for this phone | NodeDesk on this phone is too old for {pc}. [Update] |
+| `ended: oldVersion`, this phone has the newest one | NodeDesk on {pc} is older. It updates itself there while nobody uses it. Try again later. |
+
 ### The new look of the PC app
 
 Since 2.0.0-preview.12. These words are new there, all others stayed.

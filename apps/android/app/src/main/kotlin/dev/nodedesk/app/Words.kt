@@ -43,6 +43,96 @@ fun words(why: Why) = when (why) {
     Why.EndedThere -> R.string.ended_there
 }
 
+/** Why the connection ended if one of the two sides is too old, as far as this phone knows which one. */
+@StringRes
+fun older(offer: Newer?, state: Update, looking: Boolean, fault: Fault?) = when {
+    offer != null -> R.string.old_version_here
+    state == Update.Newest && !looking && fault == null -> R.string.old_version_there
+    else -> R.string.old_version
+}
+
+/** What the person can do about a newer version. */
+enum class Step(@param:StringRes val text: Int) {
+    Update(R.string.news_update), Allow(R.string.news_allow_again), Install(R.string.news_install), Again(R.string.try_again),
+    Website(R.string.news_website), Cancel(R.string.cancel), Later(R.string.news_later), Dismiss(R.string.dismiss),
+}
+
+/** What the card about a newer version says. [steps]: what can be done, the most useful one first. */
+class Tale(
+    val title: Words, val text: List<Words>, val steps: List<Step>,
+    /** How much of it is there, from 0 to 1. */
+    val part: Float? = null,
+    /** The text changes all the time, so a screen reader only gets the title. */
+    val restless: Boolean = false,
+    /** Something takes a while, and nobody knows how long. */
+    val works: Boolean = false,
+    val bad: Boolean = false,
+)
+
+/** The first start of a new version. */
+fun updated(version: String) = Tale(Words(R.string.news_done), listOf(Words(R.string.news_done_text, version)), listOf(Step.Dismiss))
+
+/** `null` if there is nothing to say on a card. [loaded]: so many bytes are here. */
+fun words(state: Update, offer: Newer?, loaded: Long, costs: Boolean): Tale? {
+    if (state is Update.Failed) return failed(state, offer)
+    if (offer == null) return null
+    val size = amount(offer.size)
+    val part = (loaded.toFloat() / offer.size).coerceIn(0f, 1f)
+    val loading = Words(R.string.news_loading)
+    val closes = Words(R.string.news_closes)
+    return when (state) {
+        Update.Unknown, Update.Newest, is Update.TooNew, is Update.Failed -> null
+        is Update.There, Update.Asks -> {
+            val refused = state == Update.There(refused = true)
+            val next = if (refused) Words(R.string.news_not_allowed) else if (costs) Words(R.string.news_costs, size) else null
+            Tale(
+                Words(R.string.news_there), listOfNotNull(Words(R.string.news_what, offer.version, size), next, closes),
+                listOf(if (refused) Step.Allow else Step.Update, Step.Later),
+            )
+        }
+        is Update.Loading ->
+            if (state.checking) Tale(loading, listOf(Words(R.string.news_checking)), listOf(Step.Cancel), 1f)
+            else Tale(loading, listOf(Words(R.string.post_much, amount(loaded), size)), listOf(Step.Cancel), part, restless = true)
+        is Update.Waits -> when (state.until) {
+            Until.Pc -> Tale(loading, listOf(Words(R.string.news_waits_pc)), listOf(Step.Cancel), part)
+            Until.Net -> Tale(loading, listOf(Words(R.string.news_waits_net)), listOf(Step.Cancel), part)
+            Until.Back -> Tale(loading, listOf(Words(R.string.post_much, amount(loaded), size)), listOf(Step.Cancel), part, restless = true)
+        }
+        Update.Ready -> Tale(Words(R.string.news_ready, offer.version), listOf(closes), listOf(Step.Install, Step.Later))
+        is Update.Installing -> Tale(
+            Words(R.string.news_ready, offer.version), listOf(Words(R.string.news_installing)),
+            if (state.again) listOf(Step.Install) else emptyList(), works = !state.again,
+        )
+    }
+}
+
+private fun failed(state: Update.Failed, offer: Newer?): Tale {
+    val again = listOf(Step.Again, Step.Dismiss)
+    val website = listOf(Step.Website, Step.Dismiss)
+    val (text, steps) = if (state.last) Words(R.string.news_given_up) to website else when (state.fault) {
+        Fault.NoInternet -> Words(R.string.no_internet) to again
+        Fault.NoRoom -> Words(R.string.news_no_room, amount(offer?.let(::needs) ?: 0)) to again
+        Fault.Gone -> Words(R.string.news_gone) to listOf(Step.Dismiss)
+        Fault.Wrong -> Words(R.string.news_wrong) to again
+        Fault.Android -> Words(R.string.news_android) to listOf(Step.Again, Step.Website, Step.Dismiss)
+        Fault.Blocked -> Words(R.string.news_blocked) to website
+        Fault.OtherCopy -> Words(R.string.news_other_copy) to website
+        Fault.Unfit -> Words(R.string.news_unfit) to listOf(Step.Dismiss)
+        Fault.Failed -> Words(R.string.failed) to again
+    }
+    return Tale(Words(R.string.news_failed), listOf(text), steps, bad = state.fault != Fault.Gone)
+}
+
+/** What is known about newer versions, in one line. [looks]: NodeDesk looks for them by itself. */
+fun words(state: Update, offer: Newer?, looking: Boolean, fault: Fault?, looks: Boolean) = when {
+    offer != null -> Words(R.string.news_row_there, offer.version)
+    looking -> Words(R.string.news_looking)
+    fault != null -> Words(if (fault == Fault.NoInternet) R.string.no_internet else R.string.failed)
+    state is Update.TooNew -> Words(R.string.news_unfit_android)
+    state == Update.Newest -> Words(R.string.news_newest)
+    else -> Words(if (looks) R.string.news_unknown else R.string.news_off)
+}
+
 /** What the helper of the PC is for, or what it is doing. */
 fun words(state: HelperState, pc: String) = Words(
     when (state) {

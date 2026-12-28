@@ -78,9 +78,10 @@ class NodeDesk : Application() {
         val google = Google(this)
         engine.start(this, noBackupFilesDir.path, deviceName(), machine(phone(), packageName), google, storage, BuildConfig.GOOGLE)
         val choices = Choices(getSharedPreferences("choices", MODE_PRIVATE), ViewConfiguration.getLongPressTimeout() / 1000f)
-        val installer = Installer(this, main) { model?.updates?.reply(it) }
+        val reply = { it: Reply -> model?.updates?.reply(it) ?: Unit }
+        val installer = Installer(this, main, reply)
         this.installer = installer
-        val updates = Updates(engine, choices, installer, PhoneClock(main))
+        val updates = Updates(engine, choices, installs(installer, reply), PhoneClock(main))
         val model = Model(engine, google, choices, ::glass, ::copy, savesFiles, updates) { checkSelfPermission(RECORD_AUDIO) == PERMISSION_GRANTED }
         engine.listen { json -> event(json)?.let { main.post { model.on(it) } } }
         this.model = model

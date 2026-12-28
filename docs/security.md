@@ -77,7 +77,11 @@ Some programs, such as the Task Manager, run with the rights of an administrator
 
 ## Updates
 
-NodeDesk on Windows looks for a newer version on GitHub every 30 minutes and installs it when nobody is using NodeDesk. It runs a setup file only if it was signed with the key of the project and is newer than itself. Whoever has that key can run programs on your PCs, so only the last step of publishing may use it. GitHub sees the internet address of your PC when it asks.
+NodeDesk on Windows looks for a newer version on GitHub every 30 minutes and installs it when nobody is using NodeDesk. NodeDesk on the phone looks when somebody opens it, and loads a new version only after a touch on **Update**. Both take only a file that was signed with the key of the project and is newer than themselves. The phone proves the version before it offers it. Android also checks that the new app comes from the same maker as the old one.
+
+Whoever has the key can run programs on your PCs, so only the last step of publishing may use it. On a phone that is not enough: the app needs a second key too. Somebody who can change the releases on GitHub but has no key can hide a new version, or offer one again that was taken back. GitHub sees the internet address of your device when it asks.
+
+For its updates NodeDesk may ask Android to install apps, once you have allowed it. It uses this only for itself. You can take it away in the settings of Android, and turn off looking under **Settings → New versions**.
 
 ## The AI helper
 

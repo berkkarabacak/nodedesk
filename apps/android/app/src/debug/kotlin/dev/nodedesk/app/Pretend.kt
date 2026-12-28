@@ -6,8 +6,10 @@ import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.util.Log
 import android.view.Surface
@@ -24,6 +26,14 @@ fun engine(context: Context): Engine? {
     return Pretend.also { it.begin(if (pretend.exists()) pretend.readText().trim() else "") }
 }
 
+/** With the pretended engine Android never gets a file, but it is asked for its permission. */
+fun installs(real: Installs, reply: (Reply) -> Unit): Installs = if (!Pretend.on) real else object : Installs by real {
+    override val copy = Copy(BuildConfig.VERSION_NAME, Build.VERSION.SDK_INT, "")
+    override fun room(bytes: Long, answer: (Boolean) -> Unit) = answer(Pretend.newer != "noRoom")
+    override fun begin(file: String, version: String) = Pretend.install(reply)
+    override fun clean() {}
+}
+
 /**
  * An account and PCs that are not there, for trying the pages without the
  * engine. A PC shows a window with a text field and a pointer that follow the
@@ -32,6 +42,8 @@ fun engine(context: Context): Engine? {
 object Pretend : Engine {
     private const val WIDTH = 2880
     private const val HEIGHT = 1800
+    private const val NEWER = "2.9.0"
+    private const val MANY_BYTES = 23_200_000L
     private const val DISPLAYS = """[{"id":1,"name":"Built-in screen","width":2880,"height":1800,"primary":true},""" +
         """{"id":2,"name":"Second screen","width":1920,"height":1080,"primary":false}]"""
 
@@ -49,6 +61,13 @@ object Pretend : Engine {
 
     /** How the next request for another name or for removing a device ends: ok, failed, noInternet or never. */
     var next = "ok"
+
+    /** What there is about newer versions, or how a loading or an installation ends. See README.md. */
+    @Volatile var newer = "none"
+
+    /** The app uses this engine and not the real one. */
+    var on = false
+        private set
 
     private var surface: Surface? = null
     private var connected = false
@@ -70,6 +89,7 @@ object Pretend : Engine {
 
     /** With a [scene] the account is there from the first moment, as after a restart. */
     fun begin(scene: String) {
+        on = true
         if (scene.isNotEmpty()) scene(scene)
         thread.post(::draw)
     }
@@ -247,6 +267,70 @@ object Pretend : Engine {
         thread.removeCallbacksAndMessages(this)
         if (connected) say("link", "state" to "ended", "why" to "closed")
         connected = false
+    }
+
+    override fun news(mine: String, sdk: Int, address: String?, key: String?) {
+        log("news $mine $sdk")
+        after(600) {
+            when (newer) {
+                "none" -> say("news", "state" to "none")
+                "tooNew" -> say("news", "state" to "tooNew", "version" to NEWER)
+                "offline" -> say("news", "state" to "failed", "why" to "noInternet", "loading" to false)
+                else -> say("news", "state" to "there", "version" to NEWER, "size" to MANY_BYTES)
+            }
+        }
+    }
+
+    /** How far the present loading is, in fiftieths. */
+    private var part = 0
+    private var fetching = 0
+
+    override fun fetchNews(folder: String) {
+        log("fetchNews")
+        thread.post { fetch(++fetching) }
+    }
+
+    /** Five seconds, or it stops on its way. */
+    private fun fetch(mine: Int) {
+        if (mine != fetching) return
+        fun fails(why: String) = say("news", "state" to "failed", "why" to why, "loading" to true)
+        fun now(state: String, vararg more: Pair<String, Any>) = say("news", "state" to state, "version" to NEWER, "bytes" to MANY_BYTES * part / 50, "size" to MANY_BYTES, *more)
+        if (part == 20 && newer == "break") return fails("noInternet")
+        if (part == 20 && newer == "gone") return fails("gone")
+        if (part < 50) {
+            now("moving")
+            if (part == 20 && newer == "half") return
+            part++
+            return after(100) { fetch(mine) }
+        }
+        now("checking")
+        after(1500) {
+            if (mine != fetching || newer == "checking") return@after
+            part = 0
+            if (newer == "wrong") fails("wrong") else now("ready", "file" to "pretended")
+        }
+    }
+
+    override fun stopNews(forget: Boolean) {
+        log("stopNews $forget")
+        thread.post {
+            fetching++
+            if (forget) part = 0
+        }
+    }
+
+    /** What Android answers, or nothing, as if it still worked. */
+    fun install(reply: (Reply) -> Unit) {
+        log("install")
+        val answer = when (newer) {
+            "no" -> Reply.No
+            "blocked" -> Reply.Failed(Fault.Blocked)
+            "otherCopy" -> Reply.Failed(Fault.OtherCopy)
+            "unfit" -> Reply.Failed(Fault.Unfit)
+            "android" -> Reply.Failed(Fault.Android)
+            else -> return
+        }
+        Handler(Looper.getMainLooper()).postDelayed({ reply(answer) }, 1500)
     }
 
     override fun microphone(on: Boolean) {
@@ -558,6 +642,7 @@ class Orders : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         intent.getStringExtra("scene")?.let(Pretend::play)
         intent.getStringExtra("next")?.let { Pretend.next = it }
+        intent.getStringExtra("newer")?.let { Pretend.newer = it }
         intent.getStringExtra("person")?.let { File(context.filesDir, "person").writeText(it) }
         intent.getStringExtra("event")?.let(Pretend::raw)
         intent.getStringExtra("ms")?.let { Pretend.ms = it.toInt() }

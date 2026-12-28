@@ -36,10 +36,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -103,9 +105,10 @@ private fun Body(
     end?.invoke(this)
 }
 
-/** A row that only says something. */
-fun Rows.said(title: String, text: String? = null, front: (@Composable () -> Unit)? = null) = row { shape ->
-    Surface(Modifier.fillMaxWidth(), shape, roles.surfaceContainer) { Body(title, text, front = front) }
+/** A row that only says something. [live]: a screen reader says it again when it changes. */
+fun Rows.said(title: String, text: String? = null, live: Boolean = false, front: (@Composable () -> Unit)? = null) = row { shape ->
+    val spoken = if (live) Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite } else Modifier
+    Surface(Modifier.fillMaxWidth().then(spoken), shape, roles.surfaceContainer) { Body(title, text, front = front) }
 }
 
 /** A row that opens or does something. [bad]: something is gone afterwards. */

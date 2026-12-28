@@ -45,21 +45,26 @@ fun SignInPage(model: Model, account: Event.Account) {
     val beside = room.width == Width.Expanded || room.low && room.width != Width.Compact
     Sheet("", corner = { SettingsButton(model) }, width = if (beside) 960.dp else 480.dp, large = false) { bottom ->
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-            val whole = Modifier.verticalScroll(rememberScrollState()).heightIn(min = maxHeight).padding(24.dp, 0.dp, 24.dp, 16.dp + bottom)
-            if (beside) Row(whole, Arrangement.spacedBy(40.dp), Alignment.CenterVertically) {
-                Greeting(Modifier.weight(1f))
-                Column(Modifier.weight(1f), Arrangement.spacedBy(20.dp)) {
-                    OnThePc()
-                    Entrance(model, account)
+            val around = Modifier.fillMaxWidth().padding(24.dp, 0.dp, 24.dp, 16.dp + bottom)
+            val whole = Modifier.heightIn(min = maxHeight).then(around)
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                if (beside) Row(whole, Arrangement.spacedBy(40.dp), Alignment.CenterVertically) {
+                    Greeting(Modifier.weight(1f))
+                    Column(Modifier.weight(1f), Arrangement.spacedBy(20.dp)) {
+                        OnThePc()
+                        Entrance(model, account)
+                    }
+                } else Column(whole, Arrangement.SpaceBetween) {
+                    Greeting(Modifier.fillMaxWidth())
+                    Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(24.dp)) {
+                        // With large letters the button must not be somewhere below the page.
+                        if (room.large) Entrance(model, account)
+                        OnThePc()
+                        if (!room.large) Entrance(model, account)
+                    }
                 }
-            } else Column(whole.fillMaxWidth(), Arrangement.SpaceBetween) {
-                Greeting(Modifier.fillMaxWidth())
-                Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(24.dp)) {
-                    // With large letters the button must not be somewhere below the page.
-                    if (room.large) Entrance(model, account)
-                    OnThePc()
-                    if (!room.large) Entrance(model, account)
-                }
+                // It comes a moment after the page, so it is where it moves nothing. The dot of the settings says it too.
+                if (model.updates.card) NewsCard(model.updates, around)
             }
         }
     }

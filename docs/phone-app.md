@@ -63,7 +63,8 @@ One page, opened from the list of PCs, from the page for signing in and from the
 | Look | Colours of the phone's wallpaper. *Later:* light pages |
 | Connection | *Later:* how long it stays in the background (today 10 minutes), saving data on mobile networks |
 | Safety | *Later:* fingerprint or PIN of the phone before a connection |
-| About | Account, signing out, version. *Later:* updates, saving a report |
+| New versions | Whether NodeDesk looks for them, looking now, loading and installing one |
+| About | Account, signing out, version. *Later:* saving a report |
 
 ## The microphone and Skydive
 
@@ -99,7 +100,7 @@ The owner's idea is right: Skydive runs on the laptop, and the phone needs nothi
 | The gestures are explained as a list, once for each mode (2.0.0-preview.9) | At the first connection people try four things on the real picture: click, menu, scroll, zoom. They can skip it. **Touch** has its own |
 | On an upright phone the PC fills a bit more than a quarter of the screen, and its text is hard to read | Built: **Fill the screen**, in the toolbar and as a choice for the start. Not built: a hint to turn the phone, once |
 | The keyboard takes two taps every time | Built: it opens by itself when somebody taps a text field on the PC, and one touch opens or closes it |
-| The PC updates itself. The phone does not, and does not mention new versions. If the two no longer fit, the text does not say which one is old | The phone looks for new versions too and offers them. Android asks before it installs one, and refuses a file with another signature |
+| The PC updated itself. The phone did not, and did not mention new versions. If the two no longer fitted, the text did not say which one was old | Built, in 2.0.0-preview.13: the phone offers new versions below the list of PCs and in the settings, see [ADR 0005](adr/0005-phone-updates.md). If a connection ends because of an old version, the page says which of the two it is |
 | Photos can only be sent from inside a connection | Since 2.0.0-preview.12: **Send files** beside every PC in the list. They go to its Downloads folder without opening the PC, and wait if it is not there. What is not there yet ends with the app. Not built: NodeDesk in Android's **Share** menu, folders, and files from a PC to the phone without its screen |
 | Whoever holds the unlocked phone can use the PC | Fingerprint or PIN, for those who turn it on |
 | If something fails, nobody can see why | **Save a report**, without names, addresses or anything typed |

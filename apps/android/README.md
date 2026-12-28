@@ -69,6 +69,7 @@ send event '{"e":"message","message":{"t":"helper","state":"off"}}'             
 send event '{"e":"message","message":{"t":"files","offer":1,"files":[{"name":"report.pdf","size":2100000}]}}'
 send event '{"e":"link","state":"reconnecting"}'                             # the connection is lost. connected brings it back
 send event '{"e":"message","message":{"t":"microphone","on":false}}'          # the microphone does not work. The app tries once more
+send newer ok           # what there is about newer versions, or how loading one ends, see below
 send person ben@example.com                                                  # who signs in with -Pgoogle next time
 ```
 
@@ -84,6 +85,18 @@ send person ben@example.com                                                  # w
 | `files` | Files on their way to PCs, files that wait, and a list of those that were sent |
 | `offline`, `fresh` | This phone has no internet connection. With `fresh` Google cannot be reached, but one PC answers |
 
+The app looks for a newer version one second after the start, and when somebody pulls the list down or taps **Look now**. With `newer` the pretended engine answers to that:
+
+| `newer` | What happens |
+| --- | --- |
+| `none`, `tooNew`, `offline` | There is nothing newer, or nothing for this Android, or no internet |
+| `ok` | There is version 2.9.0. It is loaded in five seconds, and then Android never answers |
+| `half`, `checking` | Loading stops on its way, and the page stays as it is |
+| `break`, `gone`, `wrong`, `noRoom` | The internet goes away, the version is taken back, the file is damaged, or the phone is full |
+| `no`, `blocked`, `otherCopy`, `unfit`, `android` | What Android answers when it gets the file. With `no` the person did not want to |
+
+Whether NodeDesk may install anything is asked for real, on Android's own page.
+
 The pretended PC has a window with a page of text and a line for searching at the bottom. A tap on one of them answers with `field`, so the phone's keyboard opens. A simulated phone usually says that it has a real keyboard, and then it stays closed.
 
 Every phone has another keyboard, so debug builds bring one that writes what it is told: letters, `=Hello` for putting a corrected word in place of the last one, and names of Android's keys, with `+` to press and `-` to let go. Shift counts for the next letter.
@@ -93,7 +106,9 @@ adb shell "ime enable dev.nodedesk.app/.PretendKeyboard && ime set dev.nodedesk.
 send type "h i +SHIFT_LEFT -SHIFT_LEFT a l +SHIFT_LEFT DPAD_LEFT -SHIFT_LEFT"   # after the keyboard was opened in the app
 ```
 
-`bash try.sh` uses the debug app on a simulated phone in this way from the list to a connection and back, in 24 steps, and fails if something is missing or if the app crashed. It takes about seven minutes, removes everything that NodeDesk keeps on that phone, and refuses a real one. The last page, a picture and the log are in `app/build/reports/phone` then.
+`bash try.sh` uses the debug app on a simulated phone in this way from the list to a connection and back, in 26 steps, and fails if something is missing or if the app crashed. It takes about ten minutes, removes everything that NodeDesk keeps on that phone, and refuses a real one. The last page, a picture and the log are in `app/build/reports/phone` then.
+
+`bash try-update.sh` builds three copies with the numbers 9.9.8 to 9.9.10 and lets the first one update itself twice on a simulated phone, from a list on your computer. On the way it takes the internet away, takes a version back and hands out a damaged file. The copies know the key of this trial only (`-Pnews`, `-PnewsKey`, `-Pnewer`), and a build with the permanent key refuses all three.
 
 ## Where to find what
 
@@ -103,6 +118,7 @@ send type "h i +SHIFT_LEFT -SHIFT_LEFT a l +SHIFT_LEFT DPAD_LEFT -SHIFT_LEFT"   
 | `Core`, `Wire` | The other half: its methods, its events and the messages to the PC |
 | `Files` | Opens files that the person chose, and puts others into Downloads |
 | `Post` | Files that go to a PC without its screen: the bars about those on their way, and the list of those that were sent |
+| `Updates`, `Installer`, `NewsPage` | Newer versions of this app: the rules, the part that needs Android, and the card and the page about them |
 | `SignIn`, `Google` | Signing in. `Google` exists twice, `src/google` is the real one |
 | `Model` | What the pages show and what a person can do there |
 | `Pages`, `SignInPage`, `DevicesPage`, `SettingsPage`, `AboutPage` | The pages |
@@ -119,4 +135,4 @@ send type "h i +SHIFT_LEFT -SHIFT_LEFT a l +SHIFT_LEFT DPAD_LEFT -SHIFT_LEFT"   
 | `Fields` | When the keyboard opens by itself |
 | `Writer`, `Typing`, `Keys` | From the phone's keyboard, or a real one, to keys and text on the PC |
 
-Gestures, zoom, typing, the rules of the microphone, the place of the buttons, signing in and messages do not need Android and have tests in `app/src/test`. `GesturesPropertyTest` makes up movements of fingers and checks rules that always hold. If one is broken, it prints the shortest movement that breaks it and the number to repeat it with: `NODEDESK_SEED=5 NODEDESK_ROUNDS=100000 ./gradlew testDebugUnitTest --rerun` tries others. All sentences are in `strings.xml`. A test compares them with the two tables in [one app on each device](../../docs/one-app.md), so change both.
+Gestures, zoom, typing, the rules of the microphone, the place of the buttons, signing in and messages do not need Android and have tests in `app/src/test`. `GesturesPropertyTest` makes up movements of fingers and checks rules that always hold. If one is broken, it prints the shortest movement that breaks it and the number to repeat it with: `NODEDESK_SEED=5 NODEDESK_ROUNDS=100000 ./gradlew testDebugUnitTest --rerun` tries others. All sentences are in `strings.xml`. A test compares them with the tables in [one app on each device](../../docs/one-app.md), so change both.

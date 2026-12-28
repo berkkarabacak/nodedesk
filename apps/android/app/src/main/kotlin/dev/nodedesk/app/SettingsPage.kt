@@ -73,6 +73,7 @@ import kotlinx.coroutines.delay
 
 /** The pages behind the first one. */
 private sealed interface Behind {
+    data object News : Behind
     data object About : Behind
     data object Toolbar : Behind
     data object Extras : Behind
@@ -112,6 +113,7 @@ fun SettingsPage(
     Box(modifier.fillMaxSize()) {
         when (val now = part) {
             null -> Main(model, account, speak, scroll, more, { more = !more }, back) { part = it }
+            Behind.News -> NewsPage(model.updates, choices.news, back)
             Behind.About -> AboutPage(back)
             Behind.Toolbar -> ToolbarPage(choices, back) { part = it }
             Behind.Extras -> ExtrasPage(choices, back)
@@ -156,12 +158,15 @@ private fun Main(
             Group {
                 link(text(R.string.set_more), text(R.string.set_more_text), if (more) R.drawable.ic_up else R.drawable.ic_down, onClick = open)
             }
+            val updates = model.updates
+            val news = words(updates.state, updates.offer, updates.looking, updates.fault, model.choices.news).text()
             val turns = turns(LocalConfiguration.current.smallestScreenWidthDp)
             if (more) for ((title, rows) in others(model.choices, model, text, turns)) Group(text(title), rows)
             Group {
                 if (account.state == AccountState.In) said(account.email ?: text(R.string.account), text(R.string.account_name, account.name)) {
                     Image(painterResource(R.drawable.google), null, Modifier.size(24.dp))
                 }
+                if (updates.copy != null) link(text(R.string.news), news) { turn(Behind.News) }
                 link(text(R.string.about), symbol = R.drawable.ic_about) { turn(Behind.About) }
                 link(text(R.string.set_back), text(R.string.set_back_text), R.drawable.ic_undo) { question = R.string.set_back }
                 if (account.state == AccountState.In)
@@ -308,8 +313,8 @@ fun Texts.does(deed: Deed?) = when (deed) {
 }
 
 @Composable
-fun Hint(@StringRes text: Int) =
-    Text(stringResource(text), Modifier.padding(horizontal = 16.dp), roles.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+fun Hint(@StringRes text: Int, vararg with: Any) =
+    Text(stringResource(text, *with), Modifier.padding(horizontal = 16.dp), roles.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
 
 @Composable
 private fun PickPage(choices: Choices, part: Behind.Pick, back: () -> Unit, turn: (Behind) -> Unit) {

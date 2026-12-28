@@ -385,14 +385,22 @@ private fun Cover(model: Model, remote: Remote) {
         delay(LONG)
         long = again
     }
+    val updates = model.updates
+    val old = remote.why == Why.OldVersion
+    val newer = old && updates.offer != null
     // The buttons move when the reason changes, and the second tap of two would hit the wrong one.
-    var still by remember(remote, remote.why, again, long) { mutableStateOf(false) }
-    LaunchedEffect(remote, remote.why, again, long) {
+    var still by remember(remote, remote.why, again, long, newer) { mutableStateOf(false) }
+    LaunchedEffect(remote, remote.why, again, long, newer) {
         delay(500)
         still = true
     }
     // Without a network it is tried all the same, but the person should know why nothing happens.
-    val sentence = stringResource(if (model.online || ended) sentence(remote) else R.string.no_internet, remote.name)
+    val words = when {
+        !model.online && !ended -> R.string.no_internet
+        ended && old -> older(updates.offer, updates.state, updates.looking, updates.fault)
+        else -> sentence(remote)
+    }
+    val sentence = stringResource(words, remote.name)
     val said = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
     val leave = { if (still) model.leave() }
     Box(
@@ -423,7 +431,8 @@ private fun Cover(model: Model, remote: Remote) {
                 }
                 if (symbol == null) Wheel(48.dp, 4.dp) else Tile(symbol, tint = roles.onSurfaceVariant, size = 56.dp)
                 Text(sentence, said.padding(vertical = 20.dp), textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyLarge)
-                if (long || remote.why != null && remote.why != Why.OldVersion)
+                if (newer) MainButton(R.string.news_update, Modifier.fillMaxWidth()) { if (still) model.updateNow() }
+                else if (long || remote.why != null && !old)
                     MainButton(R.string.try_again, Modifier.fillMaxWidth()) { if (still) model.connect(remote.id) }
                 TextButton(leave, Modifier.padding(top = 4.dp).widthIn(min = 240.dp).heightIn(min = 48.dp)) {
                     Text(stringResource(if (ended) R.string.to_computers else R.string.leave))

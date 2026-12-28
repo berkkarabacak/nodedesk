@@ -490,7 +490,7 @@ extern "system" fn Java_dev_nodedesk_app_Core_news<'l>(
     key: JString<'l>,
 ) {
     with_app(env, |app, env| {
-        let mut text = |it: &JString<'l>| if it.is_null() { Ok(None) } else { it.try_to_string(env).map(Some) };
+        let text = |it: &JString<'l>| if it.is_null() { Ok(None) } else { it.try_to_string(env).map(Some) };
         let (address, key) = (text(&address)?, text(&key)?);
         app.news(&mine.try_to_string(env)?, sdk.max(0) as u32, address, key);
         Ok(())

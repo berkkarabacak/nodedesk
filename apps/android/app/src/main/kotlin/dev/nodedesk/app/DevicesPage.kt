@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -134,6 +135,14 @@ fun DevicesPage(model: Model, account: Event.Account, choose: (String) -> Unit) 
     val refresh = stringResource(R.string.refresh)
     val spoken = Modifier.semantics { customActions = listOf(CustomAccessibilityAction(refresh) { model.refresh(); true }) }
 
+    val list = rememberLazyListState()
+    val above = listOf(!internet, pcs.isEmpty(), pcs.size >= MANY, large != null, finding && others.isEmpty()).count { it } + others.size
+    LaunchedEffect(model.toNews) {
+        if (!model.toNews) return@LaunchedEffect
+        if (model.updates.card) list.animateScrollToItem(above)
+        model.toNews = false
+    }
+
     val pull = rememberPullToRefreshState()
     PullToRefreshBox(model.refreshing, model::refresh, state = pull, indicator = {
         PullToRefreshDefaults.Indicator(
@@ -147,7 +156,7 @@ fun DevicesPage(model: Model, account: Event.Account, choose: (String) -> Unit) 
             val bottom = if (bars) 0.dp else edgeBelow
             BoxWithConstraints(if (typing) Modifier.weight(1f).imePadding() else Modifier.weight(1f)) {
                 val room = maxHeight - 32.dp - bottom
-                LazyColumn(Modifier, contentPadding = PaddingValues(edge, 8.dp, edge, 24.dp + bottom), verticalArrangement = Arrangement.spacedBy(GAP)) {
+                LazyColumn(Modifier, list, contentPadding = PaddingValues(edge, 8.dp, edge, 24.dp + bottom), verticalArrangement = Arrangement.spacedBy(GAP)) {
                     if (!internet) item("offline") { NoInternet(Modifier.padding(bottom = 12.dp).animateItem()) }
                     if (pcs.isEmpty()) item("none") {
                         NoPc(account.email, Modifier.heightIn(min = if (phones.isEmpty() && past.isEmpty()) room else 0.dp).animateItem().then(spoken))
@@ -160,6 +169,8 @@ fun DevicesPage(model: Model, account: Event.Account, choose: (String) -> Unit) 
                     if (finding && others.isEmpty()) item("nobody") {
                         Text(stringResource(R.string.find_none), Modifier.padding(16.dp).animateItem(), roles.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
                     }
+                    // It comes a moment after the list, so it is never above a PC.
+                    if (model.updates.card) item("news") { NewsCard(model.updates, Modifier.padding(top = 12.dp).animateItem()) }
                     if (past.isNotEmpty()) item("sent") { SentTitle(model, Modifier.padding(top = 24.dp).animateItem()) }
                     val some = if (all) past else past.take(FEW_SENT)
                     itemsIndexed(some, { _, it -> "sent ${it.id}" }) { place, it -> SentRow(model, it, now, below(corner(place, some.size)), Modifier.animateItem()) }

@@ -199,6 +199,7 @@ class Model(
     fun refresh() {
         refreshing = true
         engine.refresh()
+        updates.sooner()
     }
 
     /** Every PC has answered, or it takes too long to go on showing that. */
@@ -296,6 +297,16 @@ class Model(
         engine.disconnect()
         updates.busy(false)
         open(Page.Home)
+    }
+
+    /** The list of the PCs has to show the card about the new version. */
+    var toNews by mutableStateOf(false)
+
+    /** An old version has ended the connection, and the person wants the newer one of this app now. */
+    fun updateNow() {
+        leave()
+        updates.update()
+        toNews = true
     }
 
     fun send(input: Input) = engine.send(input.json())
@@ -692,7 +703,7 @@ class Model(
                 // Nothing of the PC is on the screen any more, only the reason.
                 updates.busy(event.state != LinkState.Ended)
                 if (event.why == Why.Closed) leave()
-                if (event.why == Why.OldVersion) updates.tooOld()
+                if (event.why == Why.OldVersion) updates.sooner()
             }
             is Event.Stats -> remote.measured(event.ms)
             is Event.Displays -> {

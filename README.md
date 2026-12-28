@@ -29,7 +29,7 @@ Do step 1 on every PC you want to reach. All your devices find each other by the
 
 Both files are on the [release page](https://github.com/berkkarabacak/nodedesk/releases). This is a preview and not signed yet, so Windows and Android ask whether you trust it. Compare the checksum on the release page. NodeDesk needs Windows 10 (64-bit, version 2004) or later on the PC and Android 9 or later on the phone.
 
-On the PC, NodeDesk installs new versions by itself while nobody uses it. On the phone, open the new file and install it over the old app.
+On the PC, NodeDesk installs new versions by itself while nobody uses it. On the phone, NodeDesk says when there is a new version: tap **Update**. Versions before 2.0.0-preview.13 cannot do that yet, so open the new file there once and install it over the old app.
 
 ## On the phone
 

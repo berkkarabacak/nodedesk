@@ -17,29 +17,29 @@ private val SEED = System.getenv("NODEDESK_SEED")?.toInt() ?: 28
 private val ROUNDS = System.getenv("NODEDESK_ROUNDS")?.toInt() ?: 5_000
 
 /** Something that happens. Places are in dp on a phone of 1000 by 2000, times in milliseconds. */
-private sealed interface Step
+private sealed interface HandStep
 
-private data class Down(val finger: Int, val x: Double, val y: Double) : Step
-private data class Slide(val finger: Int, val x: Double, val y: Double, val time: Int) : Step
+private data class Down(val finger: Int, val x: Double, val y: Double) : HandStep
+private data class Slide(val finger: Int, val x: Double, val y: Double, val time: Int) : HandStep
 
 /** All fingers that are down move in the same way. */
-private data class Together(val dx: Double, val dy: Double, val time: Int) : Step
-private data class Up(val finger: Int) : Step
-private data class Wait(val time: Int) : Step
+private data class Together(val dx: Double, val dy: Double, val time: Int) : HandStep
+private data class Up(val finger: Int) : HandStep
+private data class Wait(val time: Int) : HandStep
 
 /** Android takes the gesture away. */
-private data object Cut : Step
+private data object Cut : HandStep
 
 /** The phone is turned while fingers are on it. */
-private data object Turn : Step
+private data object Turn : HandStep
 
 /** The keyboard of the phone covers so much, or nothing any more. */
-private data class Keyboard(val height: Double) : Step
+private data class Keyboard(val height: Double) : HandStep
 
 private val OWN = Mine(1, "Notes", setOf(Vk.CTRL, Vk.ALT), 'K'.code)
 
 /** A hand, and how the person wants everything. */
-private data class Hand(val touchpad: Boolean, val script: List<Step>, val feel: Feel = Feel(), val actions: Map<Gesture, Deed> = FIRST) {
+private data class Hand(val touchpad: Boolean, val script: List<HandStep>, val feel: Feel = Feel(), val actions: Map<Gesture, Deed> = FIRST) {
     /** Can be put into a test as it is. */
     override fun toString(): String {
         val (pointer, faster, scroll, reversed, hold, slip) = feel
@@ -124,7 +124,7 @@ private class Play(hand: Hand, every: Int = 16, private val dp: Float = 1f, priv
     private fun phone() = if (turned) Box(0f, 0f, 2000 * dp, 1000 * dp) else Box(0f, 0f, 1000 * dp, 2000 * dp)
     private fun at(x: Double, y: Double) = Point((x * dp).toFloat(), (y * dp).toFloat())
 
-    private fun take(step: Step) {
+    private fun take(step: HandStep) {
         when (step) {
             is Down -> if (step.finger !in fingers) {
                 if (fingers.isEmpty()) {
@@ -309,7 +309,7 @@ private fun shortened(hand: Hand, breaks: (Hand) -> String?): Hand {
     val rule = breaks(hand)?.substringBefore(' ')
     if (rule == "M") return hand
     var best = hand
-    fun better(script: List<Step>) = best.copy(script = script).let { if (breaks(it)?.substringBefore(' ') == rule) { best = it; true } else false }
+    fun better(script: List<HandStep>) = best.copy(script = script).let { if (breaks(it)?.substringBefore(' ') == rule) { best = it; true } else false }
     var size = best.script.size
     while (size > 0) {
         var from = 0
@@ -342,7 +342,7 @@ class GesturesPropertyTest {
     /** Most hands are on the picture. */
     private fun Random.place() = within(20.0, 980.0) to if (nextInt(4) > 0) within(TOP, BOTTOM) else within(20.0, 1980.0)
 
-    private fun Random.finger(): List<Step> {
+    private fun Random.finger(): List<HandStep> {
         val (x, y) = place()
         fun near(far: Double, time: Int) = near(x, y, far).let { (x, y) -> Slide(0, x, y, time) }
         return when (nextInt(5)) {
@@ -354,7 +354,7 @@ class GesturesPropertyTest {
         }
     }
 
-    private fun Random.fingers(count: Int): List<Step> = buildList {
+    private fun Random.fingers(count: Int): List<HandStep> = buildList {
         val (x, y) = place()
         for (finger in 0 until count) {
             add(Down(finger, exact(x + finger * 90), exact(y + within(-40.0, 40.0))))
@@ -376,7 +376,7 @@ class GesturesPropertyTest {
     }
 
     /** Fingers that come, go and move without any sense. */
-    private fun Random.nonsense(): List<Step> = List(nextInt(1, 12)) {
+    private fun Random.nonsense(): List<HandStep> = List(nextInt(1, 12)) {
         val finger = nextInt(4)
         val (x, y) = place()
         when (nextInt(9)) {
@@ -389,7 +389,7 @@ class GesturesPropertyTest {
         }
     }
 
-    private fun Random.script(): List<Step> = List(nextInt(1, 6)) {
+    private fun Random.script(): List<HandStep> = List(nextInt(1, 6)) {
         val hand = when (nextInt(5)) {
             0, 1 -> finger()
             2 -> fingers(2)
@@ -565,7 +565,7 @@ class GesturesPropertyTest {
             assertEquals("$touchpad $script", means.map { "$it" }, Play(Hand(touchpad, script)).buttons)
             holds(Hand(touchpad, script))
         }
-        fun did(touchpad: Boolean, vararg script: Step) = Play(Hand(touchpad, script.toList())).run { did.last() to buttons }
+        fun did(touchpad: Boolean, vararg script: HandStep) = Play(Hand(touchpad, script.toList())).run { did.last() to buttons }
         val (one, two) = Down(0, 450.0, 1000.0) to Down(1, 550.0, 1000.0)
         for (touchpad in listOf(false, true)) {
             assertEquals("$touchpad", Did.Scroll to emptyList<Any>(), did(touchpad, one, two, Together(0.0, 100.0, 200)))

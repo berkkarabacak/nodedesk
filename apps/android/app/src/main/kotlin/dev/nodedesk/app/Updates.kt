@@ -1,14 +1,18 @@
 package dev.nodedesk.app
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
 /** This copy of NodeDesk, as far as it matters for a newer one. [address] and [key] are `null` in every published copy. */
 class Copy(val version: String, val sdk: Int, val folder: String, val address: String? = null, val key: String? = null)
 
-/** A version that is newer than this one. [size] is in bytes, and 0 if nobody knows it. */
+/** A version that is newer than this one. [size] is in bytes. */
 data class Newer(val version: String, val size: Long)
+
+/** The list says nearly always how large the file is. */
+private fun newer(event: Event.News) = Newer(event.version, if (event.size > 0) event.size else USUAL)
 
 /** Why there is no newer version yet. */
 enum class Fault {
@@ -151,6 +155,9 @@ private const val SPARE = 50L shl 20
 /** For a file whose size nobody has said. */
 private const val USUAL = 30L shl 20
 
+/** So much space the phone needs for a moment. */
+fun needs(offer: Newer) = offer.size * TIMES + SPARE
+
 /**
  * Newer versions of this app: when it looks, loads and installs. Nothing is loaded before the person has touched
  * something for it, and nothing happens while a PC is on the screen. Everything happens on the main thread.
@@ -204,7 +211,13 @@ class Updates(
 
     /** The person has touched it although the network costs. */
     private var paid = false
-    private var loaded = 0L
+
+    /** So many bytes of the newer version are on this phone. */
+    var loaded by mutableLongStateOf(0)
+        private set
+
+    /** The person has read why Android's page opens. */
+    private var told by mutableStateOf(false)
 
     /** The engine loads, or tries to. */
     private var loading = false
@@ -243,8 +256,15 @@ class Updates(
     /** There is something new, so the settings have a dot. */
     val dot get() = offer != null && (choices.news || begun)
 
+    /** The sentence that comes before Android's page has to be read now. */
+    val explains get() = state == Update.Asks && !told
+
     /** The list of the PCs has a card about it. */
-    val card get() = fresh || offer != null && (begun || choices.news && !quiet()) || state is Update.Failed
+    val card get() = fresh || state is Update.Failed || offer != null && when {
+        state == Update.Ready -> !quiet()
+        begun -> true
+        else -> choices.news && !quiet()
+    }
 
     private fun quiet(): Boolean {
         val (version, until) = choices.newsQuiet?.split(' ')?.takeIf { it.size == 2 } ?: return false
@@ -255,13 +275,12 @@ class Updates(
 
     /** The card goes for some days. In the settings everything stays. */
     fun later() {
-        if (fresh) fresh = false
-        else if (state is Update.Failed) forget()
-        else offer?.let { choices.newsQuiet = "${it.version} ${clock.today + QUIET}" }
-    }
-
-    private fun forget() {
-        state = if (offer == null) Update.Unknown else Update.There()
+        if (fresh) {
+            fresh = false
+            return
+        }
+        offer?.let { choices.newsQuiet = "${it.version} ${clock.today + QUIET}" }
+        if (state is Update.Failed) state = if (offer == null) Update.Unknown else Update.There()
     }
 
     // Looking
@@ -285,8 +304,8 @@ class Updates(
         engine.news(copy.version, copy.sdk, copy.address, copy.key)
     }
 
-    /** A connection has ended because one of the two sides is too old. */
-    fun tooOld() {
+    /** There is a reason to look before it is time: an old version has ended a connection, or somebody pulls the list down. */
+    fun sooner() {
         if (choices.news) look()
     }
 
@@ -322,7 +341,7 @@ class Updates(
                 looked(true)
                 val same = event.version == offer?.version
                 if (!same) loaded = 0
-                offer = Newer(event.version, event.size)
+                offer = newer(event)
                 // What the person has already done counts. A loading finds an even newer version by itself.
                 val keep = when (val state = state) {
                     Update.Asks, is Update.Waits -> true
@@ -347,7 +366,12 @@ class Updates(
     fun update() {
         if (copy == null || offer == null || busy) return
         when (val state = state) {
-            is Update.Loading, is Update.Waits, Update.Asks -> return
+            is Update.Loading, is Update.Waits -> return
+            Update.Asks -> {
+                // Nobody came back from Android's page.
+                told = false
+                return
+            }
             is Update.Installing -> {
                 // Never a second one: the phone may be busy with it, and that would end it.
                 if (state.again) {
@@ -362,12 +386,15 @@ class Updates(
         stayed = true
         paid = costs
         tries = 0
+        told = false
+        choices.newsQuiet = null
         if (installs.allowed()) load() else state = Update.Asks
     }
 
     /** The person has read the sentence before Android's page. */
     fun toldWhy(yes: Boolean) {
         if (state != Update.Asks) return
+        told = yes
         if (yes) page = AndroidPage.Permission else state = Update.There()
     }
 
@@ -390,11 +417,11 @@ class Updates(
     private fun load() {
         // It may have become impossible while the person was on another page.
         if (wait()) return
-        val size = offer?.size?.takeIf { it > 0 } ?: USUAL
+        val offer = offer ?: return
         // As long as nothing comes, the sentence about the internet stays.
         if (state != Update.Waits(Until.Net)) state = Update.Loading(loaded)
         val mine = ++turn
-        installs.room((size * TIMES + SPARE - loaded).coerceAtLeast(0)) { enough ->
+        installs.room((needs(offer) - loaded).coerceAtLeast(0)) { enough ->
             if (mine != turn) return@room
             if (!enough) return@room fails(Fault.NoRoom)
             // The answer to a look that was on its way never comes after this.
@@ -439,7 +466,7 @@ class Updates(
             // Meanwhile there is an even newer one.
             Tidings.There -> {
                 if (event.version != offer?.version) loaded = 0
-                offer = Newer(event.version, event.size)
+                offer = newer(event)
             }
             Tidings.TooNew -> {
                 loading = false

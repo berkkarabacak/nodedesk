@@ -256,7 +256,8 @@ fun Wheel(size: Dp, stroke: Dp = 3.dp) {
 /** Asks before something happens. While it is `busy`, the answer of the person is on its way. */
 @Composable
 fun Question(
-    title: String, @StringRes yes: Int, close: () -> Unit, act: () -> Unit, bad: Boolean = false, busy: Boolean = false, content: @Composable () -> Unit,
+    title: String, @StringRes yes: Int, close: () -> Unit, act: () -> Unit, bad: Boolean = false, busy: Boolean = false,
+    @StringRes no: Int = R.string.cancel, content: @Composable () -> Unit,
 ) {
     // The second tap of two must not answer what nobody has read yet.
     var new by remember { mutableStateOf(true) }
@@ -272,7 +273,7 @@ fun Question(
                 if (busy) Wheel(20.dp, 2.dp) else Text(stringResource(yes))
             }
         },
-        dismissButton = { TextButton({ if (!new) close() }, Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.cancel)) } },
+        dismissButton = { TextButton({ if (!new) close() }, Modifier.heightIn(min = 48.dp)) { Text(stringResource(no)) } },
         title = { Text(title, style = MaterialTheme.typography.headlineSmall) },
         text = { Column(Modifier.verticalScroll(rememberScrollState())) { content() } },
     )

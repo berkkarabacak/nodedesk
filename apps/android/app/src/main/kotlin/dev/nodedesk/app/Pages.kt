@@ -2,6 +2,7 @@ package dev.nodedesk.app
 
 import android.content.Context
 import android.content.Intent
+import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -16,7 +17,9 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,6 +38,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import kotlinx.coroutines.delay
 
 @Composable
@@ -68,6 +72,7 @@ private fun Page(model: Model?, choose: (String?) -> Unit, listen: () -> Unit, s
             Page.Remote -> model.remote?.let { key(it) { Look(vibration = model.choices.vibration) { RemotePage(model, it, { choose(it.id.takeIf { _ -> it.door }) }, listen, speak) } } }
         }
     }
+    NewsQuestion(model.updates)
     // The person is asked to keep NodeDesk open, so the phone must not close it by going to sleep.
     val view = LocalView.current
     val gives = model.post.jobs.any { it.step != Phase.Waiting }
@@ -95,8 +100,19 @@ fun DoubleTaps(shown: Any?, opening: Boolean = false) {
     if (new) Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures {} })
 }
 
+/** A dot says that there is something new in the settings. */
 @Composable
-fun SettingsButton(model: Model) = SymbolButton(R.drawable.ic_settings, stringResource(R.string.settings)) { model.open(Page.Settings) }
+fun SettingsButton(model: Model) = Box {
+    val new = model.updates.dot
+    SymbolButton(R.drawable.ic_settings, stringResource(if (new) R.string.news_dot else R.string.settings)) { model.open(Page.Settings) }
+    if (new) Box(Modifier.align(Alignment.TopEnd).padding(10.dp).size(8.dp).background(roles.primary, CircleShape))
+}
+
+/** Opens a page of the website. A phone without a browser cannot do that, so it gets the address. */
+fun visit(context: Context, page: String) {
+    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, page.toUri())) }
+        .onFailure { Toast.makeText(context, context.getString(R.string.about_no_browser, page), Toast.LENGTH_LONG).show() }
+}
 
 /** Opens the page of Android for sending something, so that the address gets to the PC somehow. */
 fun sendLink(context: Context) {

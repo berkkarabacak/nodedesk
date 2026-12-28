@@ -16,6 +16,9 @@ val google = providers.gradleProperty("google").orNull
 val news = providers.gradleProperty("news").orNull
 val newsKey = providers.gradleProperty("newsKey").orNull
 
+/** The number of a version that does not exist, such as 9.9.9, for trying an update. */
+val newer = providers.gradleProperty("newer").orNull
+
 fun text(value: String?) = value?.let { "\"$it\"" } ?: "null"
 
 android {
@@ -29,6 +32,7 @@ android {
         targetSdk = 36
         versionCode = 20012
         versionName = "2.0.0-preview.12"
+        newer?.let { versionName = it; versionCode = it.split('.').fold(0) { all, part -> all * 100 + part.toInt() } }
         // Those the engine is built for. An older phone must not get an app without it.
         ndk.abiFilters += Engine.TARGETS.keys
         buildConfigField("String", "GOOGLE", text(google))
@@ -41,7 +45,7 @@ android {
     sourceSets["main"].jniLibs.directories.clear()
     // The key of the published versions, see README.md.
     val key = providers.environmentVariable("NODEDESK_KEY").orNull
-    check(key == null || listOfNotNull(google, news, newsKey).isEmpty()) { "A published version must not know a pretended Google or another list of new versions." }
+    check(key == null || listOfNotNull(google, news, newsKey, newer).isEmpty()) { "A published version must not know a pretended Google, another list of new versions or a number of its own." }
     signingConfigs.create("published") {
         storeFile = key?.let(::file)
         storePassword = providers.environmentVariable("NODEDESK_KEY_PASSWORD").orNull

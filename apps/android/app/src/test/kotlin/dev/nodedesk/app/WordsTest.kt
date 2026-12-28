@@ -78,6 +78,63 @@ class WordsTest {
         assertEquals(contract.toSortedMap().entries.joinToString("\n"), app.toSortedMap().entries.joinToString("\n"))
     }
 
+    @Test
+    fun everySentenceAboutNewVersionsIsTheOneOfTheContract() {
+        val offer = Newer("{version}", 23_000_000)
+        fun String.gaps() = replace("23 MB", "{size}").replace("5 MB", "{bytes}")
+        fun card(tale: Tale) = "${says(tale.title)}. ${says(tale.text)}${tale.steps.joinToString("") { " [${says(it.text)}]" }}".gaps()
+        fun card(state: Update, costs: Boolean = false) = card(words(state, offer, 5_000_000, costs)!!)
+        fun line(state: Update = Update.Unknown, offer: Newer? = null, looking: Boolean = false, fault: Fault? = null, looks: Boolean = true) =
+            says(words(state, offer, looking, fault, looks))
+        fun older(state: Update, offer: Newer? = null, looking: Boolean = false, fault: Fault? = null) = says(dev.nodedesk.app.older(offer, state, looking, fault))
+        val app = buildMap {
+            put("news: there", card(Update.There()))
+            put("news: there, the network costs", card(Update.There(), costs = true))
+            put("news: there, not allowed yet", card(Update.There(refused = true), costs = true))
+            put("news: before Android asks", "${says(R.string.news_allow_title)}. ${says(R.string.news_allow_text)} [${says(R.string.news_allow)}] [${says(R.string.microphone_no)}]")
+            put("news: loading", card(Update.Loading(5_000_000)))
+            put("news: checking", card(Update.Loading(5_000_000, checking = true)))
+            for (until in listOf(Until.Pc, Until.Net)) put("news: waits, ${until.wire}", card(Update.Waits(until)))
+            put("news: ready", card(Update.Ready))
+            put("news: installing", card(Update.Installing()))
+            put("news: installing, no answer", card(Update.Installing(again = true)))
+            put("news: done", card(updated("{version}")))
+            for (fault in Fault.entries) put("news: ${fault.wire}", card(Update.Failed(fault)).replace(amount(needs(offer)), "{size}"))
+            put("news: failed three times", card(Update.Failed(Fault.Android, last = true)))
+            put("news: settings", says(R.string.news))
+            put("news: settings, there", line(Update.Unknown, offer, looking = true, fault = Fault.Failed))
+            put("news: settings, looking", line(Update.Newest, looking = true, fault = Fault.Failed))
+            put("news: settings, newest", line(Update.Newest))
+            put("news: settings, newer Android", line(Update.TooNew("3")))
+            put("news: settings, not looked", line())
+            put("news: settings, turned off", line(looks = false))
+            put("news: settings, noInternet", line(Update.Newest, fault = Fault.NoInternet))
+            put("news: settings, failed", line(Update.Newest, fault = Fault.Wrong))
+            put("news: settings, a PC is open", says(R.string.news_busy))
+            put("news: settings, switch", "${says(R.string.news_looks)}. ${says(R.string.news_looks_text)}")
+            put("news: settings, button", says(R.string.news_look))
+            put("news: the dot, for a screen reader", says(R.string.news_dot))
+            put("ended: oldVersion, there is a newer one for this phone", "${older(Update.There(), offer)} [${says(R.string.news_update)}]")
+            put("ended: oldVersion, this phone has the newest one", older(Update.Newest))
+        }
+        val contract = table("### New versions of the phone app").associate { (at, says) -> at to says }
+        assertEquals(contract.toSortedMap().entries.joinToString("\n"), app.toSortedMap().entries.joinToString("\n"))
+        // As long as nobody knows which of the two is older, it says so.
+        val unsure = says(words(Why.OldVersion))
+        assertEquals(listOf(unsure, unsure, unsure), listOf(older(Update.Unknown), older(Update.Newest, looking = true), older(Update.Newest, fault = Fault.NoInternet)))
+        assertEquals(unsure, older(Update.TooNew("3")))
+    }
+
+    @Test
+    fun aCardOnlySaysWhatIsThere() {
+        for (state in listOf(Update.Unknown, Update.Newest, Update.TooNew("3"), Update.There(), Update.Ready)) assertNull("$state", words(state, null, 0, false))
+        for (state in listOf(Update.Unknown, Update.Newest)) assertNull("$state", words(state, Newer("3", 5), 0, false))
+        assertEquals("a file that grew is not more than whole", 1f, words(Update.Loading(9), Newer("3", 5), 9, false)!!.part)
+        assertTrue("a screen reader does not say every number", words(Update.Loading(1), Newer("3", 5), 1, false)!!.restless)
+        // Whatever is taken off the card in the settings, the first button is never one that ends something.
+        for (fault in Fault.entries) assertTrue("$fault", Step.Cancel !in words(Update.Failed(fault), Newer("3", 5), 0, false)!!.steps)
+    }
+
     /** Those of the table about files that only a PC says, because only a PC receives files, has folders and is dropped on. */
     private fun onlyOnAPc(at: String) = listOf("choose", "held", "dropped", "card of a phone", "on the card", "received", "list, received", "list, empty", "nothing to open", "some missing", "quit", "update by hand")
         .any { at.startsWith("post: $it") } || ", message of Windows" in at
