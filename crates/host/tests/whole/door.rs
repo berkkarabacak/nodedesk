@@ -204,19 +204,22 @@ async fn a_device_that_is_removed_while_it_comes_in_never_stays() {
     let taker = Taker::on(&pc);
     let mut waiting = tokio::task::JoinSet::new();
     let mut let_in = 0;
+    // So many milliseconds the device knocks before it is removed, or after that. Whoever was first begins a little
+    // later the next time. So both are first again and again, on a slow PC as on a fast one.
+    let mut ahead = 0_i64;
     for (n, phone) in phones.iter().enumerate() {
         let id = phone.link.id();
         assert!(pc.account.knows(&id));
-        // Sometimes one is first and sometimes the other.
-        let (early, late) = (Duration::from_millis(n as u64 % 10), Duration::from_millis(n as u64 / 10));
+        let [knocks, goes] = [-ahead, ahead].map(|wait| Duration::from_millis(wait.max(0) as u64));
         let (files, removed) = tokio::join!(
-            async { sleep(early).await; knock(&phone.link, &pc).await },
-            async { sleep(late).await; pc.account.remove(&id).await },
+            async { sleep(knocks).await; knock(&phone.link, &pc).await },
+            async { sleep(goes).await; pc.account.remove(&id).await },
         );
         removed.unwrap();
         let gone = Instant::now();
         sleep(Duration::from_millis(50)).await;
         let there = taker.came.lock().unwrap().iter().find(|session| session.id() == id).cloned();
+        ahead += if there.is_some() { -1 } else { 1 };
         if let Some(there) = there {
             let_in += 1;
             timeout(Duration::from_secs(1), there.ended()).await.expect("it is still connected");
