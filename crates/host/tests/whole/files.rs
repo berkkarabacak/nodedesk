@@ -43,6 +43,10 @@ impl Place for Shelf {
         self.busy.lock().unwrap().push((on, Tick::now()));
     }
 
+    fn alone(&self) -> bool {
+        self.host.status().connected.is_none()
+    }
+
     fn changed(&self) {}
 
     fn over(&self, past: &Past) {
@@ -552,7 +556,7 @@ fn throw_away(pc: &Pc) {
                             // As often as the real one says it.
                             if bytes > told && Instant::now() >= due {
                                 (told, due) = (bytes, Instant::now() + Duration::from_millis(10));
-                                out.send(&frame(&Post::Got { batch: batch.clone(), bytes, held: 0, next: 0 })).await.ok();
+                                out.send(&frame(&Post::Got { batch: batch.clone(), bytes, held: 0, next: 0, alone: false })).await.ok();
                             }
                             let wait = if bytes > told { due - Instant::now().min(due) } else { SOON };
                             match timeout(wait, stream.raw(&mut piece)).await {

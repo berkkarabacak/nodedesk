@@ -89,6 +89,10 @@ impl Place for Shelf {
         self.host.busy(on);
     }
 
+    fn alone(&self) -> bool {
+        !self.app.state::<Remote>().in_use()
+    }
+
     fn changed(&self) {
         self.news.notify_one();
     }

@@ -87,6 +87,7 @@
   {"to": "files", "since": "2.0.0-preview.12", "json": {"t": "take", "batch": "0123456789abcdef0123456789abcdef", "next": 0}},
   {"to": "files", "since": "2.0.0-preview.12", "json": {"t": "take", "batch": "0123456789abcdef0123456789abcdef", "next": 17, "part": {"bytes": 8388608, "check": "03ae066c707c588592d9e27aa2444ca98423e0999024f1ceaa11a153790b37de"}}},
   {"to": "files", "since": "2.0.0-preview.12", "json": {"t": "got", "batch": "0123456789abcdef0123456789abcdef", "bytes": 350, "held": 4, "next": 4}},
+  {"to": "files", "since": "2.0.0-preview.13", "json": {"t": "got", "batch": "0123456789abcdef0123456789abcdef", "bytes": 350, "held": 4, "next": 4, "alone": true}},
   {"to": "files", "since": "2.0.0-preview.12", "json": {"t": "failed", "batch": "0123456789abcdef0123456789abcdef", "n": 5, "why": "long"}},
   {"to": "files", "since": "2.0.0-preview.12", "json": {"t": "over", "batch": "0123456789abcdef0123456789abcdef", "done": 2}},
   {"to": "files", "since": "2.0.0-preview.12", "json": {"t": "over", "batch": "0123456789abcdef0123456789abcdef", "done": 1, "failed": [{"n": 2, "why": "gone"}]}},

@@ -76,15 +76,16 @@ impl Body {
     /// Whether it can go on behind the first `from` bytes, because the taker has the same ones. Otherwise it begins
     /// anew. Reads these bytes again only if this `Body` has not read them before.
     ///
-    /// Has to be called after each break, also if the taker has nothing. Then `from` is 0.
-    pub fn go_on(&mut self, from: u64, check: &str) -> bool {
+    /// Has to be called after each break, also if the taker has nothing. Then `from` is 0. Reading hundreds of GB again
+    /// takes minutes, so it ends early when `stop` says so, and the next call goes on there.
+    pub fn go_on(&mut self, from: u64, check: &str, stop: impl Fn() -> bool) -> bool {
         self.lost = self.look_again().err();
         let same = self.lost.is_none()
             && self.same
             && from > 0
             && from.is_multiple_of(BLOCK)
             && from <= self.size
-            && self.learn(from).is_ok_and(|blocks| of(&blocks) == check && self.jump(from, blocks));
+            && self.learn(from, stop).is_ok_and(|blocks| of(&blocks) == check && self.jump(from, blocks));
         if !same && self.lost.is_none() && !self.jump(0, vec![]) {
             self.lost = Some(Why::Failed);
         }
@@ -119,24 +120,13 @@ impl Body {
     }
 
     /// The values of the blocks up to `end`, from memory as far as they are there.
-    fn learn(&mut self, end: u64) -> Result<Vec<Value>, Why> {
+    fn learn(&mut self, end: u64, stop: impl Fn() -> bool) -> Result<Vec<Value>, Why> {
         let blocks = (end / BLOCK) as usize;
         if self.known.len() < blocks {
             let mut check = Check::after(std::mem::take(&mut self.known));
-            let begin = check.blocks().len() as u64 * BLOCK;
-            let mut file = &*self.file;
-            file.seek(SeekFrom::Start(begin))?;
-            let (mut left, mut piece) = (end - begin, vec![0; MAX_PIECE]);
-            while left > 0 {
-                let most = left.min(MAX_PIECE as u64) as usize;
-                let read = file.read(piece.get_mut(..most).unwrap_or_default())?;
-                if read == 0 {
-                    return Err(Why::Changed);
-                }
-                check.add(piece.get(..read).unwrap_or_default());
-                left -= read as u64;
-            }
+            let read = read_again(&self.file, end, &mut check, stop);
             self.known = check.blocks().to_vec();
+            read?;
         }
         Ok(self.known.get(..blocks).ok_or(Why::Failed)?.to_vec())
     }
@@ -188,6 +178,26 @@ impl Body {
         }
         Ok(End { check: self.check.end() })
     }
+}
+
+/// Adds everything behind the blocks of `check` up to `end` to it.
+fn read_again(mut file: &File, end: u64, check: &mut Check, stop: impl Fn() -> bool) -> Result<(), Why> {
+    let begin = check.blocks().len() as u64 * BLOCK;
+    file.seek(SeekFrom::Start(begin))?;
+    let (mut left, mut piece) = (end.saturating_sub(begin), vec![0; MAX_PIECE]);
+    while left > 0 {
+        if stop() {
+            return Err(Why::Cancelled);
+        }
+        let most = left.min(MAX_PIECE as u64) as usize;
+        let read = file.read(piece.get_mut(..most).unwrap_or_default())?;
+        if read == 0 {
+            return Err(Why::Changed);
+        }
+        check.add(piece.get(..read).unwrap_or_default());
+        left -= read as u64;
+    }
+    Ok(())
 }
 
 /// Only a real file. Opening something else can wait for ever.

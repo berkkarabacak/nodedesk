@@ -60,6 +60,9 @@ impl Place for Shelf {
     fn busy(&self, on: bool) {
         self.busy.lock().unwrap().push(on);
     }
+    fn alone(&self) -> bool {
+        true
+    }
     fn changed(&self) {}
     fn over(&self, past: &Past) {
         self.over.lock().unwrap().push(past.clone());
@@ -866,7 +869,7 @@ async fn a_taker_that_breaks_a_rule_ends_the_batch() {
         let mut _stream = None;
         if let Some((bytes, next)) = got {
             _stream = Some(timeout(SOON, bare.session.next_stream()).await.unwrap().unwrap());
-            bare.say(&Post::Got { batch: id.clone(), bytes, held: 0, next }).await;
+            bare.say(&Post::Got { batch: id.clone(), bytes, held: 0, next, alone: false }).await;
         }
         assert_eq!(bare.answer().await, Post::Stop { batch: id.clone(), why: Why::Failed }, "{got:?}");
         let past = a.over(&id).await;
@@ -890,7 +893,7 @@ async fn a_taker_that_breaks_a_rule_ends_the_batch() {
     let (mut all, mut buffer) = (vec![], vec![0; 64 << 10]);
     while let Some(count) = timeout(SOON, stream.raw(&mut buffer)).await.unwrap().unwrap() {
         all.extend_from_slice(&buffer[..count]);
-        bare.say(&Post::Got { batch: id.clone(), bytes: all.len() as u64, held: 0, next: 1 }).await;
+        bare.say(&Post::Got { batch: id.clone(), bytes: all.len() as u64, held: 0, next: 1, alone: false }).await;
     }
     assert!(all.len() < 12 * MIB, "{}", all.len());
     let (mut records, mut rest) = (vec![], &all[..]);

@@ -123,6 +123,9 @@ pub trait Place: Send + Sync + 'static {
     fn hide(&self, folder: &Path);
     /// Files are on their way, so this device must not fall asleep. `false` comes 60 seconds after the last byte.
     fn busy(&self, on: bool);
+    /// Nobody looks at the screen of another device here, and nobody at the one of this device, so files may take the
+    /// whole network. Asked often while files move.
+    fn alone(&self) -> bool;
     /// Something is different in [`Files::now`]. Comes often while files move.
     fn changed(&self);
     /// A batch is over, for the message of Windows.

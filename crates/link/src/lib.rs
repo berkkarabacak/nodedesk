@@ -18,6 +18,7 @@ pub use session::{Arrival, ConnectError, Gone, Knock, PostError, Reader, Session
 use iroh::address_lookup::memory::MemoryLookup;
 use iroh::endpoint::{presets, QuicTransportConfig, VarInt};
 use iroh::{Endpoint, EndpointId, SecretKey};
+use nodedesk_wire::window::MOST_ALONE;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{watch, Mutex};
@@ -33,6 +34,9 @@ const SILENCE: Duration = Duration::from_secs(12);
 /// How often a quiet connection shows that it is alive. While the person is
 /// looking, the two sides also say something every second.
 const SIGN_OF_LIFE: Duration = Duration::from_secs(3);
+/// So many bytes of a connection may be on their way, or wait here because nobody has read them yet. Pictures and sound
+/// need room beside a file.
+const AT_ONCE: u32 = MOST_ALONE + (4 << 20);
 
 /// Where devices are looked up.
 #[derive(Debug, Clone)]
@@ -146,7 +150,12 @@ async fn bind(key: &SecretKey, net: &Net) -> Result<Endpoint, String> {
         .default_path_keep_alive_interval(SIGN_OF_LIFE)
         .max_concurrent_bidi_streams(VarInt::from_u32(1))
         // Pictures, sound and a file, and another one of each that is just ending.
-        .max_concurrent_uni_streams(VarInt::from_u32(6));
+        .max_concurrent_uni_streams(VarInt::from_u32(6))
+        // The library would stop a file at 1.25 MB on its way, which is 60 MB/s at best. A stranger who connects can
+        // make this PC keep no more than `AT_ONCE`, whatever they send.
+        .stream_receive_window(VarInt::from_u32(MOST_ALONE))
+        .receive_window(VarInt::from_u32(AT_ONCE))
+        .send_window(AT_ONCE.into());
     #[cfg(any(test, feature = "pretend"))]
     let transport = match net {
         Net::Slow(_, line) => transport.congestion_controller_factory(Arc::new(line.clone())),

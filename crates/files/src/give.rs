@@ -171,7 +171,7 @@ async fn send(
         tokio::select! {
             () = cancel.wanted() => break cancelled(line, batch).await,
             said = line.hear() => match said {
-                Ok(Post::Got { batch: which, bytes, held, next }) if which == batch => {
+                Ok(Post::Got { batch: which, bytes, held, next, alone }) if which == batch => {
                     if bytes > position || next > mark.next.saturating_add(1).min(items) {
                         break broken(line, batch).await;
                     }
@@ -179,6 +179,7 @@ async fn send(
                         continue;
                     }
                     (got, heard) = (bytes, Instant::now());
+                    window.alone(alone && inner.place.alone());
                     window.answered(bytes, Duration::from_millis(held.into()), start.elapsed());
                     let mut here = None;
                     while let Some((_, mark)) = flying.pop_front_if(|(end, _)| *end <= bytes) {
@@ -383,12 +384,12 @@ impl Source {
                 self.flush().map_err(|Stopped| Why::Cancelled)?;
                 (self.checking)(true);
             }
-            if body.go_on(part.bytes, &part.check) {
+            if body.go_on(part.bytes, &part.check, || self.shared.stop.load(Relaxed)) {
                 from = part.bytes;
             }
             (self.checking)(false);
         } else if !is_new {
-            body.go_on(0, "");
+            body.go_on(0, "", || false);
         }
         let head = Head { size: body.size(), time: body.time(), from, why: None, ..item.head.clone() };
         Ok((body, head))

@@ -79,6 +79,10 @@ pub enum Post {
         #[serde(default)]
         held: u32,
         next: u32,
+        /// Nobody looks at a screen there, so the files need not give way to pictures, see
+        /// [`Window::alone`](crate::window::Window::alone).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        alone: bool,
     },
     /// Taker: this item does not work here. The others go on.
     Failed { batch: String, n: u32, why: Why },

@@ -9,6 +9,7 @@ use nodedesk_files::read::Body;
 use nodedesk_files::walk::{walk, Counts, Plan};
 use nodedesk_files::{Past, Place, Thing};
 use nodedesk_wire::post::{Head, Miss, Offer, Why, BLOCK, MAX_ITEMS, MAX_MISSES, MAX_PART, MAX_PARTS, MAX_PIECE};
+use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::path::{Component, Path, PathBuf};
@@ -44,6 +45,9 @@ impl Place for Pretended {
         assert!(folder.starts_with(&self.downloads));
     }
     fn busy(&self, _: bool) {}
+    fn alone(&self) -> bool {
+        false
+    }
     fn changed(&self) {}
     fn over(&self, _: &Past) {}
 }
@@ -1004,20 +1008,38 @@ fn a_file_is_read_on_from_a_block_only_if_it_is_the_same() {
     let mut body = Body::open(&item).unwrap();
     assert!(rest(&mut body).unwrap() == data);
     // Of what it knows.
-    assert!(body.go_on(BLOCK, &part));
+    assert!(body.go_on(BLOCK, &part, || false));
     assert!(rest(&mut body).unwrap() == data[BLOCK as usize..]);
-    assert!(!body.go_on(BLOCK, &check(b"other")));
+    assert!(!body.go_on(BLOCK, &check(b"other"), || false));
     assert!(rest(&mut body).unwrap() == data);
-    assert!(!body.go_on(0, ""));
+    assert!(!body.go_on(0, "", || false));
     assert!(rest(&mut body).unwrap() == data);
     assert_eq!(body.close().unwrap().check, check(&data));
     // After a restart.
     let mut body = Body::open(&item).unwrap();
     for wrong in [BLOCK - 1, 5 * BLOCK, u64::MAX] {
-        assert!(!body.go_on(wrong, &part));
+        assert!(!body.go_on(wrong, &part, || false));
     }
-    assert!(body.go_on(BLOCK, &part));
+    assert!(body.go_on(BLOCK, &part, || false));
     assert!(rest(&mut body).unwrap() == data[BLOCK as usize..]);
+    assert_eq!(body.close().unwrap().check, check(&data));
+
+    // After a restart somebody cancels, or the connection breaks, while the first two blocks are read again.
+    let mut body = Body::open(&item).unwrap();
+    let both = check(&data[..2 * BLOCK as usize]);
+    let read = Cell::new(0);
+    let pieces = |most: u64| {
+        read.set(0);
+        let read = &read;
+        move || read.replace(read.get() + 1) >= most
+    };
+    let block = BLOCK / MAX_PIECE as u64;
+    assert!(!body.go_on(2 * BLOCK, &both, pieces(block + 3)));
+    assert_eq!(read.get(), block + 4, "it stops at once");
+    // The first one is not read once more.
+    assert!(body.go_on(2 * BLOCK, &both, pieces(block)));
+    assert_eq!(read.get(), block);
+    assert!(rest(&mut body).unwrap() == data[2 * BLOCK as usize..]);
     assert_eq!(body.close().unwrap().check, check(&data));
 
     // Another file took its place during the break.
@@ -1026,12 +1048,12 @@ fn a_file_is_read_on_from_a_block_only_if_it_is_the_same() {
     let new = vec![9; BLOCK as usize + 5];
     fs::write(pc.folder.join("new"), &new).unwrap();
     fs::rename(pc.folder.join("new"), &path).unwrap();
-    assert!(!body.go_on(BLOCK, &part));
+    assert!(!body.go_on(BLOCK, &part, || false));
     assert_eq!(body.size(), new.len() as u64);
     assert!(rest(&mut body).unwrap() == new);
     assert_eq!(body.close().unwrap().check, check(&new));
     // It was changed since the plan was made, so nobody knows whether the beginning is the same.
-    assert!(!Body::open(&item).unwrap().go_on(BLOCK, &check(&new[..BLOCK as usize])));
+    assert!(!Body::open(&item).unwrap().go_on(BLOCK, &check(&new[..BLOCK as usize]), || false));
     fs::remove_file(&path).unwrap();
     assert_eq!(Body::open(&item).err(), Some(Why::Gone));
 }

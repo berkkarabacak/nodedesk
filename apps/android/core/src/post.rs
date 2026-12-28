@@ -2,13 +2,14 @@
 //! work, and this is what it needs of a phone: a way to the pages, and somebody who says that a PC is there again.
 
 use crate::app::hold;
-use crate::events::{is_account, is_link};
+use crate::events::{is_account, is_end, is_link};
 use nodedesk_files::{Files, Past, Place};
 use nodedesk_viewer::Stage;
 use nodedesk_wire::files::Target;
 use nodedesk_wire::{Picture, SoundFormat, SoundPacket};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, OnceLock};
 
 pub struct Desk {
@@ -19,11 +20,13 @@ pub struct Desk {
     told: Mutex<String>,
     /// The PCs that could be reached when the list was new last time.
     there: Mutex<Vec<String>>,
+    /// A PC is on the screen, or is about to be.
+    looks: AtomicBool,
 }
 
 impl Desk {
     pub fn new(stage: Arc<dyn Stage>) -> Self {
-        Self { stage, files: OnceLock::new(), told: Mutex::default(), there: Mutex::default() }
+        Self { stage, files: OnceLock::new(), told: Mutex::default(), there: Mutex::default(), looks: AtomicBool::new(false) }
     }
 
     pub fn open(&self, files: Files) {
@@ -71,6 +74,9 @@ impl Place for Desk {
     fn hide(&self, _: &Path) {}
     /// The pages keep the phone awake while somebody sees them. Without a page Android stops the app when it likes.
     fn busy(&self, _: bool) {}
+    fn alone(&self) -> bool {
+        !self.looks.load(Relaxed)
+    }
     fn changed(&self) {
         self.tell();
     }
@@ -81,6 +87,9 @@ impl Place for Desk {
 impl Stage for Desk {
     fn event(&self, json: String) {
         let account = is_account(&json).then(|| json.clone());
+        if is_link(&json) {
+            self.looks.store(!is_end(&json), Relaxed);
+        }
         // The PC on the screen is there, so what waits for it need not wait any longer.
         if is_link(&json) && json.contains(r#""state":"connected""#) {
             if let Some(files) = self.files.get() {

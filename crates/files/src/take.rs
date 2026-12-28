@@ -243,7 +243,7 @@ async fn receive(
                 }
             },
             () = sleep_until(due), if untold => {
-                if tell(line, batch, newest).await.is_err() {
+                if tell(inner, line, batch, newest).await.is_err() {
                     break Exit::Lost;
                 }
                 told = newest.map_or(told, |(bytes, ..)| bytes);
@@ -257,7 +257,7 @@ async fn receive(
         // What is complete is complete, however it ended here.
         Exit::Over(_) => {
             if newest.is_some_and(|(bytes, ..)| bytes > told) {
-                tell(line, batch, newest).await.ok();
+                tell(inner, line, batch, newest).await.ok();
             }
             done
         }
@@ -266,11 +266,11 @@ async fn receive(
     }
 }
 
-async fn tell(line: &mut Line, batch: &str, newest: Option<(u64, Instant, u32)>) -> Result<(), Gone> {
+async fn tell(inner: &Inner, line: &mut Line, batch: &str, newest: Option<(u64, Instant, u32)>) -> Result<(), Gone> {
     let Some((bytes, came, next)) = newest else { return Ok(()) };
     // The time that it waited for the disk here says nothing about the network.
     let held = u32::try_from(came.elapsed().as_millis()).unwrap_or(u32::MAX);
-    line.say(&Post::Got { batch: batch.into(), bytes, held, next }).await
+    line.say(&Post::Got { batch: batch.into(), bytes, held, next, alone: inner.place.alone() }).await
 }
 
 /// The stream broke off while the connection may still be there. Then the reason is on its way.
