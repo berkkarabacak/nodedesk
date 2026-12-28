@@ -19,6 +19,7 @@ For example a backup of hundreds of GB from one laptop to another.
 - **Pause and Go on.** Stop a large batch whenever you need the network, and let it go on later where it was. It also stays paused when you restart the PC.
 - **No slow detour by itself.** If your devices find no direct way to each other, more than 10 GB wait for one. **Send anyway** sends them at once.
 - **A break costs almost nothing**, as before: after a lost connection or a restart, files go on where they stopped.
+- In a trial between two copies of NodeDesk on one laptop, 11 GB were there after 68 seconds and read again 8 seconds later. Between two laptops, the Wi-Fi or the cable sets the speed.
 
 Both devices need this version for the second reading. Pause and the direct way need it only on the device that sends. On the phone, keep NodeDesk open until the files are sent.
 

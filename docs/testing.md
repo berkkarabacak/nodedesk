@@ -78,6 +78,27 @@ Write each result into the table below with the date, version, devices, network 
 
 ## Results
 
+### 28 December 2026, version 2.0.0-preview.16
+
+New are very large files: read again at the end, pause, and no slow detour without a question.
+
+**11 GB in 303 files** (one of 8.6 GB, one of 2.7 GB, 300 pictures, an empty one) went between two copies of the real Windows app on one laptop with Windows 11, both out of sight in a window station of their own, with real connections and a real disk.
+
+| | |
+| --- | --- |
+| Speed, app as it is published | 190 to 200 MB a second, all of it in 68 seconds |
+| Reading everything again at the end | 8 seconds |
+| **Pause** at 3 GB | Nothing moved any more, and a small file to the same PC went by |
+| **Go on** | It went on at the same byte |
+| **Pause**, both apps ended and started again | Still paused at 4 GB. **Go on** went on at the same byte |
+| Afterwards | Every file is the same as the original, compared by another program as well |
+
+- 10,000 small files took 44 seconds. Without reading them again it would have been 34.
+- **On a simulated phone** with Android 16, **Pause**, **Go on** and **Send anyway** reached the engine, and all 26 steps of `try.sh` worked.
+- **Found in the trial itself:** a simulated phone that has run for hours is short of memory, freezes for up to 25 seconds and loses touches. Start it anew then.
+
+Not tried: two real devices, Wi-Fi, a cable, a network that breaks off, and a connection without a direct way outside of the automatic tests.
+
 ### 28 December 2026, version 2.0.0-preview.15
 
 The real Windows app, out of sight in a window station of its own, was the PC. Three pretended devices of the same account connected to it one after the other (`look.exe … --name <name> --blind`, which want no pictures, so nobody's screen was read).
