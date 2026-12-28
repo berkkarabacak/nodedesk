@@ -442,6 +442,8 @@ async fn a_film_goes_on_after_the_app_was_closed_on_either_side() {
         app.has(&id, part).await;
         tokio::join!(app.pc.host.stop(), app.files.stop());
         app.pc.link.close().await;
+        // Whoever gets files has nothing to say before they end.
+        later("it says that they ended", || (app.says("Files: ") > 0).then_some(())).await;
         tells_nothing(&world, &[app]);
         *app = world.app(name, &app.key).await;
     }
