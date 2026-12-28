@@ -435,6 +435,23 @@ extern "system" fn Java_dev_nodedesk_app_Core_giveAgain<'l>(env: EnvUnowned<'l>,
     });
 }
 
+/// `on` is a truth value, see `look`.
+#[no_mangle]
+extern "system" fn Java_dev_nodedesk_app_Core_pauseGiving<'l>(env: EnvUnowned<'l>, _: JObject<'l>, id: JString<'l>, on: u8) {
+    with_app(env, |app, env| {
+        app.pause_giving(id.try_to_string(env)?, on != 0);
+        Ok(())
+    });
+}
+
+#[no_mangle]
+extern "system" fn Java_dev_nodedesk_app_Core_giveAnyway<'l>(env: EnvUnowned<'l>, _: JObject<'l>, id: JString<'l>) {
+    with_app(env, |app, env| {
+        app.give_anyway(id.try_to_string(env)?);
+        Ok(())
+    });
+}
+
 #[no_mangle]
 extern "system" fn Java_dev_nodedesk_app_Core_clearFiles<'l>(env: EnvUnowned<'l>, _: JObject<'l>) {
     with_app(env, |app, _| {

@@ -13,6 +13,8 @@ mod session;
 #[cfg(any(test, feature = "pretend"))]
 pub mod slow;
 
+#[cfg(feature = "pretend")]
+pub use session::DETOUR;
 pub use session::{Arrival, ConnectError, Gone, Knock, PostError, Reader, Session, Way, Writer};
 
 use iroh::address_lookup::memory::MemoryLookup;

@@ -233,6 +233,16 @@ impl App {
         self.when_all(move |_, _, files| files.again(&id));
     }
 
+    /// `on`: it waits until the person wants it to go on.
+    pub fn pause_giving(&self, id: String, on: bool) {
+        self.when_all(move |_, _, files| files.pause(&id, on));
+    }
+
+    /// Also without a direct way, however much it is.
+    pub fn give_anyway(&self, id: String) {
+        self.when_all(move |_, _, files| files.anyway(&id));
+    }
+
     /// Empties the list of what was sent.
     pub fn clear_files(&self) {
         self.when_all(|_, _, files| files.clear());
@@ -517,6 +527,8 @@ mod tests {
         // Nobody has this one, and nothing begins.
         app.give_files("nobody".into(), vec![open(&folder, "c.txt", b"lost")]);
         app.give_again("0".repeat(32));
+        app.pause_giving("0".repeat(32), true);
+        app.give_anyway("0".repeat(32));
         app.sign_out();
         until(&events, |account| account["state"] == "out");
         for folder in [folder, home] {

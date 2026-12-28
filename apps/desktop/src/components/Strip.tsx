@@ -1,4 +1,4 @@
-import { ArrowDownLeft, ArrowUpRight, CircleAlert, CircleCheck, FolderOpen, X, type LucideIcon } from 'lucide-react'
+import { ArrowDownLeft, ArrowUpRight, CircleAlert, CircleCheck, FolderOpen, Pause, X, type LucideIcon } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { files, type PostJob, type PostPast } from '../lib/remote'
 import { finished, more, toward, underway, what, type Notice } from '../lib/words'
@@ -111,14 +111,19 @@ export function Strips({ jobs, ends, folder, held, over = false, few = FEW, atte
 type LineProps = { over: boolean; attempt: Attempt; tabIndex?: number }
 
 function Going({ job, behind, over, attempt, tabIndex }: LineProps & { job: PostJob; behind?: PostJob }) {
-  const { id, out, bytes, size, state } = job
+  const { id, out, bytes, size, state, why } = job
   const name = `${what(job)} ${toward(job)}`
   // What only waits and has not begun has no line, because nothing of it moves.
-  const part = size > 0 && (state === 'moving' || bytes > 0) ? Math.min(bytes / size, 1) : undefined
+  const part = size > 0 && (state === 'moving' || state === 'reading' || bytes > 0) ? Math.min(bytes / size, 1) : undefined
   return (
     <Strip
       sign={out ? 'up' : 'down'} over={over} words={underway(job, behind)} part={part} name={name} tabIndex={tabIndex}
-      end={<Button aria-label={`Cancel ${name}`} onClick={() => attempt(() => files.cancel(id))}>Cancel</Button>}
+      end={<>
+        {out && state === 'moving' && <Icon icon={Pause} label="Pause" aria-label={`Pause ${name}`} className="[&_svg]:fill-current" onClick={() => attempt(() => files.pause(id, true))} />}
+        {why === 'paused' && <Button look="main" aria-label={`Go on: ${name}`} onClick={() => attempt(() => files.pause(id, false))}>Go on</Button>}
+        {why === 'far' && <Button aria-label={`Send anyway: ${name}`} onClick={() => attempt(() => files.anyway(id))}>Send anyway</Button>}
+        <Button aria-label={`Cancel ${name}`} onClick={() => attempt(() => files.cancel(id))}>Cancel</Button>
+      </>}
     />
   )
 }
@@ -161,7 +166,7 @@ function Reader({ jobs, ends, folder }: Pick<StripsProps, 'jobs' | 'ends' | 'fol
     <div role="status" aria-atomic="false" className="sr-only">
       {jobs.map(job => {
         const [title, text] = underway(job)
-        const said = job.state === 'moving' ? `${what(job)} ${toward(job)}` : job.state === 'waiting' ? (job.why ? `${title}. ${text}` : title) : text
+        const said = job.state === 'moving' ? `${what(job)} ${toward(job)}` : job.why === 'paused' ? title : job.state === 'waiting' ? (job.why ? `${title}. ${text}` : title) : text
         return <p key={job.id}>{said}</p>
       })}
       {ends.map(past => <p key={past.id + ' over'}>{finished(past, folder).join('. ')}</p>)}

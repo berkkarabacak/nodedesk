@@ -104,7 +104,7 @@ export const job = (more: Partial<PostJob> = {}): PostJob => ({
 const still = { nth: 0, bytes: 0, left: null, direct: null }
 /** 12 files that arrived in the office just now. */
 export const past = (more: Partial<PostPast> = {}): PostPast => ({
-  id: 'past', out: true, with: who(office), at: daysAgo(0), state: 'done', why: null, name: null, files: 12, size: 2e9, failed: 0, first: null, left: 0,
+  id: 'past', out: true, with: who(office), at: daysAgo(0), state: 'done', why: null, name: null, files: 12, size: 2e9, failed: 0, first: null, same: 0, left: 0,
   again: false, open: false, ...more,
 })
 const waits = (why: PostJob['why']): Partial<Post> => ({ jobs: [job({ state: 'waiting', why, left: null, direct: null })] })
@@ -115,6 +115,8 @@ const list: PostPast[] = [
   past({ id: 'invoice', at: daysAgo(1), name: 'Invoice December.pdf', files: 1, size: 184e3 }),
   past({ id: 'film', with: who(living), at: daysAgo(2), state: 'failed', why: 'full', name: 'Birthday film.mp4', files: 1, size: 8.4e9, failed: 1, again: true }),
 ]
+
+const backup = { name: 'Backup of the studio', files: 4210, nth: 1300, size: 400e9 }
 
 /** Files on their way, and what the list already has: ?files=… */
 const posts: Record<string, Partial<Post>> = {
@@ -131,6 +133,12 @@ const posts: Record<string, Partial<Post>> = {
   'waiting-noInternet': waits('noInternet'),
   'waiting-off': waits('off'),
   'waiting-older': { ...waits('older'), older: [office.id] },
+  // Very much at once.
+  far: { jobs: [job({ ...still, ...backup, state: 'waiting', why: 'far' })] },
+  paused: { jobs: [job({ ...backup, state: 'waiting', why: 'paused', left: null, direct: null })], past: list },
+  reading: { jobs: [job({ ...backup, state: 'reading', bytes: 250e9, left: 1500 })] },
+  'reading-here': { jobs: [job({ ...backup, out: false, state: 'reading', bytes: 250e9, left: 1500 })] },
+  huge: { jobs: [job({ ...backup, bytes: 120e9, left: 4300 })], past: [past({ ...backup, id: 'whole', same: 4210, at: daysAgo(1) }), ...list] },
   // More than the page has lines for.
   several: {
     jobs: [
@@ -163,6 +171,7 @@ const ends: Record<string, PostPast> = {
   some: past({ failed: 2, first: { name: 'Letter.docx', why: 'inUse' }, again: true }),
   'received-some': past({ out: false, failed: 2, first: { name: 'Letter.docx', why: 'changed' }, open: true }),
   links: past({ name: 'Holiday pictures', left: 3 }),
+  checked: past({ same: 12 }),
   cancelled: past({ state: 'cancelled' }),
   'cancelled-there': past({ state: 'cancelled', why: 'cancelled' }),
   ...Object.fromEntries([...whys, 'removed' as const, 'late' as const].map(why => ['failed-' + why, lost(why)])),
@@ -261,6 +270,16 @@ export function pretend(remote = usual, connect?: (args: Args) => Other, signing
       if (!old) return
       post = { ...post, past: post.past.filter(one => one !== old) }
       return begin({ with: old.with, name: old.name, files: old.failed || old.files, size: old.size })
+    },
+    files_pause({ id, on }) {
+      clearInterval(moving)
+      moving = setInterval(carry, 200)
+      return deliver({ jobs: post.jobs.map(one => (one.id === id ? { ...one, state: 'waiting', why: on ? 'paused' : null, left: null } : one)) })
+    },
+    files_anyway({ id }) {
+      clearInterval(moving)
+      moving = setInterval(carry, 200)
+      return deliver({ jobs: post.jobs.map(one => (one.id === id ? { ...one, why: null } : one)) })
     },
     files_clear: () => deliver({ past: [] }),
     files_quit: () => {},

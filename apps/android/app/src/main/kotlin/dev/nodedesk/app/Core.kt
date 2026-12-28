@@ -35,6 +35,12 @@ interface Engine {
     fun cancelGiving(id: String)
     fun giveAgain(id: String)
 
+    /** It waits until the person wants it to go on. */
+    fun pauseGiving(id: String, on: Boolean)
+
+    /** Also without a direct way, however much it is. */
+    fun giveAnyway(id: String)
+
     /** Empties the list of what was sent. */
     fun clearFiles()
 
@@ -117,6 +123,8 @@ object Core : Engine {
     external override fun giveFiles(to: String, names: Array<String>, sizes: LongArray, files: IntArray)
     external override fun cancelGiving(id: String)
     external override fun giveAgain(id: String)
+    external override fun pauseGiving(id: String, on: Boolean)
+    external override fun giveAnyway(id: String)
     external override fun clearFiles()
     external override fun microphone(on: Boolean)
     external override fun metered(on: Boolean)

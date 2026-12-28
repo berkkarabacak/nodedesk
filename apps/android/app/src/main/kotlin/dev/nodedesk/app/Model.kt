@@ -544,6 +544,8 @@ class Model(
     }
 
     fun cancelGiving(id: String) = engine.cancelGiving(id)
+    fun pauseGiving(id: String, on: Boolean) = engine.pauseGiving(id, on)
+    fun giveAnyway(id: String) = engine.giveAnyway(id)
 
     fun giveAgain(id: String) {
         putAway(id)

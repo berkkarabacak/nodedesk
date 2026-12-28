@@ -2,12 +2,13 @@
 
 use crate::check::{hex, of, Check};
 use crate::names::{is_path, place};
-use crate::nest::{is_folder, number, reason, Dir, Line, Notes, Run, Shared};
+use crate::nest::{is_folder, number, reason, Arrived, Dir, Line, Notes, Run, Shared};
+use crate::walk::size_and_time;
 use nodedesk_wire::files::{clean, mark};
 use nodedesk_wire::post::{Head, Miss, Part, Why, BLOCK, MAX_MISSES, MAX_SIZE};
 use ring::digest::{digest, SHA256};
 use std::fs::{self, File};
-use std::io::{ErrorKind, Seek, SeekFrom, Write};
+use std::io::{ErrorKind, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering::SeqCst;
 use std::sync::Arc;
@@ -22,6 +23,8 @@ const LOOK_BYTES: u64 = 64 << 20;
 const SAME: u32 = 1_000;
 /// A file of this size is on the disk before it gets its name.
 const LARGE: u64 = 1 << 20;
+/// Every disk can read pieces that begin and end at a multiple of this.
+const SECTOR: usize = 4_096;
 /// A giver begins an item anew once. After more than this, the file fails.
 const BEGINNINGS: u32 = 3;
 
@@ -69,6 +72,8 @@ pub struct Landed {
     /// So many files are in their place, without folders.
     pub done: u32,
     pub failed: Vec<Miss>,
+    /// So many files were read again and are the same, see [`Basket::read_again`].
+    pub same: u32,
     /// The name of the first one that failed.
     pub first: Option<String>,
     /// What lies directly in Downloads now, to be marked in Explorer.
@@ -272,6 +277,7 @@ impl Basket {
         if here != size || ours.end() != check {
             return Err(Why::Changed);
         }
+        let check = check.to_string();
         // What lies directly in Downloads is on top there with the time of its arrival.
         let time = UNIX_EPOCH.checked_add(Duration::from_millis(time)).filter(|_| time > 0 && dir.is_some());
         if let Some(time) = time {
@@ -280,6 +286,7 @@ impl Basket {
         if size >= LARGE {
             file.sync_all().map_err(reason)?;
         }
+        let (_, time) = size_and_time(&file.metadata().map_err(reason)?);
         drop(file);
         // The file may have been on its way for hours.
         let folder = self.around(dir)?;
@@ -298,7 +305,7 @@ impl Basket {
             }
             let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
             let before = notes.end();
-            let moved = notes.write(Line::Done { name, dir, size }).and_then(|()| {
+            let moved = notes.write(Line::Done { name, dir, size, check: check.clone(), time }).and_then(|()| {
                 rename(&part, &path).inspect_err(|_| notes.take_back(before))
             });
             if moved.is_err() {
@@ -330,16 +337,101 @@ impl Basket {
         let landed = Landed {
             done: notes.done,
             failed: notes.failed.clone(),
+            same: notes.again.same,
             first: notes.first.clone(),
             paths: folders.chain(&notes.top).map(|name| notes.root.join(name)).collect(),
         };
         if notes.next >= notes.items && self.alive().is_ok() {
             self.throw_away();
             self.notes = None;
-            self.shared.finished(&self.id, landed.done, landed.failed.clone());
+            self.shared.finished(&self.id, landed.done, landed.failed.clone(), landed.same);
             self.shared.tidy(SystemTime::now());
         }
         landed
+    }
+
+    /// Reads every file that has arrived once more, from the disk itself, and compares it with its checksum. One that is
+    /// not the same is deleted and fails. One that somebody has changed, moved or deleted meanwhile is left alone.
+    /// `told` hears how many bytes were read, at least once for each block. [`Why::Cancelled`] if `stop` says so. The
+    /// next time, it goes on there.
+    pub fn read_again(&mut self, stop: impl Fn() -> bool, mut told: impl FnMut(u64)) -> Result<(), Why> {
+        let mut buffer = vec![0; BLOCK as usize + SECTOR];
+        let at = self.notes()?.again.file;
+        let mut before = self.notes()?.arrived.iter().take(at).map(|file| file.size).sum::<u64>();
+        for at in at.. {
+            self.alive()?;
+            let notes = self.notes()?;
+            let Some(file) = notes.arrived.get(at).cloned() else { return Ok(()) };
+            let path = notes.path(file.dir).join(&file.name);
+            let found = self.look_at(at, &file, &path, &mut buffer, &stop, &mut |bytes| told(before + bytes))?;
+            before = before.saturating_add(file.size);
+            told(before);
+            let notes = self.notes()?;
+            if found == Found::Bad {
+                if notes.failed.len() >= MAX_MISSES {
+                    return Err(Why::Failed);
+                }
+                // The files before it may not be in the notes yet.
+                notes.write(Line::Again { file: at, same: notes.again.same, after: 0, values: vec![] })?;
+                notes.write(Line::Bad { file: at })?;
+                fs::remove_file(&path).ok();
+            } else {
+                let same = notes.again.same + u32::from(found == Found::Same);
+                // Small files go together, because each line has to be written.
+                notes.again = crate::nest::Again { file: at + 1, same, blocks: vec![] };
+                if file.size >= LARGE || at % 256 == 255 {
+                    notes.write(Line::Again { file: at + 1, same, after: 0, values: vec![] })?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn look_at(
+        &mut self, at: usize, file: &Arrived, path: &Path, buffer: &mut [u8], stop: &impl Fn() -> bool,
+        told: &mut impl FnMut(u64),
+    ) -> Result<Found, Why> {
+        let untouched = || {
+            fs::symlink_metadata(path).is_ok_and(|now| now.is_file() && size_and_time(&now) == (file.size, file.time))
+        };
+        if file.check.is_empty() || !untouched() {
+            return Ok(Found::Strange);
+        }
+        let Some(mut open) = from_the_disk(path) else { return Ok(Found::Strange) };
+        let blocks = self.notes()?.again.blocks.clone();
+        let mut here = blocks.len() as u64 * BLOCK;
+        let (mut check, mut noted, mut noted_at) = (Check::after(blocks), here / BLOCK, Instant::now());
+        // A file on a disk that is read past the memory of Windows has to be read into a place that suits the disk.
+        let begin = buffer.as_ptr().align_offset(SECTOR);
+        let block = buffer.get_mut(begin..begin + BLOCK as usize).ok_or(Why::Failed)?;
+        let mut whole = open.seek(SeekFrom::Start(here)).is_ok();
+        while whole && here < file.size {
+            if stop() || self.alive().is_err() {
+                self.note_again(at, noted, &check)?;
+                return Err(Why::Cancelled);
+            }
+            let read = fill(&mut open, block);
+            whole = read > 0;
+            here += read as u64;
+            check.add(block.get(..read).unwrap_or_default());
+            told(here.min(file.size));
+            if noted_at.elapsed() >= NOTE {
+                self.note_again(at, noted, &check)?;
+                (noted, noted_at) = (check.blocks().len() as u64, Instant::now());
+            }
+        }
+        Ok(match here == file.size && check.end() == file.check {
+            true => Found::Same,
+            // Somebody may have changed it in this moment.
+            false if untouched() => Found::Bad,
+            false => Found::Strange,
+        })
+    }
+
+    fn note_again(&mut self, file: usize, noted: u64, check: &Check) -> Result<(), Why> {
+        let notes = self.notes()?;
+        let values = check.blocks().get(noted as usize..).unwrap_or_default().iter().map(|value| hex(value)).collect();
+        notes.write(Line::Again { file, same: notes.again.same, after: noted as usize, values })
     }
 
     fn notes(&mut self) -> Result<&mut Notes, Why> {
@@ -500,6 +592,48 @@ impl Drop for Basket {
         self.notes = None;
         self.shared.let_go(&self.run);
     }
+}
+
+/// What became of a file until it was read again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Found {
+    Same,
+    Bad,
+    /// Somebody else has done something with it, or it cannot be opened now. It arrived well, and that has to do.
+    Strange,
+}
+
+/// Opens a file so that its bytes come from the disk and not from the memory of Windows, where they still are.
+fn from_the_disk(path: &Path) -> Option<File> {
+    let mut options = File::options();
+    options.read(true);
+    #[cfg(windows)]
+    std::os::windows::fs::OpenOptionsExt::custom_flags(&mut options, 0x2000_0000); // FILE_FLAG_NO_BUFFERING
+    // A virus scanner may hold a new file for a moment. Not every disk can do without the memory.
+    let mut tries = 0;
+    loop {
+        match options.open(path).map_err(reason) {
+            Err(Why::InUse | Why::Denied) if tries < 40 => {
+                tries += 1;
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            Ok(file) => return Some(file),
+            Err(_) => return File::open(path).ok(),
+        }
+    }
+}
+
+/// Reads until the block is full or the file is over. An error counts as the end.
+fn fill(file: &mut File, block: &mut [u8]) -> usize {
+    let mut filled = 0_usize;
+    // After a piece that ends in the middle of a sector comes nothing more.
+    while filled.is_multiple_of(SECTOR) {
+        match block.get_mut(filled..).filter(|rest| !rest.is_empty()).map(|rest| file.read(rest)) {
+            Some(Ok(read)) if read > 0 => filled += read,
+            _ => break,
+        }
+    }
+    filled
 }
 
 /// What the giver calls a folder, with a length that does not depend on the giver.

@@ -140,6 +140,9 @@
     <string name="post_waits_internet">This phone has no internet connection. It goes on by itself.</string>
     <string name="post_waits_off">Connections are turned off on %s. It goes on when they are on again.</string>
     <string name="post_waits_older">NodeDesk on %s is older. It updates itself, and then it goes on.</string>
+    <string name="post_waits_far">Waiting for a direct way to %s. Every other way is slow.</string>
+    <!-- %s is the next sentence. -->
+    <string name="post_paused">Paused: %s</string>
     <!-- %1$s is a name, or one of the three below. -->
     <string name="post_to">%1$s to %2$s</string>
     <string name="post_unknown_to">Files to %s</string>
@@ -159,6 +162,14 @@
     <string name="post_more">and %s more</string>
     <string name="post_all">Show all</string>
     <string name="post_slow">This can take longer, there is no direct way between the devices.</string>
+    <string name="post_reading">Everything is there. %s reads it again to be sure.</string>
+    <string name="post_same">Read again, everything is the same.</string>
+    <string name="post_same_some">%1$s of %2$s read again, all the same.</string>
+    <!-- %1$s is when and how much, for example "yesterday · 400 GB". %2$s is a full stop or nothing. -->
+    <string name="post_checked">%1$s · checked%2$s</string>
+    <string name="post_pause">Pause</string>
+    <string name="post_go_on">Go on</string>
+    <string name="post_anyway">Send anyway</string>
     <string name="post_keep">Keep NodeDesk open until it is done.</string>
     <string name="post_there">It is in the Downloads folder there.</string>
     <string name="post_there_some">They are in the Downloads folder there.</string>

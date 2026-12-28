@@ -262,7 +262,10 @@ fun words(job: Giving, behind: Giving? = null): Lines {
             Holds.NoInternet -> Lines(all, listOf(Words(R.string.post_waits_internet)))
             Holds.Off -> Lines(all, listOf(Words(R.string.post_waits_off, pc)))
             Holds.Older -> Lines(all, listOf(Words(R.string.post_waits_older, pc)))
+            Holds.Far -> Lines(all, listOf(Words(R.string.post_waits_far, pc)))
+            Holds.Paused -> Lines(Words(R.string.post_paused, all), much)
         }
+        Phase.Reading -> Lines(if (job.left == null) all else Words(R.string.post_with_time, all, time(job.left)), listOf(Words(R.string.post_reading, pc)))
         Phase.Moving -> {
             val title = if (job.files > 1 && job.nth > 0) Words(R.string.post_some_to, "${job.nth}", "${job.files}", pc) else all
             Lines(
@@ -301,13 +304,18 @@ private fun result(past: Given, good: Words): List<Words> {
     )
 }
 
+/** Everything was read again on the PC and is as it was sent. */
+private val Given.checked get() = same > 0 && same == files - failed
+
 /** How it ended, for the moment after it. [time]: how long ago. */
 fun ended(past: Given, time: String): Lines {
     val one = past.name != null || past.files == 1
     return when (past.end) {
         End.Cancelled -> Lines(whole(past.name, past.files, past.to), told(past, time))
         End.Failed -> Lines(Words(R.string.post_failed, what(past.name, past.files), past.to.name), told(past, time))
-        End.Done -> Lines(whole(past.name, past.files, past.to), result(past, Words(if (one) R.string.post_there else R.string.post_there_some)))
+        End.Done -> Lines(whole(past.name, past.files, past.to), result(past, Words(if (one) R.string.post_there else R.string.post_there_some)) + listOfNotNull(
+            if (past.checked) Words(R.string.post_same) else if (past.same > 0) Words(R.string.post_same_some, "${past.same}", "${past.files}") else null,
+        ))
     }
 }
 
@@ -317,7 +325,8 @@ fun told(past: Given, time: String): List<Words> {
     if (past.end == End.Cancelled) return listOf(if (past.why == null) Words(R.string.post_cancelled, time) else Words(R.string.post_cancelled_there, pc, time))
     // Another sentence comes after it only then.
     val end = if (past.links > 0) "." else ""
-    return result(past, Words(R.string.post_downloads, pc, "$time · ${amount(past.size)}$end"))
+    val much = "$time · ${amount(past.size)}"
+    return result(past, Words(R.string.post_downloads, pc, if (past.checked) Words(R.string.post_checked, much, end) else much + end))
 }
 
 /** Why no files can go to this PC now. `null` if they can, also while nobody knows whether it is there. */

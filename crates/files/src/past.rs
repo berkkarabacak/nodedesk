@@ -31,6 +31,9 @@ pub struct Past {
     pub failed: u32,
     /// The first of them.
     pub first: Option<First>,
+    /// So many files were read again after they had arrived, and are the same.
+    #[serde(default)]
+    pub same: u32,
     /// So many links to other folders were left out.
     pub left: u32,
     /// [`Files::again`](crate::Files::again) can do something.

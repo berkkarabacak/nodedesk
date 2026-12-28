@@ -13,6 +13,7 @@ use nodedesk_wire::post::{
     is_batch, Head, Offer, Post, Start, Tail, Why, MAX_HEAD, MAX_ITEMS, MAX_MISSES, MAX_PIECE, MAX_SIZE,
 };
 use nodedesk_wire::{files, parse, FILES};
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::mpsc::{channel, unbounded_channel, Receiver, UnboundedSender};
@@ -21,6 +22,8 @@ use tokio::time::{sleep_until, timeout, timeout_at, Instant};
 
 /// So often the giver hears how much is here.
 const EVERY: Duration = Duration::from_millis(10);
+/// And so often, how much was read again.
+const AGAIN: Duration = Duration::from_millis(500);
 /// So much is read at once, and so many of these may wait for the disk. Together that is as much as an honest giver
 /// has on its way at most.
 const CHUNK: usize = 64 << 10;
@@ -36,9 +39,9 @@ pub async fn take(inner: &Arc<Inner>, with: &With, line: &mut Line, offer: Offer
     let (there, device, asked) = (inner.clone(), with.id.clone(), offer.clone());
     let basket = match blocking(move || there.nest.basket(&device, &asked)).await {
         Some(Ok(basket)) => basket,
-        Some(Err(Reply::Over { done, failed })) => {
+        Some(Err(Reply::Over { done, failed, same })) => {
             inner.let_go(&batch);
-            return line.say(&Post::Over { batch, done, failed }).await;
+            return line.say(&Post::Over { batch, done, failed, same }).await;
         }
         Some(Err(Reply::Stop(why))) => {
             if why == Why::Full {
@@ -107,9 +110,10 @@ async fn close(
 ) -> Result<(), Gone> {
     match end {
         Exit::Over(landed) => {
-            let post = Post::Over { batch: batch.into(), done: landed.done, failed: landed.failed.clone() };
-            inner.say(&format!("Files: in, over: {} done{}", landed.done, crate::reasons(&landed.failed)));
-            inner.over_in(batch, Ended::done(), landed);
+            let (done, same) = (landed.done, landed.same);
+            let post = Post::Over { batch: batch.into(), done, failed: landed.failed.clone(), same };
+            inner.say(&format!("Files: in, over: {done} done, {same} read again{}", crate::reasons(&landed.failed)));
+            inner.over_in(batch, Ended { same, ..Ended::done() }, landed);
             line.say(&post).await
         }
         // Also if the connection broke at the same moment. The next offer of it hears that.
@@ -149,8 +153,14 @@ async fn close(
     }
 }
 
+enum Did {
+    Stored(Stored),
+    /// Everything is here, and so many bytes of it were read again.
+    Read(u64),
+}
+
 /// What the disk has done with one piece of the stream.
-struct Did {
+struct Stored {
     /// So much of the stream is done with, and when the last of it came in.
     bytes: u64,
     came: Instant,
@@ -189,11 +199,13 @@ async fn receive(
     };
     let (bits, inbox) = channel(CHUNKS);
     let (says, mut dids) = unbounded_channel();
-    let work = spawn_blocking(move || store(intake, inbox, &says, read));
+    let stop = Arc::new(AtomicBool::new(false));
+    let work = { let (stop, reads) = (stop.clone(), line.reads); spawn_blocking(move || store(intake, inbox, &says, read, reads.then_some(&*stop))) };
     // Dropping this tells the disk that nothing more comes.
     let mut bits = Some(bits);
     let (mut buffer, mut told, mut due) = (vec![0; CHUNK], read, Instant::now());
     let mut newest: Option<(u64, Instant, u32)> = None;
+    let mut told_again = None::<Instant>;
     let end = loop {
         let more = async {
             // Reads only what the disk can take.
@@ -230,7 +242,21 @@ async fn receive(
             },
             did = dids.recv() => {
                 // The disk is done with everything, or it cannot go on.
-                let Some(Did { bytes, came, next, before, now, failed }) = did else { break Exit::Lost };
+                let Stored { bytes, came, next, before, now, failed } = match did {
+                    Some(Did::Stored(stored)) => stored,
+                    Some(Did::Read(bytes)) => {
+                        inner.moved();
+                        inner.reads(batch, bytes);
+                        if told_again.is_none_or(|told| told.elapsed() >= AGAIN) {
+                            told_again = Some(Instant::now());
+                            if line.say(&Post::Reads { batch: batch.into(), bytes }).await.is_err() {
+                                break Exit::Lost;
+                            }
+                        }
+                        continue;
+                    }
+                    None => break Exit::Lost,
+                };
                 newest = Some((bytes, came, next));
                 inner.moved();
                 inner.came_in(batch, next, before, now, line.session.way().direct);
@@ -252,6 +278,7 @@ async fn receive(
         }
     };
     drop((bits, stream));
+    stop.store(true, Relaxed);
     let done = work.await.unwrap_or(Exit::Halt(Halt::Broken));
     match done {
         // What is complete is complete, however it ended here.
@@ -349,18 +376,31 @@ async fn exactly(stream: &mut Reader, count: usize) -> Result<Vec<u8>, Option<Ha
     Ok(all)
 }
 
-/// The half that waits for the disk, on a thread of its own.
-fn store(mut intake: Intake, mut inbox: Receiver<Bit>, says: &UnboundedSender<Did>, mut bytes: u64) -> Exit {
+/// The half that waits for the disk, on a thread of its own. It reads everything again at the end, if there is a `stop`
+/// for it.
+fn store(
+    mut intake: Intake, mut inbox: Receiver<Bit>, says: &UnboundedSender<Did>, mut bytes: u64, stop: Option<&AtomicBool>,
+) -> Exit {
     while let Some(bit) = inbox.blocking_recv() {
         let Bit::Data(data, came) = bit else {
-            return if intake.is_whole() { Exit::Over(intake.basket.over()) } else { Exit::Lost };
+            if !intake.is_whole() {
+                return Exit::Lost;
+            }
+            let again = stop.map_or(Ok(()), |stop| {
+                intake.basket.read_again(|| stop.load(Relaxed), |bytes| drop(says.send(Did::Read(bytes))))
+            });
+            return match again {
+                Ok(()) => Exit::Over(intake.basket.over()),
+                Err(Why::Cancelled) => Exit::Lost,
+                Err(_) => Exit::Halt(Halt::Broken),
+            };
         };
         let fed = intake.feed(&data);
         bytes = bytes.saturating_add(data.len() as u64);
         let failed = std::mem::take(&mut intake.failed);
         // If nobody listens any more, everything that came in is still worth keeping.
         let (next, before) = (intake.basket.next().0, intake.before);
-        says.send(Did { bytes, came, next, before, now: intake.now.clone(), failed }).ok();
+        says.send(Did::Stored(Stored { bytes, came, next, before, now: intake.now.clone(), failed })).ok();
         if let Err(halt) = fed {
             return Exit::Halt(halt);
         }
@@ -618,14 +658,14 @@ impl Intake {
 
 impl Ended {
     pub fn done() -> Self {
-        Self { state: Outcome::Done, why: None }
+        Self { state: Outcome::Done, why: None, same: 0 }
     }
 
     pub fn failed(why: Why) -> Self {
-        Self { state: Outcome::Failed, why: Some(Reason::Item(why)) }
+        Self { state: Outcome::Failed, why: Some(Reason::Item(why)), same: 0 }
     }
 
     pub fn cancelled_there() -> Self {
-        Self { state: Outcome::Cancelled, why: Some(Reason::Item(Why::Cancelled)) }
+        Self { state: Outcome::Cancelled, why: Some(Reason::Item(Why::Cancelled)), same: 0 }
     }
 }

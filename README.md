@@ -75,7 +75,9 @@ Up to eight of your devices can use the same PC at the same time, for example yo
 | Get files from the PC you control | Copy them on that PC, for example with Ctrl+C. Then tap **Save** in the bar that appears | The same |
 
 - **You do not have to connect first.** If the PC is off, the files wait and go on by themselves when it is there again. From a PC they wait up to 7 days. On the phone, keep NodeDesk open until they are sent.
-- **They survive a break.** If the connection is lost or a PC restarts, they go on where they stopped. Every file is checked at the end, and nothing is ever replaced.
+- **They survive a break.** If the connection is lost or a PC restarts, they go on where they stopped. Nothing is ever replaced.
+- **They are checked twice.** Each file when it arrives, and once more at the end, from the disk of the other PC. The list then says **checked**.
+- **Very large files** are fine, also hundreds of GB. **Pause** them when you need the network, and **Go on** later. More than 10 GB wait for a direct way between your devices, unless you choose **Send anyway**. The fastest way is a cable or good Wi-Fi in the same network.
 - **They land in the Downloads folder.** On a PC you can choose another folder in the settings.
 - **Folders** go from one PC to another. From the phone you can send files only.
 

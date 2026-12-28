@@ -42,7 +42,7 @@ use state::{Source, State};
 use std::collections::HashMap;
 use std::fs::File;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::runtime::Handle;
@@ -57,6 +57,8 @@ const SWEEP: Duration = Duration::from_secs(24 * 60 * 60);
 /// [`Files::stop`] takes no longer. Most of it is for the notes of what comes in.
 const GOODBYE: Duration = Duration::from_millis(800);
 const LETTING_GO: Duration = Duration::from_millis(500);
+/// While more than this is still to come, a batch waits for a direct way.
+const FAR: u64 = 10_000_000_000;
 
 /// Sends and receives files without a screen. Cheap to clone.
 #[derive(Clone)]
@@ -87,6 +89,8 @@ struct Inner {
     /// When the last byte moved, and whether this device was asked to stay awake.
     awake: Mutex<(Option<Instant>, bool)>,
     stirred: Notify,
+    /// See [`Files::far_from`].
+    far: AtomicU64,
     runtime: Handle,
 }
 
@@ -174,6 +178,7 @@ impl Files {
             closing: watch::Sender::new(false),
             awake: Mutex::default(),
             stirred: Notify::new(),
+            far: AtomicU64::new(FAR),
             runtime: Handle::current(),
         });
         tokio::spawn(inner.clone().look_after());
@@ -232,7 +237,7 @@ impl Files {
         let order = Order {
             id: new_batch(), with: With { id: device.id, name: device.name }, name, files: things.len() as u32, folders: 0,
             size: 0, links: 0, since: now(), after: None, paths, listed: false, looking: true, plan: None, known: false,
-            cancel: Cancel::default(), now: queue::Moving::default(),
+            cancel: Cancel::default(), paused: false, halt: Cancel::default(), anyway: false, now: queue::Moving::default(),
         };
         let (id, cancel) = (order.id.clone(), order.cancel.clone());
         {
@@ -252,6 +257,22 @@ impl Files {
     pub fn cancel(&self, id: &str) {
         self.0.cancel_out(id);
         self.0.cancel_in(id);
+    }
+
+    /// Lets a batch on its way out wait until it is said to go on. Also after a restart.
+    pub fn pause(&self, id: &str, on: bool) {
+        self.0.pause(id, on);
+    }
+
+    /// Sends a very large batch also if there is no direct way, see [`Wait::Far`].
+    pub fn anyway(&self, id: &str) {
+        self.0.anyway(id);
+    }
+
+    /// Batches with more than this wait for a direct way. For tests, because 10 GB take long.
+    #[doc(hidden)]
+    pub fn far_from(&self, bytes: u64) {
+        self.0.far.store(bytes, Relaxed);
     }
 
     /// Only what failed, or a batch that did not fit on the disk.
@@ -528,7 +549,7 @@ mod tests {
         let past = Past {
             id: "ffeeddccbbaa99887766554433221100".into(), out: false, with: With { id: "c2".into(), name: "Phone".into() },
             at: 1_766_880_000, state: Outcome::Done, why: None, name: Some("report.pdf".into()), files: 1, size: 52_000,
-            failed: 0, first: None, left: 0, again: false, open: true,
+            failed: 0, first: None, same: 1, left: 0, again: false, open: true,
         };
         let now = Now { jobs: vec![moving, waiting], past: vec![past], older: vec!["d3".into()] };
         assert_eq!(to_value(&now).unwrap(), json!({
@@ -543,11 +564,13 @@ mod tests {
             "past": [
                 {"id": "ffeeddccbbaa99887766554433221100", "out": false, "with": {"id": "c2", "name": "Phone"},
                  "at": 1766880000, "state": "done", "why": null, "name": "report.pdf", "files": 1, "size": 52000,
-                 "failed": 0, "first": null, "left": 0, "again": false, "open": true}
+                 "failed": 0, "first": null, "same": 1, "left": 0, "again": false, "open": true}
             ],
             "older": ["d3"]
         }));
-        assert_eq!(to_value([Wait::Away, Wait::NoInternet, Wait::Off, Wait::Older]).unwrap(), json!(["away", "noInternet", "off", "older"]));
+        let waits = [Wait::Away, Wait::NoInternet, Wait::Off, Wait::Older, Wait::Far, Wait::Paused];
+        assert_eq!(to_value(waits).unwrap(), json!(["away", "noInternet", "off", "older", "far", "paused"]));
+        assert_eq!(to_value(Stage::Reading).unwrap(), json!("reading"));
     }
 
     #[test]

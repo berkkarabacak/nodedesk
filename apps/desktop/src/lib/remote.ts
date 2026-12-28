@@ -153,9 +153,10 @@ export type PostJob = {
   /** This PC is the one that sends. */
   out: boolean
   with: { id: string; name: string }
-  state: 'waiting' | 'looking' | 'checking' | 'moving'
-  /** What it waits for. Null while another one is before it. */
-  why: 'away' | 'noInternet' | 'off' | 'older' | null
+  /** `reading`: everything is there and is read again, and `bytes` is how much of it. */
+  state: 'waiting' | 'looking' | 'checking' | 'moving' | 'reading'
+  /** What it waits for. Null while another one is before it. `far`: for a direct way. */
+  why: 'away' | 'noInternet' | 'off' | 'older' | 'far' | 'paused' | null
   /** Of the one file or folder. Null if there are several. */
   name: string | null
   /** Without folders. `nth` is the present one, and 0 before the first. */
@@ -181,6 +182,8 @@ export type PostPast = Pick<PostJob, 'id' | 'out' | 'with' | 'name' | 'files' | 
   failed: number
   /** The first of them. */
   first: { name: string; why: PostWhy } | null
+  /** So many files were read again after they had arrived, and are the same. */
+  same: number
   /** So many links to other folders were left out. */
   left: number
   /** Whether it can be tried again, and whether there is something to open. */
@@ -257,6 +260,10 @@ export const files = {
   send: (to: string, paths: string[]) => invoke<void>('files_send', { to, paths }),
   cancel: (id: string) => invoke<void>('files_cancel', { id }),
   again: (id: string) => invoke<void>('files_again', { id }),
+  /** Lets it wait, or lets it go on. Only what this PC sends. */
+  pause: (id: string, on: boolean) => invoke<void>('files_pause', { id, on }),
+  /** Sends it also without a direct way. */
+  anyway: (id: string) => invoke<void>('files_anyway', { id }),
   /** Empties the list of what is over. The files stay. */
   clear: () => invoke<void>('files_clear'),
   /** Shows what arrived with this one, or only the folder with the files from other devices. */

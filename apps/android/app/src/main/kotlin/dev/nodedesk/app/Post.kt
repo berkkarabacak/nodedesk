@@ -93,12 +93,23 @@ fun PostBars(model: Model, pc: String?, few: Int, modifier: Modifier = Modifier)
 private fun GivingBar(model: Model, job: Giving, behind: Giving?, keep: Boolean) {
     val words = words(job, behind)
     val more = if (keep) stringResource(R.string.post_keep) else null
+    val name = whole(job.name, job.files, job.to).text()
     // The time and the amount change all the time. A screen reader gets only what stays, and the line says how far it is.
-    val still = if (job.step == Phase.Moving) whole(job.name, job.files, job.to).text() else null
+    val still = when {
+        job.step == Phase.Moving -> name
+        job.step == Phase.Reading -> "$name. " + stringResource(R.string.post_reading, job.to.name).removeSuffix(".")
+        job.why == Holds.Paused -> words.title.text()
+        else -> null
+    }
     PostBar(
         R.drawable.ic_up, words.title.text(), words.text.text(), more, said = still?.let { listOfNotNull("$it.", more).joinToString(" ") },
-        part = if (job.size > 0 && (job.step == Phase.Moving || job.bytes > 0)) (job.bytes.toFloat() / job.size).coerceIn(0f, 1f) else null,
-    ) { TextButton({ model.cancelGiving(job.id) }) { Text(stringResource(R.string.cancel)) } }
+        part = if (job.size > 0 && (job.step == Phase.Moving || job.step == Phase.Reading || job.bytes > 0)) (job.bytes.toFloat() / job.size).coerceIn(0f, 1f) else null,
+    ) {
+        if (job.step == Phase.Moving) TextButton({ model.pauseGiving(job.id, true) }) { Text(stringResource(R.string.post_pause)) }
+        if (job.why == Holds.Paused) TextButton({ model.pauseGiving(job.id, false) }) { Text(stringResource(R.string.post_go_on)) }
+        if (job.why == Holds.Far) TextButton({ model.giveAnyway(job.id) }) { Text(stringResource(R.string.post_anyway)) }
+        TextButton({ model.cancelGiving(job.id) }) { Text(stringResource(R.string.cancel)) }
+    }
 }
 
 @Composable

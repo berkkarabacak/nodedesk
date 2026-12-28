@@ -25,6 +25,8 @@ pub struct Line {
     inn: Reader,
     /// The other side takes folders.
     pub folders: bool,
+    /// The other side gives, and waits while everything is read again here.
+    pub reads: bool,
 }
 
 /// Why nothing goes to a device now.
@@ -82,9 +84,9 @@ pub async fn call<T>(link: &Link, to: &str, met: impl FnOnce(&Session) -> T) -> 
         PostError::Other(ConnectError::Refused(end)) => end.into(),
     })?;
     let kept = met(&session);
-    let mut line = Line { session, out, inn, folders: false };
+    let mut line = Line { session, out, inn, folders: false, reads: false };
     // The PC notices nobody who says nothing.
-    if line.say(&Post::Hello { version: VERSION, folders: true }).await.is_err() {
+    if line.say(&Post::Hello { version: VERSION, folders: true, reads: true }).await.is_err() {
         return Err(line.missed().await);
     }
     let until = Instant::now() + GREETING;
@@ -110,7 +112,7 @@ pub async fn call<T>(link: &Link, to: &str, met: impl FnOnce(&Session) -> T) -> 
 
 /// Looks after a device that was let in, until its connection is over.
 pub async fn serve(inner: &Arc<Inner>, with: With, session: Session, out: Writer, inn: Reader) {
-    let mut line = Line { session, out, inn, folders: false };
+    let mut line = Line { session, out, inn, folders: false, reads: false };
     let why = greet(inner, &with, &mut line).await;
     // Letting go of a connection does not end it, because the host has a copy.
     line.session.end(why);
@@ -118,7 +120,7 @@ pub async fn serve(inner: &Arc<Inner>, with: With, session: Session, out: Writer
 
 async fn greet(inner: &Arc<Inner>, with: &With, line: &mut Line) -> End {
     match timeout(GREETING, line.hear()).await {
-        Ok(Ok(Post::Hello { version: VERSION, folders })) => line.folders = folders,
+        Ok(Ok(Post::Hello { version: VERSION, folders, reads })) => (line.folders, line.reads) = (folders, reads),
         Ok(Ok(Post::Hello { .. })) => return End::OldVersion,
         _ => return End::Closed,
     }

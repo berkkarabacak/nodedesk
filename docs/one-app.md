@@ -128,14 +128,15 @@ Files get a connection of their own, `nodedesk/files/1`. It needs no open screen
 
 | `t` | From | Fields |
 | --- | --- | --- |
-| `hello` | the one who called, always first | `version`, `folders`: takes folders too |
+| `hello` | the one who called, always first | `version`, `folders`: takes folders too, `reads`: understands `reads` |
 | `welcome` | the answer | `version`, `folders`, `waiting`: so many batches wait here for the caller |
 | `fetch` | taker | Give me what waits for me. `stay`: and what comes later |
 | `offer` | giver | `batch`, `files`, `folders`, `bytes`, `after`: the earlier batch whose folders this one goes into |
 | `take` | taker | `batch`, `next`: go on with this item, `part`: `bytes` and `check` of what is here of it already |
 | `got` | taker | `batch`, `bytes` of the stream after its first byte, `held` as in `file`, `next`: everything before this item is settled, `alone`: nobody looks at a screen there, neither at its own nor at another one |
 | `failed` | taker | `batch`, `n`, `why`: this item does not work here, the others go on |
-| `over` | taker | `batch`, `done`: so many files are in their place, `failed`: a list of `n` and `why` |
+| `reads` | taker | `batch`, `bytes`: everything is here, and so many bytes of it were read again |
+| `over` | taker | `batch`, `done`: so many files are in their place, `failed`: a list of `n` and `why`, `same`: so many of them were read again and are the same |
 | `stop` | both | `batch`, `why`: the batch ends here |
 
 - `batch` is a random number, 32 small hex letters. It is always looked up together with the device, so no device can ask about the batch of another one.
@@ -169,6 +170,17 @@ Files get a connection of their own, `nodedesk/files/1`. It needs no open screen
 
 **Breaks.** A block has 4 MiB. `check` is the SHA-256 of the SHA-256 values of all blocks, 64 small hex letters. The taker notes a block only after it is on the disk, at most every 2 seconds and at once when the connection breaks. After a break it cuts the unfinished file to the last block in its notes and says `part`. The giver goes on there only if size and time of the file are the same and its own `check` over these bytes is equal. Otherwise the file starts anew. So a break costs at most 4 MB, and a crash also the last 2 seconds. If the `check` at the end is wrong, the file is deleted and fails with `changed`.
 
+**Read again.** When the last item has come, the taker reads every file of the batch once more, from the disk itself and not from the memory of Windows, and compares it with its `check`. Only then it says `over`. Meanwhile it says `reads` at least every second, because a break counts after 60 seconds without a word. It does this only if the giver said `reads` in `hello`, because an older one would not wait.
+
+- A file that is not the same is deleted and fails with `changed`. "Try again" sends it once more.
+- A file that somebody moved, deleted or changed since it arrived is left alone and not counted in `same`. Size and time say so.
+- After a break or a restart it goes on where it was. The notes say how far it came, at most 2 seconds ago.
+- The files are in their place already and can be used.
+
+**Pause.** The giver can pause a batch. The connection ends, what is there stays, and the next batch for this device has its turn. It goes on where it was. A paused batch waits as long as it has to, also through a restart. The taker does not know about it: there it waits as after a break. After 7 days it deletes its unfinished file, so this one starts anew. What arrived is noted for 90 days and does not come twice.
+
+**No detour for very large batches.** While more than 10 GB of a batch are still to come, they go only the direct way. If there is none, the giver waits 20 seconds for one, ends the connection and tries again as after a break, with the reason `far`. The same if the direct way gets lost for 20 seconds in the middle. The person can say "Send anyway", and then it counts for the whole batch.
+
 **Names and folders.** A path is a list of parts and is never used as a path. It has 1 to 64 parts, each with at most 1,024 bytes and together at most 8,192. Each part is cleaned alone, with the rules above.
 
 - NodeDesk only writes into folders that it made itself for this batch. A folder or file that exists already is never touched, the new one gets " (2)". So do two names that are equal after cleaning.
@@ -177,7 +189,7 @@ Files get a connection of their own, `nodedesk/files/1`. It needs no open screen
 - The time of a file in a folder stays. A file that lands directly in Downloads gets the time of its arrival, so it is on top there.
 - Inside a folder that somebody sends, links to other folders are left out and counted. Files that are hidden and belong to the system are left out without a word.
 
-**Unfinished files** are in the hidden folder `NodeDesk unfinished` in Downloads. The notes are in the folder `files` of NodeDesk's data. Unfinished files are deleted when somebody cancels, when the disk is full, when the check is wrong, when the device is removed and at sign-out. Otherwise 7 days after their last byte, or after 1 day while less than 5 GB are free. Nothing is deleted before NodeDesk knows who is signed in. 500 MB of the disk always stay free, and everything that is on its way counts for that.
+**Unfinished files** are in the hidden folder `NodeDesk unfinished` in Downloads. The notes are in the folder `files` of NodeDesk's data. Unfinished files are deleted when somebody cancels, when the disk is full, when the check is wrong, when the device is removed and at sign-out. Otherwise 7 days after their last byte, or after 1 day while less than 5 GB are free. The notes stay for 90 days then. Nothing is deleted before NodeDesk knows who is signed in. 500 MB of the disk always stay free, and everything that is on its way counts for that.
 
 | What | Limit |
 | --- | --- |
@@ -186,11 +198,11 @@ Files get a connection of their own, `nodedesk/files/1`. It needs no open screen
 | Batches that wait for one device | 50 |
 | Batches at the same time | 1 for each device and direction |
 | Failed items, before the batch ends | 1,000 |
-| Time that the giver tries | 7 days |
+| Time that the giver tries | 7 days, but a paused batch waits as long as it has to |
 
 **Old and new.** With a PC that has the door, everything uses it, also what is dropped on the picture. With an older one, a job from the start page waits until it was updated, and never sends a folder as loose files. While its screen is shown, the way above works as always.
 
-**Trying again.** A job is `waiting`, `looking` (walks through folders), `checking` (after a restart) or `moving`. After a break it tries again after 1, 2, 4, 8, 15 and 30 seconds, then every minute for an hour, then every 5 minutes, and at once when something says that the PC is there. With an older PC every 5 minutes. On the PC, jobs go on after a restart. On the phone they end with the app, because Android lends it the files only so long.
+**Trying again.** A job is `waiting`, `looking` (walks through folders), `checking` (after a restart), `moving` or `reading` (the taker reads everything again). After a break it tries again after 1, 2, 4, 8, 15 and 30 seconds, then every minute for an hour, then every 5 minutes, and at once when something says that the PC is there. With an older PC every 5 minutes. On the PC, jobs go on after a restart. On the phone they end with the app, because Android lends it the files only so long.
 
 **While files move,** both PCs stay awake until 60 seconds after the last byte. The display may go dark. Closing the window changes nothing. Before "Quit" the app asks. An update waits while bytes move, but not longer than 24 hours.
 
@@ -396,8 +408,8 @@ type Post = {
   jobs: {
     id: string; out: boolean                               // out: this device sends
     with: { id: string; name: string }
-    state: 'waiting' | 'looking' | 'checking' | 'moving'
-    why: null | 'away' | 'noInternet' | 'off' | 'older'    // why it waits. null: another one is before it
+    state: 'waiting' | 'looking' | 'checking' | 'moving' | 'reading'   // reading: bytes is what was read again
+    why: null | 'away' | 'noInternet' | 'off' | 'older' | 'far' | 'paused'   // why it waits. null: another one is before it
     name: string | null                                    // of the one file or folder. null: several
     files: number; nth: number                             // without folders
     bytes: number; size: number
@@ -411,6 +423,7 @@ type Post = {
     why: null | Why | 'removed' | 'late' | 'closed'        // for cancelled: null if it was done here, 'cancelled' if on the other side
     name: string | null; files: number; size: number
     failed: number; first: { name: string; why: Why } | null   // so many files failed, and the first of them
+    same: number                                           // so many files were read again there and are the same
     left: number                                           // so many links were left out
     again: boolean; open: boolean                          // there is a button "Try again", "Open folder"
   }[]
@@ -421,6 +434,8 @@ files_pick({ to, folder })                                 // asks for files or 
 files_send({ to, paths })                                  // sends what was dropped
 files_cancel({ id })
 files_again({ id })
+files_pause({ id, on })                                    // only what goes out
+files_anyway({ id })                                       // also without a direct way
 files_clear()                                              // empties the list of what is over, deletes no received file
 files_open({ id })                                         // opens the folder and marks what arrived. id null: opens Downloads
 files_quit()                                               // the answer "Quit" to the question that the event "files-quit" asks for
@@ -535,7 +550,7 @@ Both apps use these sentences, so that phone and PC say the same. `{pc}` is the 
 
 These sentences are for [the second door](#the-second-door). They have a table of their own, because the tests of the phone compare the first one with what the phone says today. `{what}` is the name of the one file or folder, otherwise "12 files". `{device}` is the name on the person's list. On the phone "this PC" is "this phone".
 
-Buttons: Send files · Choose files · Choose a folder · Open folder · Open Downloads · Try again · Clear · Cancel · Dismiss · Show all · Quit · Keep running
+Buttons: Send files · Choose files · Choose a folder · Open folder · Open Downloads · Try again · Clear · Cancel · Pause · Go on · Send anyway · Dismiss · Show all · Quit · Keep running
 
 | When | Sentence |
 | --- | --- |
@@ -564,6 +579,9 @@ Buttons: Send files · Choose files · Choose a folder · Open folder · Open Do
 | `post: waiting, noInternet` | This PC has no internet connection. It goes on by itself. |
 | `post: waiting, off` | Connections are turned off on {pc}. It goes on when they are on again. |
 | `post: waiting, older` | NodeDesk on {pc} is older. It updates itself, and then it goes on. |
+| `post: waiting, far` | Waiting for a direct way to {pc}. Every other way is slow. |
+| `post: paused` | Paused: {what} to {pc} |
+| `post: reading` | Everything is there. {pc} reads it again to be sure. or Everything is here. This PC reads it again to be sure. |
 | `post: moving` | {what} to {pc}, {time} or {what} from {device}, {time} |
 | `post: moving`, several | {nth} of {count} files to {pc}, {time} or {nth} of {count} files from {device}, {time} |
 | `post: time` | less than a minute left, a minute left, {n} minutes left, an hour left, {n} hours left, more than a day left |
@@ -577,6 +595,8 @@ Buttons: Send files · Choose files · Choose a folder · Open folder · Open Do
 | `post: list` | {what} to {pc} or {what} from {device} |
 | `post: list, sent` | In Downloads on {pc}, {time} |
 | `post: list, received` | In Downloads, {time} |
+| `post: read again` | Read again, everything is the same. If somebody moved some of them already: {count} of {files} read again, all the same. |
+| `post: list, checked` | checked |
 | `post: list, empty` | Files you receive are in Downloads. |
 | `post: list, some failed` | {count} of {files} files were not sent. or {count} of {files} files did not arrive. Then the sentence of the first one |
 | `post: list, cancelled` | Cancelled, {time} |

@@ -282,7 +282,7 @@ impl Pc {
     /// Knocks at the door of another PC without the help of [`Files`].
     async fn bare(&self, to: &Pc) -> Bare {
         let mut bare = Bare::call(&self.link, &to.link.id()).await;
-        bare.say(&Post::Hello { version: VERSION, folders: true }).await;
+        bare.say(&Post::Hello { version: VERSION, folders: true, reads: false }).await;
         assert_eq!(bare.hear().await, Post::Welcome { version: VERSION, folders: true, waiting: 0 });
         bare
     }
@@ -604,7 +604,7 @@ async fn a_lost_last_word_brings_nothing_twice() {
     let mut bare = a.bare(&b).await;
     assert_eq!(bare.offer(BATCH, 1, 0, 3).await, Post::Take { batch: BATCH.into(), next: 1, part: None });
     bare.pour(BATCH, &[]).await.finish();
-    let over = Post::Over { batch: BATCH.into(), done: 1, failed: vec![] };
+    let over = Post::Over { batch: BATCH.into(), done: 1, failed: vec![], same: 0 };
     assert_eq!(bare.answer().await, over);
     // Nobody heard that either.
     bare.session.end(End::Closed);
@@ -827,7 +827,7 @@ async fn made_up(world: &World, a: &Pc) -> (Link, Account, tokio::sync::mpsc::Un
         while let Some(arrival) = door.accept().await {
             let (session, out, inn) = arrival.knock().await.unwrap().welcome().await.unwrap();
             let mut bare = Bare { session, out, inn };
-            assert_eq!(bare.hear().await, Post::Hello { version: VERSION, folders: true });
+            assert_eq!(bare.hear().await, Post::Hello { version: VERSION, folders: true, reads: true });
             tell.send(bare).ok();
         }
     });
@@ -880,7 +880,7 @@ async fn a_taker_that_breaks_a_rule_ends_the_batch() {
     bare.answer().await;
     bare.say(&Post::Take { batch: id.clone(), next: 0, part: None }).await;
     let stream = timeout(SOON, bare.session.next_stream()).await.unwrap().unwrap();
-    bare.say(&Post::Over { batch: id.clone(), done: 1, failed: vec![] }).await;
+    bare.say(&Post::Over { batch: id.clone(), done: 1, failed: vec![], same: 0 }).await;
     assert_eq!(bare.answer().await, Post::Stop { batch: id.clone(), why: Why::Failed });
     drop(stream);
     // The checksum of another file: that is no crime, but everything has to come again.
@@ -934,7 +934,7 @@ async fn the_stream_is_the_one_of_the_contract() {
     assert_eq!((heads[2].path.join("/"), heads[2].n), ("Photos/Empty".into(), 2));
     assert_eq!((&records[3][..], records[4].len()), (&b"abc"[..], 0));
     assert_eq!(parse::<Tail>(&records[5]).unwrap().check().unwrap(), check(b"abc"));
-    bare.say(&Post::Over { batch: id.clone(), done: 1, failed: vec![] }).await;
+    bare.say(&Post::Over { batch: id.clone(), done: 1, failed: vec![], same: 0 }).await;
     assert_eq!(a.over(&id).await.state, Outcome::Done);
     // After a while with nothing to do, the caller leaves.
     assert_eq!(timeout(SOON, bare.session.ended()).await.unwrap(), Some(End::Closed));
@@ -987,7 +987,7 @@ async fn a_wish_for_files_gets_no_answer_and_does_no_harm() {
     // The next answer belongs to the offer.
     assert_eq!(bare.offer(BATCH, 0, 0, 0).await, Post::Take { batch: BATCH.into(), next: 0, part: None });
     bare.pour(BATCH, &[]).await.finish();
-    assert_eq!(bare.answer().await, Post::Over { batch: BATCH.into(), done: 0, failed: vec![] });
+    assert_eq!(bare.answer().await, Post::Over { batch: BATCH.into(), done: 0, failed: vec![], same: 0 });
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -995,7 +995,7 @@ async fn whoever_says_nothing_or_the_wrong_thing_has_to_leave() {
     let world = World::new().await;
     let (a, b) = world.both().await;
     let mut old = Bare::call(&a.link, &b.link.id()).await;
-    old.say(&Post::Hello { version: VERSION + 1, folders: true }).await;
+    old.say(&Post::Hello { version: VERSION + 1, folders: true, reads: false }).await;
     assert_eq!(timeout(SOON, old.session.ended()).await.unwrap(), Some(End::OldVersion));
     let mut rude = Bare::call(&a.link, &b.link.id()).await;
     rude.say(&Post::Fetch { stay: true }).await;
@@ -1039,6 +1039,119 @@ async fn it_waits_and_says_why() {
     let past = a.over(&third).await;
     assert_eq!((past.state, past.why, past.again), (Outcome::Failed, Some(Reason::Batch(Over::Removed)), true));
     assert_eq!(a.files.send(&b.link.id(), vec![]), Err(Refused::Unknown));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_paused_batch_waits_and_goes_on_where_it_was() {
+    let world = World::new().await;
+    let (a, b) = world.both().await;
+    let data = noise(64 * MIB);
+    let film = a.send(&b, &[&world.file("film.bin", &data)]);
+    let small = a.send(&b, &[&world.file("small.txt", b"small")]);
+    b.has(&film, 10 * MIB as u64).await;
+    a.files.pause(&film, true);
+    // The next one has its turn.
+    assert_eq!(a.over(&small).await.state, Outcome::Done);
+    let job = a.job(&film).expect("it was over before the pause");
+    assert_eq!((job.state, job.why), (Stage::Waiting, Some(Wait::Paused)));
+    until("it waits there too", || b.job(&film).filter(|job| job.state == Stage::Waiting)).await;
+    let a = world.restart(a).await;
+    let job = until("the list is read", || a.job(&film)).await;
+    assert!(job.bytes >= 9 * MIB as u64, "it still knows how much is there: {}", job.bytes);
+    // Nothing else may wake it.
+    a.files.there(None);
+    sleep(Duration::from_secs(2)).await;
+    assert_eq!(a.job(&film).unwrap().why, Some(Wait::Paused));
+    assert!(a.went_on().is_empty());
+    a.files.pause(&film, false);
+    let past = a.over(&film).await;
+    assert_eq!((past.state, past.same), (Outcome::Done, 1));
+    assert!(a.went_on().iter().any(|mb| *mb >= 4), "{:?}", a.went_on());
+    assert_eq!(b.over(&film).await.same, 1);
+    assert!(b.landed().remove("film.bin").unwrap() == data && b.is_tidy());
+    // It can be cancelled while it waits.
+    let third = a.send(&b, &[&world.file("third.bin", &data)]);
+    b.has(&third, 1).await;
+    a.files.pause(&third, true);
+    if a.job(&third).is_some() {
+        a.files.cancel(&third);
+        assert_eq!(a.over(&third).await.state, Outcome::Cancelled);
+        until("it hears of it", || b.past(&third)).await;
+    }
+}
+
+/// The only test in which every way looks like a detour.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_very_large_batch_takes_no_detour_by_itself() {
+    let world = World::new().await;
+    let (a, b) = world.both().await;
+    a.files.far_from(MIB as u64);
+    let _detour = Until::now(&nodedesk_link::DETOUR);
+    // Little goes any way.
+    let small = a.send(&b, &[&world.file("small.bin", &noise(MIB))]);
+    assert_eq!(a.over(&small).await.state, Outcome::Done);
+    let first = a.send(&b, &[&world.file("first.bin", &noise(2 * MIB))]);
+    until("it says why", || a.job(&first).filter(|job| job.why == Some(Wait::Far))).await;
+    // It stays so while it tries again.
+    let begun = Instant::now();
+    while begun.elapsed() < Duration::from_secs(26) {
+        assert_eq!(a.job(&first).map(|job| (job.state, job.why)), Some((Stage::Waiting, Some(Wait::Far))));
+        sleep(Duration::from_millis(5)).await;
+    }
+    assert_eq!(b.names(), ["small.bin"]);
+    assert!(b.job(&first).is_none(), "nobody there has to know yet");
+    a.files.anyway(&first);
+    assert_eq!(a.over(&first).await.state, Outcome::Done);
+    // The next one has to ask again. A direct way is enough.
+    let second = a.send(&b, &[&world.file("second.bin", &noise(3 * MIB))]);
+    until("it says why", || a.job(&second).filter(|job| job.why == Some(Wait::Far))).await;
+    nodedesk_link::DETOUR.store(false, SeqCst);
+    assert_eq!(a.over(&second).await.state, Outcome::Done);
+    assert_eq!(b.names(), ["first.bin", "second.bin", "small.bin"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_giver_hears_while_everything_is_read_again() {
+    let world = World::new().await;
+    let a = world.pc("giver").await;
+    let (link, _account, mut came) = made_up(&world, &a).await;
+    let id = a.files.send(&link.id(), vec![Thing::At(world.file("a.txt", b"abc"))]).unwrap();
+    let mut bare = timeout(SOON, came.recv()).await.unwrap().unwrap();
+    bare.say(&Post::Welcome { version: VERSION, folders: true, waiting: 0 }).await;
+    assert!(matches!(bare.hear().await, Post::Offer(_)));
+    bare.say(&Post::Take { batch: id.clone(), next: 0, part: None }).await;
+    let (_, mut stream) = timeout(SOON, bare.session.next_stream()).await.unwrap().unwrap();
+    while stream.next().await.is_ok() {}
+    bare.say(&Post::Reads { batch: id.clone(), bytes: 2 }).await;
+    let job = until("it is read again", || a.job(&id).filter(|job| job.state == Stage::Reading)).await;
+    assert_eq!((job.bytes, job.size), (2, 3));
+    // More than there are files is not true.
+    bare.say(&Post::Over { batch: id.clone(), done: 1, failed: vec![], same: 7 }).await;
+    let past = a.over(&id).await;
+    assert_eq!((past.state, past.same), (Outcome::Done, 1));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_taker_reads_again_only_for_a_giver_that_waits() {
+    let world = World::new().await;
+    let (a, b) = world.both().await;
+    for (batch, reads) in [("11111111111111111111111111111111", true), ("22222222222222222222222222222222", false)] {
+        let mut bare = Bare::call(&a.link, &b.link.id()).await;
+        bare.say(&Post::Hello { version: VERSION, folders: true, reads }).await;
+        assert!(matches!(bare.hear().await, Post::Welcome { .. }));
+        assert!(matches!(bare.offer(batch, 1, 0, 3).await, Post::Take { .. }));
+        let records = [frame(&head(0, &["a.txt"], 3)), piece(b"abc"), tail(b"abc")];
+        let mut stream = bare.pour(batch, &records).await;
+        stream.finish();
+        let mut answer = bare.answer().await;
+        if reads {
+            assert_eq!(answer, Post::Reads { batch: batch.into(), bytes: 3 });
+            answer = bare.answer().await;
+        }
+        let same = u32::from(reads);
+        assert_eq!(answer, Post::Over { batch: batch.into(), done: 1, failed: vec![], same });
+        assert_eq!(b.over(batch).await.same, same);
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -1155,7 +1268,7 @@ async fn a_goodbye_is_quick() {
     // Nobody is let in any more.
     match a.link.post(&b.link.id()).await {
         Ok((session, mut out, _inn)) => {
-            out.send(&frame(&Post::Hello { version: VERSION, folders: true })).await.ok();
+            out.send(&frame(&Post::Hello { version: VERSION, folders: true, reads: false })).await.ok();
             assert_eq!(timeout(SOON, session.ended()).await.unwrap(), Some(End::Closing));
         }
         Err(PostError::Other(_)) => {}
@@ -1246,7 +1359,7 @@ async fn a_folder_that_does_not_answer_holds_up_nobody_at_the_door() {
     let mut guests = vec![];
     for n in 1..=2 {
         let mut guest = Bare::call(&a.link, &b.link.id()).await;
-        guest.say(&Post::Hello { version: VERSION, folders: true }).await;
+        guest.say(&Post::Hello { version: VERSION, folders: true, reads: false }).await;
         until("it was let in", || (b.came.lock().unwrap().len() == n).then_some(())).await;
         guests.push(guest);
     }

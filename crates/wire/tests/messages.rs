@@ -79,7 +79,7 @@ fn known_to_files(message: &Post) -> bool {
     use Post::*;
     match message {
         Hello { .. } | Welcome { .. } | Fetch { .. } | Offer(_) | Take { .. } | Got { .. } => true,
-        Failed { .. } | Over { .. } | Stop { .. } => true,
+        Failed { .. } | Reads { .. } | Over { .. } | Stop { .. } => true,
         Unknown => false,
     }
 }
@@ -99,6 +99,6 @@ fn there_is_an_example_for_every_message() {
                screen welcome";
     assert_eq!(viewer.into_iter().collect::<Vec<_>>().join(" "), all);
     let files = names("files", &|json| known_to_files(&parse(json.to_string().as_bytes()).unwrap()));
-    let all = "failed fetch got hello offer over stop take welcome";
+    let all = "failed fetch got hello offer over reads stop take welcome";
     assert_eq!(files.into_iter().collect::<Vec<_>>().join(" "), all);
 }

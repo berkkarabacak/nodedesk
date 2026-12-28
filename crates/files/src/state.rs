@@ -68,20 +68,24 @@ impl State {
         let time = Instant::now();
         let mut seen: Vec<&str> = vec![];
         let out = self.orders.iter().map(|order| {
-            let first = !seen.contains(&order.with.id.as_str());
+            let first = !order.paused && !seen.contains(&order.with.id.as_str());
             if first {
                 seen.push(&order.with.id);
             }
             let state = match &order.now {
                 _ if order.looking => Stage::Looking,
+                _ if order.paused => Stage::Waiting,
+                _ if order.now.is_reading().is_some() => Stage::Reading,
                 Moving { checking: true, .. } => Stage::Checking,
                 Moving { on: true, .. } => Stage::Moving,
                 _ => Stage::Waiting,
             };
-            let why = self.waits.get(&order.with.id).copied().filter(|_| first && state == Stage::Waiting);
+            let why = self.waits.get(&order.with.id).copied().filter(|_| first);
+            let why = if order.paused { Some(Wait::Paused) } else { why }.filter(|_| state == Stage::Waiting);
             Job {
                 id: order.id.clone(), out: true, with: with(&order.with), state, why, name: order.name.clone(),
-                files: order.files, nth: order.now.nth.min(order.files), bytes: order.now.bytes.min(order.size),
+                files: order.files, nth: order.now.nth.min(order.files),
+                bytes: order.now.is_reading().unwrap_or(order.now.bytes).min(order.size),
                 size: order.size, left: order.now.speed.left(order.size, time), direct: order.now.direct,
             }
         });
@@ -89,11 +93,16 @@ impl State {
         jobs.extend(self.comes.iter().map(|coming| {
             let Offer { batch, files, bytes: size, .. } = &coming.offer;
             let on = coming.now.on;
+            let state = match coming.now.is_reading() {
+                _ if !on => Stage::Waiting,
+                Some(_) => Stage::Reading,
+                None => Stage::Moving,
+            };
             Job {
                 id: batch.clone(), out: false, with: with(&coming.with),
-                state: if on { Stage::Moving } else { Stage::Waiting }, why: (!on).then_some(Wait::Away),
+                state, why: (!on).then_some(Wait::Away),
                 name: coming.name.clone(), files: *files, nth: coming.now.nth.min(*files),
-                bytes: coming.now.bytes.min(*size), size: *size, left: coming.now.speed.left(*size, time),
+                bytes: coming.now.is_reading().unwrap_or(coming.now.bytes).min(*size), size: *size, left: coming.now.speed.left(*size, time),
                 direct: coming.now.direct,
             }
         }));
@@ -166,7 +175,7 @@ fn past_of(order: &Order, ended: Ended, done: u32, failed: &[Miss]) -> Kept {
     let past = Past {
         id: order.id.clone(), out: true, with: order.with.clone(), at: now(), state: ended.state, why: ended.why,
         name: order.name.clone(), files: order.files, size: order.size, failed: files.len() as u32, first,
-        left: order.links, again: retry.is_some(), open: false,
+        same: ended.same, left: order.links, again: retry.is_some(), open: false,
     };
     // A plan that is in its file is read again when somebody needs it.
     let plan = order.plan.clone().filter(|_| !order.listed && retry.is_some());
@@ -256,8 +265,9 @@ impl Inner {
     pub fn next(self: &Arc<Self>, to: &str) -> Next {
         let mut state = self.state();
         let waits = state.cancelled.iter().any(|cancelled| cancelled.to == to);
-        let Some(order) = state.orders.iter_mut().find(|order| order.with.id == to) else {
-            return if waits { Next::Call } else { Next::Nothing };
+        let any = state.orders.iter().any(|order| order.with.id == to);
+        let Some(order) = state.orders.iter_mut().find(|order| order.with.id == to && !order.paused) else {
+            return if waits { Next::Call } else if any { Next::Later } else { Next::Nothing };
         };
         if order.plan.is_some() {
             return Next::Call;
@@ -279,7 +289,7 @@ impl Inner {
     /// The batch whose turn it is, if its plan is there. From now on the other device may know it.
     pub fn first(self: &Arc<Self>, to: &str) -> Option<(Order, Arc<Plan>)> {
         let mut state = self.state();
-        let order = state.orders.iter_mut().find(|order| order.with.id == to)?;
+        let order = state.orders.iter_mut().find(|order| order.with.id == to && !order.paused)?;
         let Some(plan) = order.plan.clone() else {
             drop(state);
             // Reads the next list while the connection is there.
@@ -308,9 +318,18 @@ impl Inner {
 
     pub fn is_there(&self, to: &str) {
         let mut state = self.state();
-        let old = (state.waits.remove(to).is_some(), state.older.remove(to).is_some());
+        // That there is no direct way is still true until something goes.
+        let far = state.waits.get(to) == Some(&Wait::Far);
+        let old = (!far && state.waits.remove(to).is_some(), state.older.remove(to).is_some());
         drop(state);
         if old != (false, false) {
+            self.changed();
+        }
+    }
+
+    /// The connection is there, but no direct way yet.
+    pub fn is_far(&self, to: &str) {
+        if self.state().waits.insert(to.into(), Wait::Far) != Some(Wait::Far) {
             self.changed();
         }
     }
@@ -326,7 +345,7 @@ impl Inner {
         let time = now();
         let late = |since: u64| time.saturating_sub(since) > TOO_LATE;
         let late: Vec<_> =
-            state.orders.iter().filter(|order| order.with.id == to && late(order.since)).map(|order| order.id.clone()).collect();
+            state.orders.iter().filter(|order| order.with.id == to && !order.paused && late(order.since)).map(|order| order.id.clone()).collect();
         state.cancelled.retain(|cancelled| time.saturating_sub(cancelled.at) <= TOO_LATE);
         drop(state);
         for id in late {
@@ -358,9 +377,14 @@ impl Inner {
 
     /// The taker wants it.
     pub fn goes(&self, id: &str, direct: bool) {
-        if let Some(order) = self.state().order(id) {
+        let mut state = self.state();
+        if let Some(to) = state.order(id).map(|order| {
             order.now.begin(direct);
+            order.with.id.clone()
+        }) {
+            state.waits.remove(&to);
         }
+        drop(state);
         self.moved();
         self.changed();
     }
@@ -385,6 +409,50 @@ impl Inner {
         }
         drop(state);
         self.show_soon();
+    }
+
+    /// The other side has everything, and has read so many bytes of it again. In both directions.
+    pub fn reads(&self, id: &str, bytes: u64) {
+        let mut state = self.state();
+        if let Some(order) = state.order(id) {
+            order.now.is_read(bytes);
+            (order.now.moved, order.since) = (true, now());
+        } else if let Some(coming) = state.coming(id) {
+            coming.now.is_read(bytes);
+            coming.since = now();
+        }
+        drop(state);
+        self.show_soon();
+    }
+
+    /// Lets a batch wait until the person wants it to go on, or lets it go on.
+    pub fn pause(self: &Arc<Self>, id: &str, on: bool) {
+        let mut state = self.state();
+        let Some(order) = state.order(id).filter(|order| order.paused != on) else { return };
+        order.paused = on;
+        if on {
+            order.halt.want();
+        } else {
+            (order.halt, order.since) = (Cancel::default(), now());
+        }
+        let to = order.with.id.clone();
+        drop(state);
+        self.changed();
+        self.wake(&to);
+    }
+
+    /// Sends a batch also without a direct way.
+    pub fn anyway(self: &Arc<Self>, id: &str) {
+        let mut state = self.state();
+        let Some(order) = state.order(id) else { return };
+        order.anyway = true;
+        let to = order.with.id.clone();
+        if state.waits.get(&to) == Some(&Wait::Far) {
+            state.waits.remove(&to);
+        }
+        drop(state);
+        self.changed();
+        self.wake(&to);
     }
 
     /// Whether anything arrived since the last [`Inner::goes`].
@@ -462,7 +530,8 @@ impl Inner {
         let mut order = Order {
             id: past.id.clone(), with: past.with, name: past.name, files: past.files, folders, size: past.size,
             links: past.left, since: now(), after: None, paths: None, listed: plan.is_none(), looking: false, plan,
-            known: true, cancel: Cancel::default(), now: Moving::default(),
+            known: true, cancel: Cancel::default(), paused: false, halt: Cancel::default(), anyway: false,
+            now: Moving::default(),
         };
         let to = order.with.id.clone();
         if retry == Retry::Same {
@@ -590,7 +659,7 @@ impl Inner {
         let name = if ended.state == Outcome::Done && failed == 0 { only } else { name };
         let past = Past {
             id: offer.batch, out: false, with, at: now(), state: ended.state, why: ended.why, name, files: offer.files,
-            size: offer.bytes, failed, first, left: 0, again: false, open: !landed.paths.is_empty(),
+            size: offer.bytes, failed, first, same: ended.same, left: 0, again: false, open: !landed.paths.is_empty(),
         };
         let paths = landed.paths.iter().filter_map(|path| path.to_str().map(String::from)).collect();
         self.is_over(Kept { past, paths, retry: None, folders: offer.folders, plan: None });

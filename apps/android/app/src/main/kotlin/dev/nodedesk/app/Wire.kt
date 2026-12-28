@@ -106,10 +106,10 @@ enum class Going { Moving, Done, Failed }
 enum class Trouble { Cancelled, Full, Gone, Changed, Lost, Failed }
 
 /** What happens with files that go to a PC without its screen. */
-enum class Phase { Waiting, Looking, Checking, Moving }
+enum class Phase { Waiting, Looking, Checking, Moving, Reading }
 
-/** What files wait for. */
-enum class Holds { Away, NoInternet, Off, Older }
+/** What files wait for. [Far]: for a direct way. [Paused]: for the person. */
+enum class Holds { Away, NoInternet, Off, Older, Far, Paused }
 
 enum class End { Done, Failed, Cancelled }
 
@@ -149,6 +149,8 @@ data class Given(
     /** So many links to other folders were left out. */
     val links: Int,
     val again: Boolean,
+    /** So many were read again on the PC after they had arrived, and are the same. */
+    val same: Int = 0,
 ) {
     /** Something did not arrive. */
     val bad get() = end == End.Failed || end == End.Done && failed > 0
@@ -303,7 +305,7 @@ private fun given(it: JSONObject): Given? {
     return Given(
         it.getString("id"), goal(it), it.time("at") ?: return null, named<End>(it.getString("state")) ?: return null, reason(it),
         it.text("name"), it.getInt("files"), it.optLong("size"), it.optInt("failed"),
-        it.optJSONObject("first")?.let { first -> Missing(first.getString("name"), reason(first) ?: Reason.Failed) }, it.optInt("left"), it.optBoolean("again"),
+        it.optJSONObject("first")?.let { first -> Missing(first.getString("name"), reason(first) ?: Reason.Failed) }, it.optInt("left"), it.optBoolean("again"), it.optInt("same"),
     )
 }
 

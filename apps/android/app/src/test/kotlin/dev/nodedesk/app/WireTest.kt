@@ -142,6 +142,9 @@ class WireTest {
         assertEquals(listOf(two), post((strange + waiting).joinToString(",")).jobs)
         assertEquals(listOf(past), post("", listOf("[]", done.replace("1798400000", "null"), done.replace("done", "lost"), done).joinToString(",")).past)
         assertEquals(Holds.Away, post(waiting.replace("noInternet", "tired")).jobs.single().why)
+        assertEquals(listOf(Holds.Far, Holds.Paused), listOf("far", "paused").map { post(waiting.replace("noInternet", it)).jobs.single().why })
+        assertEquals(Phase.Reading, post(moving.replace("moving", "reading")).jobs.single().step)
+        assertEquals(past.copy(same = 2), post("", done.replace("\"left\":2", "\"same\":2,\"left\":2")).past.single())
         assertEquals(Reason.Failed, post("", done.replace("inUse", "tired")).past.single().first?.why)
         assertEquals(Event.Post(), event("""{"e":"post"}"""))
     }

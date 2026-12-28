@@ -199,6 +199,39 @@ describe('Files on their way', () => {
     expect(lines()).toEqual(['12 files to Office PCCancelled, just now'])
   })
 
+  it('can wait until somebody wants it to go on', async () => {
+    const { user, asked, deliver } = await show()
+    await act(() => deliver({ jobs: [job(), job({ id: 'in', out: false, with: phone })] }))
+    // What comes in can only be paused where it comes from.
+    expect(strip().getAllByRole('button', { name: /^Pause/ })).toHaveLength(1)
+    await user.click(button('Pause 12 files to Office PC'))
+    expect(strips()[1]).toBe('Paused: 12 files to Office PC700 MB of 2 GBGo onCancel')
+    expect(strip().getAllByRole('progressbar')).toHaveLength(2)
+    expect(strip().queryByRole('button', { name: /^Pause/ })).toBeNull()
+    await user.click(button('Go on: 12 files to Office PC'))
+    expect(asked('files_pause')).toEqual([{ id: 'job', on: true }, { id: 'job', on: false }])
+    expect(strip().queryByRole('button', { name: /^Go on/ })).toBeNull()
+  })
+
+  it('asks before very much takes a detour', async () => {
+    const { user, asked, deliver } = await show()
+    await act(() => deliver({ jobs: [job({ state: 'waiting', why: 'far', nth: 0, bytes: 0, left: null, direct: null, size: 400e9 })] }))
+    expect(strips()[0]).toContain('Waiting for a direct way to Office PC.')
+    await user.click(button('Send anyway: 12 files to Office PC'))
+    expect(asked('files_anyway')).toEqual([{ id: 'job' }])
+    expect(strip().queryByRole('button', { name: /^Send anyway/ })).toBeNull()
+  })
+
+  it('says that everything is read again, and in the list that it was', async () => {
+    const { deliver } = await show()
+    await act(() => deliver({ jobs: [job({ state: 'reading', left: 130 })] }))
+    expect(strips()).toEqual(['12 files to Office PC, 2 minutes leftEverything is there. Office PC reads it again to be sure.Cancel'])
+    expect(strip().getByRole('progressbar', { name: '12 files to Office PC' })).toHaveValue(0.35)
+    await act(() => deliver({ jobs: [], past: [past({ id: 'job', same: 12 })] }))
+    expect(strips()[0]).toContain('Read again, everything is the same.')
+    expect(lines()).toEqual(['12 files to Office PCIn Downloads on Office PC, just now · 2 GB · checked'])
+  })
+
   it('says for everything that waits what it waits for', async () => {
     const { deliver } = await show()
     const still = { state: 'waiting', nth: 0, bytes: 0, left: null, direct: null } as const

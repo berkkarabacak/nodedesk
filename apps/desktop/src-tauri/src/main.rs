@@ -75,6 +75,8 @@ fn main() {
             post::files_send,
             post::files_cancel,
             post::files_again,
+            post::files_pause,
+            post::files_anyway,
             post::files_clear,
             post::files_open,
             post::files_quit,

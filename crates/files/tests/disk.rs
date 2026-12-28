@@ -507,12 +507,15 @@ fn the_same_batch_never_arrives_twice() {
     assert_eq!(basket.next(), (3, None));
     basket.over();
     // The answer got lost, also after a restart.
-    let over = Reply::Over { done: 2, failed: vec![] };
+    let over = Reply::Over { done: 2, failed: vec![], same: 0 };
     assert_eq!(nest.basket("a", &offer(1, &items)).err(), Some(over.clone()));
     assert_eq!(pc.nest().basket("a", &offer(1, &items)).err(), Some(over));
     // Another device with this number has nothing to do with it.
     assert_eq!(nest.basket("b", &offer(1, &items)).unwrap().next(), (0, None));
+    // The numbers of finished ones go after a week, and the notes of the other device after three months.
     nest.sweep(SystemTime::now() + 8 * DAY);
+    assert_eq!(pc.notes().len(), 1);
+    nest.sweep(SystemTime::now() + 91 * DAY);
     assert!(pc.notes().is_empty());
     assert_eq!(pc.names(), ["2", "a", "a/1"]);
 }
@@ -539,6 +542,110 @@ fn a_crash_while_a_file_gets_its_name_loses_nothing() {
     assert_eq!(basket.over().done, 2);
     assert_eq!(fs::read(pc.at("a")).unwrap(), b"first");
     assert_eq!(pc.names(), ["a", "b"]);
+}
+
+/// Another content with the same size and time, as from a disk that forgets.
+fn spoil(path: &Path) {
+    let time = fs::metadata(path).unwrap().modified().unwrap();
+    let mut data = fs::read(path).unwrap();
+    *data.last_mut().unwrap() ^= 1;
+    fs::write(path, data).unwrap();
+    File::options().write(true).open(path).unwrap().set_modified(time).unwrap();
+}
+
+#[test]
+fn everything_is_read_again_from_the_disk() {
+    let pc = Pc::new("read-again");
+    let big: Vec<u8> = (0..2 * BLOCK as usize + 5).map(|n| (n % 249) as u8).collect();
+    let items = [
+        file("big", big.clone()), folder("a"), file("a/empty", ""), file("a/bad", "bad"), file("moved", "moved"),
+        file("changed", "changed"), file("sector", vec![9; 8_192]), file("bad", "also bad"),
+    ];
+    let sizes: u64 = items.iter().filter_map(|(_, data)| data.as_ref()).map(|data| data.len() as u64).sum();
+    let nest = pc.nest();
+    let mut basket = nest.basket("a", &offer(1, &items)).unwrap();
+    assert!(give_all(&mut basket, &items).iter().all(Result::is_ok));
+    spoil(&pc.at("a/bad"));
+    spoil(&pc.at("bad"));
+    fs::rename(pc.at("moved"), pc.at("mine")).unwrap();
+    fs::write(pc.at("changed"), "by me").unwrap();
+    let mut told = vec![];
+    basket.read_again(|| false, |bytes| told.push(bytes)).unwrap();
+    assert!(told.is_sorted() && told.last() == Some(&sizes), "{told:?}");
+    // The second time there is nothing left to do.
+    basket.read_again(|| false, |_| panic!("it reads twice")).unwrap();
+    drop(basket);
+    let basket = pc.nest().basket("a", &offer(1, &items)).unwrap();
+    let landed = basket.over();
+    assert_eq!((landed.done, landed.same, landed.first.as_deref()), (5, 3, Some("bad")));
+    let bad = |n| Miss { n, why: Why::Changed };
+    assert_eq!(landed.failed, [bad(3), bad(7)]);
+    assert!(!landed.paths.contains(&pc.at("bad")) && landed.paths.contains(&pc.at("big")));
+    assert_eq!(pc.names(), ["a", "a/empty", "big", "changed", "mine", "sector"]);
+    assert_eq!(fs::read(pc.at("changed")).unwrap(), b"by me");
+    // A giver that did not hear it hears the same.
+    let over = Reply::Over { done: 5, failed: vec![bad(3), bad(7)], same: 3 };
+    assert_eq!(pc.nest().basket("a", &offer(1, &items)).err(), Some(over));
+}
+
+#[test]
+fn reading_again_goes_on_after_a_break() {
+    let pc = Pc::new("reading");
+    let data: Vec<u8> = (0..3 * BLOCK as usize + 5).map(|n| (n % 247) as u8).collect();
+    let items = [file("small", "small"), file("film", data), file("last", "x")];
+    let nest = pc.nest();
+    let mut basket = nest.basket("a", &offer(1, &items)).unwrap();
+    assert!(give_all(&mut basket, &items).iter().all(Result::is_ok));
+    let read = Cell::new(0);
+    let stopped = basket.read_again(|| read.get() > 2 * BLOCK, |bytes| read.set(bytes));
+    assert_eq!((stopped, read.get()), (Err(Why::Cancelled), 5 + 2 * BLOCK));
+    drop(basket);
+    // Also through a restart. The giver has nothing more to send.
+    let mut basket = pc.nest().basket("a", &offer(1, &items)).unwrap();
+    assert_eq!(basket.next(), (3, None));
+    let mut told = vec![];
+    basket.read_again(|| false, |bytes| told.push(bytes)).unwrap();
+    assert_eq!(told.first(), Some(&(5 + 3 * BLOCK)), "it began where it was");
+    let landed = basket.over();
+    assert_eq!((landed.done, landed.same, landed.failed.len()), (3, 3, 0));
+}
+
+#[test]
+fn what_an_older_version_has_noted_is_not_read_again() {
+    let pc = Pc::new("older");
+    let items = [file("a", "first"), file("b", "second")];
+    let mut basket = pc.nest().basket("a", &offer(1, &items)).unwrap();
+    give(&mut basket, 0, &items[0]).unwrap();
+    drop(basket);
+    let log = pc.notes().pop().unwrap();
+    let text = fs::read_to_string(&log).unwrap();
+    let line = text.lines().find(|line| line.contains("\"done\"")).unwrap();
+    fs::write(&log, text.replace(line, r#"{"done":{"name":"a","dir":null,"size":5}}"#)).unwrap();
+    let mut basket = pc.nest().basket("a", &offer(1, &items)).unwrap();
+    assert_eq!(basket.next(), (1, None));
+    give(&mut basket, 1, &items[1]).unwrap();
+    basket.read_again(|| false, |_| {}).unwrap();
+    let landed = basket.over();
+    assert_eq!((landed.done, landed.same, landed.failed.len()), (2, 1, 0));
+}
+
+#[test]
+fn what_was_paused_for_weeks_does_not_arrive_twice() {
+    let pc = Pc::new("paused");
+    let items = [file("first", "1"), file("film", vec![7; BLOCK as usize + 1])];
+    let nest = pc.nest();
+    let mut basket = nest.basket("a", &offer(1, &items)).unwrap();
+    give(&mut basket, 0, &items[0]).unwrap();
+    basket.file(&head(1, &items[1])).unwrap();
+    basket.write(&[7; BLOCK as usize]).unwrap();
+    drop(basket);
+    nest.sweep(SystemTime::now() + 30 * DAY);
+    assert!(pc.parts().is_empty());
+    let mut basket = nest.basket("a", &offer(1, &items)).unwrap();
+    assert_eq!(basket.next(), (1, None));
+    assert!(give_all(&mut basket, &items).iter().all(Result::is_ok));
+    basket.read_again(|| false, |_| {}).unwrap();
+    assert_eq!((basket.over().same, pc.names()), (2, vec!["film".to_string(), "first".to_string()]));
 }
 
 #[test]
@@ -580,13 +687,16 @@ fn old_things_go_and_nothing_else() {
     nest.sweep(now + DAY / 2);
     assert_eq!(pc.parts().len(), 2);
     nest.sweep(now + 2 * DAY);
-    assert_eq!((pc.parts().len(), pc.notes().len()), (1, 1), "only the one that runs");
+    assert_eq!((pc.parts().len(), pc.notes().len()), (1, 2), "only the one that runs");
     pc.free(1 << 20);
     drop(running);
     nest.sweep(now + 6 * DAY);
     assert_eq!(pc.parts().len(), 1);
     nest.sweep(now + 8 * DAY);
-    assert!(pc.notes().is_empty() && !pc.at(UNFINISHED).exists());
+    // Whoever paused it can still go on, only not in the middle of a file.
+    assert_eq!((pc.notes().len(), pc.at(UNFINISHED).exists()), (2, false));
+    nest.sweep(now + 91 * DAY);
+    assert!(pc.notes().is_empty());
     assert!(old_way.exists() && others.iter().all(|path| path.exists()));
 
     // Opening alone deletes nothing: nobody knows yet who is signed in.

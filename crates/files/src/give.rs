@@ -4,7 +4,7 @@ use crate::queue::Order;
 use crate::read::Body;
 use crate::talk::{Line, ANSWER, GREETING, LAST_WORD};
 use crate::walk::{Item, Plan};
-use crate::{Cancel, Inner};
+use crate::Inner;
 use nodedesk_link::Gone;
 use nodedesk_wire::post::{piece, Head, Miss, Offer, Part, Post, Start, Tail, Why, BLOCK, MAX_PIECE};
 use nodedesk_wire::window::Window;
@@ -21,18 +21,26 @@ use tokio::time::{sleep_until, timeout, Instant};
 const TOGETHER: usize = 64 << 10;
 /// But none of them waits longer than this for a slow disk.
 const FLUSH: Duration = Duration::from_millis(50);
+/// Two devices often begin over a forwarding server and find the direct way a moment later. They get so long.
+const DETOUR: Duration = Duration::from_secs(20);
+/// After so long, the person can read why it waits.
+const HINT: Duration = Duration::from_secs(3);
 
 /// How an offer ended.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Given {
     /// The taker has everything, except for these.
-    Over { done: u32, failed: Vec<Miss> },
+    Over { done: u32, failed: Vec<Miss>, same: u32 },
     /// The taker ended it.
     Stopped(Why),
     /// The taker breaks a rule, or the plan is damaged.
     Broken,
     /// The person here does not want it any more.
     Cancelled,
+    /// The person here wants it to wait.
+    Held,
+    /// There is no direct way for so much.
+    Far,
     /// The connection is of no use any more.
     Lost,
 }
@@ -72,13 +80,19 @@ pub async fn give(
     inner: &Arc<Inner>, line: &mut Line, order: &Order, plan: &Arc<Plan>, kept: &mut Option<Kept>,
 ) -> Given {
     let (batch, counts) = (order.id.as_str(), plan.counts());
+    let mut detour = Detour::new(inner, order, counts.bytes);
+    if !order.now.unsure {
+        if let Err(end) = finds_a_way(inner, line, order, &mut detour).await {
+            return end;
+        }
+    }
     let offer = Offer {
         batch: batch.into(), files: counts.files, folders: counts.folders, bytes: counts.bytes, after: order.after.clone(),
     };
     if line.say(&Post::Offer(offer)).await.is_err() {
         return Given::Lost;
     }
-    let (next, part) = match answer(line, batch, &order.cancel).await {
+    let (next, part) = match answer(line, order).await {
         Ok(take) => take,
         Err(end) => return end,
     };
@@ -93,7 +107,7 @@ pub async fn give(
     }
     inner.goes(batch, line.session.way().direct);
     let old = kept.take().filter(|kept| kept.batch == batch && kept.n == next).map(|kept| kept.body);
-    let end = send(inner, line, batch, plan, Begin { items, next, part, old }, &order.cancel).await;
+    let end = send(inner, line, order, plan, Begin { items, next, part, old }, detour).await;
     let (given, body) = end;
     *kept = body.map(|(n, body)| Kept { batch: batch.into(), n, body });
     given
@@ -103,18 +117,80 @@ fn is_part(part: &Part) -> bool {
     part.bytes > 0 && part.bytes.is_multiple_of(BLOCK)
 }
 
+/// Whether so much goes a detour for too long.
+struct Detour {
+    /// The bytes that may go one, and all that there are.
+    most: u64,
+    all: u64,
+    since: Option<Instant>,
+}
+
+impl Detour {
+    fn new(inner: &Inner, order: &Order, all: u64) -> Self {
+        Self { most: if order.anyway { u64::MAX } else { inner.far.load(Relaxed) }, all, since: None }
+    }
+
+    /// `there`: so much is on the other side already.
+    fn is_too_far(&mut self, direct: bool, there: u64, now: Instant) -> bool {
+        if direct || self.all.saturating_sub(there) <= self.most {
+            self.since = None;
+            return false;
+        }
+        now.duration_since(*self.since.get_or_insert(now)) >= DETOUR
+    }
+
+    fn is_one(&self) -> bool {
+        self.since.is_some()
+    }
+
+    fn takes_long(&self, now: Instant) -> bool {
+        self.since.is_some_and(|since| now.duration_since(since) >= HINT)
+    }
+}
+
+/// Waits for a direct way if there is too much for a forwarding server.
+async fn finds_a_way(
+    inner: &Arc<Inner>, line: &mut Line, order: &Order, detour: &mut Detour,
+) -> Result<(), Given> {
+    loop {
+        if detour.is_too_far(line.session.way().direct, order.now.bytes, Instant::now()) {
+            return Err(Given::Far);
+        }
+        if !detour.is_one() {
+            return Ok(());
+        }
+        if detour.takes_long(Instant::now()) {
+            inner.is_far(&order.with.id);
+        }
+        let soon = Instant::now() + Duration::from_millis(200);
+        tokio::select! {
+            () = order.cancel.wanted() => return Err(cancelled(line, &order.id).await),
+            () = order.halt.wanted() => return Err(Given::Held),
+            () = sleep_until(soon) => {}
+            said = line.hear() => match said {
+                Ok(said) => refuse(line, said).await.map_err(|Gone| Given::Lost)?,
+                Err(Gone) => return Err(Given::Lost),
+            }
+        }
+    }
+}
+
 /// What the taker says to the offer.
-async fn answer(line: &mut Line, batch: &str, cancel: &Cancel) -> Result<(u32, Option<Part>), Given> {
+async fn answer(line: &mut Line, order: &Order) -> Result<(u32, Option<Part>), Given> {
+    let batch = order.id.as_str();
     let until = Instant::now() + ANSWER;
     loop {
         let said = tokio::select! {
-            () = cancel.wanted() => return Err(cancelled(line, batch).await),
+            () = order.cancel.wanted() => return Err(cancelled(line, batch).await),
+            () = order.halt.wanted() => return Err(Given::Held),
             () = sleep_until(until) => return Err(Given::Lost),
             said = line.hear() => said.map_err(|Gone| Given::Lost)?,
         };
         match said {
             Post::Take { batch: which, next, part } if which == batch => return Ok((next, part)),
-            Post::Over { batch: which, done, failed } if which == batch => return Err(Given::Over { done, failed }),
+            Post::Over { batch: which, done, failed, same } if which == batch => {
+                return Err(Given::Over { done, failed, same });
+            }
             Post::Stop { batch: which, why } if which == batch => return Err(Given::Stopped(why)),
             other => refuse(line, other).await.map_err(|Gone| Given::Lost)?,
         }
@@ -142,8 +218,9 @@ struct Begin {
 }
 
 async fn send(
-    inner: &Arc<Inner>, line: &mut Line, batch: &str, plan: &Arc<Plan>, begin: Begin, cancel: &Cancel,
+    inner: &Arc<Inner>, line: &mut Line, order: &Order, plan: &Arc<Plan>, begin: Begin, mut detour: Detour,
 ) -> (Given, Option<(u32, Box<Body>)>) {
+    let batch = order.id.as_str();
     let Ok(Ok(mut stream)) = timeout(GREETING, line.session.open(FILES)).await else { return (Given::Lost, None) };
     let shared = Arc::new(Shared { stop: AtomicBool::new(false), skip: Mutex::default() });
     let (bits, mut inbox) = channel(2);
@@ -162,6 +239,8 @@ async fn send(
     let mut flying = VecDeque::<(u64, Mark)>::new();
     let (mut position, mut got, mut heard) = (0u64, 0u64, Instant::now());
     let (mut ended, mut closed) = (false, None);
+    // So much of the batch has arrived.
+    let mut there = order.now.bytes;
     let given = loop {
         let now = rest.get(from..).unwrap_or_default();
         let now = now.get(..now.len().min(window.room())).unwrap_or_default();
@@ -169,7 +248,8 @@ async fn send(
         // Nothing has to be answered while the disk here is busy.
         let waits = position > got || ended;
         tokio::select! {
-            () = cancel.wanted() => break cancelled(line, batch).await,
+            () = order.cancel.wanted() => break cancelled(line, batch).await,
+            () = order.halt.wanted() => break Given::Held,
             said = line.hear() => match said {
                 Ok(Post::Got { batch: which, bytes, held, next, alone }) if which == batch => {
                     if bytes > position || next > mark.next.saturating_add(1).min(items) {
@@ -186,7 +266,12 @@ async fn send(
                         here = Some(mark);
                     }
                     inner.moved();
-                    inner.went(batch, next, here.map(|mark| (mark.nth, mark.bytes)), line.session.way().direct);
+                    let direct = line.session.way().direct;
+                    inner.went(batch, next, here.map(|mark| (mark.nth, mark.bytes)), direct);
+                    there = here.map_or(there, |mark| mark.bytes);
+                    if detour.is_too_far(direct, there, Instant::now()) {
+                        break Given::Far;
+                    }
                 }
                 Ok(Post::Failed { batch: which, n, .. }) if which == batch => {
                     // Otherwise the taker could fill the memory here.
@@ -194,11 +279,16 @@ async fn send(
                         crate::hold(&shared.skip).insert(n);
                     }
                 }
-                Ok(Post::Over { batch: which, done, failed }) if which == batch => {
+                Ok(Post::Reads { batch: which, bytes }) if which == batch && ended && empty => {
+                    heard = Instant::now();
+                    inner.moved();
+                    inner.reads(batch, bytes);
+                }
+                Ok(Post::Over { batch: which, done, failed, same }) if which == batch => {
                     if !(ended && empty) {
                         break broken(line, batch).await;
                     }
-                    break Given::Over { done, failed };
+                    break Given::Over { done, failed, same };
                 }
                 Ok(Post::Stop { batch: which, why }) if which == batch => break Given::Stopped(why),
                 Ok(other) => if refuse(line, other).await.is_err() {
@@ -240,7 +330,7 @@ async fn send(
     drop(inbox);
     // A file on a network drive can hold its thread for a long time. Nobody waits for that.
     let body = match given {
-        Given::Lost => timeout(LAST_WORD, work).await.ok().and_then(Result::ok).flatten(),
+        Given::Lost | Given::Held | Given::Far => timeout(LAST_WORD, work).await.ok().and_then(Result::ok).flatten(),
         _ => None,
     };
     (given, body)
@@ -393,5 +483,26 @@ impl Source {
         }
         let head = Head { size: body.size(), time: body.time(), from, why: None, ..item.head.clone() };
         Ok((body, head))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_detour_is_too_far_only_after_a_while_and_only_for_much() {
+        let start = Instant::now();
+        let at = |seconds: u64| start + Duration::from_secs(seconds);
+        let mut detour = Detour { most: 10, all: 100, since: None };
+        assert!(!detour.is_too_far(false, 0, at(0)) && !detour.is_too_far(false, 0, at(19)));
+        assert!(detour.is_too_far(false, 0, at(20)));
+        // The direct way was there in between.
+        assert!(!detour.is_too_far(true, 0, at(21)) && !detour.is_too_far(false, 0, at(22)));
+        assert!(!detour.is_too_far(false, 50, at(41)) && detour.is_too_far(false, 50, at(42)));
+        // The rest is little enough.
+        assert!(!detour.is_too_far(false, 90, at(43)) && !detour.is_too_far(false, 95, at(90)));
+        let mut anyway = Detour { most: u64::MAX, all: u64::MAX, since: None };
+        assert!(!anyway.is_too_far(false, 0, at(0)) && !anyway.is_too_far(false, 0, at(100)));
     }
 }

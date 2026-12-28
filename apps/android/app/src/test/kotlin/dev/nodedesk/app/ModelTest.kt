@@ -39,6 +39,8 @@ class FakeEngine(private val account: String) : Engine {
         call("giveFiles $to ${names.toList()} ${sizes.toList()} ${files.toList()}")
     override fun cancelGiving(id: String) = call("cancelGiving $id")
     override fun giveAgain(id: String) = call("giveAgain $id")
+    override fun pauseGiving(id: String, on: Boolean) = call("pauseGiving $id $on")
+    override fun giveAnyway(id: String) = call("giveAnyway $id")
     override fun clearFiles() = call("clearFiles")
     override fun microphone(on: Boolean) = call("microphone $on")
 
@@ -211,10 +213,12 @@ class ModelTest {
         model.on(Event.Post(emptyList(), listOf(given("1", End.Failed, Reason.Full), given("2"))))
         assertEquals("the same one ended again", setOf("1", "2"), model.ends)
         model.cancelGiving("5")
+        model.pauseGiving("5", true)
+        model.giveAnyway("5")
         model.clearFiles()
         model.on(Event.Post())
         assertEquals(emptySet<String>(), model.ends)
-        assertEquals(listOf("giveAgain 1", "cancelGiving 5", "clearFiles"), engine.calls)
+        assertEquals(listOf("giveAgain 1", "cancelGiving 5", "pauseGiving 5 true", "giveAnyway 5", "clearFiles"), engine.calls)
     }
 
     private fun line(who: Who, text: String, first: Boolean = false) = Event.HelperLine(first, who, text)

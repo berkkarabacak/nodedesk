@@ -59,7 +59,7 @@ impl Taker {
 async fn knock(link: &Link, pc: &Pc) -> Result<Bare, Option<End>> {
     match timeout(SOON, link.post(&pc.link.id())).await.unwrap() {
         Ok((session, mut out, inn)) => {
-            out.send(&frame(&Post::Hello { version: post::VERSION, folders: true })).await.ok();
+            out.send(&frame(&Post::Hello { version: post::VERSION, folders: true, reads: false })).await.ok();
             Ok(Bare { session, out, inn })
         }
         Err(PostError::Other(ConnectError::Refused(why))) => Err(Some(why)),
@@ -277,7 +277,7 @@ async fn the_pc_looks_again_before_it_lets_a_device_in() {
     pc.host.allow(false);
     for ((session, out, _), why) in [(&mut removed, End::Removed), (&mut off, End::Off)] {
         assert!(!session.over());
-        out.send(&frame(&Post::Hello { version: post::VERSION, folders: true })).await.unwrap();
+        out.send(&frame(&Post::Hello { version: post::VERSION, folders: true, reads: false })).await.unwrap();
         assert_eq!(timeout(Duration::from_secs(1), session.ended()).await.unwrap(), Some(why));
     }
     assert_eq!(taker.count(), 0);

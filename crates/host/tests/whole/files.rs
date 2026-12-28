@@ -565,7 +565,7 @@ fn throw_away(pc: &Pc) {
                                 Err(_) => {}
                             }
                         }
-                        Post::Over { batch, done: files, failed: vec![] }
+                        Post::Over { batch, done: files, failed: vec![], same: 0 }
                     }
                     _ => continue,
                 };

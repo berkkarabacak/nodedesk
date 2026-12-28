@@ -144,8 +144,8 @@ class WordsTest {
         val pc = Goal("a", "{pc}")
         fun job(step: Phase, why: Holds? = null, files: Int = 1, left: Long? = null, direct: Boolean? = true, name: String? = "{what}") =
             Giving("j", pc, step, why, name.takeIf { files == 1 }, files, 7, 1, 2, left, direct)
-        fun past(end: End, why: Reason? = null, name: String? = "{what}", files: Int = 1, failed: Int = 0, links: Int = 0) =
-            Given("p", pc, 0, end, why, name, files, 0, failed, Missing("{name}", Reason.Gone).takeIf { failed > 0 }, links, false)
+        fun past(end: End, why: Reason? = null, name: String? = "{what}", files: Int = 1, failed: Int = 0, links: Int = 0, same: Int = 0) =
+            Given("p", pc, 0, end, why, name, files, 0, failed, Missing("{name}", Reason.Gone).takeIf { failed > 0 }, links, false, same)
         /** The numbers that stand for gaps. */
         fun String.gaps() = replace("77", "{files}").replace("7", "{nth}").replace("9", "{count}")
         fun reason(why: Reason) = says(words(why, "{name}", "{pc}"))
@@ -159,7 +159,12 @@ class WordsTest {
             put("post: looking", says(words(job(Phase.Looking)).text))
             put("post: checking", says(words(job(Phase.Checking)).text))
             put("post: waiting, another one is before it", says(words(job(Phase.Waiting)).title))
-            for (why in Holds.entries) put("post: waiting, ${why.wire}", says(words(job(Phase.Waiting, why)).text))
+            for (why in Holds.entries - Holds.Paused) put("post: waiting, ${why.wire}", says(words(job(Phase.Waiting, why)).text))
+            put("post: paused", says(words(job(Phase.Waiting, Holds.Paused)).title))
+            put("post: reading", says(words(job(Phase.Reading)).text))
+            fun again(same: Int) = says(ended(past(End.Done, files = 77, same = same), "").text.drop(1)).gaps()
+            put("post: read again", again(77) + " If somebody moved some of them already: " + again(9))
+            put("post: list, checked", says(told(past(End.Done, same = 1), "")).substringAfterLast(" · "))
             put("post: moving", says(words(job(Phase.Moving, left = 5)).title).replace("less than a minute left", "{time}"))
             put("post: moving, several", says(words(job(Phase.Moving, files = 9, left = 5)).title).replace("less than a minute left", "{time}").gaps())
             put("post: time", listOf(59L, 60L, 9 * 60L, 3600L, 9 * 3600L, 24 * 3600L).joinToString { says(time(it)).replace("9", "{n}") })
@@ -179,7 +184,7 @@ class WordsTest {
         }
         // "this PC" is "this phone" here. After "or" comes what is said about files that a PC gets from another device.
         val told = table("### Files through the second door").filterNot { (at) -> onlyOnAPc(at) }.associate { (at, says) ->
-            at to says.substringBefore(" or {").substringBefore(" or This").replace("This PC", "This phone").replace("this PC", "this phone")
+            at to says.substringBefore(" or {").substringBefore(" or This").substringBefore(" or Everything").replace("This PC", "This phone").replace("this PC", "this phone")
         }
         assertEquals(told.toSortedMap().entries.joinToString("\n"), app.toSortedMap().entries.joinToString("\n"))
         assertEquals("the reason for the first one comes after it", listOf(R.string.post_part, R.string.files_gone), told(past(End.Done, files = 77, failed = 9), "").map { it.id })
@@ -199,6 +204,13 @@ class WordsTest {
         val past = Given("p", to, 0, End.Failed, null, null, 3, 5, 3, null, 0, false)
         assertEquals("3 files could not be sent.", says(ended(past, "").text))
         assertEquals("In Downloads on Office, just now · 5 bytes. A link to another folder was left out.", says(told(past.copy(end = End.Done, failed = 0, links = 1), "just now")))
+        val huge = job.copy(files = 12, bytes = 2, size = 5, left = 130)
+        assertEquals("12 files to Office, 2 minutes left", says(words(huge.copy(step = Phase.Reading)).title))
+        assertEquals("2 bytes of 5 bytes", says(words(huge.copy(step = Phase.Waiting, why = Holds.Paused)).text))
+        val same = past.copy(end = End.Done, failed = 0, same = 3)
+        assertEquals("In Downloads on Office, just now · 5 bytes · checked", says(told(same, "just now")))
+        assertEquals("only if nothing is missing in it", "In Downloads on Office, just now · 5 bytes", says(told(same.copy(same = 2), "just now")))
+        assertEquals("In Downloads on Office, just now · 5 bytes · checked. A link to another folder was left out.", says(told(same.copy(links = 1), "just now")))
         assertNull("nobody knows whether it is there, so it can wait there", grey(Device("a", "Office", true, null, null), null, older = false))
     }
 

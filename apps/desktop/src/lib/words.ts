@@ -311,6 +311,8 @@ function waiting({ why, with: { name } }: PostJob): string {
       return `Connections are turned off on ${name}. It goes on when they are on again.`
     case 'older':
       return `NodeDesk on ${name} is older. It updates itself, and then it goes on.`
+    case 'far':
+      return `Waiting for a direct way to ${name}. Every other way is slow.`
     default:
       return `Waiting for ${name}. It goes on by itself.`
   }
@@ -319,19 +321,25 @@ function waiting({ why, with: { name } }: PostJob): string {
 /** What waits behind the one that moves. */
 export const next = (job: PostJob) => `Next: ${what(job)} ${toward(job)}`
 
+/** Somebody wants it to wait. */
+const paused = (job: PostJob) => `Paused: ${whole(job)}`
+
 /** So many have no line of their own. */
 export const more = (count: number) => `and ${count} more`
 
 /** Files on their way, in two lines. `behind` is what comes after them. */
 export function underway(job: PostJob, behind?: PostJob): Notice {
-  const { state, why, name, nth, bytes, size, left, direct, with: { name: pc } } = job
+  const { state, why, out, name, nth, bytes, size, left, direct, with: { name: pc } } = job
   const much = size ? `${amount(bytes)} of ${amount(size)}` : ''
   if (state === 'looking') return [whole(job), `Looking through the files for ${pc}…`]
   if (state === 'checking') return [whole(job), `Checking what ${pc} has already…`]
+  if (why === 'paused') return [paused(job), much]
   if (state === 'waiting') return why ? [whole(job), waiting(job)] : [next(job), much]
-  const title = name === null && job.files > 1 && nth ? `${counted(job)} ${toward(job)}` : whole(job)
+  const title = state === 'moving' && name === null && job.files > 1 && nth ? `${counted(job)} ${toward(job)}` : whole(job)
+  const timed = left === null ? title : `${title}, ${timeLeft(left)}`
+  if (state === 'reading') return [timed, `Everything is ${out ? `there. ${pc}` : 'here. This PC'} reads it again to be sure.`]
   return [
-    left === null ? title : `${title}, ${timeLeft(left)}`,
+    timed,
     direct === false ? 'This can take longer, there is no direct way between the devices.' : behind ? next(behind) : much,
   ]
 }
@@ -374,13 +382,21 @@ function result(past: PostPast, good: string): string {
   return said.join(' ')
 }
 
+/** Everything was read again from the disk and is as it was sent. */
+const checked = ({ files, failed, same }: PostPast) => same > 0 && same === files - failed
+
+function readAgain(past: PostPast): string {
+  if (checked(past)) return ' Read again, everything is the same.'
+  return past.same ? ` ${past.same} of ${past.files} read again, all the same.` : ''
+}
+
 /** How it ended, in two lines, for the moment after it. */
 export function finished(past: PostPast, folder = DOWNLOADS, now = Date.now()): Notice {
   const { state, out, name, files } = past
   if (state === 'cancelled') return [whole(past), told(past, folder, now)]
   if (state === 'failed') return [out ? `${what(past)} did not get ${toward(past)}` : whole(past), result(past, '')]
   const are = name !== null || files === 1 ? 'It is' : 'They are'
-  return [whole(past), result(past, `${are} in ${out ? 'the Downloads folder there' : `your ${folder} folder`}.`)]
+  return [whole(past), result(past, `${are} in ${out ? 'the Downloads folder there' : `your ${folder} folder`}.${readAgain(past)}`)]
 }
 
 /** The second line in the list of what was sent and received. */
@@ -388,7 +404,7 @@ export function told(past: PostPast, folder = DOWNLOADS, now = Date.now()): stri
   const { state, why, out, with: { name: pc }, at, size, left } = past
   const when = ago(at, now)
   if (state === 'cancelled') return `Cancelled${why === 'cancelled' ? ` on ${pc}` : ''}, ${when}`
-  return result(past, `In ${out ? `Downloads on ${pc}` : folder}, ${when} · ${amount(size)}${left ? '.' : ''}`)
+  return result(past, `In ${out ? `Downloads on ${pc}` : folder}, ${when} · ${amount(size)}${checked(past) ? ' · checked' : ''}${left ? '.' : ''}`)
 }
 
 /** What choosing files says. `inside`: in the window of the other PC, where nothing else says how to get a file from there. */

@@ -262,6 +262,10 @@ impl Knock {
     }
 }
 
+/// Every way looks as if it went over a forwarding server. For tests, because there is none without the internet.
+#[cfg(feature = "pretend")]
+pub static DETOUR: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 impl Session {
     fn new(connection: Connection, send: SendStream, receive: RecvStream) -> (Self, Writer, Reader) {
         let session = Self { connection, heard: Arc::default(), fate: Arc::default() };
@@ -281,8 +285,11 @@ impl Session {
         let paths = self.connection.paths();
         // Right after a change of the network the chosen one may be gone already.
         let used = paths.iter().find(|p| p.is_selected()).or_else(|| paths.iter().next());
+        let direct = used.as_ref().is_some_and(|p| p.is_ip());
+        #[cfg(feature = "pretend")]
+        let direct = direct && !DETOUR.load(Relaxed);
         Way {
-            direct: used.as_ref().is_some_and(|p| p.is_ip()),
+            direct,
             trip: used.map_or(Duration::ZERO, |p| p.rtt()),
         }
     }

@@ -130,7 +130,7 @@ fn hide(folder: &Path) {
 async fn pass_on(news: &Notify, now: impl Fn() -> Now, mut tell: impl FnMut(&Now)) {
     let (mut last, mut told) = (Now::default(), None::<Instant>);
     loop {
-        if last.jobs.iter().any(|job| job.state == Stage::Moving) {
+        if last.jobs.iter().any(|job| matches!(job.state, Stage::Moving | Stage::Reading)) {
             timeout(LOOK, news.notified()).await.ok();
         } else {
             news.notified().await;
@@ -286,6 +286,20 @@ pub async fn files_again(remote: State<'_, Remote>, id: String) -> Answer {
     Ok(())
 }
 
+/// `on`: it waits until the person wants it to go on.
+#[tauri::command]
+pub async fn files_pause(remote: State<'_, Remote>, id: String, on: bool) -> Answer {
+    remote.files()?.pause(&id, on);
+    Ok(())
+}
+
+/// Also without a direct way.
+#[tauri::command]
+pub async fn files_anyway(remote: State<'_, Remote>, id: String) -> Answer {
+    remote.files()?.anyway(&id);
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn files_clear(remote: State<'_, Remote>) -> Answer {
     remote.files()?.clear();
@@ -435,7 +449,7 @@ mod tests {
     fn past(out: bool, files: u32) -> Past {
         Past {
             id: "a".into(), out, with: With { id: "b".into(), name: if out { "{pc}" } else { "{device}" }.into() }, at: 5,
-            state: Outcome::Done, why: None, name: None, files, size: 7, failed: 0, first: None, left: 0, again: false,
+            state: Outcome::Done, why: None, name: None, files, size: 7, failed: 0, first: None, same: 0, left: 0, again: false,
             open: !out,
         }
     }

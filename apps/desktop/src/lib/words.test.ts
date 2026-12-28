@@ -193,9 +193,23 @@ describe('What the window says about files without an open screen', () => {
     const then = agreedOn('post: waiting, another one is before it', { what: '2 files' })
     expect([next(behind), underway(moves(), behind)[1], underway(behind)[0]]).toEqual([then, then, then])
     for (const state of ['looking', 'checking'] as const) expect(underway(moves({ state }))).toEqual(['12 files to Office', agreedOn('post: ' + state)])
-    for (const why of ['away', 'noInternet', 'off', 'older'] as const) {
+    for (const why of ['away', 'noInternet', 'off', 'older', 'far'] as const) {
       expect(underway(moves({ state: 'waiting', why }))).toEqual(['12 files to Office', agreedOn('post: waiting, ' + why)])
     }
+  })
+
+  it('uses the sentences of docs/one-app.md for a pause and while everything is read again', () => {
+    expect(underway(moves({ state: 'waiting', why: 'paused', left: null }))).toEqual([agreedOn('post: paused', { what: '12 files' }).replace('{pc}', 'Office'), '700 MB of 2 GB'])
+    const reads = (out: boolean) => underway(moves({ state: 'reading', out }))
+    expect([reads(true)[0], reads(false)[0]]).toEqual(['12 files to Office, 2 minutes left', '12 files from Office, 2 minutes left'])
+    expect(`${reads(true)[1]} or ${reads(false)[1]}`).toBe(agreedOn('post: reading'))
+    const [same, some] = agreedOn('post: read again', { count: 9, files: 12 }).split(' If somebody moved some of them already: ')
+    expect(finished(over({ same: 12 }))[1]).toBe(`They are in the Downloads folder there. ${same}`)
+    expect(finished(over({ same: 9, out: false }))[1]).toBe(`They are in your Downloads folder. ${some}`)
+    expect(told(over({ same: 12 }), undefined, now)).toBe(`${agreedOn('post: list, sent', { time })} · 2 GB · ${agreedOn('post: list, checked')}`)
+    // Only if nothing is missing in it.
+    expect(told(over({ same: 9 }), undefined, now)).toBe(`${agreedOn('post: list, sent', { time })} · 2 GB`)
+    expect(finished(over({ same: 11, failed: 1 }))[1]).toBe('1 of 12 files were not sent.')
   })
 
   it('has something to say while numbers are missing', () => {

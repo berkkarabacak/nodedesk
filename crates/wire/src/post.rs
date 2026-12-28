@@ -44,6 +44,9 @@ pub enum Post {
         /// Takes folders too, and not only files.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         folders: bool,
+        /// Waits while the taker reads everything again, see [`Post::Reads`].
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        reads: bool,
     },
     /// The answer to [`Post::Hello`].
     Welcome {
@@ -86,12 +89,18 @@ pub enum Post {
     },
     /// Taker: this item does not work here. The others go on.
     Failed { batch: String, n: u32, why: Why },
+    /// Taker: everything is here, and so many bytes of it were read again from the disk. Only for a giver that said
+    /// `reads`. Counts as a sign of life.
+    Reads { batch: String, bytes: u64 },
     /// Taker: the batch is settled. `done` files are in their place.
     Over {
         batch: String,
         done: u32,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         failed: Vec<Miss>,
+        /// So many files were read again and are the same.
+        #[serde(default, skip_serializing_if = "crate::is_zero")]
+        same: u32,
     },
     /// Either side: this batch ends here.
     Stop { batch: String, why: Why },

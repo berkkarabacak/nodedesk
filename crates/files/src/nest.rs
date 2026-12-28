@@ -20,6 +20,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 /// Unfinished files and the numbers of finished batches stay so long.
 const KEEP: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+/// The notes of an unfinished batch stay longer. The giver may have paused it, and what arrived must not come twice.
+const KEEP_NOTES: Duration = Duration::from_secs(90 * 24 * 60 * 60);
 /// So many finished batches are remembered.
 const MOST_OVER: usize = 200;
 /// This much of the disk always stays free.
@@ -80,6 +82,7 @@ struct Ended {
     at: u64,
     done: u32,
     failed: Vec<Miss>,
+    same: u32,
     cancelled: bool,
 }
 
@@ -87,7 +90,7 @@ struct Ended {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Reply {
     /// The whole batch is here already. Only the last word got lost.
-    Over { done: u32, failed: Vec<Miss> },
+    Over { done: u32, failed: Vec<Miss>, same: u32 },
     /// It does not fit, was cancelled here, or breaks a rule.
     Stop(Why),
     /// Another program holds the notes. The giver has to ask once more, and then nothing is lost.
@@ -231,8 +234,10 @@ impl Nest {
             free.is_some_and(|free| free < LITTLE)
         };
         for (touched, id) in idle {
-            if age(touched) >= KEEP || (age(touched) >= DAY && little()) {
+            if age(touched) >= KEEP_NOTES {
                 shared.remove_idle(&id);
+            } else if age(touched) >= KEEP || (age(touched) >= DAY && little()) {
+                shared.remove_part(&id);
             }
         }
         shared.tidy(now);
@@ -287,7 +292,7 @@ impl Shared {
             if let Some(ended) = self.over.read().iter().find(|e| e.device == device && e.batch == offer.batch) {
                 return Err(match ended.cancelled {
                     true => Reply::Stop(Why::Cancelled),
-                    false => Reply::Over { done: ended.done, failed: ended.failed.clone() },
+                    false => Reply::Over { done: ended.done, failed: ended.failed.clone(), same: ended.same },
                 });
             }
             match batches.iter_mut().find(|b| b.device == device && b.batch == offer.batch) {
@@ -370,11 +375,11 @@ impl Shared {
     }
 
     /// Everything of this batch is settled. Its notes stay, for the folders in it.
-    pub fn finished(&self, id: &str, done: u32, failed: Vec<Miss>) {
+    pub fn finished(&self, id: &str, done: u32, failed: Vec<Miss>, same: u32) {
         let mut batches = self.batches();
         let Some(at) = batches.iter().position(|batch| batch.id == id) else { return };
         let Batch { device, batch, id, .. } = batches.swap_remove(at);
-        self.end(Ended { device, batch, id, done, failed, ..Ended::default() });
+        self.end(Ended { device, batch, id, done, failed, same, ..Ended::default() });
         self.let_go.notify_all();
     }
 
@@ -410,17 +415,28 @@ impl Shared {
         }
     }
 
+    /// Only the unfinished file, which has to begin anew then.
+    fn remove_part(&self, id: &str) {
+        let batches = self.batches();
+        if batches.iter().any(|batch| batch.id == id && batch.run.is_none()) {
+            self.delete_part(id);
+        }
+    }
+
     /// The unfinished file and the notes.
     fn delete(&self, id: &str) {
-        let log = log(&self.folder, id);
-        if let Some(part) = Notes::load(&log).and_then(|notes| notes.part()) {
+        self.delete_part(id);
+        fs::remove_file(log(&self.folder, id)).ok();
+    }
+
+    fn delete_part(&self, id: &str) {
+        if let Some(part) = Notes::load(&log(&self.folder, id)).and_then(|notes| notes.part()) {
             fs::remove_file(part).ok();
         }
         // The notes may be damaged, or another program holds them.
         for (part, _) in self.parts().filter(|(_, other)| other == id) {
             fs::remove_file(part).ok();
         }
-        fs::remove_file(log).ok();
     }
 
     /// The folders for unfinished files.
@@ -551,11 +567,25 @@ pub(crate) enum Line {
     /// These blocks are on the disk, behind the first `after` ones.
     Blocks { after: usize, values: Vec<String> },
     /// The file gets this name in the next moment. If the unfinished file is still there, it did not.
-    Done { name: String, dir: Option<u32>, size: u64 },
+    Done {
+        name: String,
+        dir: Option<u32>,
+        size: u64,
+        /// Its checksum and its last change, to find it again. Older versions did not write them.
+        #[serde(default)]
+        check: String,
+        #[serde(default)]
+        time: u64,
+    },
     /// It did not.
     Undo,
     /// The next item does not come. `name` only for the first one.
     Miss { why: Why, size: u64, name: Option<String> },
+    /// Everything is here and is read again: these blocks of this file, behind the first `after` ones, and the files
+    /// before it. `same` of those are the same.
+    Again { file: usize, same: u32, after: usize, values: Vec<String> },
+    /// This file is not the same any more and is deleted.
+    Bad { file: usize },
 }
 
 /// A folder of the batch.
@@ -586,6 +616,28 @@ pub(crate) struct Open {
     pub blocks: Vec<Value>,
 }
 
+/// A file that has its name.
+#[derive(Debug, Clone)]
+pub(crate) struct Arrived {
+    pub n: u32,
+    pub name: String,
+    pub dir: Option<u32>,
+    pub size: u64,
+    /// Empty if nobody wrote it down.
+    pub check: String,
+    pub time: u64,
+}
+
+/// How far the batch was read again.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Again {
+    /// The place in [`Notes::arrived`]. Everything before it is settled.
+    pub file: usize,
+    pub same: u32,
+    /// Of this file, as they are on the disk now.
+    pub blocks: Vec<Value>,
+}
+
 /// What the notes say about a batch.
 pub(crate) struct Notes {
     log: File,
@@ -607,6 +659,8 @@ pub(crate) struct Notes {
     pub first: Option<String>,
     /// The files that are directly in Downloads.
     pub top: Vec<String>,
+    pub arrived: Vec<Arrived>,
+    pub again: Again,
 }
 
 impl Notes {
@@ -628,6 +682,8 @@ impl Notes {
             failed: vec![],
             first: None,
             top: vec![],
+            arrived: vec![],
+            again: Again::default(),
         })
     }
 
@@ -723,8 +779,9 @@ impl Notes {
                 open.blocks.truncate(after);
                 open.blocks.extend(values?);
             }
-            Line::Done { name, dir, size } => {
+            Line::Done { name, dir, size, check, time } => {
                 let open = self.open.take()?;
+                self.arrived.push(Arrived { n: self.next, name: name.clone(), dir, size, check, time });
                 if dir.is_none() {
                     self.top.push(name.clone());
                 }
@@ -735,6 +792,7 @@ impl Notes {
             Line::Undo => {
                 let (open, _, dir, size) = self.last.take()?;
                 self.open = Some(open);
+                self.arrived.pop();
                 if dir.is_none() {
                     self.top.pop();
                 }
@@ -746,6 +804,31 @@ impl Notes {
                 self.failed.push(Miss { n: self.next, why });
                 self.first = self.first.take().or(name);
                 self.settle(size);
+            }
+            Line::Again { file, same, after, values } => {
+                if file > self.arrived.len() {
+                    return None;
+                }
+                if file != self.again.file {
+                    self.again.blocks.clear();
+                }
+                if after > self.again.blocks.len() {
+                    return None;
+                }
+                let values: Option<Vec<_>> = values.iter().map(|value| from_hex(value)).collect();
+                self.again.blocks.truncate(after);
+                self.again.blocks.extend(values?);
+                (self.again.file, self.again.same) = (file, same);
+            }
+            Line::Bad { file } => {
+                let bad = self.arrived.get(file)?;
+                self.failed.push(Miss { n: bad.n, why: Why::Changed });
+                self.first.get_or_insert_with(|| bad.name.clone());
+                if bad.dir.is_none() {
+                    self.top.retain(|name| *name != bad.name);
+                }
+                self.done = self.done.saturating_sub(1);
+                self.again = Again { file: file + 1, same: self.again.same, blocks: vec![] };
             }
         }
         Some(())

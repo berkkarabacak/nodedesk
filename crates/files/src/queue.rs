@@ -43,6 +43,7 @@ pub struct Job {
     pub files: u32,
     /// The present one, counted from 1. 0 before the first.
     pub nth: u32,
+    /// While it is read again: so many of them were.
     pub bytes: u64,
     pub size: u64,
     /// The seconds that it still needs. `None` for the first 3 seconds and while nothing moves.
@@ -60,6 +61,8 @@ pub enum Stage {
     /// Reads again what the other side has already, after a restart.
     Checking,
     Moving,
+    /// Everything is there, and the taker reads it again.
+    Reading,
 }
 
 /// What a batch waits for.
@@ -73,6 +76,10 @@ pub enum Wait {
     Off,
     /// NodeDesk there is older and has no door for files.
     Older,
+    /// There is no direct way, and this is too much for a forwarding server.
+    Far,
+    /// The person wants it to wait.
+    Paused,
 }
 
 /// One batch that waits or goes out. Cheap to clone.
@@ -98,6 +105,11 @@ pub(crate) struct Order {
     /// The other device has heard of it, so it has to hear of the end too.
     pub known: bool,
     pub cancel: Cancel,
+    /// The person wants it to wait, and `halt` says so to whoever sends it.
+    pub paused: bool,
+    pub halt: Cancel,
+    /// The person wants it also without a direct way.
+    pub anyway: bool,
     pub now: Moving,
 }
 
@@ -113,6 +125,10 @@ pub(crate) struct Moving {
     pub next: u32,
     pub nth: u32,
     pub bytes: u64,
+    /// After a restart, nobody here knows how much is there already. The first answer says it.
+    pub unsure: bool,
+    /// Everything is there, and since then so many bytes of it were read again.
+    pub reading: Option<(Instant, u64)>,
     /// The bytes of everything before item `next`. Only for what comes in.
     pub before: u64,
     pub direct: Option<bool>,
@@ -124,18 +140,34 @@ pub(crate) struct Moving {
 impl Moving {
     pub fn begin(&mut self, direct: bool) {
         (self.on, self.checking, self.moved, self.direct) = (true, false, false, Some(direct));
+        self.reading = None;
         self.speed = Speed::default();
         self.begun = Some((Instant::now(), self.bytes));
     }
 
     pub fn rest(&mut self) {
         (self.on, self.checking, self.direct, self.begun) = (false, false, None, None);
+        self.reading = None;
         self.speed = Speed::default();
     }
 
     pub fn is_at(&mut self, bytes: u64) {
-        self.bytes = bytes;
+        (self.bytes, self.unsure) = (bytes, false);
         self.speed.note(bytes, Instant::now());
+    }
+
+    pub fn is_read(&mut self, bytes: u64) {
+        let now = Instant::now();
+        if self.reading.is_none() {
+            self.speed = Speed::default();
+        }
+        self.reading = Some((self.reading.map_or(now, |(since, _)| since), bytes));
+        self.speed.note(bytes, now);
+    }
+
+    /// So many bytes were read again, if it takes long enough for somebody to read about it.
+    pub fn is_reading(&self) -> Option<u64> {
+        self.reading.filter(|(since, _)| since.elapsed() >= Duration::from_secs(1)).map(|(_, bytes)| bytes)
     }
 }
 
@@ -201,6 +233,13 @@ pub(crate) struct SavedOrder {
     pub paths: Option<Vec<String>>,
     pub listed: bool,
     pub known: bool,
+    #[serde(default)]
+    pub paused: bool,
+    #[serde(default)]
+    pub anyway: bool,
+    /// So many were there when this was saved.
+    #[serde(default)]
+    pub bytes: u64,
 }
 
 /// The taker has not heard yet that nobody wants this batch any more.
@@ -217,16 +256,29 @@ pub(crate) const MOST_CANCELLED: usize = 20;
 
 impl From<&Order> for SavedOrder {
     fn from(order: &Order) -> Self {
-        let Order { id, with, name, files, folders, size, links, since, after, paths, listed, known, .. } = order.clone();
-        Self { id, with, name, files, folders, size, links, since, after, paths, listed, known }
+        let Order {
+            id, with, name, files, folders, size, links, since, after, paths, listed, known, paused, anyway, now, ..
+        } = order.clone();
+        let bytes = now.bytes;
+        Self { id, with, name, files, folders, size, links, since, after, paths, listed, known, paused, anyway, bytes }
     }
 }
 
 impl From<SavedOrder> for Order {
     fn from(saved: SavedOrder) -> Self {
-        let SavedOrder { id, with, name, files, folders, size, links, since, after, paths, listed, known } = saved;
-        let (plan, looking, cancel, now) = Default::default();
-        Self { id, with, name, files, folders, size, links, since, after, paths, listed, looking, plan, known, cancel, now }
+        let SavedOrder {
+            id, with, name, files, folders, size, links, since, after, paths, listed, known, paused, anyway, bytes,
+        } = saved;
+        let (plan, looking, cancel) = Default::default();
+        let now = Moving { bytes, unsure: known, ..Moving::default() };
+        let halt = Cancel::default();
+        if paused {
+            halt.want();
+        }
+        Self {
+            id, with, name, files, folders, size, links, since, after, paths, listed, looking, plan, known, cancel, paused, halt,
+            anyway, now,
+        }
     }
 }
 
@@ -235,15 +287,17 @@ impl From<SavedOrder> for Order {
 pub(crate) struct Ended {
     pub state: Outcome,
     pub why: Option<Reason>,
+    /// So many files were read again there and are the same.
+    pub same: u32,
 }
 
 impl Ended {
     pub fn over(why: Over) -> Self {
-        Self { state: Outcome::Failed, why: Some(Reason::Batch(why)) }
+        Self { state: Outcome::Failed, why: Some(Reason::Batch(why)), same: 0 }
     }
 
     pub fn cancelled_here() -> Self {
-        Self { state: Outcome::Cancelled, why: None }
+        Self { state: Outcome::Cancelled, why: None, same: 0 }
     }
 }
 
@@ -397,9 +451,9 @@ async fn deliver(
         idle = Instant::now();
         moved |= inner.has_moved(id);
         match given {
-            Given::Over { done, failed } => {
+            Given::Over { done, failed, same } => {
                 moved = true;
-                finished(inner, id, done, &failed);
+                finished(inner, id, done, &failed, same.min(done));
             }
             Given::Stopped(why) => {
                 inner.say(&format!("Files: out, stopped there: {why:?}"));
@@ -411,6 +465,18 @@ async fn deliver(
                 inner.over_out(id, Ended::failed(Why::Failed), 0, &[]);
             }
             Given::Cancelled => inner.say("Files: out, cancelled here"),
+            // The other side hears only that the connection is over, as after a break.
+            Given::Held => {
+                inner.say("Files: out, paused");
+                inner.breaks(id);
+                line.session.end(End::Closed);
+                return (moved, None);
+            }
+            Given::Far => {
+                inner.breaks(id);
+                line.session.end(End::Closed);
+                return (moved, Some(Missed::Wait(Wait::Far)));
+            }
             Given::Lost => {
                 let missed = line.missed().await;
                 inner.breaks(id);
@@ -420,14 +486,14 @@ async fn deliver(
     }
 }
 
-fn finished(inner: &Arc<Inner>, id: &str, done: u32, failed: &[Miss]) {
+fn finished(inner: &Arc<Inner>, id: &str, done: u32, failed: &[Miss], same: u32) {
     if let Some((time, bytes, direct)) = inner.trip(id) {
         let speed = bytes as f64 / 1e6 / time.as_secs_f64().max(0.001);
         let way = if direct { "direct" } else { "forwarded" };
         let failed = crate::reasons(failed);
-        inner.say(&format!("Files: out, done after {} s, {speed:.1} MB/s, {way}{failed}", time.as_secs()));
+        inner.say(&format!("Files: out, done after {} s, {speed:.1} MB/s, {way}, {same} read again{failed}", time.as_secs()));
     }
-    inner.over_out(id, Ended::done(), done, failed);
+    inner.over_out(id, Ended { same, ..Ended::done() }, done, failed);
 }
 
 #[cfg(test)]
@@ -475,6 +541,7 @@ mod tests {
         let saved = SavedOrder {
             id: "0123456789abcdef0123456789abcdef".into(), with: With { id: "b1".into(), name: "Laptop".into() },
             name: None, files: 2, folders: 1, size: 3, links: 0, since: 5, after: None, paths: None, listed: true, known: true,
+            paused: true, anyway: true, bytes: 2,
         };
         assert_eq!(SavedOrder::from(&Order::from(saved.clone())), saved);
     }

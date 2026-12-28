@@ -382,6 +382,25 @@ object Pretend : Engine {
         thread.post { over(id, "cancelled") }
     }
 
+    override fun pauseGiving(id: String, on: Boolean) {
+        log("pauseGiving $id $on")
+        thread.post {
+            val it = giving[id] ?: return@post
+            it.put("state", "waiting").put("why", if (on) "paused" else JSONObject.NULL).put("left", JSONObject.NULL)
+            post()
+            if (!on) after(1000) { bring(id, (it.getLong("bytes") * 25 / it.getLong("size").coerceAtLeast(1)).toInt()) }
+        }
+    }
+
+    override fun giveAnyway(id: String) {
+        log("giveAnyway $id")
+        thread.post {
+            (giving[id] ?: return@post).put("why", JSONObject.NULL)
+            post()
+            after(1000) { bring(id) }
+        }
+    }
+
     override fun giveAgain(id: String) {
         log("giveAgain $id")
         thread.post {
@@ -413,7 +432,7 @@ object Pretend : Engine {
 
     /** Every batch needs five seconds. */
     private fun bring(id: String, step: Int = 0) {
-        val it = giving[id] ?: return
+        val it = giving[id]?.takeIf { it.optString("why") != "paused" } ?: return
         if (step == 25) return over(id, "done")
         val count = it.getInt("files")
         it.put("state", "moving").put("nth", 1 + count * step / 25).put("bytes", it.getLong("size") * step / 25).put("left", 5 - step / 5).put("direct", true)
@@ -445,6 +464,9 @@ object Pretend : Engine {
         batch("1", "report.pdf", 1, 2_100_000)
         batch("2", "holiday.mp4", 1, 4_300_000_000, "off")
         batch("4", null, 3, 9_000_000, "older")
+        batch("3", "Backup of the studio", 4210, 400_000_000_000, "far")
+        giving[batch("3", "Garden film.mp4", 1, 52_000_000_000, "paused")]!!.put("nth", 1).put("bytes", 21_000_000_000)
+        giving[batch("2", null, 4210, 400_000_000_000)]!!.put("state", "reading").put("nth", 4210).put("bytes", 250_000_000_000).put("left", 1500).put("direct", true)
         given = listOf(
             past("p1", "1", "failed", "The letter to the landlord about the heating in the kitchen.docx", 1, 5_000_000, "full", again = true),
             past("p2", "1", "done", null, 12, 48_000_000, ago = 300, failed = 2, first = "budget.xlsx"),
