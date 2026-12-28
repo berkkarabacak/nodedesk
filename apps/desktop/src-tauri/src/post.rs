@@ -216,7 +216,7 @@ fn reason(why: Why, pc: &str, name: &str) -> String {
         Why::Gone => format!("{name} is not there any more."),
         Why::Changed => format!("{name} was changed while it was on its way. Try it again."),
         Why::InUse => format!("{name} is open in another program. Close it there and try again."),
-        Why::Denied => format!("NodeDesk may not read {name}."),
+        Why::Denied => format!("NodeDesk has no access to {name}."),
         Why::Long => format!("The name {name} is too long, or it lies in too many folders."),
         Why::Many => MANY.into(),
         Why::Folders => format!("Folders cannot go to {pc} yet."),

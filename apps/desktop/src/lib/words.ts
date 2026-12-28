@@ -333,7 +333,7 @@ function reason({ out, with: { name: pc } }: PostPast, why: PostWhy | PostPast['
     case 'inUse':
       return `${name} is open in another program. Close it there and try again.`
     case 'denied':
-      return `NodeDesk may not read ${name}.`
+      return `NodeDesk has no access to ${name}.`
     case 'long':
       return `The name ${name} is too long, or it lies in too many folders.`
     case 'many':

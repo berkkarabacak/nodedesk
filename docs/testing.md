@@ -13,7 +13,7 @@
 | [`crates/helper`](../crates/helper/tests/work.rs) | Whole tasks with a pretended AI service: steps, questions, pausing, stopping, a PC that nobody watches, a service that refuses, is busy or does not know the key, and that nothing gets to Windows after **Stop** |
 | [`crates/admin`](../crates/admin/) | Events stay the same on the way to the part with more rights, it ends with NodeDesk and refuses nonsense, and nobody else can be given these rights. The test of the setup file on GitHub turns it on, lets it move the pointer and removes it |
 | [`crates/screen`](../crates/screen/), [`crates/controls`](../crates/controls/) | Picture sizes, encoding, that a picture without news changes nothing for the viewer (with the encoders of the PC and made-up pictures), pointer positions, keys, clipboard rules. Tests that need a real screen or sound device are ignored by default. GitHub runs those that click and type in windows of their own |
-| [`apps/desktop`](../apps/desktop/) | The window's pages with a pretended engine, the commands, the settings, and that the microphone of a device is announced once in a visit |
+| [`apps/desktop`](../apps/desktop/) | The window's pages with a pretended engine, the commands, the settings, and that the microphone of a device is announced once in a visit. A look at every page in windows of many sizes: text that is cut off, too small or hard to read, buttons without a name, and lists without room |
 | [`apps/android`](../apps/android/) | Touch, zoom and keyboard translation, the texts for every event. Thousands of made-up movements of fingers: no button stays down, a resting finger is one right-click, a slow phone sends the same clicks as a fast one. The microphone is never on without the permission, while nobody sees it or against the last choice, tried with every combination of its rules. On networks that cost by the amount, silence is not sent and no first word is cut. The buttons beside the round button leave the line that is typed into and the microphone's sign free, in 20,000 made-up windows. Messages of every version are understood, and damaged ones do not stop the app. The Kotlin and the Rust half know the same functions. A script uses the whole app on a simulated phone |
 | [`installer/names.mjs`](../installer/names.mjs) | Nothing that people read names another product |
 
@@ -74,9 +74,17 @@ Write each result into the table below with the date, version, devices, network 
 
 ## Results
 
-### 28 December 2026, files without a screen, not published yet
+### 28 December 2026, version 2.0.0-preview.12
 
-Only two pretended PCs on one laptop with Windows 11, with real connections and a real disk. How it would be over Wi-Fi is not known.
+New are files and folders without the screen of the other PC, and the new look of the Windows app with its settings.
+
+- **The real app, twice on one laptop** with Windows 11, signed in with a pretended Google: a folder of 950 MB with 152 files, an empty folder and names in other scripts. In the middle, the receiving app was ended by force. The other one said that it waits. 6 seconds after the app was started again the folder went on from what was there, and in the end every file had the same content and time.
+- **In the same trial:** the choosers of Windows for files, for folders and for the place of received files, picture and sound that are remembered for a PC, and the window of the other PC, whose picture came after less than a second.
+- **A look at every page** in windows of many sizes, up to letters at 200 %, is part of the automatic tests now.
+- **A simulated phone** with Android 16 and a pretended PC: all 24 steps of `apps/android/try.sh`, also sending files from the list and going on after a break.
+- **Found and repaired:** a review that tried to break the new connection found eight mistakes. For example, another program that held our notes for a moment could cost the part that was there, and two PCs that save into the same folder deleted each other's unfinished files. Each has a test now. A phone missed a tap in the first half second after NodeDesk opened.
+
+**Speed and memory**, with two pretended PCs on one laptop, real connections and a real disk. How it would be over Wi-Fi is not known.
 
 | | New way | Way of 2.0.0-preview.11 |
 | --- | --- | --- |
@@ -90,9 +98,8 @@ Only two pretended PCs on one laptop with Windows 11, with real connections and 
 - **After a break** a film went on less than half a second after connections were on again, with the 12 MB that were there. It also went on after the app was closed and started again on either side.
 - **Sleep.** Both pretended PCs were told to stay awake about a tenth of a second after the start, and that they may sleep 60 seconds after the end.
 - **A slow PC.** The tests of whole connections, with those for files, also passed with two and with four of the 20 processor cores. The tests for files alone also passed on one core that four other programs kept busy.
-- **Found:** nothing in the app had to be repaired for this.
 
-Not tried yet: two real devices, Wi-Fi, a connection through a forwarding server, a disk that is really full, sleep on battery, and everything in step 15.
+Not tried yet: two real devices, Wi-Fi, a connection through a forwarding server, a disk that is really full, sleep on battery, dropping files from the Explorer, a real touch screen, and everything else in step 15.
 
 ### 28 December 2026, version 2.0.0-preview.11
 

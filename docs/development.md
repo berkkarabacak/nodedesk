@@ -86,11 +86,12 @@ With the rights of an administrator, `cargo run --example door` in `crates/admin
 cd apps/desktop
 npm ci
 npm test
+npm run look
 npm run build
 npm run tauri dev
 ```
 
-`npm run dev` opens the window's pages in a browser at [localhost:1420](http://localhost:1420) with a pretended PC. In `apps/desktop/src-tauri`, run the two `cargo` commands from above.
+`npm run dev` opens the window's pages in a browser at [localhost:1420](http://localhost:1420) with a pretended PC. `npm run look` opens them in a hidden Edge, in windows of many sizes, and looks for text that is cut off or hard to read, for buttons without a name and for lists without room. It takes about three minutes. `npm run look -- settings` opens only pages with this in their name, and `npm run look -- "" C:/pictures` also saves a picture of each. In `apps/desktop/src-tauri`, run the two `cargo` commands from above.
 
 Set `NODEDESK_HOME` to an empty folder to run a second, separate NodeDesk next to your own. It keeps its data and key in that folder and changes nothing in Windows.
 

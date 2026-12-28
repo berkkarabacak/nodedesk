@@ -29,7 +29,7 @@ type StripProps = Omit<ComponentProps<'li'>, 'title' | 'part'> & {
 
 const EDGE = 'min-h-16 border-t border-line px-6 py-2.5 wide:px-page low:min-h-14 low:py-1.5'
 /** With very large letters there is little height. Then the lines scroll, and the devices above keep some room. */
-const FLAT = '[@media(max-height:420px)]:max-h-[45vh] [@media(max-height:420px)]:overflow-y-auto'
+const FLAT = '[@media(max-height:420px)]:max-h-[40vh] [@media(max-height:420px)]:overflow-y-auto'
 const OVER = 'mt-2 w-[30rem] max-w-full overflow-hidden rounded-card border border-transparent py-3 pl-4 pr-3 shadow-over low:py-2'
 
 /** One line about files, or about something else that is on its way. */

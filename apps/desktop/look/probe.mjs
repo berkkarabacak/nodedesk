@@ -48,6 +48,12 @@ export function probe() {
     if (element.matches('button') && Math.min(width, height) < 24) wrong.push(`HARD TO HIT, ${Math.round(width)} x ${Math.round(height)}: ${named(element)}`)
     if (right > innerWidth + 0.5) wrong.push(`OUTSIDE: ${named(element)}`)
   }
+  for (const element of document.querySelectorAll('body *')) {
+    if (!shown(element) || !/auto|scroll/.test(getComputedStyle(element).overflowY)) continue
+    // Whoever scrolls has to see at least one thing whole.
+    const { clientHeight, scrollHeight } = element
+    if (scrollHeight > clientHeight + 1 && clientHeight < 80) wrong.push(`NO ROOM, ${clientHeight} of ${scrollHeight}: ${named(element)}`)
+  }
   if (document.documentElement.scrollWidth > innerWidth) wrong.push(`THE PAGE GOES SIDEWAYS: ${document.documentElement.scrollWidth}`)
   const ids = [...document.querySelectorAll('[id]')].map(({ id }) => id)
   for (const id of new Set(ids.filter((id, n) => ids.indexOf(id) !== n))) wrong.push(`TWICE THE SAME ID: ${id}`)

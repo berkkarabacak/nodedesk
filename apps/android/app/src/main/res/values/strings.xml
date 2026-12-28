@@ -171,7 +171,7 @@
     <string name="post_full">%s does not have enough free space.</string>
     <string name="post_changed">%s was changed while it was on its way. Try it again.</string>
     <string name="post_in_use">%s is open in another program. Close it there and try again.</string>
-    <string name="post_denied">NodeDesk may not read %s.</string>
+    <string name="post_denied">NodeDesk has no access to %s.</string>
     <string name="post_long">The name %s is too long, or it lies in too many folders.</string>
     <string name="post_many">These are too many files at once. Send the folders one by one, or pack them into a zip file.</string>
     <string name="post_folders">Folders cannot go to %s yet.</string>

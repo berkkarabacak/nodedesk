@@ -100,7 +100,7 @@ The owner's idea is right: Skydive runs on the laptop, and the phone needs nothi
 | On an upright phone the PC fills a bit more than a quarter of the screen, and its text is hard to read | Built: **Fill the screen**, in the toolbar and as a choice for the start. Not built: a hint to turn the phone, once |
 | The keyboard takes two taps every time | Built: it opens by itself when somebody taps a text field on the PC, and one touch opens or closes it |
 | The PC updates itself. The phone does not, and does not mention new versions. If the two no longer fit, the text does not say which one is old | The phone looks for new versions too and offers them. Android asks before it installs one, and refuses a file with another signature |
-| Photos can only be sent from inside a connection | Built, not published yet: **Send files** beside every PC in the list. They go to its Downloads folder without opening the PC, and wait if it is not there. What is not there yet ends with the app. Not built: NodeDesk in Android's **Share** menu, folders, and files from a PC to the phone without its screen |
+| Photos can only be sent from inside a connection | Since 2.0.0-preview.12: **Send files** beside every PC in the list. They go to its Downloads folder without opening the PC, and wait if it is not there. What is not there yet ends with the app. Not built: NodeDesk in Android's **Share** menu, folders, and files from a PC to the phone without its screen |
 | Whoever holds the unlocked phone can use the PC | Fingerprint or PIN, for those who turn it on |
 | If something fails, nobody can see why | **Save a report**, without names, addresses or anything typed |
 | All texts are in English | They are all in one file already, so other languages can follow |

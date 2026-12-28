@@ -1,5 +1,6 @@
 // Opens the pages of the app in a hidden browser, with a pretended PC and in windows of many sizes, and looks for text
-// that is cut off, too small or hard to read, for buttons without a name, and for errors of the page.
+// that is cut off, too small or hard to read, for buttons without a name, for lists without room, and for errors of
+// the page.
 //
 //   npm run look                      everything
 //   npm run look -- settings          only pages with this in their name

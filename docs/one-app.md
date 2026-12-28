@@ -579,7 +579,7 @@ Buttons: Send files · Choose files · Choose a folder · Open folder · Open Do
 | `post: gone` | {name} is not there any more. |
 | `post: changed` | {name} was changed while it was on its way. Try it again. |
 | `post: inUse` | {name} is open in another program. Close it there and try again. |
-| `post: denied` | NodeDesk may not read {name}. |
+| `post: denied` | NodeDesk has no access to {name}. |
 | `post: long` | The name {name} is too long, or it lies in too many folders. |
 | `post: many` | These are too many files at once. Send the folders one by one, or pack them into a zip file. |
 | `post: folders` | Folders cannot go to {pc} yet. |
@@ -595,7 +595,7 @@ Buttons: Send files · Choose files · Choose a folder · Open folder · Open Do
 
 ### The new look of the PC app
 
-This is being built too. These words are new, all others stay.
+Since 2.0.0-preview.12. These words are new there, all others stayed.
 
 | When | Sentence |
 | --- | --- |
