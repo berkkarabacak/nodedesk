@@ -95,11 +95,17 @@ impl Capture {
         // Older Windows versions lack some of these. The picture works without them.
         let _ = session.SetIsBorderRequired(false);
         let _ = session.SetIsCursorCaptureEnabled(pointer);
-        // A little less than the time of a picture, because the screen has its own rhythm.
-        let _ = session.SetMinUpdateInterval(TimeSpan { Duration: 7_500_000 / i64::from(fps.max(1)) });
-        session.StartCapture()?;
         let size = (size.Width.max(0) as u32, size.Height.max(0) as u32);
-        Ok(Self { session, pool, _item: item, size, inbox })
+        let capture = Self { session, pool, _item: item, size, inbox };
+        capture.set_fps(fps);
+        capture.session.StartCapture()?;
+        Ok(capture)
+    }
+
+    /// The most pictures per second that Windows sends.
+    pub fn set_fps(&self, fps: u32) {
+        // A little less than the time of a picture, because the screen has its own rhythm.
+        let _ = self.session.SetMinUpdateInterval(TimeSpan { Duration: 7_500_000 / i64::from(fps.max(1)) });
     }
 
     pub fn size(&self) -> (u32, u32) {

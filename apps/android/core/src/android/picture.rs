@@ -74,6 +74,10 @@ impl Decoder for PictureDecoder {
         codec.map(Self)
     }
 
+    fn name(&self) -> String {
+        self.0.name()
+    }
+
     fn put(&mut self, picture: &Picture) -> Result<bool, Broken> {
         self.0.put(&picture.data, u64::from(picture.id) * STEP)
     }

@@ -1,16 +1,18 @@
 //! Several devices and a pretended Google.
 
 use nodedesk_account::pretend::{allow, Fault, Person, Server};
-use nodedesk_account::{Account, Browser, Client, Google, Me, Problem, Safe, State, Tokens};
+use nodedesk_account::{Account, Browser, Client, Google, Me, Problem, Safe, State, Tokens, Wait};
 use serde_json::json;
 use std::future::Future;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use tokio::sync::watch;
 use tokio::time::{sleep, timeout};
 
 const ANN: &str = "ann@example.com";
+const BOB: &str = "bob@example.com";
 
 /// A folder that is gone after the test.
 struct Folder(PathBuf);
@@ -215,6 +217,133 @@ async fn whoever_is_removed_or_leaves_is_gone_for_everybody() {
     a.remove(&id('a')).await.unwrap();
     signed_out(&a, None).await;
     assert!(!a.knows(&id('b')) && !a.finds(&id('b')).await, "a PC that is signed out knows nobody");
+}
+
+/// Lets this device in as the person who allowed it last, as the browser does. While it is shut, everybody waits.
+struct Door {
+    person: Mutex<Option<&'static str>>,
+    open: watch::Sender<bool>,
+}
+
+impl Door {
+    fn new() -> Arc<Self> {
+        Arc::new(Self { person: Mutex::default(), open: watch::Sender::new(true) })
+    }
+
+    fn enter(self: &Arc<Self>, account: &Account, person: &'static str) {
+        let door = self.clone();
+        account.sign_in(async move {
+            *door.person.lock().unwrap() = Some(person);
+            Ok(())
+        });
+    }
+}
+
+impl Tokens for Door {
+    fn token<'a>(&'a self, _: Option<&'a str>, _: Option<&'a str>) -> Wait<'a, Result<String, Problem>> {
+        Box::pin(async move {
+            self.open.subscribe().wait_for(|open| *open).await.ok();
+            self.person.lock().unwrap().map(|person| format!("person:{person}")).ok_or(Problem::Ended)
+        })
+    }
+
+    fn forget(&self) {
+        *self.person.lock().unwrap() = None;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn whoever_changes_the_account_while_google_is_slow_is_gone_from_the_old_one() {
+    let folder = Folder::new();
+    let google = Server::start(0).await.unwrap();
+    let door = Door::new();
+    let a = Account::open(&folder.0, pc('a'), google.google(), door.clone(), |_| ());
+    // The list does not have the entry yet.
+    google.fault(Fault::Late(Duration::from_secs(600)));
+    door.enter(&a, ANN);
+    // The second time it is the same account.
+    for _ in 0..2 {
+        soon(&a, "signed in", |a| a.status().state == State::In).await;
+        door.open.send_replace(false);
+        a.refresh();
+        while door.open.receiver_count() == 0 {
+            sleep(Duration::from_millis(10)).await;
+        }
+        // This waits for that look, and then it is too late for it.
+        let rename = tokio::spawn(a.rename(&id('b'), "Desk"));
+        sleep(Duration::from_millis(100)).await;
+        a.sign_out();
+        signed_out(&a, None).await;
+        // A person is much slower.
+        sleep(Duration::from_millis(100)).await;
+        door.enter(&a, BOB);
+        sleep(Duration::from_millis(100)).await;
+        door.open.send_replace(true);
+        soon(&a, "signed in again", |a| a.status().state == State::In).await;
+        assert_eq!((google.entries(ANN).len(), google.entries(BOB).len()), (0, 1));
+        assert_eq!(rename.await.unwrap(), Err(Problem::Ended));
+    }
+    let before = google.asked();
+    a.refresh();
+    while google.asked() == before {
+        sleep(Duration::from_millis(50)).await;
+    }
+    sleep(Duration::from_millis(500)).await;
+    assert_eq!((a.status().state, a.status().problem), (State::In, None), "the entry is not the deleted one");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn whoever_stops_signing_in_while_the_entry_is_made_leaves_none_behind() {
+    let google = Server::start(0).await.unwrap();
+    let door = Door::new();
+    // The PC cancels, and the phone signs out.
+    for stop in [Account::cancel, Account::sign_out] {
+        let folder = Folder::new();
+        let a = Account::open(&folder.0, pc('a'), google.google(), door.clone(), |_| ());
+        for again in [false, true] {
+            // Google makes the entry, and nobody hears of it.
+            google.fault(Fault::Flaky);
+            door.enter(&a, ANN);
+            while google.entries(ANN).is_empty() {
+                sleep(Duration::from_millis(5)).await;
+            }
+            assert_eq!(a.status().state, State::Opening);
+            stop(&a);
+            signed_out(&a, None).await;
+            google.fault(Fault::None);
+            if again {
+                sleep(Duration::from_millis(100)).await;
+                door.enter(&a, ANN);
+                soon(&a, "signed in", |a| a.status().state == State::In).await;
+                a.sign_out();
+            }
+            let end = Instant::now() + Duration::from_secs(15);
+            while !google.entries(ANN).is_empty() || door.person.lock().unwrap().is_some() {
+                assert!(Instant::now() < end, "{:?}", google.entries(ANN));
+                sleep(Duration::from_millis(20)).await;
+            }
+        }
+    }
+}
+
+#[cfg(windows)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_list_that_another_program_holds_at_the_start_counts_as_soon_as_it_is_free() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let folder = Folder::new();
+    let google = Server::start(0).await.unwrap();
+    drop(google.sign_in(&folder.0, pc('a'), ANN).await);
+    let held = loop {
+        match std::fs::OpenOptions::new().read(true).share_mode(0).open(folder.0.join("account.json")) {
+            Ok(file) => break file,
+            // The last look may still write it.
+            Err(_) => sleep(Duration::from_millis(20)).await,
+        }
+    };
+    let a = Account::open(&folder.0, pc('a'), google.google(), Arc::new(Person(ANN.into())), |_| ());
+    assert_eq!(a.status().state, State::Out);
+    drop(held);
+    soon(&a, "signed in although nobody did anything", |a| a.status().state == State::In).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

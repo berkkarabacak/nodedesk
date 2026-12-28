@@ -17,7 +17,11 @@
 //!   long as their microphone is on and only if the PC has said that it can use
 //!   that. The first byte is [`VOICE`] and the first record a [`SoundFormat`]
 //!   with one channel and without a config. Then come [`SoundPacket`]s of plain
-//!   samples, signed, with 16 bits, the low byte first.
+//!   samples, signed, with 16 bits, the low byte first. There may be holes of
+//!   any length between them;
+//! - one-way streams that hold nothing but their first byte, [`MARK`]. The
+//!   viewer sees from them whether its voice gets through. Every version reads
+//!   past kinds of streams that it does not know.
 
 pub mod files;
 pub mod h264;
@@ -25,7 +29,7 @@ pub mod pacer;
 pub mod store;
 pub mod window;
 
-use serde::{de::DeserializeOwned, Deserialize, Serialize};
+use serde::{de::DeserializeOwned, Deserialize, Deserializer, Serialize};
 use std::time::Duration;
 
 /// Raise this only when an old and a new version can no longer talk.
@@ -44,6 +48,8 @@ pub const SOUND: u8 = 2;
 pub const FILES: u8 = 3;
 /// First byte of the one-way stream with the voice of the person at the viewer.
 pub const VOICE: u8 = 4;
+/// The only byte of a one-way stream that goes behind more urgent ones, to see when they have arrived.
+pub const MARK: u8 = 5;
 /// So many files are offered or sent at a time.
 pub const MAX_FILES: usize = 500;
 /// The largest text for the helper and from it, in bytes.
@@ -69,6 +75,15 @@ pub enum ToHost {
         /// The viewer can send and save files.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         files: bool,
+        /// These three say from the start what [`ToHost::Quality`], [`ToHost::Display`] and [`ToHost::Pause`] say
+        /// later, so that the PC opens the right screen at once. An older PC does not know them, so a viewer sends
+        /// those messages too. What a newer viewer means by an unknown value is not worth refusing it.
+        #[serde(default, deserialize_with = "lenient", skip_serializing_if = "Quality::is_auto")]
+        quality: Quality,
+        #[serde(default, deserialize_with = "lenient", skip_serializing_if = "Option::is_none")]
+        display: Option<u32>,
+        #[serde(default, deserialize_with = "lenient", skip_serializing_if = "std::ops::Not::not")]
+        paused: bool,
     },
     /// This picture and every earlier one has been shown or dropped. The host
     /// waits for this, so a viewer answers every picture it receives. It also
@@ -105,6 +120,8 @@ pub enum ToHost {
     File { id: u32, news: News },
     /// For the helper on the PC, see [`ToViewer::Helper`].
     Helper { order: Order },
+    /// The viewer wants to hear about fields for text, see [`ToViewer::Field`]. Off until it says so.
+    Fields { on: bool },
     /// Sent by a newer version. Ignore it.
     #[serde(other)]
     Unknown,
@@ -171,6 +188,16 @@ pub enum ToViewer {
     /// The programs on the PC hear the microphone of the viewer now. Or they do not although the viewer did not
     /// turn it off, because something went wrong. Then the viewer turns it off too.
     Microphone { on: bool },
+    /// The last click of the person went into a field for text. Nothing is said about any other click, and never
+    /// what the field is called or what is written in it.
+    Field {
+        /// The `at` of the [`ToHost::Input`] that pressed the left button. If the person has clicked again since,
+        /// the viewer library drops this.
+        at: u32,
+        /// Where the field is, if that is known.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        area: Option<Area>,
+    },
     /// Said once a second as long as something comes in from the viewer. When
     /// the viewer hears nothing at all for a few seconds, one of the two
     /// directions is blocked and a new connection is the quickest way out.
@@ -187,6 +214,16 @@ pub struct Display {
     pub width: u32,
     pub height: u32,
     pub primary: bool,
+}
+
+/// A part of the shown screen, 0 to 65535 in both directions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Area {
+    pub left: u16,
+    pub top: u16,
+    pub right: u16,
+    pub bottom: u16,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -298,6 +335,12 @@ pub enum Quality {
     Sharp,
 }
 
+impl Quality {
+    fn is_auto(&self) -> bool {
+        *self == Self::Auto
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ScreenState {
@@ -334,6 +377,12 @@ impl Pace {
 
 fn is_zero(n: &u32) -> bool {
     *n == 0
+}
+
+/// Whatever cannot be understood counts as not said.
+fn lenient<'de, D: Deserializer<'de>, T: DeserializeOwned + Default>(from: D) -> Result<T, D::Error> {
+    let value = serde_json::Value::deserialize(from)?;
+    Ok(serde_json::from_value(value).unwrap_or_default())
 }
 
 /// Why a connection ended or never began. The number travels as its close code.
@@ -526,6 +575,7 @@ mod tests {
             ToHost::Hello {
                 version: VERSION, name: "Phone".into(), platform: "android".into(),
                 width: 2712, height: 1220, fps: 60, sound: true, again: true, files: true,
+                quality: Quality::Sharp, display: Some(2), paused: true,
             },
             ToHost::Fetch { offer: 3, file: 0, id: 9 },
             ToHost::File { id: 9, news: News::Got { bytes: 5_000_000_000, held: 12 } },
@@ -577,6 +627,24 @@ mod tests {
     }
 
     #[test]
+    fn the_words_about_fields_stay_the_same() {
+        let text = String::from_utf8(frame(&ToHost::Fields { on: true })[4..].to_vec()).unwrap();
+        assert_eq!(text, r#"{"t":"fields","on":true}"#);
+        assert_eq!(parse(br#"{"t":"fields","on":false}"#), Some(ToHost::Fields { on: false }));
+        let area = Area { left: 100, top: 200, right: 300, bottom: 65_535 };
+        let whole = r#"{"t":"field","at":1234,"area":{"left":100,"top":200,"right":300,"bottom":65535}}"#;
+        for (area, wanted) in [(Some(area), whole), (None, r#"{"t":"field","at":1234}"#)] {
+            let field = ToViewer::Field { at: 1234, area };
+            assert_eq!(String::from_utf8(frame(&field)[4..].to_vec()).unwrap(), wanted);
+            assert_eq!(parse(wanted.as_bytes()), Some(field));
+        }
+        // A place outside of every screen, and an answer to no click in particular.
+        let outside = br#"{"t":"field","at":1,"area":{"left":-1,"top":0,"right":70000,"bottom":0}}"#;
+        assert_eq!(parse::<ToViewer>(outside), None);
+        assert_eq!(parse::<ToViewer>(br#"{"t":"field"}"#), None);
+    }
+
+    #[test]
     fn a_version_that_knows_nothing_about_files_says_so_by_silence() {
         let old = br#"{"t":"hello","version":1,"name":"P","platform":"android","width":9,"height":9,"fps":60,"sound":true}"#;
         assert!(matches!(parse(old), Some(ToHost::Hello { files: false, .. })));
@@ -585,6 +653,22 @@ mod tests {
         // A newer one may know more reasons and more to say.
         assert_eq!(parse(br#"{"n":"failed","why":"rain"}"#), Some(News::Failed { why: Trouble::Failed }));
         assert_eq!(parse(br#"{"n":"halfway"}"#), Some(News::Unknown));
+    }
+
+    #[test]
+    fn an_unknown_wish_in_the_greeting_does_not_keep_a_viewer_out() {
+        let wishes = |more: &str| {
+            let hello = r#"{"t":"hello","version":1,"name":"P","platform":"android","width":9,"height":9,"fps":60,"sound":true"#;
+            match parse(format!("{hello}{more}}}").as_bytes()) {
+                Some(ToHost::Hello { quality, display, paused, .. }) => (quality, display, paused),
+                other => panic!("{more}: {other:?}"),
+            }
+        };
+        assert_eq!(wishes(""), (Quality::Auto, None, false));
+        assert_eq!(wishes(r#","quality":"sharp","display":2,"paused":true"#), (Quality::Sharp, Some(2), true));
+        assert_eq!(wishes(r#","quality":"cinema","display":2"#), (Quality::Auto, Some(2), false));
+        assert_eq!(wishes(r#","quality":{"k":"saver"},"display":"left","paused":3"#), (Quality::Auto, None, false));
+        assert_eq!(wishes(r#","quality":null,"display":-1,"paused":null"#), (Quality::Auto, None, false));
     }
 
     #[test]

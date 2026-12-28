@@ -10,6 +10,8 @@
 
 pub mod files;
 mod session;
+#[cfg(any(test, feature = "pretend"))]
+pub mod slow;
 
 pub use session::{Arrival, ConnectError, Gone, Knock, Reader, Session, Way, Writer};
 
@@ -37,6 +39,20 @@ pub enum Net {
     Public,
     /// Only the devices in this list, for tests.
     Only(MemoryLookup),
+    /// The same behind a slow line.
+    #[cfg(any(test, feature = "pretend"))]
+    Slow(MemoryLookup, slow::Line),
+}
+
+impl Net {
+    fn list(&self) -> Option<&MemoryLookup> {
+        match self {
+            Self::Public => None,
+            Self::Only(list) => Some(list),
+            #[cfg(any(test, feature = "pretend"))]
+            Self::Slow(list, _) => Some(list),
+        }
+    }
 }
 
 /// This installation on the network. Cheap to clone.
@@ -128,20 +144,24 @@ async fn bind(key: &SecretKey, net: &Net) -> Result<Endpoint, String> {
         .default_path_keep_alive_interval(SIGN_OF_LIFE)
         .max_concurrent_bidi_streams(VarInt::from_u32(1))
         // Pictures, sound and a file, and another one of each that is just ending.
-        .max_concurrent_uni_streams(VarInt::from_u32(6))
-        .build();
-    let builder = match net {
-        Net::Public => Endpoint::builder(presets::N0),
-        Net::Only(list) => Endpoint::builder(presets::Minimal).address_lookup(list.clone()),
+        .max_concurrent_uni_streams(VarInt::from_u32(6));
+    #[cfg(any(test, feature = "pretend"))]
+    let transport = match net {
+        Net::Slow(_, line) => transport.congestion_controller_factory(Arc::new(line.clone())),
+        _ => transport,
+    };
+    let builder = match net.list() {
+        None => Endpoint::builder(presets::N0),
+        Some(list) => Endpoint::builder(presets::Minimal).address_lookup(list.clone()),
     };
     let endpoint = builder
         .secret_key(key.clone())
         .alpns(vec![SESSION.to_vec(), HERE.to_vec()])
-        .transport_config(transport)
+        .transport_config(transport.build())
         .bind()
         .await
         .map_err(|e| format!("{e:#}"))?;
-    if let Net::Only(list) = net {
+    if let Some(list) = net.list() {
         list.set_endpoint_info(endpoint.addr());
     }
     Ok(endpoint)

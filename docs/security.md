@@ -24,13 +24,21 @@ Everything that you can do at the PC with your own account: open programs, read 
 
 Plain text on the clipboard goes both ways while a device is connected. Text that a password manager marks as private is left out. Pictures on the clipboard stay where they are.
 
+A phone can open its keyboard by itself when you tap a field for text on the PC. For that the PC tells it that the tap went into such a field and where the field is. It never sends what the field is called or what is written in it, does not even ask programs for that, and writes nothing about it to the log. If this is turned off on the phone, the PC asks nothing.
+
 Files go through the same encrypted connection, and only between a PC and the device that is connected to it.
 
 - **To the PC.** A connected device can put files into the Downloads folder of the PC without a question there, because it can control the PC anyway. The PC shows a message with the name. NodeDesk never opens a file, never replaces one that is there, and cleans the name, so that a file cannot get into another folder. Windows treats it like a file from the internet and may warn before it opens.
 - **From the PC.** When somebody copies files on the PC during a connection, the other device sees their names and sizes. Their content is sent only after somebody presses **Save** there. A device can only ask for files that were copied, never for a place on the disk. Files that a program marks as private, and those that were copied before the connection, are not offered.
 - Names of files are not written to the log.
 
-The microphone of the phone goes through the same connection. It is off at the start of every connection, and only the person at the phone can turn it on. Then every program on the PC that listens to the usual microphone of Windows hears the phone, because NodeDesk makes a virtual microphone the usual one for that time. The PC shows this with a message, in its window and next to the clock. Nothing is recorded or written to the log. When it ends, the PC gets its own microphone back, also if NodeDesk crashes: a second small process of NodeDesk waits for that.
+The microphone of the phone goes through the same connection, if the PC has a virtual microphone.
+
+- **It is on by itself** while the phone shows such a PC, like the microphone of a laptop. The phone says once what that means, and nobody is heard before Android has the permission. Whoever gave it to an older version is not asked again. The microphone goes off when the page of the PC is left, the phone is locked or the connection breaks, and comes back with the page. It stays on when the PC gets locked. If the PC is locked when the page comes back, it waits until the PC is unlocked.
+- **Who hears it.** Every program on the PC that listens to the usual microphone of Windows, because NodeDesk makes the virtual one the usual one for that time. So whatever can be heard near the phone can be heard there. NodeDesk itself records nothing. The log of the PC says when the microphone went on and off, and nothing about what was said.
+- **How you see it.** The phone shows a green dot as long as it is on. The PC shows it in its window and next to the clock, and with a message once in a visit.
+- **How you turn it off.** Tap the green dot and choose **Turn off**, or tap **Microphone**. It then stays off in later connections too, until somebody turns it on again. Putting all settings of the phone back does not do that. In the settings it can also wait for its button every time. If it should never work, take the permission away in the settings of Android, under Apps.
+- **Afterwards** the PC gets its own microphone back, also if NodeDesk crashes: a second small process of NodeDesk waits for that.
 
 ## Programs that run as administrator
 
@@ -92,7 +100,7 @@ This page of NodeDesk only starts the remote desktop program that belongs to Win
 - The setup file and the phone app are not signed with a public certificate yet. Windows and Android warn about that. Compare the checksum on the release page.
 - Nobody outside the project has reviewed the code for security.
 - The streaming service of version 1 stays on a PC after the update and keeps running. Devices that were connected with version 1 can still see and control the PC through it, and NodeDesk 2 neither shows nor stops them. Remove it under **Windows Settings → Apps → Installed apps**. The [notes of version 1.8](https://github.com/berkkarabacak/nodedesk/releases/tag/v1.8.0-preview.1) name it.
-- There is no list of past connections. The PC shows only when a device was last connected.
+- There is no list of past connections. Each device remembers when it was last connected to another one and when it last reached each PC. That stays on the device and is forgotten when it signs out.
 - A stolen phone that is unlocked can control your PC. Removing it in NodeDesk is not enough, because whoever has it can sign in there again without a password. First [sign the phone out at Google](https://myaccount.google.com/device-activity), then remove it in NodeDesk. Until then, turn connections off on the PC.
 - Google could add a device to the list, because it keeps the list. Your PCs would show a notification. If you do not want to trust Google with this, do not use NodeDesk.
 

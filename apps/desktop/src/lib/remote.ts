@@ -17,6 +17,9 @@ export type Account = {
   problem: Problem | null
 }
 
+/** What a PC said about whether it can be controlled. */
+export type Here = 'yes' | 'off' | 'no'
+
 /** Another device of the account. */
 export type Device = {
   id: string
@@ -25,7 +28,11 @@ export type Device = {
   /** Seconds since 1970. */
   used: number | null
   /** Whether it can be controlled now. Null while that is not known, and for phones. */
-  here: 'yes' | 'off' | 'no' | null
+  here: Here | null
+  /** The last answer that was proven, perhaps days ago, and when that was in seconds since 1970. */
+  last: { here: Here; at: number } | null
+  /** When it could be reached last, in seconds since 1970. */
+  seen: number | null
 }
 
 export type Remote = {
@@ -36,6 +43,8 @@ export type Remote = {
   account: Account
   /** The one that was used last comes first. */
   devices: Device[]
+  /** The list was opened just now, and not all PCs have answered yet. */
+  asking: boolean
   /** The id of the device that controls this PC now. */
   connected: string | null
   /** The programs on this PC hear the microphone of that device in place of the PC's own. */

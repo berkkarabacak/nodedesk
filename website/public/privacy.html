@@ -35,12 +35,21 @@
   <p>NodeDesk cannot see your files, mail, contacts or anything else in the account.</p>
 
   <h2>Where it is kept, and who gets it</h2>
-  <p>The list is in your own Google account, and a copy of it is on each of your devices, together with the e-mail address. What keeps a PC signed in is in the Windows Credential Manager. Each device also notes when it last used another one. Nobody else gets any of this. It is not sold, not used for ads and not used to train AI models, and no person reads it.</p>
+  <p>The list is in your own Google account, and a copy of it is on each of your devices, together with the e-mail address. What keeps a PC signed in is in the Windows Credential Manager. Each device also remembers when it last used another one, when it last reached each of your PCs, and whether that PC could be used then. This stays on the device, and the device forgets it when it signs out. Nobody else gets any of this. It is not sold, not used for ads and not used to train AI models, and no person reads it.</p>
   <p>The use of information received from Google follows the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
 
   <h2>What goes between your devices</h2>
-  <p>The picture, the sound, your input, copied text and the files you send go from one of your devices to the other and are encrypted on the whole way. NodeDesk saves none of it, except the files: they are in the Downloads folder of the device that received them, until you delete them. The log file on each PC notes when something connected or went wrong. It contains no e-mail address, typed text, file names or device names, and it stays on that PC.</p>
-  <p>The microphone of your phone is off until you turn it on during a connection. Then the programs on that PC can hear you, as if you sat in front of it, and what they do with it is up to them. NodeDesk keeps nothing of what you say. The phone and the PC show it as long as the microphone is on. It goes off when you turn it off, leave the app or lose the connection.</p>
+  <p>The picture, the sound, what your phone's <a href="#microphone">microphone</a> hears, your input, copied text and the files you send go from one of your devices to the other and are encrypted on the whole way. NodeDesk saves none of it, except the files: they are in the Downloads folder of the device that received them, until you delete them. The log file on each PC notes when something connected or went wrong, when it heard the microphone of a phone, and how quick the pictures and clicks were. It contains no e-mail address, typed text, file names or device names, and it stays on that PC.</p>
+
+  <h2 id="microphone">The microphone of your phone</h2>
+  <p>The programs on your PC can hear your phone, like the microphone of a laptop. This works only with a PC that has a virtual microphone.</p>
+  <ul>
+    <li><strong>When it is on.</strong> After you have allowed it, the microphone is on by itself whenever your phone shows a PC that can use it. NodeDesk tells you once what it is for, and then Android asks you. If you say no, it stays off. If you allow it only this time, both ask again another time. If you have already allowed it for an older version, nobody asks you again.</li>
+    <li><strong>How you see it.</strong> A green dot is on your phone as long as the microphone is on. At the beginning of a connection it also says so in words. The PC shows it too: with a message, in the window of NodeDesk and next to the clock.</li>
+    <li><strong>When it goes off.</strong> When you go back to the list, leave the app, lock the phone or lose the connection. It comes back when your phone shows the PC again, or once the PC is unlocked if it is locked then.</li>
+    <li><strong>How you turn it off for good.</strong> Tap the green dot and choose <strong>Turn off</strong>. It then stays off in all later connections, until you turn it on again. Putting all settings back does not turn it on. In the settings you can also choose that it is on only when you turn it on, or only while you hold its button. If NodeDesk should never be able to use it, take the permission away in the settings of Android, under Apps.</li>
+    <li><strong>Who hears it.</strong> Every program on that PC that listens to its microphone hears you and whoever speaks near your phone, as if you sat in front of the PC. What these programs do with it is up to them. NodeDesk keeps nothing of what you say.</li>
+  </ul>
 
   <h2 id="helper">If you turn on the AI helper</h2>
   <p>The AI helper does on a PC what you ask it to do. It is off until you turn it on at that PC and enter your own key for an AI service. You choose which one: Anthropic with the AI Claude, OpenAI with GPT, or Google with Gemini. While it works on something for you, the PC sends to this company</p>
@@ -55,7 +64,7 @@
   <p><strong>OpenAI</strong> says that it <a href="https://developers.openai.com/api/docs/guides/your-data">does not train its AI</a> with it unless you allow that, and that it normally keeps it for up to 30 days to find abuse. It checks pictures for child abuse, and people look at what is found. NodeDesk asks OpenAI not to store the conversation for later use.</p>
   <p><strong>Google</strong> makes a difference between projects with and without billing. <a href="https://ai.google.dev/gemini-api/terms">Without billing</a>, it uses what you send to improve its products, and people may read it. With billing it does neither for this purpose, and keeps it for a limited time to find abuse. So use a key from a project with billing. You must be 18 or older, and Google offers this for professional or business use. NodeDesk asks Google not to store the conversation for later use. The key has nothing to do with the Google account that you sign in to NodeDesk with.</p>
   <p>The PC keeps your conversation with the helper only while NodeDesk is running. It forgets it ten minutes after the last device has left, or when you turn the helper off or sign out. Your keys are in the Windows Credential Manager of the PC, and your other devices do not get them.</p>
-  <p>If you speak to the helper on the phone, the speech input of your phone turns it into text. It usually belongs to Google or to the maker of the phone. NodeDesk gets only the text.</p>
+  <p>If you speak to the helper on the phone, the speech input of your phone turns it into text. It usually belongs to Google or to the maker of the phone. NodeDesk gets only the text. If you use the button <strong>Speak</strong> for that, the programs on the PC do not hear you meanwhile. If you use the microphone of your phone's keyboard, they do as long as the green dot is there.</p>
 
   <h2>What others can see</h2>
   <ul>
@@ -69,7 +78,7 @@
 
   <h2>How you delete it</h2>
   <ul>
-    <li><strong>Remove</strong> in the menu of a device deletes its entry from the list. <strong>Sign out</strong> does the same for the device in front of you.</li>
+    <li><strong>Remove</strong> in the menu of a device deletes its entry from the list. <strong>Sign out</strong> does the same for the device in front of you, and deletes what it remembers about the others.</li>
     <li>To delete the whole list, open the <a href="https://drive.google.com/drive/settings">settings of Google Drive</a>, choose <strong>Manage apps</strong>, and delete the hidden app data of NodeDesk.</li>
     <li>You can <a href="https://myaccount.google.com/connections">take the permission back</a> at any time. Then all your devices are signed out.</li>
     <li><strong>Remove key</strong> in the settings of the AI helper deletes your key from the PC. You can delete the key itself in your account at the AI service.</li>

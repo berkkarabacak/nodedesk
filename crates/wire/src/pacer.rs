@@ -37,8 +37,13 @@ const PROOF: Pace = Pace { bytes: 12_000, time: ms(30) };
 const PLENTY: Duration = ms(150);
 /// About what a small change needs. A slow link gets fewer pictures.
 const LEAST: f64 = 48_000.0;
+/// A link that carries this many times the rate is a much faster one.
+const MUCH: f64 = 1.8;
 /// After this many late answers in a row the way itself is longer than before.
 const LONGER: u32 = 8;
+/// The speed of a link counts as measured after this many looks in a row. A connection that has just begun
+/// is slower for a moment than it is going to be.
+const LOOKS: u32 = 2;
 /// Never more pictures on their way than this.
 const MOST: usize = 24;
 
@@ -102,6 +107,8 @@ pub struct Pacer {
     late: u32,
     /// This many pictures may be on their way before the viewer falls behind.
     most: usize,
+    /// The looks in a row at which pictures came in no quicker than `rate` says. Before the first one it is a guess.
+    measured: u32,
 }
 
 impl Pacer {
@@ -128,12 +135,19 @@ impl Pacer {
             alone_at: Duration::ZERO,
             late: 0,
             most: MOST,
+            measured: 0,
         }
     }
 
     /// What this link is trusted to carry, in bits per second.
     pub fn rate(&self) -> u32 {
         self.rate as u32
+    }
+
+    /// Whether the pictures have shown that the link carries about [`Self::rate`] and not much more. Until then
+    /// that is only a guess, and a link that seems slow may be a fast one.
+    pub fn proven(&self) -> bool {
+        self.measured >= LOOKS
     }
 
     pub fn set_range(&mut self, min: u32, max: u32) {
@@ -183,6 +197,7 @@ impl Pacer {
             // Nothing known about the one way counts for the other, nor do the pictures that went there.
             self.restart();
             self.forget();
+            self.measured = 0;
             let guess = first_guess(way);
             self.rate = if way.direct { self.rate.max(guess) } else { self.rate.min(guess) }.clamp(self.min, self.max);
             self.look_again(now);
@@ -225,6 +240,7 @@ impl Pacer {
         if queue > CROWDED {
             if let Some(carried) = carried.filter(|c| *c < self.rate) {
                 self.drain = self.flying.len() > 1;
+                self.measured = self.measured.saturating_add(1);
                 self.reduce(carried, carried * 0.9, now);
                 self.look_again(now);
                 return;
@@ -243,6 +259,12 @@ impl Pacer {
         self.late = 0;
         if now.saturating_sub(self.looked_at) < LOOK {
             return;
+        }
+        let seen = carried.unwrap_or(0.0).max(self.quick);
+        if seen > self.rate * MUCH {
+            self.measured = 0;
+        } else if carried.is_some() {
+            self.measured = self.measured.saturating_add(1);
         }
         // Many small pictures can use up the rate just as well.
         self.full |= self.time(self.bytes) > now.saturating_sub(self.looked_at) / 2;
@@ -305,7 +327,7 @@ impl Pacer {
     fn grow(&mut self, carried: Option<f64>, now: Duration) {
         let ceiling = self.ceiling.filter(|(_, at)| *at + CEILING > now).map(|(carried, _)| carried);
         let proven = carried.unwrap_or(0.0).max(self.quick);
-        let step = if proven > self.rate * 1.8 && proven > ceiling.unwrap_or(0.0) * 1.3 {
+        let step = if proven > self.rate * MUCH && proven > ceiling.unwrap_or(0.0) * 1.3 {
             1.5
         } else if !self.full {
             // Growing without a need would prove nothing.
@@ -609,6 +631,49 @@ mod tests {
         for (id, at) in [(id as u32, 900_000), (id as u32, 900_001), (9999, 900_002), (0, 900_003)] {
             assert_eq!(answer(id, at), (0, Some(Duration::ZERO)));
         }
+    }
+
+    /// What it knows about a forwarded link after pictures of `bytes`, five in a second, that came in at `bits`.
+    fn forwarded(bytes: u32, bits: f64, seconds: u64) -> Pacer {
+        let far = Way { direct: false, trip: ms(80) };
+        let mut pacer = Pacer::new(far, 120_000, 16_000_000, FPS);
+        for n in 1..=seconds * 5 {
+            let time = Duration::from_secs_f64(f64::from(bytes) * 8.0 / bits);
+            pacer.sent(n as u32, bytes as usize, ms(n * 200));
+            pacer.answered(n as u32, far, Pace { bytes, time }, ms(n * 200 + 80) + time);
+        }
+        pacer
+    }
+
+    #[test]
+    fn a_guess_is_not_a_measurement() {
+        // Nothing large enough to tell.
+        let still = forwarded(300, 30e6, 10);
+        assert!(!still.proven() && still.rate() == 500_000, "{}", still.rate());
+        let fast = forwarded(20_000, 30e6, 1);
+        assert!(!fast.proven(), "{}", fast.rate());
+        assert!(forwarded(20_000, 30e6, 10).rate() > 2_000_000);
+        let slow = forwarded(12_000, 600e3, 4);
+        assert!(slow.proven() && slow.rate() < 900_000, "{}", slow.rate());
+        // One picture alone may have come in while the connection was still beginning.
+        let mut one = Pacer::new(Way { direct: false, trip: ms(80) }, 120_000, 16_000_000, FPS);
+        one.sent(1, 40_000, ms(600));
+        let pace = Pace { bytes: 38_000, time: ms(500) };
+        one.answered(1, Way { direct: false, trip: ms(80) }, pace, ms(1200));
+        assert!(!one.proven());
+    }
+
+    #[test]
+    fn what_was_measured_counts_only_for_its_own_way() {
+        let mut pacer = forwarded(12_000, 600e3, 4);
+        assert!(pacer.proven());
+        pacer.sent(100, 300, ms(9000));
+        pacer.answered(100, way(5), Pace::default(), ms(9010));
+        assert!(!pacer.proven() && pacer.rate() > 900_000, "{}", pacer.rate());
+        // And a slow one that everybody knows as fast is found out.
+        let mut pacer = self::pacer(110);
+        run(&mut pacer, &World { trip: |_| 110, bits: |_| 500e3, ..WORLD }, 0..20);
+        assert!(pacer.proven() && pacer.rate() < 900_000, "{}", pacer.rate());
     }
 
     #[test]

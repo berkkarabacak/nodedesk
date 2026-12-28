@@ -1,5 +1,6 @@
 // Opens the public website on a phone-sized and a PC-sized page and checks the
-// guides and every download link. TEST_TAG is the release the page must offer.
+// guides and every download link. TEST_TAG is the release that the page must offer
+// and that GitHub must show as Latest.
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
 
@@ -40,3 +41,12 @@ try {
   await browser.close()
 }
 console.log('The website offers', process.env.TEST_TAG)
+
+// GitHub sends this address on to the release that is marked as Latest.
+const latest = await fetch('https://github.com/berkkarabacak/nodedesk/releases/latest', {
+  method: 'HEAD',
+  signal: AbortSignal.timeout(20_000),
+})
+assert(latest.ok, `GitHub answered ${latest.status} when asked for the version marked as Latest`)
+assert.equal(latest.url.split('/').pop(), process.env.TEST_TAG, 'Another version is marked as Latest, see docs/releases.md')
+console.log('GitHub shows it as Latest')

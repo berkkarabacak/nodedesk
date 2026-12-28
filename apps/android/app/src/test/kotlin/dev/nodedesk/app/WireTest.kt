@@ -1,11 +1,25 @@
 package dev.nodedesk.app
 
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+
+/** An example of everything that was ever said between the two sides and the app. crates/wire/tests/messages.rs explains it. */
+val EXAMPLES = JSONArray(File("../../../crates/wire/tests/messages.json").readText()).let { list -> List(list.length()) { list.getJSONObject(it) } }
+
+/** What the engine passes on to the app: its own events, and what the PC said. `null` for what goes to the PC. */
+fun passedOn(to: String, json: JSONObject) = when (to) {
+    "app" -> json
+    "viewer" -> JSONObject().put("e", "message").put("message", json)
+    else -> null
+}
 
 class WireTest {
     @Test
@@ -38,10 +52,44 @@ class WireTest {
         assertJson("""{"t":"sound","on":false}""", Say.sound(false))
         assertJson("""{"t":"display","id":4294967295}""", Say.display(4294967295))
         assertJson("""{"t":"quality","level":"saver"}""", Say.quality(Quality.Saver))
+        assertJson("""{"t":"fields","on":true}""", Say.fields(true))
         assertJson("""{"t":"clipboard","text":"a\nb"}""", Say.clipboard("a\nb"))
         assertJson("""{"t":"helper","order":{"k":"say","text":"Open \"Mail\""}}""", Say.tell("Open \"Mail\""))
         assertJson("""{"t":"helper","order":{"k":"go"}}""", Say.goOn())
         assertJson("""{"t":"helper","order":{"k":"stop"}}""", Say.stop())
+    }
+
+    @Test
+    fun everyMessageOfEveryVersionIsRead() {
+        for (line in EXAMPLES) {
+            val json = passedOn(line.getString("to"), line.getJSONObject("json")) ?: continue
+            val read = event("$json")
+            when {
+                // The engine answers these itself.
+                json.optJSONObject("message")?.optString("t") in listOf("file", "alive") -> assertNull("$json", read)
+                !line.has("reads") -> assertNotNull("$json", read)
+                line.isNull("reads") -> assertNull("$json", read)
+                else -> assertEquals("$json", event("${passedOn(line.getString("to"), line.getJSONObject("reads"))}"), read)
+            }
+        }
+    }
+
+    /** The names of the fields, what kind of value they have, and the words that both sides have to know. */
+    private fun form(name: String, it: Any): Any = when (it) {
+        is JSONObject -> it.keys().asSequence().filter { key -> key != "at" }.associateWith { key -> form(key, it[key]) }
+        is Number -> "number"
+        is String -> if (name in listOf("t", "k", "button", "level")) it else "text"
+        else -> it
+    }
+
+    @Test
+    fun everythingThatThePhoneSaysIsUnderstoodByThePc() {
+        val understood = EXAMPLES.filter { it.getString("to") == "host" && !it.has("reads") }.map { form("", it.getJSONObject("json")) }
+        val inputs = Button.entries.map { Input.Press(it, true) } +
+            listOf(Input.Move(1, 2), Input.Nudge(1, 2), Input.Press(Button.Left, false), Input.Wheel(1, 2), Input.Key(9, true), Input.Text("a"), Input.Release)
+        val said = inputs.map { it.json() } + Quality.entries.map(Say::quality) + listOf(true, false).flatMap { listOf(Say.pause(it), Say.sound(it), Say.fields(it)) } +
+            listOf(Say.display(2), Say.clipboard("a"), Say.tell("a"), Say.goOn(), Say.stop())
+        for (json in said) assertTrue("$json has no line in messages.json", form("", JSONObject(json)) in understood)
     }
 
     @Test
@@ -76,6 +124,16 @@ class WireTest {
         val failed = moving.copy(job = Job.Save, state = Going.Failed)
         assertEquals(failed.copy(why = Trouble.Full), files(""""job":"save","state":"failed","why":"full""""))
         assertEquals("a newer reason", failed.copy(why = Trouble.Failed), files(""""job":"save","state":"failed","why":"moon""""))
+    }
+
+    @Test
+    fun aFieldForTextIsReadAlsoWithoutItsPlace() {
+        fun field(more: String) = event("""{"e":"message","message":{"t":"field","at":7$more}}""")
+        assertEquals(Event.Field(Area(0, 5, 65535, 90)), field(""","area":{"left":0,"top":5,"right":65535,"bottom":90}"""))
+        for (area in listOf(
+            "", ""","area":null""", ""","area":7""", ""","area":{"left":0,"top":5,"right":65535}""", ""","area":{"left":9,"top":5,"right":9,"bottom":90}""",
+            ""","area":{"left":-1,"top":5,"right":9,"bottom":90}""", ""","area":{"left":0,"top":5,"right":65536,"bottom":90}""",
+        )) assertEquals(area, Event.Field(null), field(area))
     }
 
     @Test
@@ -117,5 +175,23 @@ class WireTest {
             // The list needs a key for each row, so the same device must not come twice.
             event("""{"e":"account","state":"in","email":"ann@example.com","problem":null,"name":"Phone","devices":[$pc,$phone,$pc]}"""),
         )
+    }
+
+    @Test
+    fun whatAPcSaidLastIsRead() {
+        fun account(pc: String, more: String = "") = event(
+            """{"e":"account","state":"in","email":null,"problem":null,"name":"Phone","devices":[{"id":"a","name":"PC","platform":"windows",$pc}]$more}""",
+        ) as Event.Account
+        fun pc(more: String) = account(""""used":null,"here":null$more""").devices.single()
+        val old = pc(""","last":{"here":"off","at":1798400000},"seen":1798390000""")
+        assertEquals(Last(Here.Off, 1798400000), old.last)
+        assertEquals(1798390000L, old.seen)
+        assertNull("it is not what the PC says now", old.here)
+        for (nothing in listOf("", ""","last":null,"seen":null""", ""","last":"yes","seen":"soon"""", ""","last":{"here":"yes"},"seen":-5""", ""","last":{"here":"yes","at":9000000000000000},"seen":9223372036854775807""", ""","last":{"here":"maybe","at":7}""")) {
+            assertNull(nothing, pc(nothing).last)
+            assertNull(nothing, pc(nothing).seen)
+        }
+        assertEquals(true, account(""""used":3,"here":"yes"""", ""","asking":true""").asking)
+        assertEquals(false, account(""""used":3,"here":"yes"""").asking)
     }
 }

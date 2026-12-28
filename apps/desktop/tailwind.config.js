@@ -18,11 +18,13 @@ export default {
       keyframes: {
         late: { from: { opacity: '0' } },
         flow: { to: { strokeDashoffset: '-14' } },
+        breathe: { '50%': { opacity: '0.35' } },
       },
       animation: {
         /** Not worth a look if it is over at once. */
         late: 'late 300ms 700ms backwards',
         flow: 'flow 1.4s linear infinite',
+        breathe: 'breathe 1.8s ease-in-out infinite',
       },
     },
   },

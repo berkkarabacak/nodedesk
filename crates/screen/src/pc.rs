@@ -2,6 +2,8 @@
 
 mod capture;
 mod card;
+#[cfg(test)]
+mod decode;
 mod displays;
 mod encode;
 mod paint;
@@ -71,19 +73,52 @@ pub struct Screen {
     budget: Budget,
     /// The key picture made while opening.
     first: Option<Encoded>,
-    /// Somebody wants the newest picture again ...
+    /// Somebody wants the newest picture again, and better ...
     repeat: bool,
-    /// ... or a key picture.
+    /// ... or a key picture ...
     key: bool,
+    /// ... or one that changes nothing.
+    push: bool,
     at: u64,
     checked: Instant,
+    steps: Steps,
     _priority: Priority,
+}
+
+/// How long the parts of the opening took, for the log. It takes seconds on some PCs, and then somebody has to
+/// find out where.
+#[derive(Default)]
+struct Steps {
+    card: Duration,
+    capture: Duration,
+    frame: Duration,
+    encoder: Duration,
+    picture: Duration,
+    /// The encoders before the one that works, each with its reason and its time.
+    failed: Vec<String>,
+}
+
+impl Steps {
+    /// Adds up to nearly the whole time, together with the encoders that failed.
+    fn describe(&self) -> String {
+        let ms = Duration::as_millis;
+        let mut all = format!(
+            "card {}, capture {}, first frame {}, encoder {}, first picture {}",
+            ms(&self.card), ms(&self.capture), ms(&self.frame), ms(&self.encoder), ms(&self.picture)
+        );
+        if !self.failed.is_empty() {
+            all += &format!(", failed before: {}", self.failed.join("; "));
+        }
+        all
+    }
 }
 
 impl Screen {
     pub fn open(display: u32, limit: (u32, u32), fps: u32, bitrate: u32, checks: Checks) -> Result<Self, ScreenError> {
         let priority = Priority::raise();
-        let (monitor, card, capture) = begin(display, fps, checks.find_changes, false)?;
+        let mut steps = Steps::default();
+        let (monitor, card, capture) = begin(display, fps, checks.find_changes, false, &mut steps)?;
+        let begun = Instant::now();
         let trouble = |what: &'static str| {
             let card = &card;
             move |e: Error| trouble(card, what, e)
@@ -91,9 +126,13 @@ impl Screen {
         let source = capture.size();
         let size = decodable(source, limit);
         let mut paint = Paint::new(&card, source, size, monitor.white).map_err(trouble("paint"))?;
+        steps.picture = begun.elapsed();
+        let begun = Instant::now();
         let News::Frame(frame) = capture.wait(Instant::now() + FIRST) else {
             return Err(ScreenError::Off);
         };
+        steps.frame = begun.elapsed();
+        let begun = Instant::now();
         let blocks = frame.texture().and_then(|t| paint.draw(&t)).map_err(trouble("paint"))?;
         let at = frame.at;
         drop(frame);
@@ -103,7 +142,8 @@ impl Screen {
         paint.accept();
         let quality = budget.choose(true, false, at);
         let ways = Way::ALL.into_iter().enumerate().filter(|(i, _)| checks.way.is_none_or(|w| w == *i));
-        let (encoder, way, data) = start(ways.map(|(_, w)| w), &card, &mut paint, size, fps, quality, vec![])?;
+        steps.picture += begun.elapsed();
+        let (encoder, way, data) = start(ways.map(|(_, w)| w), &card, &mut paint, size, fps, quality, &mut steps)?;
         budget.spent(data.len());
         Ok(Self {
             capture,
@@ -116,17 +156,23 @@ impl Screen {
             fps,
             way,
             budget,
-            first: Some(Encoded { key: true, at, data }),
+            first: Some(Encoded { key: true, new: true, at, data }),
             repeat: false,
             key: false,
+            push: false,
             at,
             checked: Instant::now(),
+            steps,
             _priority: priority,
         })
     }
 
     pub fn size(&self) -> (u32, u32) {
         self.size
+    }
+
+    pub fn size_within(&self, limit: (u32, u32)) -> (u32, u32) {
+        decodable(self.capture.size(), limit)
     }
 
     pub fn next(&mut self, wait: Duration) -> Result<Option<Encoded>, ScreenError> {
@@ -139,7 +185,8 @@ impl Screen {
                 self.check()?;
             }
             // Something new is better than a repetition, so look for it first.
-            let until = if self.repeat { Instant::now() } else { end.min(self.checked + CHECK) };
+            let again = self.repeat || self.push;
+            let until = if again { Instant::now() } else { end.min(self.checked + CHECK) };
             let new = match self.capture.wait(until) {
                 News::Gone => {
                     self.check()?;
@@ -149,8 +196,8 @@ impl Screen {
                 News::Nothing => None,
             };
             match new {
-                Some(at) => return self.encode(at).map(Some),
-                None if self.repeat => return self.encode(now()).map(Some),
+                Some(at) => return self.encode(at, true).map(Some),
+                None if again => return self.encode(now(), false).map(Some),
                 None if Instant::now() >= end => return Ok(None),
                 None => {}
             }
@@ -165,8 +212,21 @@ impl Screen {
         }
     }
 
+    pub fn push(&mut self) {
+        self.push = self.first.is_none();
+    }
+
     pub fn set_bitrate(&mut self, bits_per_second: u32) {
         self.budget.set_rate(bits_per_second);
+    }
+
+    pub fn set_fps(&mut self, fps: u32) {
+        self.fps = fps;
+        self.capture.set_fps(fps);
+    }
+
+    pub fn steps(&self) -> String {
+        self.steps.describe()
     }
 
     pub fn describe(&self) -> String {
@@ -190,10 +250,11 @@ impl Screen {
         Ok(new.then_some(frame.at))
     }
 
-    /// Encodes the picture painted last.
-    fn encode(&mut self, at: u64) -> Result<Encoded, ScreenError> {
+    /// Encodes the picture painted last. `new`: something in it is.
+    fn encode(&mut self, at: u64, new: bool) -> Result<Encoded, ScreenError> {
         let (better, key) = (std::mem::take(&mut self.repeat), std::mem::take(&mut self.key));
-        let quality = self.budget.choose(key, better, now());
+        let push = std::mem::take(&mut self.push) && !new && !better;
+        let quality = if push { self.budget.repeat() } else { self.budget.choose(key, better, now()) };
         let picture = self.paint.picture(self.way != Way::Own).map_err(|e| trouble(&self.card, "paint", e))?;
         let data = match self.encoder.encode(&picture, key, quality) {
             Ok(data) => data,
@@ -202,16 +263,16 @@ impl Screen {
         self.budget.spent(data.len());
         // Every picture has its own time, even if two come from the same moment.
         self.at = at.max(self.at + 1);
-        Ok(Encoded { key: h264::is_key(&data), at: self.at, data })
+        Ok(Encoded { key: h264::is_key(&data), new, at: self.at, data })
     }
 
     /// The encoder has failed. Goes on with the next kind, which begins with a key picture.
     fn replace(&mut self, e: Error) -> Result<Vec<u8>, ScreenError> {
         let quality = self.budget.choose(true, false, now());
         let ways = Way::ALL.into_iter().skip_while(|w| *w != self.way).skip(1);
-        let problems = vec![problem(self.way, e)];
+        let mut steps = Steps { failed: vec![problem(self.way, e)], ..Steps::default() };
         let (encoder, way, data) =
-            start(ways, &self.card, &mut self.paint, self.size, self.fps, quality, problems)?;
+            start(ways, &self.card, &mut self.paint, self.size, self.fps, quality, &mut steps)?;
         (self.encoder, self.way) = (encoder, way);
         Ok(data)
     }
@@ -235,18 +296,23 @@ fn begin(
     fps: u32,
     find_changes: bool,
     pointer: bool,
+    steps: &mut Steps,
 ) -> Result<(Monitor, Card, Capture), ScreenError> {
+    let begun = Instant::now();
     prepare().map_err(|e| failed("prepare", e))?;
     if locked() {
         return Err(ScreenError::Locked);
     }
     let monitor = displays::find(display).ok_or(ScreenError::Off)?;
     let card = Card::of(&monitor).map_err(|e| failed("graphics", e))?;
+    steps.card = begun.elapsed();
+    let begun = Instant::now();
     let capture = Capture::start(&card.device, &monitor, fps, find_changes, pointer).map_err(|e| match e.code() {
         // The screen has just been switched off, or it has no size for a moment.
         E_INVALIDARG => ScreenError::Off,
         _ => trouble(&card, "capture", e),
     })?;
+    steps.capture = begun.elapsed();
     Ok((monitor, card, capture))
 }
 
@@ -258,27 +324,35 @@ fn start(
     size: (u32, u32),
     fps: u32,
     quality: u8,
-    mut problems: Vec<String>,
+    steps: &mut Steps,
 ) -> Result<(Encoder, Way, Vec<u8>), ScreenError> {
     for way in ways {
+        // Windows takes a while to find them, above all for the first time.
+        let mut begun = Instant::now();
         for which in encode::encoders(way, card.id) {
             let on_card = (way == Way::Own).then_some(&card.device);
             let picture = paint.picture(on_card.is_none()).map_err(|e| trouble(card, "paint", e))?;
-            let first = Encoder::open(&which, on_card, size, fps, quality)
-                .and_then(|mut encoder| Ok((encoder.encode(&picture, true, quality)?, encoder)));
-            match first {
-                Ok((data, encoder)) if h264::is_key(&data) && h264::headers(&data).is_some() => {
+            let first = Encoder::open(&which, on_card, size, fps, quality).and_then(|mut encoder| {
+                let opened = Instant::now();
+                Ok((encoder.encode(&picture, true, quality)?, encoder, opened))
+            });
+            let failure = match first {
+                Ok((data, encoder, opened)) if h264::is_key(&data) && h264::headers(&data).is_some() => {
+                    steps.encoder = opened.duration_since(begun);
+                    steps.picture += opened.elapsed();
                     return Ok((encoder, way, data));
                 }
-                Ok(_) => problems.push(format!("{}: no key picture", way.name())),
-                Err(e) => problems.push(problem(way, e)),
-            }
+                Ok(_) => format!("{}: no key picture", way.name()),
+                Err(e) => problem(way, e),
+            };
+            steps.failed.push(format!("{failure} after {} ms", begun.elapsed().as_millis()));
+            begun = Instant::now();
         }
     }
     if card.is_lost() {
         return Err(ScreenError::Changed);
     }
-    Err(ScreenError::Failed(format!("no video encoder works: {}", problems.join("; "))))
+    Err(ScreenError::Failed(format!("no video encoder works: {}", steps.failed.join("; "))))
 }
 
 fn problem(way: Way, e: Error) -> String {
@@ -358,4 +432,198 @@ fn trouble(card: &Card, what: &str, e: Error) -> ScreenError {
 
 fn failed(what: &str, e: Error) -> ScreenError {
     ScreenError::Failed(format!("{what}: {:08x}", e.code().0))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::decode::Decoder;
+    use super::paint::tests::{screen, Colour};
+    use super::*;
+    use windows::Win32::Graphics::Direct3D11::ID3D11Texture2D;
+
+    /// A multiple of 16, so that nothing is added at the edges.
+    const SIZE: (u32, u32) = (1280, 800);
+
+    /// A page that nobody has: lines of thin strokes like small text, a photo and coloured boxes with thin frames.
+    /// `seed` chooses what is written.
+    fn page(seed: u32) -> impl Fn(u32, u32) -> Colour {
+        const SIDE: u32 = 900;
+        const PHOTO: u32 = 400;
+        fn mix(a: u32, b: u32, c: u32) -> u32 {
+            let n = a.wrapping_mul(0x9e37_79b1) ^ b.wrapping_mul(0x85eb_ca77) ^ c.wrapping_mul(0xc2b2_ae3d);
+            (n ^ n >> 15).wrapping_mul(0x2c1b_3c6d) >> 16
+        }
+        move |x, y| {
+            if x >= SIDE && y < PHOTO {
+                let (across, down) = (f64::from(x - SIDE) / 380.0, f64::from(y) / 400.0);
+                let wave = ((across * 23.0 + f64::from(seed)).sin() * (down * 17.0).cos() + 1.0) / 2.0;
+                let grain = f64::from(mix(x, y, 7) % 100) / 1000.0;
+                return [wave * 0.8, down * 0.7, across * 0.9].map(|c| (c + grain).min(1.0));
+            }
+            if x >= SIDE {
+                let (x, y) = (x - SIDE, y - PHOTO);
+                let colour = mix(x / 65, y / 60, 3);
+                let frame = x % 65 == 0 || y % 60 == 0;
+                return if frame { [0.0; 3] } else { [0, 4, 8].map(|part| f64::from(colour >> part & 15) / 15.0) };
+            }
+            let (letter, column, row) = (mix(y / 22, x / 9, seed), x % 9, y % 22);
+            let stroke = mix(letter, row / 3, 1) % 7;
+            let ink = [stroke, letter % 7].contains(&column) || row == 4 + letter % 14 && column < 7;
+            if (4..18).contains(&row) && letter % 6 != 0 && ink { [0.1, 0.1, 0.15] } else { [1.0; 3] }
+        }
+    }
+
+    /// Everything that comes after the capture, and a viewer that shows what it gets.
+    struct Studio {
+        paint: Paint,
+        encoder: Encoder,
+        way: Way,
+        budget: Budget,
+        viewer: Decoder,
+        now: u64,
+        original: Vec<u8>,
+        shown: Vec<u8>,
+    }
+
+    impl Studio {
+        /// `None` if this PC has no such encoder, or no decoder for its pictures.
+        fn open(card: &Card, way: Way, rate: u32, first: &ID3D11Texture2D) -> Option<Self> {
+            let mut paint = Paint::new(card, SIZE, SIZE, None).unwrap();
+            let mut budget = Budget::new(rate);
+            budget.look(paint.draw(first).unwrap().into_iter(), 0);
+            budget.look_closer(paint.lines().unwrap());
+            paint.accept();
+            let quality = budget.choose(true, false, 0);
+            let mut viewer = Decoder::open(SIZE).ok()?;
+            let (encoder, way, data) =
+                start([way].into_iter(), card, &mut paint, SIZE, 60, quality, &mut Steps::default()).ok()?;
+            budget.spent(data.len());
+            let shown = viewer.decode(&data).unwrap();
+            let original = pixels(&mut paint);
+            Some(Self { paint, encoder, way, budget, viewer, now: 0, original, shown })
+        }
+
+        fn show(&mut self, screen: &ID3D11Texture2D) {
+            self.now += 1_000_000;
+            assert!(self.budget.look(self.paint.draw(screen).unwrap().into_iter(), self.now));
+            self.budget.look_closer(self.paint.lines().unwrap());
+            self.paint.accept();
+            self.original = pixels(&mut self.paint);
+            let quality = self.budget.choose(false, false, self.now);
+            self.encode(quality);
+        }
+
+        /// The quality and the size.
+        fn better(&mut self) -> (u8, usize) {
+            self.now += 90_000;
+            let quality = self.budget.choose(false, true, self.now);
+            (quality, self.encode(quality))
+        }
+
+        fn push(&mut self) -> usize {
+            let quality = self.budget.repeat();
+            self.encode(quality)
+        }
+
+        fn encode(&mut self, quality: u8) -> usize {
+            let picture = self.paint.picture(self.way != Way::Own).unwrap();
+            let data = self.encoder.encode(&picture, false, quality).unwrap();
+            assert!(!h264::is_key(&data));
+            self.budget.spent(data.len());
+            self.shown = self.viewer.decode(&data).unwrap();
+            data.len()
+        }
+
+        /// How far each square of 8 x 8 values is from the original, as a sum of squares.
+        fn wrong(&self) -> Vec<u32> {
+            let width = SIZE.0 as usize;
+            let mut squares = vec![0; self.original.len() / 64];
+            for (at, (a, b)) in self.original.iter().zip(&self.shown).enumerate() {
+                let (x, y) = (at % width, at / width);
+                squares[y / 8 * (width / 8) + x / 8] += u32::from(a.abs_diff(*b)).pow(2);
+            }
+            squares
+        }
+    }
+
+    /// The picture as the encoder gets it.
+    fn pixels(paint: &mut Paint) -> Vec<u8> {
+        let buffer = paint.picture(true).unwrap();
+        let (mut start, mut length) = (std::ptr::null_mut(), 0);
+        unsafe {
+            buffer.Lock(&mut start, None, Some(&mut length)).unwrap();
+            let pixels = std::slice::from_raw_parts(start, length as usize).to_vec();
+            buffer.Unlock().unwrap();
+            pixels
+        }
+    }
+
+    /// With the encoders of this PC and a made-up page. Nobody's screen is needed.
+    #[test]
+    fn a_push_is_tiny_and_the_viewer_does_not_see_it() {
+        // Worse by 4 of 256 on average within a square of 8 x 8. Nobody sees that.
+        const VISIBLE: i64 = 64 * 4 * 4;
+        let sum = |squares: &[u32]| squares.iter().map(|n| u64::from(*n)).sum::<u64>();
+        // The largest of three pushes, and how much worse the worst square got to the right of `from`.
+        let push = |studio: &mut Studio, from: u32| {
+            let before = studio.wrong();
+            let size = (0..3).map(|_| studio.push()).max().unwrap();
+            let after = studio.wrong();
+            assert!(sum(&after) <= sum(&before) / 1000 * 1001, "{} to {}", sum(&before), sum(&after));
+            let columns = SIZE.0 as usize / 8;
+            let squares = before.iter().zip(&after).enumerate().filter(|(i, _)| i % columns >= from as usize / 8);
+            (size, squares.map(|(_, (a, b))| i64::from(*b) - i64::from(*a)).max().unwrap())
+        };
+        if prepare().is_err() {
+            return println!("This Windows has no video parts");
+        }
+        let monitor = displays::all().first().and_then(|d| displays::find(d.id));
+        let card = monitor.and_then(|m| Card::of(&m).ok()).unwrap_or_else(Card::for_tests);
+        let first = screen(&card, SIZE, None, page(1));
+        let second = screen(&card, SIZE, None, page(2));
+        // Another page on the left. The right side stays as it is.
+        let half = screen(&card, SIZE, None, |x, y| if x < 640 { page(3)(x, y) } else { page(2)(x, y) });
+        for (way, rate) in Way::ALL.into_iter().flat_map(|way| [(way, 400_000), (way, 40_000_000)]) {
+            // What the viewer sees at the end, and the qualities on the way there: with pushes and without.
+            let runs = [true, false].map(|pushing| {
+                let mut studio = Studio::open(&card, way, rate, &first)?;
+                studio.show(&second);
+                let coarse = if pushing { push(&mut studio, 0).0 } else { 0 };
+                assert!(coarse < 1500, "{way:?}, {rate}: {coarse} bytes, and the host would not go on");
+                let mut steps = vec![];
+                while steps.last() != Some(&51) {
+                    steps.push(studio.better().0);
+                    assert!(steps.len() <= 12, "{way:?}, {rate}: the host does not ask more often");
+                }
+                let end = sum(&studio.wrong());
+                if pushing {
+                    let (size, worse) = push(&mut studio, 0);
+                    assert!(size < 200 && worse < VISIBLE, "{way:?}, {rate}: {size} bytes, worse by {worse}");
+                    studio.show(&half);
+                    let (size, worse) = push(&mut studio, 640 + 64);
+                    assert!(size < 1500 && worse < VISIBLE, "{way:?}, {rate}: {size} bytes, worse by {worse}");
+                }
+                Some((steps, end))
+            });
+            let [Some((pushed, end)), Some((plain, usual))] = runs else {
+                println!("{way:?}: this PC has none, or nothing that decodes");
+                continue;
+            };
+            println!("{way:?}, {rate}: {pushed:?} and {plain:?}, wrong by {end} and {usual}");
+            assert!(pushed.len().abs_diff(plain.len()) <= 1 && pushed.iter().rev().nth(1) == plain.iter().rev().nth(1));
+            assert!(end <= usual / 10 * 11, "{way:?}, {rate}: {end} in place of {usual}");
+        }
+    }
+
+    #[test]
+    fn the_log_says_what_took_how_long() {
+        let ms = Duration::from_millis;
+        let mut steps =
+            Steps { card: ms(695), capture: ms(195), frame: ms(82), encoder: ms(754), picture: ms(13), failed: vec![] };
+        let usual = "card 695, capture 195, first frame 82, encoder 754, first picture 13";
+        assert_eq!(steps.describe(), usual);
+        steps.failed = vec!["hardware: 80004005 after 3001 ms".into(), "hardware: no key picture after 40 ms".into()];
+        let failed = "failed before: hardware: 80004005 after 3001 ms; hardware: no key picture after 40 ms";
+        assert_eq!(steps.describe(), format!("{usual}, {failed}"));
+    }
 }

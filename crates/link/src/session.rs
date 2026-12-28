@@ -7,7 +7,7 @@ use iroh::endpoint::{
 };
 use iroh::{EndpointId, Watcher};
 pub use nodedesk_wire::Way;
-use nodedesk_wire::{End, Pace, FILES, MAX_MESSAGE, MAX_PICTURE, PICTURES};
+use nodedesk_wire::{End, Pace, FILES, MARK, MAX_MESSAGE, MAX_PICTURE, PICTURES};
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
@@ -19,6 +19,8 @@ const PATIENCE: Duration = Duration::from_secs(10);
 const LISTEN: Duration = Duration::from_secs(6);
 /// Goes with every answer, because a connection that just breaks off ends with the number that means yes.
 const ANSWER: &[u8] = b"answer";
+/// How urgent messages are, clicks and keys too. Everything else is below, see [`Session::open`].
+const FIRST: i32 = 2;
 /// Parts closer together than this came in together.
 const TOGETHER: Duration = Duration::from_micros(500);
 
@@ -156,6 +158,8 @@ impl Link {
         })?;
         let refused = |error| reason(error).map_or(ConnectError::Unreachable, ConnectError::Refused);
         let (send, receive) = connection.open_bi().await.map_err(refused)?;
+        // On a slow line a voice would take everything, and no click would ever arrive.
+        send.set_priority(FIRST).ok();
         Ok(Session::new(connection, send, receive))
     }
 
@@ -186,7 +190,7 @@ impl Link {
     pub fn has_internet(&self) -> bool {
         match self.0.net {
             Net::Public => self.endpoint().home_relay_status().get().iter().any(|r| r.is_connected()),
-            Net::Only(_) => true,
+            _ => true,
         }
     }
 }
@@ -220,7 +224,7 @@ impl Knock {
         let (send, receive) =
             timeout(PATIENCE, self.connection.accept_bi()).await.map_err(|_| Gone)?.map_err(|_| Gone)?;
         // What the person does and sees around the pictures must not wait for them.
-        send.set_priority(2).ok();
+        send.set_priority(FIRST).ok();
         Ok(Session::new(self.connection, send, receive))
     }
 }
@@ -262,13 +266,20 @@ impl Session {
         let priority = match kind {
             // Everything goes before a file, also what a viewer says.
             FILES => -1,
-            PICTURES => 0,
+            PICTURES | MARK => 0,
             // Sound has gaps if it waits, a picture is only a little later.
             _ => 1,
         };
         stream.set_priority(priority).ok();
         stream.write_all(&[kind]).await.map_err(|_| Gone)?;
         Ok(Writer(stream))
+    }
+
+    /// Returns when the other side has what was sent before as sound. That takes at least one trip.
+    pub async fn sound_arrived(&self) -> Result<(), Gone> {
+        let mut mark = self.open(MARK).await?;
+        mark.finish();
+        mark.0.stopped().await.map(drop).map_err(|_| Gone)
     }
 
     /// The next one-way stream of the other side and its kind.

@@ -13,7 +13,7 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-private class FakeEngine(private val account: String) : Engine {
+class FakeEngine(private val account: String) : Engine {
     val calls = mutableListOf<String>()
     override fun start(
         context: Context, folder: String, deviceName: String, machine: String, tokens: Tokens, shelf: Shelf, google: String?,
@@ -23,6 +23,7 @@ private class FakeEngine(private val account: String) : Engine {
     override fun signIn() = call("signIn")
     override fun signOut() = call("signOut")
     override fun look(yes: Boolean) = call("look $yes")
+    override fun refresh() = call("refresh")
     override fun rename(id: String, name: String) = call("rename $id $name")
     override fun remove(id: String) = call("remove $id")
     override fun cancelChange() = call("cancelChange")
@@ -35,12 +36,16 @@ private class FakeEngine(private val account: String) : Engine {
     override fun saveFiles(offer: Int) = call("saveFiles $offer")
     override fun cancelFiles(job: String) = call("cancelFiles $job")
     override fun microphone(on: Boolean) = call("microphone $on")
+
+    /** On its own, because it belongs to every connection. */
+    val metered = mutableListOf<Boolean>()
+    override fun metered(on: Boolean) { metered += on }
     override fun disconnect() = call("disconnect")
     override fun networkChanged(other: Boolean) {}
     private fun call(what: String) { calls += what }
 }
 
-private class FakeGoogle : SignIn {
+class FakeGoogle : SignIn {
     /** The one who waits for an answer. */
     var waits: ((Answer) -> Unit)? = null
     lateinit var closed: Answer
@@ -49,7 +54,7 @@ private class FakeGoogle : SignIn {
     override fun token(email: String?, refused: String?) = null
 }
 
-private class FakePreferences : SharedPreferences, SharedPreferences.Editor {
+class FakePreferences : SharedPreferences, SharedPreferences.Editor {
     val map = mutableMapOf<String, Any?>()
     override fun getAll() = map
     override fun getString(key: String, default: String?) = map[key] as String? ?: default
@@ -86,7 +91,7 @@ class ModelTest {
     private val google = FakeGoogle()
     private val saved = FakePreferences()
     private val copied = mutableListOf<String>()
-    private val model = Model(engine, google, Choices(saved), { Glass(2712, 120) }, copied::add, true)
+    private val model = Model(engine, google, Choices(saved), { Glass(2712, 120) }, copied::add, true) { true }
     private fun link(state: LinkState, why: Why? = null) = model.on(Event.Link(state, why))
 
     private fun files(job: Job, state: Going, why: Trouble? = null) = Event.Files(job, state, "a.txt", 1, 1, 0, 5, why)
@@ -194,7 +199,7 @@ class ModelTest {
 
     @Test
     fun aPhoneThatCannotSaveIsNotAsked() {
-        val old = Model(engine, google, Choices(saved), { Glass(2712, 120) }, copied::add, false)
+        val old = Model(engine, google, Choices(saved), { Glass(2712, 120) }, copied::add, false) { true }
         old.connect("a")
         old.on(Event.Link(LinkState.Connecting, null))
         old.on(Event.Offer(1, listOf(Listed("a.txt", 5)), folders = true, more = false))
@@ -203,6 +208,52 @@ class ModelTest {
 
     @Test
     fun whatTheEngineRemembersIsThereAtOnce() = assertEquals(signedIn, model.account)
+
+    @Test
+    fun theFirstPageAlreadyKnowsWhatThePcsSaidLast() {
+        val json = """{"e":"account","state":"in","email":"ann@example.com","problem":null,"name":"Phone","asking":false,""" +
+            """"devices":[{"id":"a","name":"Office","platform":"windows","used":5,"here":null,"last":{"here":"yes","at":900},"seen":900}]}"""
+        val first = Model(FakeEngine(json), google, Choices(saved), { Glass(2712, 120) }, copied::add, true) { true }
+        val pc = first.account.devices.single()
+        assertEquals(Last(Here.Yes, 900), pc.last)
+        assertEquals(Page.Home, first.page)
+        assertEquals("nobody has called or answered yet", Status(Mark.Old, R.string.here_seen, 900), status(pc, first.online, internet(first.online, first.account)))
+        assertFalse(first.refreshing)
+    }
+
+    @Test
+    fun aRefreshEndsWhenEveryPcHasAnswered() {
+        model.refresh()
+        assertEquals("refresh", engine.calls.last())
+        assertTrue(model.refreshing)
+        model.on(signedIn.copy(asking = true))
+        assertTrue(model.refreshing)
+        model.on(signedIn)
+        assertFalse(model.refreshing)
+        model.on(signedIn.copy(asking = true))
+        assertFalse("the first round after opening is not a refresh", model.refreshing)
+        model.refresh()
+        model.refreshed()
+        assertFalse("it took too long", model.refreshing)
+        model.refresh()
+        model.connect("a")
+        assertFalse("nobody looks at the list any more", model.refreshing)
+        model.leave()
+        model.refresh()
+        model.on(signedOut)
+        assertFalse(model.refreshing)
+    }
+
+    @Test
+    fun theLookIsKept() {
+        assertFalse("our own colours at first", model.choices.wallpaper)
+        assertTrue(model.choices.vibration)
+        model.choices.wallpaper = true
+        model.choices.vibration = false
+        val again = Choices(saved)
+        assertTrue(again.wallpaper)
+        assertFalse(again.vibration)
+    }
 
     @Test
     fun signingInAsksThePersonOnce() {
@@ -279,7 +330,7 @@ class ModelTest {
     @Test
     fun theListIsOnlyReadMoreOftenWhileSomebodySeesIt() {
         val looks = listOf<Pair<String, () -> Unit>>(
-            "true" to { model.back() }, "" to { model.on(signedIn) }, "false" to { model.open(Page.About) }, "true" to { model.open(Page.Home) },
+            "true" to { model.back() }, "" to { model.on(signedIn) }, "false" to { model.open(Page.Settings) }, "true" to { model.open(Page.Home) },
             "false" to { model.connect("a") }, "" to { model.away() }, "" to { model.back() }, "true" to { model.leave() },
             "false" to { model.on(signedOut) }, "" to { model.away() }, "" to { model.on(signedIn) }, "true" to { model.back() },
         )
@@ -355,79 +406,6 @@ class ModelTest {
     }
 
     @Test
-    fun theMicrophoneIsOnOnlyWhileThePersonWantsItAndSeesThePc() {
-        fun usable(microphone: Boolean = true) {
-            link(LinkState.Connecting)
-            link(LinkState.Connected)
-            model.on(Event.Displays(emptyList(), 1, true, microphone))
-            model.on(Event.Picture(1920, 1080))
-            engine.calls.clear()
-        }
-        fun mic() = model.remote?.mic
-        fun turnOn() {
-            model.microphone(true)
-            model.on(Event.Microphone(true))
-            assertEquals(Mic.On, mic())
-            assertEquals(listOf("microphone true"), engine.calls)
-            assertEquals(R.string.notice_microphone_on, model.notice)
-            engine.calls.clear()
-        }
-        model.on(signedIn)
-        model.microphone(true)
-        model.connect("a")
-        model.microphone(true)
-        usable(microphone = false)
-        model.microphone(true)
-        assertEquals("this PC cannot", Mic.Off, mic())
-        assertEquals(emptyList<String>(), engine.calls)
-        assertNull(model.notice)
-
-        usable()
-        model.microphone(true)
-        model.microphone(true)
-        assertEquals("the PC has not said yet that it listens", Mic.Starting, mic())
-        assertNull(model.notice)
-        model.on(Event.Microphone(true))
-        assertEquals(listOf("microphone true"), engine.calls)
-        model.microphone(false)
-        assertEquals(R.string.notice_microphone_off, model.notice)
-        assertEquals(listOf("microphone true", "microphone false"), engine.calls)
-        model.on(Event.Microphone(true))
-        assertEquals("that was about the time before", Mic.Off, mic())
-        engine.calls.clear()
-
-        turnOn()
-        model.on(Event.Microphone(false))
-        assertEquals(Mic.Off, mic())
-        assertEquals(R.string.notice_microphone_failed, model.notice)
-        assertEquals(listOf("microphone false"), engine.calls)
-        engine.calls.clear()
-
-        turnOn()
-        model.away()
-        assertEquals(Mic.Off, mic())
-        assertEquals(listOf("microphone false", Say.pause(true)), engine.calls.filter { !it.startsWith("look") })
-        model.back()
-        assertEquals("it does not come back by itself", Mic.Off, mic())
-        engine.calls.clear()
-
-        turnOn()
-        model.listen()
-        assertEquals("this is for the phone alone", listOf("microphone false", Say.sound(false)), engine.calls)
-        engine.calls.clear()
-
-        turnOn()
-        link(LinkState.Reconnecting)
-        assertEquals(Mic.Off, mic())
-        assertEquals(listOf("microphone false"), engine.calls)
-
-        usable()
-        turnOn()
-        model.leave()
-        assertEquals("microphone false", engine.calls.first())
-    }
-
-    @Test
     fun aPhoneIsAlwaysTheSameMachine() = assertEquals("fb8e20fc2e4c3f24", machine("a", "b"))
 
     @Test
@@ -463,6 +441,22 @@ class ModelTest {
         assertEquals(Page.Remote, model.page)
     }
 
+    /** While the engine still opens, it keeps what the person does and then does all of it at once. */
+    @Test
+    fun aPcThatWasLeftBeforeTheEngineWasThereDoesNotCloseTheNextOne() {
+        model.connect("a")
+        model.leave()
+        model.connect("a")
+        link(LinkState.Connecting)
+        link(LinkState.Ended, Why.Closed)
+        assertEquals(Page.Remote, model.page)
+        link(LinkState.Connecting)
+        link(LinkState.Connected)
+        assertEquals(LinkState.Connected, model.remote?.link)
+        link(LinkState.Ended, Why.Closed)
+        assertEquals("this is the end of the one that is shown", Page.Home, model.page)
+    }
+
     @Test
     fun leavingGoesBackToTheList() {
         model.connect("a")
@@ -477,9 +471,136 @@ class ModelTest {
         model.quality(Quality.Saver)
         model.sound(false)
         engine.calls.clear()
-        Model(engine, google, Choices(saved), { Glass(100, 60) }, {}, true).connect("a")
+        Model(engine, google, Choices(saved), { Glass(100, 60) }, {}, true, { true }).connect("a")
         assertEquals("connect a 100 100 60 false", engine.calls[0])
         assertTrue(engine.calls[1].contains("saver"))
+    }
+
+    @Test
+    fun everySettingIsKeptAndCanBePutBack() {
+        fun all(it: Choices) = listOf(
+            it.touchpad, it.feel, it.pointerSize, it.actions(false), it.actions(true), it.vibration, it.quality, it.fills, it.turning, it.awake, it.opens,
+            it.extras, it.sound, it.hears, it.microphone, it.tools, it.shortcuts, it.buttonSize, it.buttonRight, it.buttonDown, it.wallpaper,
+        )
+        val choices = model.choices
+        val first = all(choices)
+        assertEquals("the person knows it", true, choices.firstTime("touch"))
+        choices.run {
+            touchpad = false
+            pointerSpeed = 2.25f
+            faster = false
+            pointerSize = PointerSize.Large
+            hold = 0.7f
+            slip = 12f
+            scrollSpeed = 0.5f
+            scrollReversed = true
+            keep(Mine(name = "Notes", held = setOf(Vk.CTRL), key = 'K'.code))
+            action(false, Gesture.Hold, Action.Keyboard)
+            action(true, Gesture.TwoLeft, mine.single())
+            action(true, Gesture.Down, Action.Desktop)
+            vibration = false
+            quality = Quality.Sharp
+            fills = true
+            turning = Turning.Lying
+            awake = false
+            opens = false
+            extra(Extra.F, false)
+            sound = false
+            hears = Hears.Held
+            microphone = false
+            tools(listOf(Tool.Sound, Tool.Keyboard))
+            shortcuts(listOf(Tool.Paste, mine.single(), Tool.Settings))
+            buttonSize = ButtonSize.Large
+            buttonRight = false
+            buttonDown = 0.1f
+            wallpaper = true
+        }
+        val changed = all(choices)
+        first.zip(changed).forEachIndexed { n, (before, now) -> assertFalse("$n", before == now) }
+        assertEquals(Feel(2.25f, false, 0.5f, true, 700, 12f), choices.feel)
+        assertEquals("after a restart", changed, all(Choices(saved)))
+        model.putBack()
+        assertFalse("whoever turned the microphone off is not heard because of this", choices.microphone)
+        choices.microphone = true
+        assertEquals(first, all(choices))
+        assertEquals(first, all(Choices(saved)))
+        assertEquals("what the person has made is no setting", listOf("Notes"), Choices(saved).mine.map { it.name })
+        assertFalse("nothing has to be explained again", Choices(saved).firstTime("touch"))
+    }
+
+    /** Until preview.10 a phone began with Touch and only saved what somebody chose. */
+    @Test
+    fun whoNeverChoseHowTheFingersWorkGetsTheTouchpadAndItsHelpOnce() {
+        saved.map += "knows.touch" to true
+        val never = Choices(saved)
+        assertTrue(never.touchpad)
+        assertTrue("this way is new to the person", never.newToFingers)
+        assertTrue("whoever left before closing the help has not read it", Choices(saved).newToFingers)
+        never.knowsFingers()
+        assertFalse(Choices(saved).newToFingers)
+        saved.map.clear()
+        saved.map += mapOf("touchpad" to false, "knows.touch" to true)
+        assertFalse("who chose Touch keeps it", Choices(saved).touchpad)
+        assertFalse(Choices(saved).newToFingers)
+        saved.map.clear()
+        saved.map += mapOf("touchpad" to true, "knows.touchpad" to true)
+        assertFalse("who knows the touchpad is not told again", Choices(saved).newToFingers)
+    }
+
+    @Test
+    fun whatIsSavedAndMakesNoSenseIsNotUsed() {
+        saved.map += mapOf(
+            "pointerSpeed" to 99f, "hold" to "soon", "pointerSize" to "Huge", "touchActions" to "Hold=Dance,Fly=Copy,,TwoTap=Undo", "tools" to "Teapot,Sound,Sound",
+            "extraKeys" to "", "slip" to Float.NaN, "shortcuts" to "Fill,Files,Teapot,Paste,Fill,Settings,RightClick",
+        )
+        val choices = Choices(saved, 0.5f)
+        assertEquals(Feel(hold = 500), choices.feel)
+        assertEquals(PointerSize.Medium, choices.pointerSize)
+        assertEquals(FIRST + (Gesture.TwoTap to Action.Undo), choices.actions(false))
+        assertEquals("the keyboard never goes", listOf(Tool.Keyboard, Tool.Sound), choices.tools)
+        assertEquals("nobody needs extra keys", emptySet<Extra>(), choices.extras)
+        assertEquals("three that can be there", listOf(Tool.Fill, Tool.Paste, Tool.Settings), choices.shortcuts)
+        choices.shortcuts(emptyList())
+        assertEquals("nobody needs shortcuts either", emptyList<Tool>(), Choices(saved).shortcuts)
+    }
+
+    /** Android offers up to 1.5 seconds to people with unsteady hands. */
+    @Test
+    fun theLongestTimeForHoldingCanBeChosenAgain() {
+        val choices = Choices(saved, 1.5f)
+        choices.hold = snap(0.7f, HOLDS, 0.05f)
+        choices.hold = snap(1.5f, HOLDS, 0.05f)
+        assertEquals(1500, Choices(saved, 0.4f).feel.hold)
+    }
+
+    @Test
+    fun aSettingCountsAtOnceOnThePcThatIsShown() {
+        engine.calls.clear()
+        model.quality(Quality.Sharp)
+        model.opens(false)
+        model.putBack()
+        assertEquals("no PC is there", emptyList<String>(), engine.calls)
+        model.opens(false)
+        model.connect("a")
+        assertFalse("off means that the PC never looks", Say.fields(true) in engine.calls || Say.fields(false) in engine.calls)
+        engine.calls.clear()
+        model.opens(true)
+        assertEquals(listOf(Say.fields(true)), engine.calls)
+        engine.calls.clear()
+        model.putBack()
+        assertEquals(listOf(Say.quality(Quality.Auto), Say.sound(true), Say.fields(true)), engine.calls)
+    }
+
+    @Test
+    fun aFieldForTextReachesThePicture() {
+        model.connect("a")
+        val fields = mutableListOf<Area?>()
+        model.remote!!.field = { fields += it }
+        model.on(Event.Field(null))
+        link(LinkState.Connecting)
+        model.on(Event.Field(Area(1, 2, 3, 4)))
+        model.on(Event.Field(null))
+        assertEquals("the first one was about the connection before", listOf(Area(1, 2, 3, 4), null), fields)
     }
 
     @Test
@@ -554,6 +675,48 @@ class ModelTest {
         }
     }
 
+    /** While the phone had no network every PC was silent. That says nothing about the PC. */
+    @Test
+    fun aSilenceWithoutANetworkIsNotHeldAgainstThePc() {
+        val laptop = Device("b", "Laptop", true, null, Here.No, null, 90)
+        val home = Device("c", "Home", true, null, Here.Off)
+        fun said() = model.account.devices.map { status(it, model.online, internet(model.online, model.account))?.mark }
+        model.on(signedIn.copy(devices = listOf(office, laptop, home)))
+        assertEquals(listOf(Mark.Offline, Mark.Offline, Mark.Off), said())
+        model.network(false)
+        assertEquals("only what is known from before", listOf(null, Mark.Old, null), said())
+        model.on(signedIn.copy(devices = listOf(office, laptop, home.copy(here = Here.No))))
+        assertEquals("the engine has asked in the meantime", listOf(null, Mark.Old, null), said())
+        model.network(true)
+        assertEquals("nobody has asked again yet", listOf(Mark.Unknown, Mark.Old, Mark.Unknown), said())
+        model.on(signedIn.copy(devices = listOf(office, laptop.copy(here = Here.Yes), home.copy(here = Here.Off))))
+        assertEquals(listOf(Mark.Offline, Mark.Online, Mark.Off), said())
+        model.network(true)
+        assertEquals("the same network changes nothing", listOf(Mark.Offline, Mark.Online, Mark.Off), said())
+    }
+
+    @Test
+    fun aBreakDoesNotLeaveThePageOfThePc() {
+        model.connect("a")
+        link(LinkState.Connecting)
+        link(LinkState.Connected)
+        val remote = model.remote!!
+        val picture = Event.Picture(1920, 1200)
+        model.on(picture)
+        assertTrue(remote.usable)
+        repeat(3) {
+            link(LinkState.Reconnecting)
+            assertFalse("a tap would be for a picture that is old", remote.usable)
+            assertSame("the last picture stays", picture, remote.picture)
+            link(LinkState.Connected)
+            assertTrue(remote.usable)
+        }
+        link(LinkState.Reconnecting)
+        link(LinkState.Ended, Why.Unreachable)
+        assertEquals("the person decides what happens then", Page.Remote, model.page)
+        assertSame(remote, model.remote)
+    }
+
     @Test
     fun whoComesBackSeesTheSameScreenAgain() {
         model.connect("a")
@@ -569,7 +732,7 @@ class ModelTest {
         link(LinkState.Ended, Why.NoInternet)
         engine.calls.clear()
         model.back()
-        assertEquals(listOf("connect a 2712 2712 120 true", Say.display(2)), engine.calls)
+        assertEquals(listOf("connect a 2712 2712 120 true", Say.fields(true), Say.display(2)), engine.calls)
         link(LinkState.Connecting)
         link(LinkState.Ended, Why.Removed)
         engine.calls.clear()

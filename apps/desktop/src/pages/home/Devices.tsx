@@ -5,7 +5,7 @@ import { Button, card, Dialog, field, Question } from '../../components/parts'
 import { devices as others, type Device, type Remote } from '../../lib/remote'
 import { nobody, removing, whereabouts } from '../../lib/words'
 import { Drawing } from './Drawing'
-import { Tile } from './Tile'
+import { Tile, type Light } from './Tile'
 
 /** How long a device that was just added stands out. */
 const NEW = 8000
@@ -15,11 +15,12 @@ const LONGEST = 64
 export type Pc = Pick<Device, 'id' | 'name'>
 
 /** The other devices of the account. */
-export function Devices({ remote: { devices, account, connected }, offline, onOpen }: { remote: Remote; offline: boolean; onOpen: (pc: Pc) => void }) {
+export function Devices({ remote: { devices, account, connected, asking }, offline, onOpen }: { remote: Remote; offline: boolean; onOpen: (pc: Pc) => void }) {
   const { rows, added } = useRows(devices)
   const [chosen, setChosen] = useState('')
   const device = devices.find(one => one.id === chosen)
   const heading = useRef<HTMLHeadingElement>(null)
+  useMinutes()
 
   // Whoever had the focus on a device that is gone now goes on at the top of the list.
   useEffect(() => {
@@ -41,8 +42,9 @@ export function Devices({ remote: { devices, account, connected }, offline, onOp
         : <ul className={`${card} divide-y divide-line overflow-hidden`}>
             {rows.map(one => (
               <Row
-                // While this PC has no internet, it cannot know about the others.
-                key={one.id} device={offline ? { ...one, here: null } : one} connected={one.id === connected} isNew={added.includes(one)}
+                // Without internet, silence says nothing about the others. An answer still does.
+                key={one.id} device={offline && one.here === 'no' ? { ...one, here: null } : one} connected={one.id === connected}
+                isNew={added.includes(one)} asking={asking} offline={offline}
                 onOpen={() => onOpen(one)} onEdit={() => setChosen(one.id)}
               />
             ))}
@@ -52,16 +54,16 @@ export function Devices({ remote: { devices, account, connected }, offline, onOp
   )
 }
 
-function Row({ device, connected, isNew, onOpen, onEdit }: {
-  device: Device; connected: boolean; isNew: boolean; onOpen: () => void; onEdit: () => void
+function Row({ device, connected, isNew, asking, offline, onOpen, onEdit }: {
+  device: Device; connected: boolean; isNew: boolean; asking: boolean; offline: boolean; onOpen: () => void; onEdit: () => void
 }) {
   const { name, platform, here } = device
   return (
     <li className={`flex flex-wrap items-center gap-x-4 gap-y-2 py-3 pl-5 pr-3 transition-colors duration-1000 ${isNew ? 'bg-accent/15' : ''}`}>
-      <Tile icon={platform === 'windows' ? Monitor : Smartphone} light={here === 'yes' || connected ? 'accent' : undefined} />
+      <Tile icon={platform === 'windows' ? Monitor : Smartphone} light={light(device, connected, asking)} />
       <div className="min-w-0 flex-1 basis-36">
         <p className="break-words font-medium">{name}</p>
-        <p className={`text-[13px] ${connected || isNew ? 'text-accent' : 'text-quiet'}`}>{isNew ? 'Added just now' : whereabouts(device, connected)}</p>
+        <p className={`text-[13px] ${connected || isNew ? 'text-accent' : 'text-quiet'}`}>{isNew ? 'Added just now' : whereabouts(device, connected, offline)}</p>
       </div>
       <div className="ml-auto flex items-center gap-1.5">
         {platform === 'windows' && <Button look={here === 'yes' ? 'main' : 'plain'} aria-label={`Connect to ${name}`} onClick={onOpen}>Connect</Button>}
@@ -69,6 +71,12 @@ function Row({ device, connected, isNew, onOpen, onEdit }: {
       </div>
     </li>
   )
+}
+
+function light({ platform, here, last }: Device, connected: boolean, asking: boolean): Light | undefined {
+  if (connected || here === 'yes') return 'accent'
+  if (platform !== 'windows' || here) return undefined
+  return asking ? 'asking' : last?.here === 'yes' ? 'before' : undefined
 }
 
 function Nobody() {
@@ -121,6 +129,15 @@ function Edit({ device: { id, name }, onClose }: { device: Device; onClose: () =
       </form>
     </Dialog>
   )
+}
+
+/** Shows everything again every minute, because the list says how long ago something was. */
+function useMinutes() {
+  const [, setMinutes] = useState(0)
+  useEffect(() => {
+    const timer = setInterval(() => setMinutes(minutes => minutes + 1), 60_000)
+    return () => clearInterval(timer)
+  }, [])
 }
 
 /**

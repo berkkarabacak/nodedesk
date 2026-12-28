@@ -6,26 +6,31 @@
 import type { Channel } from '@tauri-apps/api/core'
 import { emit } from '@tauri-apps/api/event'
 import { mockIPC, mockWindows } from '@tauri-apps/api/mocks'
-import type { Account, Device, Helper, Job, Maker, Problem, Remote, RemoteEvent, ToHost, Update, Want } from '../lib/remote'
+import type { Account, Device, Helper, Here, Job, Maker, Problem, Remote, RemoteEvent, ToHost, Update, Want } from '../lib/remote'
 
 const daysAgo = (days: number) => Math.round(Date.now() / 1000 - days * 86_400)
 
+/** What a PC says now, and since when that is so. */
+const says = (here: Here, seen: number | null = daysAgo(0)): Pick<Device, 'here' | 'last' | 'seen'> => ({ here, last: { here, at: daysAgo(0) }, seen })
+/** Of a phone, or of a PC that has never answered. */
+const unknown = { here: null, last: null, seen: null }
+
 const [office, phone, living, laptop]: Device[] = [
-  { id: 'office', name: 'Office PC', platform: 'windows', used: daysAgo(0), here: 'yes' },
-  { id: 'phone', name: 'My phone', platform: 'android', used: daysAgo(0), here: null },
-  { id: 'living', name: 'Living room', platform: 'windows', used: daysAgo(12), here: 'no' },
-  { id: 'laptop', name: 'Travel laptop', platform: 'windows', used: null, here: 'off' },
+  { id: 'office', name: 'Office PC', platform: 'windows', used: daysAgo(0), ...says('yes') },
+  { id: 'phone', name: 'My phone', platform: 'android', used: daysAgo(0), ...unknown },
+  { id: 'living', name: 'Living room', platform: 'windows', used: daysAgo(12), ...says('no', daysAgo(1)) },
+  { id: 'laptop', name: 'Travel laptop', platform: 'windows', used: null, ...says('off') },
 ]
-const tablet: Device = { id: 'tablet', name: 'Kitchen tablet', platform: 'android', used: null, here: null }
+export const tablet: Device = { id: 'tablet', name: 'Kitchen tablet', platform: 'android', used: null, ...unknown }
 const signedIn: Account = { state: 'in', email: 'ann@example.com', problem: null }
 
 export const usual: Remote = {
-  name: 'Desk PC', access: true, online: true, account: signedIn, devices: [office, phone, living, laptop], connected: null,
+  name: 'Desk PC', access: true, online: true, account: signedIn, devices: [office, phone, living, laptop], asking: false, connected: null,
   microphone: false, keepAwake: true, startWithWindows: true, lidSleeps: false,
 }
 /** Nobody is signed in on this PC. */
 export const out = (problem: Problem | null = null): Partial<Remote> =>
-  ({ account: { state: 'out', email: null, problem }, devices: [], connected: null, microphone: false })
+  ({ account: { state: 'out', email: null, problem }, devices: [], asking: false, connected: null, microphone: false })
 
 const models: Record<Maker, { id: string; name: string }[]> = {
   anthropic: [
@@ -64,7 +69,8 @@ const states: Record<string, Partial<Remote>> = {
       { ...office, name: 'DESKTOP-NEXT-TO-THE-WINDOW-ON-THE-SECOND-FLOOR-BEHIND-THE-PLANT-FROM-GRANDMA' }, laptop,
     ],
   },
-  asking: { devices: usual.devices.map(device => ({ ...device, here: null })) },
+  asking: { asking: true, devices: usual.devices.map(device => ({ ...device, ...unknown })) },
+  remembered: { asking: true, devices: usual.devices.map(device => ({ ...device, here: null })) },
   offline: { online: false },
   off: { access: false },
   connected: { connected: 'phone' },
@@ -75,7 +81,7 @@ const states: Record<string, Partial<Remote>> = {
 /** What happens after three seconds: ?then=… */
 const later: Record<string, (remote: Remote) => Partial<Remote>> = {
   added: ({ devices }) => ({ devices: [...devices, tablet] }),
-  offline: ({ devices }) => ({ devices: devices.map(device => (device.here ? { ...device, here: 'no' } : device)) }),
+  offline: ({ devices }) => ({ devices: devices.map(device => (device.here ? { ...device, ...says('no') } : device)) }),
   gone: ({ devices }) => ({ devices: devices.slice(1) }),
   connected: () => ({ connected: 'phone' }),
   removed: () => out('removed'),

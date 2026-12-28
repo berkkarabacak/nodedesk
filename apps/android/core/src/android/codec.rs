@@ -119,6 +119,21 @@ impl Codec {
         }
     }
 
+    /// What the phone calls this decoder.
+    pub fn name(&self) -> String {
+        let mut name = null_mut();
+        // SAFETY: the decoder is valid. The text is ours until it is given back.
+        unsafe {
+            let found = check(sys::AMediaCodec_getName(self.0.as_ptr(), &mut name));
+            if found.is_err() || name.is_null() {
+                return "no name".into();
+            }
+            let text = CStr::from_ptr(name).to_string_lossy().into_owned();
+            sys::AMediaCodec_releaseName(self.0.as_ptr(), name);
+            text
+        }
+    }
+
     /// Returns false if there is no room at the moment.
     pub fn put(&mut self, data: &[u8], time: u64) -> Result<bool, Broken> {
         // SAFETY: the buffer belongs to us until it is queued, and it is large enough.

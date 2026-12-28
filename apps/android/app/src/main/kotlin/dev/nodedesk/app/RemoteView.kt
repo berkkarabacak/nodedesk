@@ -2,12 +2,15 @@ package dev.nodedesk.app
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.RectF
 import android.os.Build
 import android.os.SystemClock
+import android.util.Log
 import android.view.HapticFeedbackConstants
 import android.view.InputDevice
 import android.view.KeyEvent
@@ -15,22 +18,22 @@ import android.view.MotionEvent
 import android.view.PointerIcon
 import android.view.SurfaceHolder
 import android.view.SurfaceView
-import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlin.math.max
 import kotlin.math.roundToInt
 
-/** The place of a click stays this far away from the edges, in dp. */
-private const val MARGIN = 56
+/** So much of what is around a field for text can be seen too, in dp. */
+private const val AROUND = 12f
 
-/** The longer side of the pointer, in dp. */
-private const val POINTER = 24
+/** So long, in milliseconds, the buttons on the picture are hard to see after the pointer has moved below them. */
+private const val LOOKS = 2_000L
 
 /** The screen of the PC. It shows the picture and the pointer and takes fingers, mouse, keys and text. */
 @SuppressLint("ViewConstructor") // It is only made in code.
@@ -39,26 +42,61 @@ class RemoteView(context: Context, private val model: Model, private val remote:
     private val dp = resources.displayMetrics.density
     private val viewport = Viewport()
     private val out = Outbox(model::send)
-    private val gestures = Gestures(viewport, out, dp, ViewConfiguration.getLongPressTimeout().toLong(), ::buzz, ::place)
+    private val gestures = Gestures(viewport, out, dp, ::buzz, ::place)
+    private val fields = Fields()
     private val real = RealKeys()
     private val picture = SurfaceView(context)
     val keys = ExtraKeys(out)
-    val writer = Writer(this, keys)
+    val writer = Writer(this, keys, real)
 
     /** The phone's keyboard and the extra keys are open. */
     var typing by mutableStateOf(false)
         private set
 
-    /** Where the round button is, in pixels. */
+    /** The keyboard opened by itself, and Android may have refused it. */
+    var byItself = false
+        private set
+
+    /** How often the keyboard was asked for. */
+    var asks by mutableIntStateOf(0)
+        private set
+
+    /** Nothing else is open that the keyboard would get in the way of. */
+    var free = true
+
+    /** Does what the person has chosen for a gesture and what the picture itself cannot do. */
+    var others: (Action) -> Unit = {}
+
+    /** There is room for the bar below the picture. */
+    var bar by mutableStateOf(false)
+        private set
+
+    /** The person has zoomed in, so that "Whole picture" makes sense. */
+    var enlarged by mutableStateOf(false)
+        private set
+
+    /** Where the whole picture is, in pixels. Zoomed in, much of it is outside of the phone. */
+    var area by mutableStateOf(Box(0f, 0f, 0f, 0f))
+        private set
+
+    private var pointerSize = PointerSize.Medium.dp
+
+    /** Where the person types, in pixels, see [Viewport.typed]. The buttons on the picture leave it free. */
+    var typed by mutableStateOf(emptyList<Box>())
+        private set
+
+    /** Where the round button is, with its shortcuts, in pixels. */
     var button = Box(0f, 0f, 0f, 0f)
         set(place) {
             field = place
             look()
         }
 
-    /** The pointer that a finger moves is below the round button. */
+    /** The pointer that a finger moves is below the round button or its shortcuts, and has just moved. */
     var hidden by mutableStateOf(false)
         private set
+    private var under: Box? = null
+    private val seen = Runnable { hidden = false }
 
     /** The next tap is a right click. */
     var rightNext by mutableStateOf(false)
@@ -66,7 +104,7 @@ class RemoteView(context: Context, private val model: Model, private val remote:
 
     private var insets = Box(0f, 0f, 0f, 0f)
     private var covered = 0f
-    private var buttons = 0
+    private val buttons = MouseButtons()
     private var ticking = false
     private val tick = Runnable {
         ticking = false
@@ -90,8 +128,24 @@ class RemoteView(context: Context, private val model: Model, private val remote:
             writer.forget()
             rightNext = gestures.rightNext
         }
+        gestures.act = ::act
+        gestures.tapped = fields::tapped
+        gestures.noticed = { if (it == Did.Move || it == Did.Zoom) fields.moved() }
         remote.changed = ::changed
+        remote.field = ::field
         changed()
+    }
+
+    /** How the person wants everything. It counts at once. */
+    fun choose(choices: Choices) {
+        gestures.feel = choices.feel
+        gestures.actions = choices.actions(choices.touchpad)
+        pointerSize = choices.pointerSize.dp
+        if (viewport.fills != choices.fills) {
+            viewport.fills = choices.fills
+            fill(choices.fills)
+        }
+        place()
     }
 
     // The picture
@@ -106,24 +160,63 @@ class RemoteView(context: Context, private val model: Model, private val remote:
         this.insets = insets
         this.covered = covered
         fit()
-        if (smaller && viewport.reveal(gestures.clickX, gestures.clickY, MARGIN * dp)) place()
+        // The keyboard rises in many steps. Nothing else that covers the picture may pull it away.
+        if (smaller && typing && fields.follows) showField()
+    }
+
+    /** The place that the person types into stays above the keyboard. */
+    private fun showField() {
+        val area = fields.area
+        val (x, y) = gestures.clickX to gestures.clickY
+        val moves = if (area == null) viewport.reveal(x, y, MARGIN * dp) else viewport.reveal(area, x, y, AROUND * dp, MARGIN * dp)
+        if (moves) place()
+        arrange()
+    }
+
+    /** The picture fills the phone's screen, or all of it can be seen. */
+    fun fill(on: Boolean) {
+        // On the touchpad the person looks at the pointer.
+        if (!on) viewport.whole()
+        else if (gestures.touchpad) viewport.fill(viewport.xOf(gestures.pointerX), viewport.yOf(gestures.pointerY))
+        else viewport.fill()
+        place()
+        arrange()
+    }
+
+    /** Decides about the bar and what stays free. Never while fingers are down: nothing may appear or disappear below them. */
+    private fun arrange() {
+        bar = height > width && standing(bar, viewport.below / dp)
+        enlarged = viewport.enlarged
+        mark()
+    }
+
+    private fun mark() {
+        typed = if (typing) viewport.typed(fields.area, gestures.clickX, gestures.clickY, AROUND * dp, dp) else emptyList()
     }
 
     private fun fit() {
         val whole = Box(insets.left, insets.top, width - insets.right, height - insets.bottom)
         viewport.room(whole, whole.copy(bottom = minOf(whole.bottom, height - covered)))
         place()
+        arrange()
     }
 
     private fun changed() {
         remote.displays.find { it.id == remote.display }?.let { viewport.screen(it.width, it.height) }
-        remote.picture?.let { viewport.picture(it.width, it.height) }
-        val cursor = remote.cursor
-        val moves = cursor.x != gestures.pointerX || cursor.y != gestures.pointerY
-        gestures.pointer(cursor.x, cursor.y)
-        if (moves && gestures.touchpad) viewport.reveal(cursor.x, cursor.y, MARGIN * dp)
+        val another = remote.picture?.let { viewport.picture(it.width, it.height) } == true
+        gestures.pointer(remote.cursor.x, remote.cursor.y)
         place()
+        // Another picture or another screen.
+        val shown = remote.picture to remote.display
+        if (shown != this.shown) {
+            // With another quality the field is still where it was.
+            if (another || shown.second != this.shown?.second) fields.forget()
+            this.shown = shown
+            arrange()
+        }
     }
+
+    private var shown: Pair<Event.Picture?, Long>? = null
 
     /** Moves the picture to where the viewport has it. */
     private fun place() {
@@ -132,19 +225,25 @@ class RemoteView(context: Context, private val model: Model, private val remote:
         picture.scaleY = viewport.zoom
         picture.translationX = viewport.left
         picture.translationY = viewport.top
+        area = viewport.run { Box(left, top, left + width * zoom, top + height * zoom) }
         look()
         invalidate()
     }
 
     private fun look() {
-        hidden = gestures.touchpad && pointer()?.meets(button) == true
+        val now = pointer()?.takeIf { gestures.touchpad && it.meets(button) }
+        if (now == under) return
+        under = now
+        hidden = now != null
+        removeCallbacks(seen)
+        if (now != null) postDelayed(seen, LOOKS)
     }
 
     /** Where the pointer of the PC is on the phone. */
     private fun pointer(): Box? {
         val shape = remote.shape?.takeIf { remote.cursor.shown } ?: return null
         // With the touchpad it must be easy to see. Otherwise the finger shows the place.
-        val size = viewport.pointer(max(shape.width, shape.height), POINTER * dp, gestures.touchpad)
+        val size = viewport.pointer(max(shape.width, shape.height), pointerSize * dp, gestures.touchpad)
         val left = viewport.xOf(remote.cursor.x) - shape.hotX * size
         val top = viewport.yOf(remote.cursor.y) - shape.hotY * size
         return Box(left, top, left + shape.width * size, top + shape.height * size)
@@ -182,20 +281,39 @@ class RemoteView(context: Context, private val model: Model, private val remote:
 
     // Fingers
 
-    /** These came down on something that is above or below the picture. */
-    private val elsewhere = mutableSetOf<Int>()
+    private val landed = Landed()
 
-    /**
-     * The finger that comes down in the present event does so on the picture itself. Android tells the picture about
-     * all fingers once one of them is on it, also about one on the round button.
-     */
+    /** The finger that comes down in the present event does so on the picture itself. */
     var lands = false
 
+    /** The page brings the events itself, see [besides]. */
+    private var direct = false
+
+    /**
+     * A finger is on a button already when another one comes down on the picture. Android then gives the picture nothing at
+     * all, because it wants the first finger. So the page asks here before every event, and the picture takes what it lacks.
+     */
+    fun besides(event: MotionEvent) {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> direct = false
+            MotionEvent.ACTION_POINTER_DOWN -> if (landed.none) direct = true
+            MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {}
+            else -> return
+        }
+        if (direct) onTouchEvent(event)
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent) = direct || super.dispatchTouchEvent(event)
+
     fun touchpad(on: Boolean) {
+        if (gestures.touchpad == on) return
         gestures.touchpad = on
         cancel()
         changed()
     }
+
+    /** A touch of anything on this page. Whoever does something else already does not want the keyboard any more. */
+    fun touched() = fields.touched()
 
     fun rightNext(on: Boolean) {
         rightNext = on
@@ -212,28 +330,50 @@ class RemoteView(context: Context, private val model: Model, private val remote:
     override fun onTouchEvent(event: MotionEvent): Boolean {
         requestFocus()
         if (isMouse(event)) return mouse(event)
-        val action = event.actionMasked
-        // Movements must not wait for the next picture of the phone.
-        if (action == MotionEvent.ACTION_DOWN) requestUnbufferedDispatch(event)
-        if (action == MotionEvent.ACTION_DOWN) elsewhere.clear()
-        if (action == MotionEvent.ACTION_CANCEL) cancel()
-        if (action == MotionEvent.ACTION_POINTER_DOWN && (!lands || event.getY(event.actionIndex) > height - covered))
-            elsewhere += event.getPointerId(event.actionIndex)
-        val lifted = when (action) {
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> event.actionIndex..event.actionIndex
-            MotionEvent.ACTION_CANCEL -> 0 until event.pointerCount
-            else -> IntRange.EMPTY
+        val at = event.actionIndex
+        val finger = event.getPointerId(at)
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                // Movements must not wait for the next picture of the phone.
+                requestUnbufferedDispatch(event)
+                lost()
+                landed.down(finger, true)
+                touched()
+            }
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                landed.down(finger, lands && event.getY(at) <= height - covered)
+                touched()
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> landed.up(finger)
+            MotionEvent.ACTION_CANCEL -> {
+                // This can be about the mouse too, but Android does not say so.
+                buttons.clear()
+                cancel()
+                lost()
+                return true
+            }
         }
-        val fingers = (0 until event.pointerCount).filter { it !in lifted && event.getPointerId(it) !in elsewhere }
-        elsewhere -= lifted.map(event::getPointerId).toSet()
+        val fingers = (0 until event.pointerCount).filter { event.getPointerId(it) in landed }
         // Android collects the movements between two pictures of the phone.
         for (n in 0 until event.historySize) gestures.touch(
             event.getHistoricalEventTime(n),
             fingers.associate { event.getPointerId(it) to Point(event.getHistoricalX(it, n), event.getHistoricalY(it, n)) },
         )
         gestures.touch(event.eventTime, fingers.associate { event.getPointerId(it) to Point(event.getX(it), event.getY(it)) })
+        // A finger that rests on a button may be the last one to leave.
+        if (landed.none) arrange()
         keepTicking()
         return true
+    }
+
+    /** The system has taken the fingers away. It does not always say so to a view, and nothing may stay pressed. */
+    fun lost() {
+        if (landed.none) return
+        landed.clear()
+        cancel()
+        gestures.touch(SystemClock.uptimeMillis(), emptyMap())
+        arrange()
+        keepTicking()
     }
 
     private fun keepTicking() {
@@ -243,14 +383,73 @@ class RemoteView(context: Context, private val model: Model, private val remote:
     }
 
     private fun buzz() {
-        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        if (model.choices.vibration) performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+    }
+
+    /** What the person has chosen for a gesture, or a shortcut that has a button. */
+    fun act(deed: Deed) {
+        if (deed == Action.Fill) return fill(!viewport.enlarged)
+        writer.forget()
+        if (!keys.act(deed) && deed is Action) others(deed)
+    }
+
+    /** The PC says that the last tap went into a field for text. */
+    private fun field(area: Area?) {
+        val wait = fields.answer(SystemClock.uptimeMillis(), area) ?: return
+        postDelayed(::openForField, wait)
+    }
+
+    private fun openForField() {
+        if (!fields.due(SystemClock.uptimeMillis())) return
+        if (typing && !fields.closing) {
+            fields.follow()
+            return showField()
+        }
+        val real = resources.configuration.run {
+            keyboard == Configuration.KEYBOARD_QWERTY && hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO
+        }
+        if (real || !free || !hasWindowFocus() || !remote.usable || !model.choices.opens) return
+        type(true)
+        byItself = true
+    }
+
+    /** Something lies over the whole picture and gets the keys and the fingers. */
+    var behind = false
+        private set
+
+    fun behind(on: Boolean) {
+        behind = on
+        if (on) {
+            type(false)
+            letGo()
+            clearFocus()
+        }
+        isFocusable = !on
+        isFocusableInTouchMode = !on
+        covered(on)
+        if (!on) requestFocus()
+    }
+
+    /** A card lies over the picture and everything on it. Screen readers only find the card. */
+    fun covered(on: Boolean) {
+        importantForAccessibility = if (on) IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else IMPORTANT_FOR_ACCESSIBILITY_AUTO
     }
 
     /** Something came in between. Nothing stays pressed on the PC. */
     private fun letGo() {
         gestures.cancel()
         keys.held.clear()
-        buttons = 0
+        real.leave()
+        writer.settle()
+        buttons.clear()
+    }
+
+    /** The helper's field has the keys now, for example. */
+    override fun onFocusChanged(gainFocus: Boolean, direction: Int, previouslyFocusedRect: Rect?) {
+        super.onFocusChanged(gainFocus, direction, previouslyFocusedRect)
+        if (gainFocus) return
+        keys.write(real.leave())
+        writer.settle()
     }
 
     override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
@@ -271,6 +470,7 @@ class RemoteView(context: Context, private val model: Model, private val remote:
     override fun onDetachedFromWindow() {
         letGo()
         removeCallbacks(tick)
+        removeCallbacks(seen)
         ticking = false
         super.onDetachedFromWindow()
     }
@@ -286,17 +486,18 @@ class RemoteView(context: Context, private val model: Model, private val remote:
 
     private fun mouse(event: MotionEvent): Boolean {
         if (event.actionMasked != MotionEvent.ACTION_HOVER_EXIT) mouseAt = event.eventTime
-        val inside = viewport.contains(Point(event.x, event.y))
+        val (x, y) = viewport.pcX(event.x) to viewport.pcY(event.y)
         // Beside the picture the PC's pointer waits at the edge.
-        if (viewport.width > 0) out.move(event.eventTime, viewport.pcX(event.x), viewport.pcY(event.y))
+        if (viewport.width > 0) out.move(event.eventTime, x, y)
         val down = if (event.actionMasked == MotionEvent.ACTION_CANCEL) 0 else event.buttonState
-        for ((bit, button) in BUTTONS) {
-            val pressed = down and bit != 0
-            // Beside the picture nothing may be clicked by accident.
-            if (pressed != (buttons and bit != 0) && (inside || !pressed)) {
-                buttons = buttons xor bit
-                out.press(button, pressed)
+        for ((bit, pressed) in buttons.change(down, viewport.contains(Point(event.x, event.y)), BUTTONS.keys)) {
+            val button = BUTTONS.getValue(bit)
+            if (pressed && button == Button.Left) {
+                // The person types there, and no longer where a finger tapped before.
+                gestures.clickedAt(x, y)
+                fields.forget()
             }
+            out.press(button, pressed)
         }
         keepTicking()
         return true
@@ -306,7 +507,7 @@ class RemoteView(context: Context, private val model: Model, private val remote:
         if (!isMouse(event)) return super.onGenericMotionEvent(event)
         // Android reports these also for clicks on what lies above the picture. A click on the picture came as a touch already.
         val click = event.actionMasked == MotionEvent.ACTION_BUTTON_PRESS || event.actionMasked == MotionEvent.ACTION_BUTTON_RELEASE
-        if (click && buttons == 0) return false
+        if (click && buttons.held == 0) return false
         if (event.actionMasked != MotionEvent.ACTION_SCROLL) return mouse(event)
         val turn = Point(event.getAxisValue(MotionEvent.AXIS_HSCROLL), event.getAxisValue(MotionEvent.AXIS_VSCROLL))
         out.wheel(event.eventTime, turn * 120f)
@@ -323,16 +524,56 @@ class RemoteView(context: Context, private val model: Model, private val remote:
     // Keyboards
 
     fun type(on: Boolean) {
-        if (typing == on) return
+        byItself = false
+        // Android has closed it, but the page still waits whether it stays closed.
+        val back = on && fields.closing
+        if (!on) fields.closed()
+        if (typing == on && !back) return
+        if (on) fields.asked(SystemClock.uptimeMillis())
         typing = on
+        mark()
         writer.forget()
         requestFocus()
         val keyboard = context.getSystemService(InputMethodManager::class.java)
         keyboard.restartInput(this)
-        if (on) keyboard.showSoftInput(this, 0) else {
+        if (on) {
+            asks++
+            ask()
+        } else {
             keyboard.hideSoftInputFromWindow(windowToken, 0)
-            keys.free()
+            keys.drop()
         }
+    }
+
+    fun turnKeyboard() = type(!typing || fields.closing)
+
+    /** The log has no word of what is typed. It explains a keyboard that did not come. */
+    private fun ask() {
+        val taken = context.getSystemService(InputMethodManager::class.java).showSoftInput(this, 0)
+        Log.i("NodeDesk", if (taken) "The keyboard was asked for." else "Android does not show the keyboard now.")
+    }
+
+    /** It is not there yet. Nobody else would ask a second time. */
+    fun askAgain() {
+        if (typing && !fields.closing) ask()
+    }
+
+    /** It never came. */
+    fun giveUp() {
+        Log.i("NodeDesk", "The keyboard did not come.")
+        type(false)
+    }
+
+    /** The phone's keyboard can be seen now, or not any more. Returns how long to wait for [closed] then. */
+    fun keyboard(there: Boolean): Long {
+        val now = SystemClock.uptimeMillis()
+        if (there) fields.opened(now)?.let { Log.i("NodeDesk", "The keyboard came after $it ms.") }
+        return if (!there && typing) fields.closes(now) else 0
+    }
+
+    /** It did not come back. Whoever has asked for it since then still gets it, and so does whoever changes to another one. */
+    fun closed() {
+        if (typing && fields.closing && !writer.changing) type(false)
     }
 
     /** The person has written something for the phone itself. From now on the keys are for the PC again. */
@@ -342,23 +583,25 @@ class RemoteView(context: Context, private val model: Model, private val remote:
     }
 
     override fun onCheckIsTextEditor() = typing
-    override fun onCreateInputConnection(info: EditorInfo): InputConnection? = if (typing) writer.connect(info) else null
+    override fun onCreateInputConnection(info: EditorInfo): InputConnection? {
+        writer.letGo()
+        return if (typing) writer.connect(info) else null
+    }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-        val shortcut = event.isCtrlPressed || event.isMetaPressed || event.metaState and KeyEvent.META_ALT_LEFT_ON != 0
-        val steps = real.press(keyCode, event.unicodeChar, shortcut) ?: return super.onKeyDown(keyCode, event)
-        writer.forget()
-        keys.write(steps)
+        keys.write(real.press(keyCode, event.unicodeChar, event.shortcut) ?: return super.onKeyDown(keyCode, event))
+        if (!KeyEvent.isModifierKey(keyCode)) writer.pressed()
         return true
     }
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
         keys.write(real.lift(keyCode) ?: return super.onKeyUp(keyCode, event))
+        writer.settle()
         return true
     }
 
     private companion object {
-        val BUTTONS = listOf(
+        val BUTTONS = mapOf(
             MotionEvent.BUTTON_PRIMARY to Button.Left,
             MotionEvent.BUTTON_SECONDARY to Button.Right,
             MotionEvent.BUTTON_TERTIARY to Button.Middle,

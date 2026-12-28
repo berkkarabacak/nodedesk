@@ -2,7 +2,7 @@
 
 use super::capture::News;
 use super::paint::photo;
-use super::{begin, displays::Monitor, failed, trouble, Priority, FIRST};
+use super::{begin, displays::Monitor, failed, trouble, Priority, Steps, FIRST};
 use crate::{Part, ScreenError, Still};
 use std::ptr::{null, null_mut};
 use std::time::{Duration, Instant};
@@ -21,7 +21,7 @@ const QUALITY: f32 = 0.8;
 
 pub fn still(display: u32, part: Option<Part>) -> std::result::Result<Still, ScreenError> {
     let _priority = Priority::raise();
-    let (monitor, card, capture) = begin(display, 60, true, true)?;
+    let (monitor, card, capture) = begin(display, 60, true, true, &mut Steps::default())?;
     let mut waited = FIRST;
     let mut last = None;
     // The very first picture can be empty. If the next one does not come soon, the screen really is black.

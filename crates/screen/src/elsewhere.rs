@@ -27,13 +27,25 @@ impl Screen {
         (0, 0)
     }
 
+    pub fn size_within(&self, _: (u32, u32)) -> (u32, u32) {
+        (0, 0)
+    }
+
     pub fn next(&mut self, _: Duration) -> Result<Option<Encoded>, ScreenError> {
         Ok(None)
     }
 
     pub fn refresh(&mut self, _: bool) {}
 
+    pub fn push(&mut self) {}
+
     pub fn set_bitrate(&mut self, _: u32) {}
+
+    pub fn set_fps(&mut self, _: u32) {}
+
+    pub fn steps(&self) -> String {
+        String::new()
+    }
 
     pub fn describe(&self) -> String {
         String::new()

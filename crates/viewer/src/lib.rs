@@ -5,10 +5,12 @@
 //! The platform supplies a [`Stage`] that shows pictures and plays sound.
 
 mod files;
+mod memory;
 mod overview;
 mod voice;
 
 pub use files::{Going, Job, Progress};
+pub use memory::{Last, Memory};
 pub use overview::{Here, Other, Overview};
 pub use voice::Voice;
 
@@ -17,8 +19,8 @@ use nodedesk_link::{ConnectError, Link, Reader, Session, Writer};
 use files::{Batch, Files};
 use nodedesk_wire::files::{clean, Source, Target};
 use nodedesk_wire::{
-    frame, parse, End, FileInfo, Pace, Picture, Quality, SoundFormat, SoundPacket, ToHost, ToViewer, FILES, MAX_FILES,
-    PICTURES, SOUND, VERSION,
+    frame, parse, Button, End, FileInfo, Input, Pace, Picture, Quality, SoundFormat, SoundPacket, ToHost,
+    ToViewer, FILES, MAX_FILES, PICTURES, SOUND, VERSION,
 };
 use overview::Watch;
 use serde::Serialize;
@@ -98,7 +100,7 @@ pub enum Why {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "e", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Event {
-    /// Comes at the beginning and after every change.
+    /// Comes at the beginning, after every change and after [`Viewer::refresh`]. Not only because time went on.
     Account(Overview),
     Link {
         state: State,
@@ -130,6 +132,7 @@ struct Inner {
     begun: Instant,
     link: Link,
     account: Account,
+    memory: Memory,
     watch: Watch,
     stage: Arc<dyn Stage>,
     running: Mutex<Option<Running>>,
@@ -160,11 +163,12 @@ fn hold<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 impl Viewer {
     /// Must be called inside the runtime, and works for as long as that runs.
-    pub fn open(link: Link, account: Account, stage: Arc<dyn Stage>) -> Self {
+    pub fn open(link: Link, account: Account, memory: Memory, stage: Arc<dyn Stage>) -> Self {
         let viewer = Self(Arc::new(Inner {
             begun: Instant::now(),
             link,
             account,
+            memory,
             watch: Watch::default(),
             stage,
             running: Mutex::new(None),
@@ -175,13 +179,8 @@ impl Viewer {
         }));
         tokio::spawn(viewer.clone().report());
         tokio::spawn(viewer.clone().ask());
+        tokio::spawn(viewer.clone().keep());
         viewer
-    }
-
-    /// Somebody looks at the list of devices, or does not any more.
-    pub fn watched(&self, yes: bool) {
-        self.0.account.watched(yes);
-        self.0.watch.look(yes);
     }
 
     /// Leaves the current PC, if any, and connects to this one. Must be called inside the runtime.
@@ -192,7 +191,7 @@ impl Viewer {
         let run = Run {
             viewer: self.clone(),
             id: id.to_string(),
-            wish: Wish { want, quality: Quality::Auto, display: None, paused: false },
+            wish: Wish { want, quality: Quality::Auto, display: None, paused: false, fields: false },
             inbox,
         };
         let task = tokio::spawn(async move {
@@ -298,11 +297,14 @@ impl Viewer {
 }
 
 /// What the person chose. It stays the same when the connection comes back.
+#[derive(Clone)]
 struct Wish {
     want: Want,
     quality: Quality,
     display: Option<u32>,
     paused: bool,
+    /// It wants to hear when a click went into a field for text.
+    fields: bool,
 }
 
 impl Wish {
@@ -313,6 +315,7 @@ impl Wish {
             ToHost::Quality { level } => self.quality = *level,
             ToHost::Display { id } => self.display = Some(*id),
             ToHost::Pause { on } => self.paused = *on,
+            ToHost::Fields { on } => self.fields = *on,
             _ => {}
         }
     }
@@ -328,20 +331,35 @@ impl Wish {
             sound: self.want.sound,
             again,
             files: true,
+            quality: self.quality,
+            display: self.display,
+            paused: self.paused,
         }
     }
 
-    /// What a new connection must be told on top of the greeting.
-    fn rest(&self) -> Vec<ToHost> {
+    /// What a new connection must be told on top of the greeting, which said `told`. The person may have changed
+    /// their mind since then. An older PC does not find quality, display and pause in there, and for a newer one
+    /// they change nothing.
+    fn rest(&self, told: &Self) -> Vec<ToHost> {
         let mut out = vec![];
-        if self.quality != Quality::Auto {
+        let Want { width, height, sound, .. } = self.want;
+        if (width, height) != (told.want.width, told.want.height) {
+            out.push(ToHost::Size { width, height });
+        }
+        if sound != told.want.sound {
+            out.push(ToHost::Sound { on: sound });
+        }
+        if self.quality != Quality::Auto || told.quality != Quality::Auto {
             out.push(ToHost::Quality { level: self.quality });
         }
         if let Some(id) = self.display {
             out.push(ToHost::Display { id });
         }
-        if self.paused {
-            out.push(ToHost::Pause { on: true });
+        if self.paused || told.paused {
+            out.push(ToHost::Pause { on: self.paused });
+        }
+        if self.fields {
+            out.push(ToHost::Fields { on: true });
         }
         out
     }
@@ -409,7 +427,7 @@ impl Run {
 
     fn state(&self, state: State, why: Option<Why>) {
         self.viewer.tell(Event::Link { state, why });
-        self.viewer.0.watch.connected((state == State::Connected).then_some(self.id.as_str()));
+        self.viewer.connection(&self.id, state, why);
     }
 
     /// Waits for `future`. `None` if the person left in the meantime. Clicks
@@ -443,6 +461,7 @@ impl Run {
             Some(Ok(Err(ConnectError::NoInternet))) => return Outcome::Again(Why::NoInternet),
             Some(Ok(Err(ConnectError::Unreachable)) | Err(_)) => return Outcome::Again(Why::Unreachable),
         };
+        let told = self.wish.clone();
         let hello = frame(&self.wish.hello(&self.viewer.0.account, again));
         let first = self
             .unless_left(async {
@@ -471,7 +490,7 @@ impl Run {
         self.viewer.0.stage.restart();
         self.state(State::Connected, None);
         self.viewer.tell(Event::Message { message });
-        for message in self.wish.rest() {
+        for message in self.wish.rest(&told) {
             out.send(&frame(&message)).await.ok();
         }
         let (say, said) = mpsc::unbounded_channel();
@@ -494,6 +513,8 @@ impl Run {
         let mut speaking: Option<Helper> = None;
         // The files that the PC offers at the moment.
         let mut offer: Option<(u32, Vec<FileInfo>)> = None;
+        // When the person last pressed the left button, on the clock of `at`.
+        let mut clicked = None;
         let mut second = interval(Duration::from_secs(1));
         second.set_missed_tick_behavior(MissedTickBehavior::Delay);
         second.tick().await;
@@ -509,6 +530,9 @@ impl Run {
                         self.wish.note(&message);
                         if self.wish.paused {
                             speaking = None;
+                        }
+                        if let ToHost::Input { event: Input::Button { button: Button::Left, down: true }, at } = message {
+                            clicked = Some(at);
                         }
                         if out.send(&frame(&message)).await.is_err() {
                             return ended(session).await;
@@ -561,6 +585,13 @@ impl Run {
                             offer = Some((number, list.clone()));
                             let message = ToViewer::Files { offer: number, files: list, folders, more };
                             self.viewer.tell(Event::Message { message });
+                        }
+                        // About a click before the last one: the person is somewhere else by now.
+                        Some(ToViewer::Field { at, .. }) if !self.wish.fields || clicked != Some(at) => {}
+                        Some(ToViewer::Field { at, area }) => {
+                            // Nobody knows what the PC sends.
+                            let area = area.filter(|area| area.left <= area.right && area.top <= area.bottom);
+                            self.viewer.tell(Event::Message { message: ToViewer::Field { at, area } });
                         }
                         Some(message) => {
                             if message == (ToViewer::Microphone { on: false }) {
@@ -676,6 +707,56 @@ async fn listen(viewer: Viewer, kind: u8, mut reader: Reader) {
             },
             // A newer PC may send more. It is read and dropped so that nothing blocks.
             _ => {}
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nodedesk_account::{Device, Problem, State as Signed, Status};
+    use serde_json::{to_value, Value};
+    use std::collections::BTreeSet;
+
+    /// The names of all fields, also of those inside. For a list those of all its entries.
+    fn names(json: &Value, before: &str, all: &mut BTreeSet<String>) {
+        match json {
+            Value::Object(fields) => fields.iter().for_each(|(name, value)| {
+                let name = format!("{before}.{name}");
+                names(value, &name, all);
+                all.insert(name);
+            }),
+            Value::Array(list) => list.iter().for_each(|value| names(value, before, all)),
+            _ => {}
+        }
+    }
+
+    #[test]
+    fn the_examples_know_every_event() {
+        let examples: Vec<Value> = serde_json::from_str(include_str!("../../wire/tests/messages.json")).unwrap();
+        let device = Device { id: "b2".into(), name: "Laptop".into(), platform: "windows".into(), used: Some(1) };
+        let last = Some(Last { here: Here::Yes, at: 1 });
+        let account = Status { state: Signed::Out, email: None, problem: Some(Problem::Ended) };
+        let devices = vec![Other { device, here: Some(Here::Yes), last, seen: Some(1) }];
+        let progress = Progress {
+            job: Job::Send, state: Going::Failed, name: "a".into(), nth: 1, count: 1, bytes: 0, size: 1,
+            why: Some(nodedesk_wire::Trouble::Lost),
+        };
+        let events = [
+            Event::Account(Overview { account, name: "Phone".into(), devices, asking: true }),
+            Event::Link { state: State::Ended, why: Some(Why::Off) },
+            Event::Message { message: ToViewer::Picture { width: 1, height: 1 } },
+            Event::Files(progress),
+            Event::Stats { fps: 1, ms: 1, direct: true, kbps: 1 },
+        ];
+        for event in events {
+            let event = to_value(event).unwrap();
+            let (mut mine, mut theirs) = (BTreeSet::new(), BTreeSet::new());
+            names(&event, "", &mut mine);
+            for line in examples.iter().filter(|line| line["to"] == "app" && line["json"]["e"] == event["e"]) {
+                names(&line["json"], "", &mut theirs);
+            }
+            assert_eq!(mine, theirs, "crates/wire/tests/messages.json about {}", event["e"]);
         }
     }
 }

@@ -17,7 +17,7 @@ class WordsTest {
     private val contract = File("../../../docs/one-app.md").readText()
         .substringAfter("## What people see").substringAfter("| --- | --- |\n").lineSequence()
         .takeWhile { it.startsWith("|") }.map { it.trim('|', ' ').replace("`", "").split(" | ") }
-        .filterNot { (at) -> at.endsWith(", PC") || at.endsWith("message of Windows") }
+        .filterNot { (at) -> at.endsWith(", PC") || ", message of Windows" in at }
         .associate { (at, says) -> at.removeSuffix(", phone") to says.substringAfter(" Phone: ") }
 
     private val texts = DocumentBuilderFactory.newInstance().newDocumentBuilder()
@@ -39,16 +39,22 @@ class WordsTest {
             for (problem in Problem.entries) put("problem: ${problem.wire}", says(words(problem)))
             put("changed: failed", says(R.string.failed))
             for (here in Here.entries) put("here: ${here.wire}", says(words(here)))
+            fun pc(here: Here?, seen: Long?) = says(status(Device("a", "PC", true, null, here, null, seen), network = true, internet = true)!!.id, "{time}")
+            put("here: no, seen before", pc(Here.No, 5))
+            put("here: null, seen before", pc(null, 5))
+            put("here: null, never seen", pc(null, null))
             put("no other device", says(R.string.no_pc) + " " + says(R.string.no_pc_text))
             put("before removing", says(R.string.remove_title, "{name}") + " " + says(R.string.remove_text, "{name}"))
             for (why in Why.entries) put("ended: ${why.wire}", if (why == Why.Closed) "(nothing, back to the list)" else says(words(why)))
             for (state in listOf(LinkState.Connecting, LinkState.Reconnecting)) put(state.wire, says(sentence(remote.apply { link = state })))
             remote.link = LinkState.Connected
             for (state in listOf(ScreenState.Locked, ScreenState.Off)) put("screen: ${state.wire}", says(sentence(remote.apply { screen = state })))
-            put("microphone: on", says(R.string.notice_microphone_on))
+            put("microphone: before Android asks", "${says(R.string.microphone_ask)} With the buttons ${says(R.string.microphone_yes)} and ${says(R.string.microphone_no)}")
+            put("microphone: on", "${says(R.string.microphone_on)}. ${says(R.string.microphone_on_text)} With the button ${says(R.string.microphone_turn_off)}")
             put("microphone: off", says(R.string.notice_microphone_off))
             put("microphone: failed", says(R.string.notice_microphone_failed))
             put("microphone: not allowed", says(R.string.notice_microphone_refused))
+            put("microphone: missing on the PC", says(R.string.notice_microphone_missing))
             for (state in HelperState.entries) put("helper: ${state.wire}", says(words(state, "{pc}")))
             put("admin", says(R.string.notice_admin))
             put("admin: all", says(R.string.notice_admin_all))
@@ -68,6 +74,13 @@ class WordsTest {
             )
         }
         assertEquals(contract.toSortedMap().entries.joinToString("\n"), app.toSortedMap().entries.joinToString("\n"))
+    }
+
+    /** `%d` would write the digits of the phone's language into an English sentence. */
+    @Test
+    fun numbersInSentencesAreWrittenByTheApp() {
+        val gaps = Regex("%(\\d\\$)?[a-z]").findAll(File("src/main/res/values/strings.xml").readText()).map { it.value.last() }
+        assertEquals(setOf('s'), gaps.toSet())
     }
 
     @Test

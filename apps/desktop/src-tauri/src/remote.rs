@@ -42,6 +42,8 @@ pub struct Status {
     pub account: Account,
     /// The other devices of the account.
     pub devices: Vec<Other>,
+    /// The list was opened just now, and not all PCs have answered yet.
+    pub asking: bool,
     pub keep_awake: bool,
     pub start_with_windows: bool,
     pub lid_sleeps: bool,
@@ -126,7 +128,7 @@ pub fn start(app: &AppHandle, home: Home) {
 fn tell(app: &AppHandle, inbox: Receiver<Option<nodedesk_host::Status>>) {
     let remote = app.state::<Remote>();
     let mut visits = Visits::default();
-    let (mut pause, mut signing_in, mut told, mut listening) = (Duration::MAX, false, None, false);
+    let (mut pause, mut signing_in, mut told) = (Duration::MAX, false, None);
     loop {
         let news = match inbox.recv_timeout(pause) {
             Ok(news) => news,
@@ -140,12 +142,11 @@ fn tell(app: &AppHandle, inbox: Receiver<Option<nodedesk_host::Status>>) {
             let title = format!("{guest} connected to this PC");
             toast::show(app, &title, "It can see and control this PC until it leaves.");
         }
-        let listens = status.host.microphone;
-        if let Some(guest) = status.guest().filter(|_| listens && !listening) {
+        let speaks = visits.speaks(status.host.microphone);
+        if let Some(guest) = status.guest().filter(|_| speaks) {
             let text = "Programs on this PC hear it in place of the PC's own microphone.";
             toast::show(app, &format!("The microphone of {guest} is on"), text);
         }
-        listening = listens;
         for device in member.account.newcomers() {
             let title = format!("{} was added to your devices", device.name);
             toast::show(app, &title, newcomer(status.host.access));
@@ -180,22 +181,35 @@ fn newcomer(access: bool) -> &'static str {
 /// Remembers who was here, so that a short break is not announced as a new visit.
 #[derive(Default)]
 struct Visits {
-    now: Option<String>,
-    left: Option<(String, Instant)>,
+    now: Option<Visit>,
+    left: Option<(Visit, Instant)>,
+}
+
+struct Visit {
+    id: String,
+    /// The person knows already that programs hear this device.
+    heard: bool,
 }
 
 impl Visits {
     fn begins(&mut self, connected: Option<&str>, at: Instant) -> bool {
-        if self.now.as_deref() == connected {
+        if self.now.as_ref().map(|visit| visit.id.as_str()) == connected {
             return false;
         }
-        if let Some(before) = std::mem::replace(&mut self.now, connected.map(Into::into)) {
+        if let Some(before) = self.now.take() {
             self.left = Some((before, at));
         }
-        let back = self.left.as_ref().is_some_and(|(id, left)| {
-            Some(id.as_str()) == connected && at.saturating_duration_since(*left) < SHORT_BREAK
-        });
-        connected.is_some() && !back
+        let Some(id) = connected else { return false };
+        let back = self.left.take_if(|(visit, left)| visit.id == id && at.saturating_duration_since(*left) < SHORT_BREAK);
+        let begins = back.is_none();
+        self.now = Some(back.map_or_else(|| Visit { id: id.into(), heard: false }, |(visit, _)| visit));
+        begins
+    }
+
+    /// Whether to say that programs hear the device. The microphone goes off and on again with every pause of the
+    /// phone, so this is true only once in a visit.
+    fn speaks(&mut self, microphone: bool) -> bool {
+        self.now.as_mut().is_some_and(|visit| microphone && !std::mem::replace(&mut visit.heard, true))
     }
 }
 
@@ -239,8 +253,8 @@ impl Remote {
             pause = (pause * 2).min(Duration::from_secs(60));
         };
         // Without the key of this PC there is no link either.
-        let Some(Membership { account, .. }) = self.member.get() else { return };
-        let viewer = Viewer::open(link.clone(), account.clone(), Arc::new(Screen(self.app.clone())));
+        let Some(Membership { account, memory, .. }) = self.member.get() else { return };
+        let viewer = Viewer::open(link.clone(), account.clone(), memory.clone(), Arc::new(Screen(self.app.clone())));
         let news = self.news.clone();
         let changed = move |status| {
             news.send(Some(status)).ok();
@@ -301,7 +315,7 @@ impl Remote {
 
     /// `None` until the key of this PC is found.
     fn status(&self, host: Option<nodedesk_host::Status>) -> Option<Status> {
-        let account = &self.member.get()?.account;
+        let Membership { account, memory, .. } = self.member.get()?;
         let (host, overview, keep_awake) = match self.engine.get() {
             Some(Engine { host: running, viewer, .. }) => {
                 (host.unwrap_or_else(|| running.status()), viewer.overview(), running.keeps_awake())
@@ -312,13 +326,14 @@ impl Remote {
                 // Nobody knows yet whether there is a connection to the internet.
                 let (name, access) = (account.name(), kept.access);
                 let host = nodedesk_host::Status { name, access, online: true, connected: None, microphone: false };
-                (host, Overview::of(account), kept.awake)
+                (host, Overview::of(account, memory), kept.awake)
             }
         };
         Some(Status {
             host: settled(host, &overview.account),
             account: overview.account,
             devices: overview.devices,
+            asking: overview.asking,
             keep_awake,
             start_with_windows: autostart::is_on(&self.home),
             lid_sleeps: desk::lid_sleeps(),
@@ -633,7 +648,7 @@ pub fn computer_disconnect(remote: State<'_, Remote>) -> Answer {
 pub mod tests {
     use super::*;
     use nodedesk_account::Device;
-    use nodedesk_viewer::{Event, Here, State as Is, Why};
+    use nodedesk_viewer::{Event, Here, Last, State as Is, Why};
     use nodedesk_wire::ToViewer;
     use serde_json::json;
 
@@ -642,6 +657,8 @@ pub mod tests {
         let other = |id: &str, name: &str, platform: &str, used, here| Other {
             device: Device { id: id.into(), name: name.into(), platform: platform.into(), used },
             here,
+            last: here.map(|here| Last { here, at: 5 }),
+            seen: here.map(|_| 5),
         };
         Status {
             host: nodedesk_host::Status {
@@ -656,6 +673,7 @@ pub mod tests {
                 other("c", "Laptop", "windows", Some(3), Some(Here::Yes)),
                 other("b", "My phone", "android", None, None),
             ],
+            asking: true,
             keep_awake: true,
             start_with_windows: false,
             lid_sleeps: true,
@@ -670,9 +688,16 @@ pub mod tests {
                 "name": "Desk", "access": true, "online": true,
                 "account": { "state": "in", "email": "ann@example.com", "problem": null },
                 "devices": [
-                    { "id": "c", "name": "Laptop", "platform": "windows", "used": 3, "here": "yes" },
-                    { "id": "b", "name": "My phone", "platform": "android", "used": null, "here": null },
+                    {
+                        "id": "c", "name": "Laptop", "platform": "windows", "used": 3,
+                        "here": "yes", "last": { "here": "yes", "at": 5 }, "seen": 5,
+                    },
+                    {
+                        "id": "b", "name": "My phone", "platform": "android", "used": null,
+                        "here": null, "last": null, "seen": null,
+                    },
                 ],
+                "asking": true,
                 "connected": "b", "microphone": true,
                 "keepAwake": true, "startWithWindows": false, "lidSleeps": true,
             })
@@ -726,6 +751,33 @@ pub mod tests {
     }
 
     #[test]
+    fn the_microphone_is_announced_once_in_a_visit() {
+        let (mut visits, start) = (Visits::default(), Instant::now());
+        let mut now = |connected, microphone, seconds| {
+            let begins = visits.begins(connected, start + Duration::from_secs(seconds));
+            (begins, visits.speaks(microphone))
+        };
+        assert_eq!(now(None, false, 0), (false, false));
+        assert_eq!(now(Some("a"), false, 1), (true, false));
+        assert_eq!(now(Some("a"), true, 2), (false, true));
+        assert_eq!(now(Some("a"), true, 3), (false, false), "nothing changed");
+        assert_eq!(now(Some("a"), false, 100), (false, false), "the phone is in a pocket");
+        assert_eq!(now(Some("a"), true, 900), (false, false), "and out of it again");
+        assert_eq!(now(None, false, 1000), (false, false), "the network is gone for a moment");
+        assert_eq!(now(Some("a"), false, 1010), (false, false));
+        assert_eq!(now(Some("a"), true, 1011), (false, false));
+        assert_eq!(now(None, false, 1020), (false, false));
+        assert_eq!(now(Some("a"), true, 1030), (false, false), "a second time");
+        assert_eq!(now(Some("b"), true, 1100), (true, true), "somebody else");
+        assert_eq!(now(None, true, 1200), (false, false), "nobody");
+        assert_eq!(now(Some("b"), true, 1260), (true, true), "a new visit");
+        assert_eq!(now(None, false, 1270), (false, false));
+        assert_eq!(now(Some("c"), false, 1280), (true, false), "a visit without a microphone");
+        assert_eq!(now(None, false, 1290), (false, false));
+        assert_eq!(now(Some("c"), true, 1300), (false, true), "which comes after a break");
+    }
+
+    #[test]
     fn events_are_understood() {
         let of = |event: Event| Notice::of(&serde_json::to_string(&event).unwrap());
         assert_eq!(of(Event::Link { state: Is::Connecting, why: None }), Notice::Lost);
@@ -736,7 +788,7 @@ pub mod tests {
         assert_eq!(of(Event::Message { message: ToViewer::Clipboard { text: text.clone() } }), Notice::Copied(text));
         assert_eq!(of(Event::Stats { fps: 60, ms: 5, direct: true, kbps: 900 }), Notice::Nothing);
         let account = Account { state: Signed::Out, email: None, problem: None };
-        assert_eq!(of(Event::Account(Overview { account, name: "Desk".into(), devices: vec![] })), Notice::Devices);
+        assert_eq!(of(Event::Account(Overview { account, name: "Desk".into(), devices: vec![], asking: false })), Notice::Devices);
         assert_eq!(Notice::of("damaged"), Notice::Nothing);
     }
 

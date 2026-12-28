@@ -5,6 +5,7 @@ use crate::home::Home;
 use crate::vault::{Paper, Vault, SIGN_IN};
 use crate::{log, window};
 use nodedesk_account::{Account, Browser, Client, Google, Me, Problem, Safe, State};
+use nodedesk_viewer::Memory;
 use std::path::Path;
 use std::sync::Arc;
 use winreg::enums::HKEY_LOCAL_MACHINE;
@@ -22,6 +23,8 @@ fn pretended() -> Option<String> {
 /// This PC in the account of the person.
 pub struct Membership {
     pub account: Account,
+    /// What the other PCs answered last.
+    pub memory: Memory,
     browser: Arc<Browser>,
 }
 
@@ -40,7 +43,7 @@ impl Membership {
     fn at(google: Google, (client, secret): (&str, &str), safe: Box<dyn Safe>, folder: &Path, id: String) -> Self {
         let client = Client { id: client.into(), secret: secret.into() };
         let browser = Arc::new(Browser::new(google.clone(), client, safe, log::say));
-        Self { account: Account::open(folder, me(folder, id), google, browser.clone(), log::say), browser }
+        Self { account: Account::open(folder, me(folder, id), google, browser.clone(), log::say), memory: Memory::open(folder), browser }
     }
 
     /// Opens the page of Google, or shows it once more while it is open.

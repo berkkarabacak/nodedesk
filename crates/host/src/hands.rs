@@ -1,5 +1,6 @@
 //! The threads for pointer, keyboard, clipboard and sound.
 
+use crate::delay::Delay;
 use crate::desk::{Desk, Sound};
 use crate::Log;
 use nodedesk_wire::{Input, SoundFormat, SoundPacket, ToViewer};
@@ -13,12 +14,19 @@ use tokio::sync::oneshot;
 
 #[derive(Debug)]
 pub enum Touch {
+    /// The next input of the person arrived at this time, and they wait for what it does.
+    Came(Instant),
     /// From the person who watches.
     Input(Input),
     /// From the helper.
     Help(Input),
     Display(u32),
     Paste(String),
+    /// Whether [`Touch::Clicked`] is going to come.
+    Fields(bool),
+    /// The input just before was a click of the person, at this time of their viewer. They want to hear if it went
+    /// into a field for text.
+    Clicked(u32),
     /// Everything before this is done.
     Done(oneshot::Sender<()>),
 }
@@ -36,18 +44,21 @@ impl Touch {
 /// Runs until the session is `over`, then lets go of every key. What still
 /// waits at that moment is dropped: a device that was just removed must not
 /// go on typing.
+#[allow(clippy::too_many_arguments)]
 pub fn hands(
     desk: Arc<dyn Desk>,
     display: u32,
     touches: Receiver<Touch>,
     say: UnboundedSender<ToViewer>,
     log: &Log,
+    delay: &Delay,
     copied: impl Fn(Vec<PathBuf>),
     over: impl Fn() -> bool,
 ) {
     let mut hands = desk.hands(display);
     let mut looked = Instant::now();
     let mut waiting = VecDeque::new();
+    let mut came = None;
     while !over() {
         waiting.extend(touches.try_iter());
         let next = match waiting.pop_front() {
@@ -55,15 +66,22 @@ pub fn hands(
             None => touches.recv_timeout(Duration::from_millis(10)),
         };
         hands.person_acts(!matches!(next, Ok(Touch::Help(_))));
+        let measured = if matches!(next, Ok(Touch::Input(_))) { came.take() } else { None };
         match next {
             Ok(touch) if waiting.len() > MANY && touch.is_move() && waiting[0].is_move() => {}
             Ok(Touch::Input(Input::Text { text }) | Touch::Help(Input::Text { text })) => hands.write(&text, &|| !over()),
             Ok(Touch::Input(input) | Touch::Help(input)) => hands.apply(&input),
+            Ok(Touch::Came(at)) => came = Some(at),
             Ok(Touch::Display(id)) => hands.show(id),
             Ok(Touch::Paste(text)) => hands.paste(&text),
+            Ok(Touch::Fields(on)) => hands.fields(on),
+            Ok(Touch::Clicked(at)) => hands.clicked(at),
             Ok(Touch::Done(done)) => drop(done.send(())),
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => break,
+        }
+        if let Some(came) = measured {
+            delay.handed(came, Instant::now(), nodedesk_screen::now());
         }
         if looked.elapsed() >= Duration::from_millis(10) {
             looked = Instant::now();

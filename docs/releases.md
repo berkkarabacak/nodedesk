@@ -6,7 +6,7 @@ A release has three files. Their names never change, because the website and peo
 - `NodeDesk-Android.apk` for Android
 - `SHA256SUMS.txt` with the checksums of both
 
-Every new version goes to the GitHub releases, with both apps and a description, because people install it from there. Both apps are released together with the same version. They can talk to older versions as long as the names of the connections in [`crates/link`](../crates/link/src/lib.rs) stay the same. If a change breaks that, raise the number at the end of the name. People then read that one of their devices is too old.
+Every new version goes to the GitHub releases, with both apps and a description, because people install it from there. The newest version is always marked as **Latest**, also a preview, see [below](#latest-and-pre-release). Both apps are released together with the same version. They can talk to older versions as long as the names of the connections in [`crates/link`](../crates/link/src/lib.rs) stay the same. If a change breaks that, raise the number at the end of the name. People then read that one of their devices is too old.
 
 ## The project at Google
 
@@ -66,8 +66,8 @@ The alias has to be `nodedesk`, and the file and the key have the same password.
 2. **Write the release notes** in [`installer/windows/RELEASE.md`](../installer/windows/RELEASE.md). Say what changed for people, not in the code.
 3. **Go through** [included software](upstream.md) and [testing](testing.md). The checks with real devices count. A green automatic check does not replace them.
 4. **Commit.** The setup file contains the number of the commit it was built from.
-5. **Build and publish.** On GitHub open **Actions → Build NodeDesk → Run workflow** on `main` and tick **Publish**. This creates a prerelease with the three files and then tells the installed copies about it. They update themselves within some hours, so do step 3 before this one. Without the tick, the files are only kept with the run. If publishing stops half way, choose **Re-run failed jobs**.
-6. **Try the published files** on a PC and a phone that had the previous version. Both must still be signed in and connect.
+5. **Build and publish.** On GitHub open **Actions → Build NodeDesk → Run workflow** on `main` and tick **Publish**. This creates a release with the three files, marks it as **Latest** and then tells the installed copies about it. They update themselves within some hours, so do step 3 before this one. Without the tick, the files are only kept with the run. If publishing stops half way, choose **Re-run failed jobs**. That works only as long as no higher version is out.
+6. **Look at the [releases](https://github.com/berkkarabacak/nodedesk/releases).** The new version must have the mark **Latest**. Then **try the published files** on a PC and a phone that had the previous version. Both must still be signed in and connect.
 7. **Update the website last.** Change `version` in [`website/src/pages/Home.tsx`](../website/src/pages/Home.tsx) and push to `main`. The website is only replaced if that version is published. If you pushed the change earlier, run **Deploy website to GitHub Pages** again after publishing. Then run **Check the public download** on GitHub.
 
 If something is wrong with a version, stop the installed copies from taking it first. In Git Bash:
@@ -78,6 +78,16 @@ gh release upload updates latest.json --clobber
 ```
 
 PCs that have fetched the setup file already forget it then. Deleting `latest.json` is not enough for that. Next, put the old version back on the website. Do not delete or replace a published release. PCs that have installed the wrong version only take a higher one, so publish that soon.
+
+## Latest and pre-release
+
+Mark each new version as **Latest**, so that GitHub shows the newest one on the page of the project and behind `/releases/latest`. Publishing does it by itself since 28 December 2026.
+
+- GitHub allows only one of the two marks. A version that is marked as **Pre-release** can never be **Latest**, so leave **Pre-release** off, also for a version with `preview` in its name.
+- By hand: `gh release edit v<version> --prerelease=false --latest`
+- The releases `updates` and `relay-preview-…` are not versions for people. They stay **Pre-release**, so that they never become **Latest**.
+- If a version was wrong, mark the last good one as **Latest** with the same command.
+- NodeDesk 2 does not look at these marks. It reads `latest.json` in the release `updates`. Version 1 looks at **Latest**, but it installs nothing by itself.
 
 ## The old support server
 

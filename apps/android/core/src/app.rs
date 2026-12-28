@@ -5,7 +5,7 @@ use crate::key;
 use crate::log::say;
 use nodedesk_account::{Account, Google, Me, Problem, State as Signed, Status, Tokens};
 use nodedesk_link::{id_of, Link, Net};
-use nodedesk_viewer::{Event, Job, Overview, Stage, Viewer, Want};
+use nodedesk_viewer::{Event, Job, Memory, Overview, Stage, Viewer, Want};
 use nodedesk_wire::files::Source;
 use nodedesk_wire::ToHost;
 use serde_json::json;
@@ -23,7 +23,7 @@ enum State {
 
 /// What the engine gets from the app.
 pub struct Outside {
-    /// Holds the key of this phone and the last list of devices.
+    /// Holds the key of this phone, the last list of devices and what the PCs answered last.
     pub folder: PathBuf,
     /// What this phone calls itself.
     pub name: String,
@@ -40,7 +40,7 @@ pub struct App {
     runtime: Runtime,
     outside: Outside,
     /// There as soon as the key of this phone is, which is nearly always at once.
-    account: OnceLock<Account>,
+    account: OnceLock<(Account, Memory)>,
     state: Mutex<State>,
 }
 
@@ -61,7 +61,7 @@ impl App {
         let state = Mutex::new(State::Opening(vec![]));
         let app: &Self = Box::leak(Box::new(Self { runtime, outside, account: OnceLock::new(), state }));
         {
-            // The first page of the app already shows whether somebody is signed in.
+            // The first page of the app already shows whether somebody is signed in, and what is known about the PCs.
             let _inside = app.runtime.enter();
             app.enter().ok();
         }
@@ -70,10 +70,10 @@ impl App {
     }
 
     /// Reads the key of this phone and opens the account with it, which works without a network.
-    fn enter(&self) -> std::io::Result<([u8; 32], &Account)> {
+    fn enter(&self) -> std::io::Result<([u8; 32], &(Account, Memory))> {
         let Outside { folder, name, machine, google, tokens, .. } = &self.outside;
         let key = key::load(folder)?;
-        let account = self.account.get_or_init(|| {
+        let known = self.account.get_or_init(|| {
             let me = Me {
                 id: id_of(&key),
                 name: name.clone(),
@@ -81,18 +81,18 @@ impl App {
                 version: env!("CARGO_PKG_VERSION").into(),
                 machine: machine.clone(),
             };
-            Account::open(folder, me, google.clone(), tokens.clone(), say)
+            (Account::open(folder, me, google.clone(), tokens.clone(), say), Memory::open(folder))
         });
-        Ok((key, account))
+        Ok((key, known))
     }
 
     /// Tries until it works, so that a phone without any network or with a full disk needs no restart.
     async fn open(&self) {
         let mut pause = Duration::from_millis(500);
-        let (link, account) = loop {
+        let (link, (account, memory)) = loop {
             match self.enter() {
-                Ok((key, account)) => match Link::open(&key, self.outside.net.clone()).await {
-                    Ok(link) => break (link, account),
+                Ok((key, known)) => match Link::open(&key, self.outside.net.clone()).await {
+                    Ok(link) => break (link, known),
                     Err(_) => say("The link does not open"),
                 },
                 Err(_) => say("The key of this phone cannot be read or written"),
@@ -103,7 +103,7 @@ impl App {
         say("The link is open");
         tokio::spawn(turn_away(link.clone()));
         let mut state = hold(&self.state);
-        let viewer = Viewer::open(link, account.clone(), self.outside.stage.clone());
+        let viewer = Viewer::open(link, account.clone(), memory.clone(), self.outside.stage.clone());
         if let State::Opening(calls) = std::mem::replace(&mut *state, State::Open(viewer.clone())) {
             calls.into_iter().for_each(|call| call(account, &viewer));
         }
@@ -112,7 +112,7 @@ impl App {
     pub fn when_open(&self, call: impl FnOnce(&Account, &Viewer) + Send + 'static) {
         let _inside = self.runtime.enter();
         match (&mut *hold(&self.state), self.account.get()) {
-            (State::Open(viewer), Some(account)) => call(account, viewer),
+            (State::Open(viewer), Some((account, _))) => call(account, viewer),
             (State::Opening(calls), _) => calls.push(Box::new(call)),
             // Without an account there is no viewer.
             (State::Open(_), None) => {}
@@ -123,11 +123,12 @@ impl App {
     pub fn account(&self) -> String {
         let overview = match (&*hold(&self.state), self.account.get()) {
             (State::Open(viewer), _) => viewer.overview(),
-            (State::Opening(_), Some(account)) => Overview::of(account),
+            (State::Opening(_), Some((account, memory))) => Overview::of(account, memory),
             (State::Opening(_), None) => Overview {
                 account: Status { state: Signed::Out, email: None, problem: None },
                 name: self.outside.name.clone(),
                 devices: vec![],
+                asking: false,
             },
         };
         serde_json::to_string(&Event::Account(overview)).unwrap_or_default()
@@ -148,6 +149,11 @@ impl App {
     /// Somebody can see the list of devices, or cannot any more.
     pub fn look(&self, yes: bool) {
         self.when_open(move |_, viewer| viewer.watched(yes));
+    }
+
+    /// Reads the list now and asks all PCs again. `asking` in the event `account` says how long that takes.
+    pub fn refresh(&self) {
+        self.when_open(|_, viewer| viewer.refresh());
     }
 
     /// The answer is an event.
@@ -303,12 +309,14 @@ mod tests {
         std::fs::create_dir_all(folder.join("key")).unwrap();
         let (app, events) = phone(&folder, nowhere());
         app.look(true);
+        app.refresh();
         app.connect("nobody".into(), Want { width: 100, height: 100, fps: 60, sound: true });
         app.disconnect();
         app.sign_in();
         app.network_changed(true);
         let start = json!({
             "e": "account", "state": "out", "email": null, "problem": null, "name": "Phone", "devices": [],
+            "asking": false,
         });
         assert_eq!(serde_json::from_str::<Value>(&app.account()).unwrap(), start);
         assert!(events.recv_timeout(Duration::from_millis(100)).is_err(), "nothing is open yet");
@@ -328,6 +336,39 @@ mod tests {
         assert_eq!(next(&events, "link")["state"], "connecting");
         app.disconnect();
         assert_eq!(next(&events, "link")["why"], "closed");
+        std::fs::remove_dir_all(&folder).ok();
+    }
+
+    #[test]
+    fn the_first_page_has_the_saved_list_and_what_the_pcs_answered_last() {
+        let folder = folder("remembered");
+        std::fs::create_dir_all(&folder).unwrap();
+        let [office, attic, new] = ["a", "b", "c"].map(|id| id.repeat(64));
+        let device = |id: &str, name: &str| json!({ "id": id, "name": name, "platform": "windows", "used": null });
+        let devices = [device(&office, "Office"), device(&attic, "Attic"), device(&new, "New")];
+        let saved = json!({ "signedIn": true, "email": "ann@example.com", "own": "file", "devices": devices });
+        std::fs::write(folder.join("account.json"), saved.to_string()).unwrap();
+        let mut pcs = json!({});
+        pcs[&office] = json!({ "last": { "here": "yes", "at": 1000 }, "seen": 1000 });
+        pcs[&attic] = json!({ "last": { "here": "no", "at": 2000 }, "seen": 500 });
+        let seen = json!({ "email": "ann@example.com", "pcs": pcs });
+        std::fs::write(folder.join("seen.json"), seen.to_string()).unwrap();
+
+        let (app, events) = phone(&folder, nowhere());
+        let mut account: Value = serde_json::from_str(&app.account()).unwrap();
+        let expected = |device: &Value, last: Value, seen: Value| {
+            let mut device = device.clone();
+            (device["here"], device["last"], device["seen"]) = (Value::Null, last, seen);
+            device
+        };
+        let expected = [
+            expected(&devices[0], json!({ "here": "yes", "at": 1000 }), 1000.into()),
+            expected(&devices[1], json!({ "here": "no", "at": 2000 }), 500.into()),
+            expected(&devices[2], Value::Null, Value::Null),
+        ];
+        assert_eq!((&account["state"], &account["asking"]), (&json!("in"), &json!(false)));
+        assert_eq!(account["devices"].take(), json!(expected));
+        assert_eq!(next(&events, "account")["devices"], json!(expected), "the first event says the same");
         std::fs::remove_dir_all(&folder).ok();
     }
 

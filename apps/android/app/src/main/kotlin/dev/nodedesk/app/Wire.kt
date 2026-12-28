@@ -55,6 +55,9 @@ object Say {
     fun quality(level: Quality) = message("quality", "level", level.wire)
     fun clipboard(text: String) = message("clipboard", "text", text)
 
+    /** Whether the PC should say when a tap went into a field for text. */
+    fun fields(on: Boolean) = message("fields", "on", on)
+
     /** To the helper on the PC: something to do, or an answer. */
     fun tell(text: String) = order("say", text)
     fun goOn() = order("go")
@@ -70,6 +73,9 @@ enum class Problem { NoInternet, Cancelled, Ended, Removed, Unavailable, NoServi
 /** Whether a PC can be controlled at the moment. */
 enum class Here { Yes, Off, No }
 
+/** What a PC answered, and when, in seconds since 1970. */
+data class Last(val here: Here, val at: Long)
+
 /** Another device of the account. */
 data class Device(
     val id: String, val name: String, val pc: Boolean,
@@ -77,6 +83,10 @@ data class Device(
     val used: Long?,
     /** `null` while it is not known. */
     val here: Here?,
+    /** The newest answer that is sure. It may be days old, so it never counts as [here]. */
+    val last: Last? = null,
+    /** When it could last be reached, in seconds since 1970. */
+    val seen: Long? = null,
 )
 
 data class Display(val id: Long, val name: String, val width: Int, val height: Int)
@@ -103,6 +113,9 @@ enum class HelperState { Off, Ready, Working, Paused }
 /** Who says a line of the conversation with the helper. A step is what it does at the moment. */
 enum class Who { Person, Helper, Step, Problem }
 
+/** A part of the PC's screen, 0 to [EDGE] in both directions. */
+data class Area(val left: Int, val top: Int, val right: Int, val bottom: Int)
+
 /** What the pointer looks like, in pixels of the PC's screen. */
 class Shape(val width: Int, val height: Int, val hotX: Int, val hotY: Int, val colors: IntArray)
 
@@ -113,6 +126,8 @@ sealed interface Event {
         /** What the others call this phone. */
         val name: String,
         val devices: List<Device>,
+        /** The person has just opened or refreshed the list, and not every PC has answered yet. */
+        val asking: Boolean = false,
     ) : Event
 
     /** The answer to a new name or to removing a device. */
@@ -137,6 +152,9 @@ sealed interface Event {
     data class Cursor(val x: Int, val y: Int, val shown: Boolean) : Event
     data class CursorShape(val shape: Shape) : Event
     data class Clipboard(val text: String) : Event
+
+    /** The last tap went into a field for text. `null`: the PC does not know where exactly the field is. */
+    data class Field(val area: Area?) : Event
 
     /** Somebody copied files on the PC. There are none in it when something else was copied since. */
     data class Offer(
@@ -172,7 +190,7 @@ private fun event(it: JSONObject): Event? = when (it.getString("e")) {
     "account" -> named<AccountState>(it.getString("state"))?.let { state ->
         val list = it.getJSONArray("devices")
         val devices = (0 until list.length()).map { n -> device(list.getJSONObject(n)) }.distinctBy { it.id }
-        Event.Account(state, it.text("email"), problem(it), it.getString("name"), devices)
+        Event.Account(state, it.text("email"), problem(it), it.getString("name"), devices, it.optBoolean("asking"))
     }
     "changed" -> Event.Changed(it.getString("id"), problem(it))
     "link" -> named<LinkState>(it.getString("state"))?.let { state ->
@@ -191,8 +209,19 @@ private fun problem(it: JSONObject) = it.text("problem")?.let { named<Problem>(i
 
 private fun device(it: JSONObject) = Device(
     it.getString("id"), it.getString("name"), it.getString("platform") == "windows",
-    if (it.isNull("used")) null else it.getLong("used"), it.text("here")?.let { named<Here>(it) },
+    it.time("used"), it.text("here")?.let { named<Here>(it) }, it.optJSONObject("last")?.let(::last), it.time("seen"),
 )
+
+private fun last(it: JSONObject): Last? {
+    val here = named<Here>(it.optString("here")) ?: return null
+    return Last(here, it.time("at") ?: return null)
+}
+
+/** The year 2106. No calendar has a day for the largest numbers, and asking for it would stop the app. */
+private const val LAST_TIME = 0xFFFF_FFFFL
+
+/** What is missing or damaged is not known. It must not cost the person the whole list. */
+private fun JSONObject.time(name: String) = if (isNull(name)) null else optLong(name, -1).takeIf { it in 0..LAST_TIME }
 
 private fun message(it: JSONObject): Event? = when (it.getString("t")) {
     "welcome" -> Event.Displays(displays(it.getJSONArray("displays")), it.getLong("display"), it.optBoolean("files"), it.optBoolean("microphone"))
@@ -209,9 +238,18 @@ private fun message(it: JSONObject): Event? = when (it.getString("t")) {
     "cursor" -> Event.Cursor(it.getInt("x"), it.getInt("y"), it.getBoolean("shown"))
     "cursorShape" -> shape(it)?.let(Event::CursorShape)
     "clipboard" -> Event.Clipboard(it.getString("text"))
+    "field" -> Event.Field(it.optJSONObject("area")?.let(::area))
     "helper" -> named<HelperState>(it.getString("state"))?.let(Event::Helper)
     "helperLine" -> Event.HelperLine(it.optBoolean("first"), named<Who>(it.optString("who")) ?: Who.Helper, it.getString("text"))
     else -> null
+}
+
+/** `null` for one that is damaged or has no size. */
+private fun area(it: JSONObject): Area? {
+    val sides = listOf("left", "top", "right", "bottom").map { name -> it.optInt(name, -1) }
+    if (sides.any { side -> side !in 0..EDGE }) return null
+    val (left, top, right, bottom) = sides
+    return Area(left, top, right, bottom).takeIf { left < right && top < bottom }
 }
 
 private fun files(it: JSONObject): Event? {

@@ -1,8 +1,10 @@
 //! The microphone of the phone. It is open only as long as the person wants the PC to hear them.
 
+use crate::quiet::Quiet;
 use ndk_sys as sys;
 use nodedesk_viewer::Voice;
 use std::ptr::{null_mut, NonNull};
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
@@ -16,6 +18,29 @@ const SILENT: Duration = Duration::from_secs(3);
 const AGAIN: Duration = Duration::from_secs(2);
 /// If the connection is gone, the app finds that out by itself and turns the microphone off.
 const SOON: Duration = Duration::from_millis(500);
+
+/// What goes over this network costs by the amount. The app says so.
+pub static METERED: AtomicBool = AtomicBool::new(false);
+
+/// Lets other apps hear the microphone too. This kind of recording is private otherwise, and whoever speaks into the
+/// phone's keyboard would get silence. Android can do this since version 11, so the library must also load without it.
+///
+/// # Safety
+/// `builder` is valid.
+unsafe fn share(builder: *mut sys::AAudioStreamBuilder) {
+    type SetPrivate = unsafe extern "C" fn(*mut sys::AAudioStreamBuilder, bool);
+    // This library needs that one anyway, so it is there and stays.
+    let sound = libc::dlopen(c"libaaudio.so".as_ptr(), libc::RTLD_NOW);
+    if sound.is_null() {
+        return;
+    }
+    let found = libc::dlsym(sound, c"AAudioStreamBuilder_setPrivacySensitive".as_ptr());
+    if !found.is_null() {
+        // SAFETY: this is how Android describes the function with this name.
+        let set_private = std::mem::transmute::<*mut libc::c_void, SetPrivate>(found);
+        set_private(builder, false);
+    }
+}
 
 struct Mic {
     stream: NonNull<sys::AAudioStream>,
@@ -37,6 +62,7 @@ impl Mic {
             // Android then takes out what the phone itself plays, such as the sound of the PC.
             let preset = sys::AAUDIO_INPUT_PRESET_VOICE_COMMUNICATION as sys::aaudio_input_preset_t;
             sys::AAudioStreamBuilder_setInputPreset(builder, preset);
+            share(builder);
             let opened = sys::AAudioStreamBuilder_openStream(builder, &mut stream);
             sys::AAudioStreamBuilder_delete(builder);
             if opened != 0 {
@@ -95,6 +121,7 @@ fn listen(orders: &Receiver<bool>, speak: &impl Fn(u32) -> Option<Voice>) -> Opt
         let mic = Mic::open()?;
         let voice = speak(mic.rate)?;
         let mut samples = vec![0; mic.rate as usize / 50];
+        let mut quiet = Quiet::new(mic.rate);
         let begun = Instant::now();
         let mut heard = begun;
         loop {
@@ -106,7 +133,8 @@ fn listen(orders: &Receiver<bool>, speak: &impl Fn(u32) -> Option<Voice>) -> Opt
                 Some(0) => {}
                 Some(count) => {
                     heard = Instant::now();
-                    if !voice.say(samples.get(..count)?) {
+                    let words = quiet.next(samples.get(..count)?, METERED.load(Relaxed));
+                    if !(if words.is_empty() { voice.is_heard() } else { voice.say(&words) }) {
                         return None;
                     }
                 }

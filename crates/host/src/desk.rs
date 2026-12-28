@@ -28,6 +28,11 @@ pub trait Desk: Send + Sync + 'static {
     fn voice(&self, rate: u32) -> Result<Box<dyn Voice>, String>;
     /// The lock or permission screen is showing.
     fn locked(&self) -> bool;
+    /// How long a screen stays open while the viewer is in the background. Opening it again takes a while, but as
+    /// long as it is open the video hardware has something to do.
+    fn patience(&self) -> Duration {
+        Duration::from_secs(60)
+    }
     /// `wanted`: stay reachable at any time. `session`: someone is connected now.
     fn awake(&self, wanted: bool, session: bool);
     /// A place for a file that the viewer sends. Both the name and the size come from there.
@@ -39,9 +44,13 @@ pub trait Desk: Send + Sync + 'static {
 /// See [`nodedesk_screen::Screen`].
 pub trait Screen {
     fn size(&self) -> (u32, u32);
+    fn size_within(&self, limit: (u32, u32)) -> (u32, u32);
     fn next(&mut self, wait: Duration) -> Result<Option<Encoded>, ScreenError>;
     fn refresh(&mut self, key: bool);
+    fn push(&mut self);
     fn set_bitrate(&mut self, bits_per_second: u32);
+    fn set_fps(&mut self, fps: u32);
+    fn steps(&self) -> String;
     fn describe(&self) -> String;
 }
 
@@ -53,6 +62,11 @@ pub trait Hands {
     fn apply(&mut self, input: &Input);
     /// Types a text. A long one ends early when `go_on` says no.
     fn write(&mut self, text: &str, go_on: &dyn Fn() -> bool);
+    /// Whether the viewer wants to hear when a click went into a field for text.
+    fn fields(&mut self, _on: bool) {}
+    /// The last [`Self::apply`] was a click of the person, at this time of their viewer. If it went into a field for
+    /// text, [`Self::look`] says so in a moment with [`ToViewer::Field`].
+    fn clicked(&mut self, _at: u32) {}
     fn paste(&mut self, text: &str);
     /// What changed about the pointer and the clipboard since the last call.
     fn look(&mut self) -> Vec<ToViewer>;
@@ -135,6 +149,9 @@ impl Desk for ThisPc {
             controls,
             cursor: nodedesk_controls::cursor::Watch::new(display),
             clipboard: nodedesk_controls::clipboard::Watch::new(),
+            display,
+            person: true,
+            fields: None,
             waiting: None,
             copied: None,
         })
@@ -175,6 +192,10 @@ impl Screen for nodedesk_screen::Screen {
         self.size()
     }
 
+    fn size_within(&self, limit: (u32, u32)) -> (u32, u32) {
+        self.size_within(limit)
+    }
+
     fn next(&mut self, wait: Duration) -> Result<Option<Encoded>, ScreenError> {
         self.next(wait)
     }
@@ -183,8 +204,20 @@ impl Screen for nodedesk_screen::Screen {
         self.refresh(key);
     }
 
+    fn push(&mut self) {
+        self.push();
+    }
+
     fn set_bitrate(&mut self, bits_per_second: u32) {
         self.set_bitrate(bits_per_second);
+    }
+
+    fn set_fps(&mut self, fps: u32) {
+        self.set_fps(fps);
+    }
+
+    fn steps(&self) -> String {
+        self.steps()
     }
 
     fn describe(&self) -> String {
@@ -196,6 +229,11 @@ struct PcHands {
     controls: nodedesk_controls::controls::Controls,
     cursor: nodedesk_controls::cursor::Watch,
     clipboard: nodedesk_controls::clipboard::Watch,
+    display: u32,
+    /// What comes now is from the person and not from the helper.
+    person: bool,
+    /// Only while the viewer wants it. Without it no program is asked anything.
+    fields: Option<nodedesk_controls::field::Watch>,
     /// Text that did not get onto the clipboard, because another program was using it, and since when it waits.
     waiting: Option<(String, Instant)>,
     copied: Option<Vec<PathBuf>>,
@@ -205,10 +243,15 @@ impl Hands for PcHands {
     fn show(&mut self, display: u32) {
         self.controls.show(display);
         self.cursor.show(display);
+        self.display = display;
+        if let Some(fields) = &mut self.fields {
+            fields.show(display);
+        }
     }
 
     fn person_acts(&mut self, person: bool) {
         self.controls.person_acts(person);
+        self.person = person;
     }
 
     fn apply(&mut self, input: &Input) {
@@ -223,10 +266,30 @@ impl Hands for PcHands {
             }
         }
         self.controls.apply(input);
+        if let Some(fields) = &mut self.fields {
+            fields.after(input, self.person);
+        }
     }
 
     fn write(&mut self, text: &str, go_on: &dyn Fn() -> bool) {
+        if let Some(fields) = &mut self.fields {
+            fields.forget();
+        }
         self.controls.write(text, go_on);
+    }
+
+    fn fields(&mut self, on: bool) {
+        if !on {
+            self.fields = None;
+        } else if self.fields.is_none() {
+            self.fields = Some(nodedesk_controls::field::Watch::new(self.display));
+        }
+    }
+
+    fn clicked(&mut self, at: u32) {
+        if let (Some(fields), Some(place)) = (&mut self.fields, self.controls.hit()) {
+            fields.clicked(place, at);
+        }
     }
 
     fn paste(&mut self, text: &str) {
@@ -236,6 +299,7 @@ impl Hands for PcHands {
     fn look(&mut self) -> Vec<ToViewer> {
         let mut news = self.cursor.look();
         news.extend(self.controls.news());
+        news.extend(self.fields.as_mut().and_then(|fields| fields.news()));
         if let Some(copied) = self.clipboard.changed() {
             // What is newer counts, but not what was just being copied and so was in the way.
             self.waiting.take_if(|(_, since)| since.elapsed() > Duration::from_secs(1));
@@ -259,6 +323,9 @@ impl Hands for PcHands {
     }
 
     fn release(&mut self) {
+        if let Some(fields) = &mut self.fields {
+            fields.forget();
+        }
         self.controls.release();
     }
 }

@@ -3,7 +3,7 @@
 NodeDesk for phones with Android 9 or newer. It has two halves:
 
 - [`app`](app/), in Kotlin: the pages, the fingers, the keyboard, the pointer.
-- [`core`](core/), in Rust: the connection, the picture and the sound. It uses the same [`crates`](../../crates/) as the PC.
+- [`core`](core/), in Rust: the connection, the picture, the sound and the microphone. It uses the same [`crates`](../../crates/) as the PC.
 
 What they say to each other is written down in [one app on each device](../../docs/one-app.md), section "Contract: phone app".
 
@@ -53,6 +53,7 @@ For looking at pages and states, debug builds can also pretend everything inside
 
 ```bash
 adb shell run-as dev.nodedesk.app touch files/pretend   # and start the app again; rm files/pretend ends it
+adb shell "run-as dev.nodedesk.app sh -c 'echo remembered > files/pretend'"   # starts with this scene, as after a restart
 ```
 
 What the PC would get is in the log under `Pretend`. What the pages get can be decided by hand:
@@ -66,6 +67,8 @@ send event '{"e":"message","message":{"t":"screen","state":"locked"}}'       # a
 send event '{"e":"link","state":"ended","why":"off"}'
 send event '{"e":"message","message":{"t":"helper","state":"off"}}'             # the helper of the PC is turned off
 send event '{"e":"message","message":{"t":"files","offer":1,"files":[{"name":"report.pdf","size":2100000}]}}'
+send event '{"e":"link","state":"reconnecting"}'                             # the connection is lost. connected brings it back
+send event '{"e":"message","message":{"t":"microphone","on":false}}'          # the microphone does not work. The app tries once more
 send person ben@example.com                                                  # who signs in with -Pgoogle next time
 ```
 
@@ -74,8 +77,22 @@ send person ben@example.com                                                  # w
 | `out`, `opening` | Not signed in, and waiting for it |
 | `noInternet`, `cancelled`, `ended`, `removed`, `unavailable`, `noServices`, `full`, `failed` | Not signed in, and why |
 | `none`, `later` | No other device. With `later` a PC comes after four seconds |
-| `phones`, `one`, `some`, `many`, `long` | Lists: only phones, one PC, some, many, and long names |
-| `checking`, `offline` | Nobody knows yet which PCs answer, and this phone has no internet connection |
+| `phones`, `one`, `some`, `many`, `nine`, `long` | Lists: only phones, one PC, some, many, so many that there is a field for finding one, and long names |
+| `checking` | Nobody knows anything about the PCs yet, and they are asked |
+| `remembered`, `asking` | What the PCs said last time, without and with questions on their way |
+| `silent` | Two PCs answer at once, the third one never |
+| `offline`, `fresh` | This phone has no internet connection. With `fresh` Google cannot be reached, but one PC answers |
+
+The pretended PC has a window with a page of text and a line for searching at the bottom. A tap on one of them answers with `field`, so the phone's keyboard opens. A simulated phone usually says that it has a real keyboard, and then it stays closed.
+
+Every phone has another keyboard, so debug builds bring one that writes what it is told: letters, `=Hello` for putting a corrected word in place of the last one, and names of Android's keys, with `+` to press and `-` to let go. Shift counts for the next letter.
+
+```bash
+adb shell "ime enable dev.nodedesk.app/.PretendKeyboard && ime set dev.nodedesk.app/.PretendKeyboard"   # ime disable ends it
+send type "h i +SHIFT_LEFT -SHIFT_LEFT a l +SHIFT_LEFT DPAD_LEFT -SHIFT_LEFT"   # after the keyboard was opened in the app
+```
+
+`bash try.sh` uses the debug app on a simulated phone in this way from the list to a connection and back, in 22 steps, and fails if something is missing or if the app crashed. It takes about six minutes, removes everything that NodeDesk keeps on that phone, and refuses a real one. The last page, a picture and the log are in `app/build/reports/phone` then.
 
 ## Where to find what
 
@@ -86,9 +103,18 @@ send person ben@example.com                                                  # w
 | `Files` | Opens files that the person chose, and puts others into Downloads |
 | `SignIn`, `Google` | Signing in. `Google` exists twice, `src/google` is the real one |
 | `Model` | What the pages show and what a person can do there |
-| `Pages`, `SignInPage`, `DevicesPage`, `RemotePage`, `AboutPage`, `Toolbar`, `KeyRow`, `Look` | What is on the screen |
+| `Pages`, `SignInPage`, `DevicesPage`, `SettingsPage`, `AboutPage` | The pages |
+| `RemotePage`, `Toolbar`, `KeyRow`, `Helper` | What is around the picture: signs, the bar or the round button with the menu, the extra keys, the helper |
+| `Mine`, `MinePage` | The shortcuts that people make themselves: their rules, and the pages for them |
+| `Shortcuts` | Where the round button and the shortcuts beside it stand, without covering the field, the key row or the microphone's sign |
+| `Microphone` | When the microphone is on, off, or worth a question: one function with a table of tests |
+| `Status` | What the signs at the top say, in which order, and where the dot of the microphone lies |
+| `Choices`, `Actions` | What a person can change and how it is kept, and what gestures, buttons and extra keys there are |
+| `Look`, `Groups`, `Room` | Colours, shapes, movements and vibration; cards made of rows, with switches, choices and sliders; how much room a window has |
+| `Words` | Which sentence belongs to what happened, and how long ago something was |
 | `RemoteView` | The picture and the pointer. Takes fingers, mouse and keys |
 | `Gestures`, `Viewport`, `Outbox` | From fingers to clicks, where the picture is, and how often the PC hears about it |
+| `Fields` | When the keyboard opens by itself |
 | `Writer`, `Typing`, `Keys` | From the phone's keyboard, or a real one, to keys and text on the PC |
 
-Gestures, zoom, typing, signing in and messages do not need Android and have tests in `app/src/test`. All sentences are in `strings.xml`. A test compares them with the table in [one app on each device](../../docs/one-app.md), so change both.
+Gestures, zoom, typing, the rules of the microphone, the place of the buttons, signing in and messages do not need Android and have tests in `app/src/test`. `GesturesPropertyTest` makes up movements of fingers and checks rules that always hold. If one is broken, it prints the shortest movement that breaks it and the number to repeat it with: `NODEDESK_SEED=5 NODEDESK_ROUNDS=100000 ./gradlew testDebugUnitTest --rerun` tries others. All sentences are in `strings.xml`. A test compares them with the table in [one app on each device](../../docs/one-app.md), so change both.

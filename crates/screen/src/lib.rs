@@ -29,6 +29,8 @@ use std::time::Duration;
 pub struct Encoded {
     /// A decoder can start with this picture.
     pub key: bool,
+    /// Something on the screen is different from the picture before.
+    pub new: bool,
     /// [`now`] at the moment the screen was read.
     pub at: u64,
     /// H.264 in Annex B form, already through [`nodedesk_wire::h264::show_at_once`].
@@ -117,6 +119,11 @@ impl Screen {
         self.screen.size()
     }
 
+    /// The size that the pictures would have if the screen were opened with this limit.
+    pub fn size_within(&self, limit: (u32, u32)) -> (u32, u32) {
+        self.screen.size_within(limit)
+    }
+
     /// The newest picture. `None` if the screen did not change within `wait`.
     pub fn next(&mut self, wait: Duration) -> Result<Option<Encoded>, ScreenError> {
         self.screen.next(wait)
@@ -130,8 +137,26 @@ impl Screen {
         self.screen.refresh(key);
     }
 
+    /// Makes [`Screen::next`] return the same picture once more at once, so coarse that the
+    /// viewer sees no difference and that it needs only about a hundred bytes. It pushes the
+    /// one before out of a decoder that keeps the newest. If something on the screen changed
+    /// or after [`Screen::refresh`], an ordinary picture comes in its place.
+    pub fn push(&mut self) {
+        self.screen.push();
+    }
+
     pub fn set_bitrate(&mut self, bits_per_second: u32) {
         self.screen.set_bitrate(bits_per_second);
+    }
+
+    /// How many pictures per second are enough from now on.
+    pub fn set_fps(&mut self, fps: u32) {
+        self.screen.set_fps(fps);
+    }
+
+    /// For the log: what took how many milliseconds while it was opened, and which encoders failed.
+    pub fn steps(&self) -> String {
+        self.screen.steps()
     }
 
     /// For the log, for example `hardware, 2880x1800 to 1920x1200, HDR`.

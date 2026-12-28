@@ -1,6 +1,8 @@
 package dev.nodedesk.app
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.random.Random
 
@@ -80,6 +82,16 @@ class TypingTest {
         write("a")
         write("a.b.e")
         assertEquals(List(4) { press(Vk.BACKSPACE) }.flatten() + Input.Text("你好"), write("a你好"))
+    }
+
+    @Test
+    fun chineseAndJapaneseKeyboardsWriteInSteps() {
+        val steps = listOf("zh-CN", "zh", "ja-JP", "yue-Hant-HK", "ZH-TW")
+        for (tag in steps) assertTrue(tag, writesInSteps(tag, "", "en"))
+        assertTrue("older keyboards", writesInSteps("", "zh_CN", "en"))
+        assertTrue("it says nothing, so the phone counts", writesInSteps("", "", "ja"))
+        for (tag in listOf("en-US", "tr", "ko-KR", "zu")) assertFalse(tag, writesInSteps(tag, "zh_CN", "zh"))
+        assertFalse(writesInSteps("", "", "de"))
     }
 
     @Test

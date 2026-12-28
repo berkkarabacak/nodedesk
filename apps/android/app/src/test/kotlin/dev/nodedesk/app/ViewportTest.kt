@@ -96,9 +96,9 @@ class ViewportTest {
     fun anotherQualityKeepsTheZoomAndAnotherScreenDoesNot() {
         val view = view()
         view.zoom(3f, 500f, 1000f)
-        view.picture(1280, 640)
+        assertFalse("a field for text is still where it was", view.picture(1280, 640))
         assertEquals(3f, view.zoom, 0f)
-        view.picture(1000, 562)
+        assertTrue(view.picture(1000, 562))
         assertEquals(1f, view.zoom, 0f)
         assertEquals(562f, view.height, 1f)
     }
@@ -129,5 +129,82 @@ class ViewportTest {
         assertFalse(view.contains(Point(0f, 0f), 100f))
         view.zoom(2f, 10f, 10f)
         assertEquals(0f, view.xOf(EDGE), 0f)
+    }
+
+    @Test
+    fun theScreenCanBeFilledAndStaysSoWhenThePhoneIsTurned() {
+        val view = view()
+        assertFalse(view.hides || view.enlarged)
+        view.fill()
+        assertEquals("nothing is black", 2000f, view.height * view.zoom, 0.5f)
+        assertTrue(view.hides && view.enlarged)
+        assertEquals("the middle stays there", EDGE / 2f, view.pcX(500f).toFloat(), 1f)
+        val lying = Box(0f, 0f, 2000f, 1200f)
+        view.room(lying, lying)
+        assertEquals(1200f, view.height * view.zoom, 0.5f)
+        view.whole()
+        assertEquals(1f, view.zoom, 0f)
+        view.room(phone, phone)
+        assertEquals("whoever wants all of it gets that", 1f, view.zoom, 0f)
+    }
+
+    @Test
+    fun theStartCanBeAFilledScreen() {
+        val view = Viewport().apply {
+            fills = true
+            room(phone, phone)
+            picture(1920, 960)
+        }
+        assertEquals(2000f, view.height * view.zoom, 0.5f)
+        view.whole()
+        view.picture(1280, 640)
+        assertEquals("another quality is no new picture", 1f, view.zoom, 0f)
+        view.picture(1000, 562)
+        assertTrue(view.enlarged)
+        // A phone that lies may have the shape of the PC. After turning it, the screen is still filled.
+        val lying = Box(0f, 0f, 2000f, 1000f)
+        val same = Viewport().apply {
+            fills = true
+            room(lying, lying)
+            picture(1920, 960)
+        }
+        assertFalse(same.enlarged)
+        same.room(phone, phone)
+        assertEquals(2000f, same.height * same.zoom, 0.5f)
+    }
+
+    @Test
+    fun aFieldIsShownWholeOrWhereItWasTapped() {
+        val lying = Box(0f, 0f, 2000f, 1000f)
+        fun view() = Viewport().apply {
+            screen(2000, 1000)
+            room(lying, lying)
+            picture(2000, 1000)
+            room(lying, lying.copy(bottom = 400f))
+        }
+        fun y(it: Int) = it * EDGE / 1000
+        val line = view()
+        line.reveal(Area(0, y(800), EDGE, y(860)), 30000, y(830), 12f, 56f)
+        assertEquals("only as far as needed", 400f - 12, line.yOf(y(860)), 0.5f)
+        val before = line.top
+        assertFalse("it can be seen already", line.reveal(Area(0, y(700), EDGE, y(760)), 30000, y(730), 12f, 56f))
+        assertEquals(before, line.top, 0f)
+        val page = view()
+        page.reveal(Area(0, y(100), EDGE, y(950)), 30000, y(700), 12f, 56f)
+        assertEquals("a page is higher than the room", 400f - 56, page.yOf(y(700)), 0.5f)
+        val low = view()
+        low.reveal(Area(0, y(960), EDGE, EDGE), 30000, y(980), 12f, 56f)
+        assertEquals("the picture ends there", 400f, low.yOf(EDGE), 0.5f)
+    }
+
+    @Test
+    fun whatIsFreeBelowThePictureIsKnown() {
+        val view = view()
+        assertEquals(750f, view.below, 0.01f)
+        view.room(phone, phone.copy(bottom = 1000f))
+        assertEquals("above the keyboard", 250f, view.below, 0.01f)
+        view.fill()
+        assertTrue(view.below <= 0)
+        assertEquals("before the first picture", 0f, Viewport().below, 0f)
     }
 }

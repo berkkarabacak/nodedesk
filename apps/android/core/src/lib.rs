@@ -10,6 +10,7 @@ mod app;
 mod events;
 mod key;
 mod log;
+mod quiet;
 mod size;
 mod store;
 mod video;

@@ -1,5 +1,7 @@
 package dev.nodedesk.app
 
+import android.content.Context
+import android.content.Intent
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -18,6 +20,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -33,12 +36,16 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
 @Composable
-fun Pages(model: Model?, choose: () -> Unit, listen: () -> Unit, speak: () -> Unit) = Box(Modifier.fillMaxSize().background(Background)) {
+fun Pages(model: Model?, choose: () -> Unit, listen: () -> Unit, speak: () -> Unit) =
+    CompositionLocalProvider(LocalRoom provides currentRoom()) { Page(model, choose, listen, speak) }
+
+@Composable
+private fun Page(model: Model?, choose: () -> Unit, listen: () -> Unit, speak: () -> Unit) = Box(Modifier.fillMaxSize().background(roles.background)) {
     if (model == null) {
         return@Box Text(
             stringResource(R.string.incomplete),
             Modifier.align(Alignment.Center).windowInsetsPadding(WindowInsets.safeDrawing).padding(32.dp),
-            Ink, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyLarge,
+            roles.onSurface, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyLarge,
         )
     }
     AnimatedContent(
@@ -54,8 +61,9 @@ fun Pages(model: Model?, choose: () -> Unit, listen: () -> Unit, speak: () -> Un
     ) { (page, account) ->
         when (page) {
             Page.Home -> if (account.state == AccountState.In) DevicesPage(model, account) else SignInPage(model, account)
-            Page.About -> AboutPage(model, account)
-            Page.Remote -> model.remote?.let { key(it) { RemotePage(model, it, choose, listen, speak) } }
+            Page.Settings -> SettingsPage(model, account, speak, close = { model.open(Page.Home) })
+            // Around the picture of the PC the colours are always the same.
+            Page.Remote -> model.remote?.let { key(it) { Look(vibration = model.choices.vibration) { RemotePage(model, it, choose, listen, speak) } } }
         }
     }
     val remote = model.remote
@@ -64,7 +72,7 @@ fun Pages(model: Model?, choose: () -> Unit, listen: () -> Unit, speak: () -> Un
 
 /** On a PC people click twice. The second tap must not hit what the first one has just put there. */
 @Composable
-private fun DoubleTaps(shown: Any) {
+fun DoubleTaps(shown: Any?) {
     var new by remember(shown) { mutableStateOf(true) }
     LaunchedEffect(shown) {
         delay(400)
@@ -74,4 +82,11 @@ private fun DoubleTaps(shown: Any) {
 }
 
 @Composable
-fun AboutButton(model: Model) = SymbolButton(R.drawable.ic_about, stringResource(R.string.about)) { model.open(Page.About) }
+fun SettingsButton(model: Model) = SymbolButton(R.drawable.ic_settings, stringResource(R.string.settings)) { model.open(Page.Settings) }
+
+/** Opens the page of Android for sending something, so that the address gets to the PC somehow. */
+fun sendLink(context: Context) {
+    val link = context.getString(R.string.link_text, context.getString(R.string.website))
+    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, link)
+    runCatching { context.startActivity(Intent.createChooser(send, null)) }
+}

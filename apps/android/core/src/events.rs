@@ -60,7 +60,7 @@ mod tests {
         let json = |event| serde_json::to_string(&event).unwrap();
         let account = |state| {
             let account = Status { state, email: None, problem: None };
-            json(Event::Account(Overview { account, name: "Phone".into(), devices: vec![] }))
+            json(Event::Account(Overview { account, name: "Phone".into(), devices: vec![], asking: false }))
         };
         let link = |state| json(Event::Link { state, why: None });
         let ended = json(Event::Link { state: State::Ended, why: Some(Why::Closed) });

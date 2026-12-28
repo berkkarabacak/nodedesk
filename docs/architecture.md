@@ -6,7 +6,7 @@ NodeDesk is one app per device. The PC app can be controlled and can control oth
 
 1. The person allows it once: on the PC in the browser, on the phone on a sheet of Android. [`Account`](../crates/account/src/lib.rs) then has a pass for one hidden folder in the Google Drive of the person.
 2. The folder has one empty file for each device. Its properties are the entry: id, name, kind of device. `Account` writes the entry of this device and reads all others.
-3. Every device reads the list again now and then, and more often while somebody looks at it. The last list is saved in `account.json`.
+3. Every device reads the list again now and then, and more often while somebody looks at it. The last list is saved in `account.json`, and what the PCs answered last in `seen.json` next to it.
 
 Nothing about a connection goes through Google. The list only says which ids belong to the same person.
 
@@ -25,7 +25,7 @@ speaker ◄───────────── AAC packets ─────�
 ```
 
 - **The newest picture always wins.** The PC reads its screen only when the link has room, so nothing waits in a queue. [`Pacer`](../crates/wire/src/pacer.rs) measures what gets through and sets the bitrate.
-- **A still screen costs nothing.** After the last change the picture is sent a few more times, each sharper, and then not at all.
+- **A still screen costs nothing.** After the last change come three tiny pictures that show nothing new, because some decoders keep a picture until the next ones come. Then the picture is sent a few more times, each sharper, and then not at all.
 - **The viewer draws the pointer.** Its position and shape are separate small messages, so it moves smoothly even when pictures are slow.
 - **A lost connection comes back by itself** for one minute. Clicks and keys from that time are dropped, because they were meant for a screen that is gone.
 

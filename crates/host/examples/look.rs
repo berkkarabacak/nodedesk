@@ -14,7 +14,7 @@
 
 mod shared;
 
-use nodedesk_viewer::{Stage, Viewer, Want};
+use nodedesk_viewer::{Memory, Stage, Viewer, Want};
 use nodedesk_wire::files::{Landing, Source, Target};
 use nodedesk_wire::{Picture, SoundFormat, SoundPacket};
 use shared::{enter, Fallible};
@@ -117,7 +117,7 @@ async fn main() -> Fallible<()> {
     let keep = Arc::new(Keep { folder: folder.clone(), ..Keep::default() });
     let begun = *keep.begun.get_or_init(Instant::now);
     let mut changes = account.changes();
-    let viewer = Viewer::open(link.clone(), account, keep.clone());
+    let viewer = Viewer::open(link.clone(), account, Memory::open(&folder), keep.clone());
     keep.viewer.set(viewer.clone()).ok();
     viewer.watched(true);
     *keep.files.lock().unwrap() = Some((File::create(&video)?, File::create(video.with_extension("aac"))?));

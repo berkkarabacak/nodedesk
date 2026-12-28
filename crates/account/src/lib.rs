@@ -29,7 +29,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::runtime::Handle;
 use tokio::sync::{watch, Mutex as Turn, Notify};
 use tokio::task::AbortHandle;
-use tokio::time::{sleep_until, timeout, timeout_at, Instant};
+use tokio::time::{sleep, sleep_until, timeout, timeout_at, Instant};
 
 /// How often the list is read while somebody looks at it.
 const SEEN: Duration = Duration::from_secs(15);
@@ -39,6 +39,8 @@ const UNSEEN: Duration = Duration::from_secs(300);
 const APART: Duration = Duration::from_secs(3);
 /// The longest wait for the entry of a device that nobody knows yet. It gives up after ten seconds.
 const NEWCOMER: Duration = Duration::from_secs(8);
+/// The longest time for leaving the account at Google. Whoever signs in again meanwhile waits for it.
+const LEAVE: Duration = Duration::from_secs(10);
 /// Strangers can make this device read the list so many times in so long.
 const STRANGERS: (usize, Duration) = (20, Duration::from_secs(600));
 
@@ -197,7 +199,7 @@ impl Account {
         });
         if inner.signed_in() {
             inner.wanted.notify_one();
-        } else if inner.saved.settle() {
+        } else if inner.saved.is_read() {
             // Signing out may have been cut off.
             inner.tokens.forget();
         }
@@ -223,6 +225,12 @@ impl Account {
             (None, false) => State::Out,
         };
         Status { state, email: saved.email.clone(), problem: moment.problem }
+    }
+
+    /// False as long as another program holds the saved list since the start. Until then nobody can tell whether
+    /// this device is signed in, and it seems not to be. [`Account::changes`] tells when that is over.
+    pub fn is_read(&self) -> bool {
+        self.inner.saved.is_read()
     }
 
     /// The other devices, last used first.
@@ -304,42 +312,47 @@ impl Account {
         inner.tell();
     }
 
-    /// The person does not want to sign in after all.
+    /// The person does not want to sign in after all. Takes effect at once, the rest is as with
+    /// [`Account::sign_out`].
     pub fn cancel(&self) {
         let mut moment = self.inner.moment();
         let Some(asking) = moment.asking.take() else { return };
         asking.abort();
         moment.turns += 1;
+        let turn = moment.turns;
         drop(moment);
-        self.inner.tokens.forget();
         self.inner.tell();
+        self.leave(Saved::default(), true, turn);
     }
 
     /// Takes effect at once. The entry at Google is deleted in the background, which takes ten seconds at most.
+    /// If Google cannot be reached, it stays until somebody removes it on another device.
     pub fn sign_out(&self) {
-        self.cancel();
-        let inner = self.inner.clone();
+        let inner = &self.inner;
         let mut moment = inner.moment();
+        let asking = moment.asking.take();
+        if let Some(asking) = &asking {
+            asking.abort();
+        }
         moment.turns += 1;
         let turn = moment.turns;
         let before = inner.clear(&mut moment, None);
         drop(moment);
         inner.say("Signed out");
         inner.tell();
+        self.leave(before, asking.is_some(), turn);
+    }
+
+    /// Deletes what is left at Google and lets go of the permission. `cut_off` if this device was just signing in.
+    fn leave(&self, before: Saved, cut_off: bool, turn: u64) {
+        let inner = self.inner.clone();
         self.inner.runtime.spawn(async move {
             let _turn = inner.turn.lock().await;
-            // Whoever signs in again at this very moment needs both.
-            if inner.moment().turns != turn {
+            // Somebody was quicker and needs both. Whoever still waits to sign in again gets both anew.
+            if inner.signed_in() {
                 return;
             }
-            if let Some(own) = &before.own {
-                let web = &inner.web;
-                let delete = inner.ask_as(before.email.as_deref(), |token| async move { web.delete(&token, own).await });
-                if let Ok(Ok(())) = timeout(Duration::from_secs(10), delete).await {
-                    // Google may still show it to somebody who signs in again at once.
-                    inner.moment().gone.push(own.clone());
-                }
-            }
+            timeout(LEAVE, inner.delete_own(before, cut_off)).await.ok();
             if inner.moment().turns == turn {
                 inner.tokens.forget();
             }
@@ -453,6 +466,23 @@ impl Inner {
         Ok(())
     }
 
+    /// Deletes the entry of this device in the account that it has left.
+    async fn delete_own(&self, before: Saved, cut_off: bool) -> Result<(), Problem> {
+        let mut own: Vec<_> = before.own.into_iter().collect();
+        if cut_off {
+            // Nobody has heard whether Google made the entry, and there may be two.
+            let files = self.files().await?;
+            own.extend(files.into_iter().filter(|file| file.device() == Some(self.me.id.as_str())).map(|file| file.id));
+        }
+        for own in own {
+            let file = &own;
+            self.ask_as(before.email.as_deref(), |token| async move { self.web.delete(&token, file).await }).await?;
+            // Google may still show it to somebody who signs in again at once.
+            self.moment().gone.push(own);
+        }
+        Ok(())
+    }
+
     async fn enter(&self, ask: impl Future<Output = Result<(), Problem>>, turn: u64) {
         let _turn = self.turn.lock().await;
         let done = match ask.await {
@@ -494,11 +524,16 @@ impl Inner {
 
     /// Reads the list and keeps the own entry in it right.
     async fn look(&self) -> Result<(), Problem> {
+        let known = self.known()?;
         let files = self.files().await?;
-        let known = self.saved.read().own.clone();
-        let own = self.own(&files, known).await?;
-        self.take_in(&files, &own);
-        Ok(())
+        self.follow(&files, known).await
+    }
+
+    /// The file with the entry of this device. To be read before the first question, and fails if this device is
+    /// signed out: whoever signs out meanwhile would seem to have no entry, and get a new one.
+    fn known(&self) -> Result<Option<String>, Problem> {
+        let saved = self.saved.read();
+        if saved.signed_in { Ok(saved.own.clone()) } else { Err(Problem::Ended) }
     }
 
     /// The entry of this device. `known` is the file that it had before.
@@ -551,6 +586,7 @@ impl Inner {
 
     async fn change(&self, id: &str, called: &Value, name: &str) -> Result<(), Problem> {
         let _turn = self.turn.lock().await;
+        let known = self.known()?;
         let mut files = self.files().await?;
         let properties = json!({ "called": called });
         for file in files.iter_mut().filter(|file| file.device() == Some(id)) {
@@ -558,21 +594,21 @@ impl Inner {
             self.ask(|token| async move { self.web.change(&token, at, properties).await }).await?;
             file.properties.insert("called".into(), name.into());
         }
-        self.follow(&files).await
+        self.follow(&files, known).await
     }
 
     async fn delete(&self, id: &str) -> Result<(), Problem> {
         let _turn = self.turn.lock().await;
+        let known = self.known()?;
         let mut files = self.files().await?;
         for file in files.iter().filter(|file| file.device() == Some(id)) {
             self.drop_file(&file.id).await?;
         }
         files.retain(|file| file.device() != Some(id));
-        self.follow(&files).await
+        self.follow(&files, known).await
     }
 
-    async fn follow(&self, files: &[File]) -> Result<(), Problem> {
-        let known = self.saved.read().own.clone();
+    async fn follow(&self, files: &[File], known: Option<String>) -> Result<(), Problem> {
         let own = self.own(files, known).await?;
         self.take_in(files, &own);
         Ok(())
@@ -613,6 +649,14 @@ impl Inner {
 
 /// Reads the list for as long as there is an [`Account`].
 async fn keep_up(account: Arc<Inner>) {
+    if !account.saved.is_read() {
+        while !account.saved.is_read() {
+            sleep(Duration::from_secs(1)).await;
+            account.saved.settle();
+        }
+        account.wanted.notify_one();
+        account.tell();
+    }
     let mut seen = account.seen.subscribe();
     let mut last: Option<Instant> = None;
     let mut strangers = VecDeque::new();

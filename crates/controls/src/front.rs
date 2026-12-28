@@ -76,7 +76,8 @@ pub fn above_at((x, y): (i32, i32)) -> bool {
     above(unsafe { WindowFromPoint(POINT { x, y }) })
 }
 
-fn above(window: HWND) -> bool {
+/// The window belongs to a program with more rights than this one.
+pub(crate) fn above(window: HWND) -> bool {
     static OWN: OnceLock<u32> = OnceLock::new();
     let mut program = 0;
     // SAFETY: fills in the number. It stays 0 if there is no such window.
@@ -91,8 +92,8 @@ fn above(window: HWND) -> bool {
     level(program).is_none_or(|level| level > own)
 }
 
-fn class_is(window: HWND, name: &str) -> bool {
-    let mut class = [0u16; 16];
+pub(crate) fn class_is(window: HWND, name: &str) -> bool {
+    let mut class = [0u16; 32];
     // SAFETY: writes at most as much as there is room for.
     let length = unsafe { GetClassNameW(window, &mut class) };
     class[..length.max(0) as usize].iter().copied().eq(name.encode_utf16())

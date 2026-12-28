@@ -1,5 +1,6 @@
 //! One connected device from its greeting to the end.
 
+use crate::delay::{counts, Delay};
 use crate::desk::Desk;
 use crate::files;
 use crate::hands::{hands, sound, Noise, Touch};
@@ -10,8 +11,8 @@ use crate::{voice, Log};
 use nodedesk_helper::Helper;
 use nodedesk_link::{Reader, Session, Writer};
 use nodedesk_wire::{
-    frame, parse, Display, End, Input, Pace, ToHost, ToViewer, MAX_CLIPBOARD, FILES, PICTURES, SOUND, VERSION,
-    VOICE,
+    frame, parse, Button, Display, End, Input, Pace, Quality, ToHost, ToViewer, MAX_CLIPBOARD, FILES, PICTURES, SOUND,
+    VERSION, VOICE,
 };
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::sync::{mpsc as threads, Arc};
@@ -33,14 +34,17 @@ pub struct Greeting {
     pub again: bool,
     /// It can do files.
     files: bool,
+    quality: Quality,
+    display: Option<u32>,
+    paused: bool,
 }
 
 pub async fn greeting(inn: &mut Reader) -> Result<Greeting, End> {
     let record = timeout(GREETING, inn.next()).await.ok().and_then(Result::ok);
     match record.and_then(|record| parse(&record)) {
-        Some(ToHost::Hello { version: VERSION, width, height, fps, sound, again, files, .. }) => {
-            Ok(Greeting { size: (width, height), fps, sound, again, files })
-        }
+        Some(ToHost::Hello {
+            version: VERSION, width, height, fps, sound, again, files, quality, display, paused, ..
+        }) => Ok(Greeting { size: (width, height), fps, sound, again, files, quality, display, paused }),
         Some(ToHost::Hello { .. }) => Err(End::OldVersion),
         _ => Err(End::Closed),
     }
@@ -59,9 +63,11 @@ pub async fn serve(
     (mut out, mut inn): (Writer, Reader),
     heard: impl Fn(bool) + Send + 'static,
 ) {
-    let Greeting { size, fps, sound: loud, files: with_files, .. } = hello;
+    let Greeting { size, fps, sound: loud, files: with_files, quality, display: wanted, mut paused, .. } = hello;
     let mut displays = desk.displays();
-    let mut display = main_display(&displays);
+    // The one that the viewer had before can be gone.
+    let wanted = wanted.filter(|id| displays.iter().any(|d| d.id == *id));
+    let mut display = wanted.unwrap_or_else(|| main_display(&displays));
     let microphone = tokio::task::spawn_blocking({ let desk = desk.clone(); move || desk.microphone() });
     let welcome = ToViewer::Welcome {
         version: VERSION,
@@ -85,9 +91,9 @@ pub async fn serve(
     let (file, file_box) = mpsc::unbounded_channel();
     let (voices, voice_box) = mpsc::unbounded_channel();
     let (words, word_box) = threads::channel();
-    switch.send(loud).ok();
+    switch.send(loud && !paused).ok();
 
-    let pulse = Pulse::default();
+    let (pulse, delay) = (Pulse::default(), Delay::default());
     let show = Show {
         desk: desk.clone(),
         log: log.clone(),
@@ -97,20 +103,24 @@ pub async fn serve(
         display,
         size,
         fps,
+        quality,
+        paused,
         way: Box::new({ let session = session.clone(); move || session.way() }),
         pulse: pulse.clone(),
+        delay: delay.clone(),
     };
     let vital = |part| Vital { part, session: session.clone(), log: log.clone() };
     let started = [
         thread("pictures", { let vital = vital("Pictures"); move || { let _vital = vital; show.run() } }),
         thread("hands", {
             let (desk, say, vital, counter) = (desk.clone(), say.clone(), vital("Input"), counter.clone());
+            let delay = delay.clone();
             let copied = move |paths| {
                 if with_files {
                     counter.send(files::Order::Copied(paths)).ok();
                 }
             };
-            move || hands(desk, display, touch_box, say, &vital.log, copied, || vital.session.over())
+            move || hands(desk, display, touch_box, say, &vital.log, &delay, copied, || vital.session.over())
         }),
         thread("sound", { let (desk, log) = (desk.clone(), log.clone()); move || sound(desk, log, switch_box, noise) }),
         thread("voice", {
@@ -135,9 +145,9 @@ pub async fn serve(
         say: say.clone(),
     });
     // The helper works only while somebody watches.
-    let mut watching = Some(helper.sit(place.clone()));
+    let mut watching = (!paused).then(|| helper.sit(place.clone()));
 
-    let (mut wants_sound, mut paused) = (loud, false);
+    let (mut wants_sound, mut fields) = (loud, false);
     let mut look = interval(Duration::from_secs(2));
     let mut second = interval(Duration::from_secs(1));
     let mut heard = session.heard();
@@ -176,7 +186,7 @@ pub async fn serve(
         };
         // One that cannot be read is no reason to end everything.
         let Some(message) = parse::<ToHost>(&record) else { continue };
-        let mut touch = None;
+        let (mut came, mut touch, mut clicked) = (None, None, None);
         match message {
             ToHost::Ack { id, bytes, micros } => {
                 let pace = Pace { bytes, time: Duration::from_micros(micros.into()) };
@@ -187,7 +197,15 @@ pub async fn serve(
             ToHost::Quality { level } => drop(orders.send(Order::Quality(level))),
             ToHost::Input { event, at } => {
                 // While the helper works, the person takes over with a click or a key.
-                let wanted = late.allows(&event, at, Instant::now()) && helper.allows(&event);
+                let soon = late.allows(&event, at, Instant::now());
+                if !soon {
+                    delay.dropped();
+                }
+                let wanted = soon && helper.allows(&event);
+                came = (wanted && counts(&event)).then(|| Touch::Came(Instant::now()));
+                let click = matches!(event, Input::Button { button: Button::Left, down: true });
+                // Without a time the viewer could not tell which click it was.
+                clicked = (wanted && click && fields && at != 0).then_some(Touch::Clicked(at));
                 touch = wanted.then_some(Touch::Input(event));
             }
             ToHost::Helper { order } => helper.order(order),
@@ -215,11 +233,15 @@ pub async fn serve(
                 wants_sound = on;
                 switch.send(wants_sound && !paused).ok();
             }
+            ToHost::Fields { on } => {
+                fields = on;
+                touch = Some(Touch::Fields(on));
+            }
             ToHost::Fetch { offer, file, id } => drop(counter.send(files::Order::Fetch { offer, file, id })),
             ToHost::File { id, news } => drop(counter.send(files::Order::News(id, news))),
             ToHost::Hello { .. } | ToHost::Display { .. } | ToHost::Clipboard { .. } | ToHost::Unknown => {}
         }
-        if let Some(touch) = touch {
+        for touch in [came, touch, clicked].into_iter().flatten() {
             touches.send(touch).ok();
         }
     }

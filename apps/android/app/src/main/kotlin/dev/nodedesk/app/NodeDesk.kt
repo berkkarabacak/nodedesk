@@ -1,5 +1,6 @@
 package dev.nodedesk.app
 
+import android.Manifest.permission.RECORD_AUDIO
 import android.annotation.SuppressLint
 import android.app.Application
 import android.content.BroadcastReceiver
@@ -8,11 +9,13 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager.PERMISSION_GRANTED
 import android.hardware.display.DisplayManager
 import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -21,6 +24,8 @@ import android.os.PersistableBundle
 import android.os.SystemClock
 import android.provider.Settings
 import android.view.Display.DEFAULT_DISPLAY
+import android.view.ViewConfiguration
+import android.widget.Toast
 import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.Executors
@@ -58,13 +63,15 @@ class NodeDesk : Application() {
         val engine = engine(this) ?: return
         val google = Google(this)
         engine.start(this, noBackupFilesDir.path, deviceName(), machine(phone(), packageName), google, storage, BuildConfig.GOOGLE)
-        val model = Model(engine, google, Choices(getSharedPreferences("choices", MODE_PRIVATE)), ::glass, ::copy, savesFiles)
+        val choices = Choices(getSharedPreferences("choices", MODE_PRIVATE), ViewConfiguration.getLongPressTimeout() / 1000f)
+        val model = Model(engine, google, choices, ::glass, ::copy, savesFiles) { checkSelfPermission(RECORD_AUDIO) == PERMISSION_GRANTED }
         engine.listen { json -> event(json)?.let { main.post { model.on(it) } } }
         this.model = model
         val first = connectivity.activeNetwork
         val networks = Networks<Network, List<Any?>>(first, engine::networkChanged)
         this.networks = networks
         model.network(first != null)
+        model.metered(connectivity.isActiveNetworkMetered)
         connectivity.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) = use(network)
             override fun onLost(network: Network) {
@@ -73,6 +80,9 @@ class NodeDesk : Application() {
             }
             override fun onLinkPropertiesChanged(network: Network, now: LinkProperties) =
                 networks.look(listOf(now.interfaceName, now.linkAddresses.map { "$it" }.toSet(), now.dnsServers))
+            // Android asks not to use isActiveNetworkMetered in here, because it may still be about the network before.
+            override fun onCapabilitiesChanged(network: Network, now: NetworkCapabilities) =
+                model.metered(!now.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED))
         }, main)
         // Android says this when headphones are pulled out or lose their connection. Only Android can say it.
         registerReceiver(object : BroadcastReceiver() {
@@ -87,7 +97,12 @@ class NodeDesk : Application() {
 
     /** Sends what the person chose to the PC that is on the screen. */
     fun send(chosen: List<Uri>) {
-        val remote = model?.remote ?: return
+        val remote = model?.remote
+        if (remote == null) {
+            // Android has ended the app meanwhile, or the connection. The list has no place for notices.
+            if (chosen.isNotEmpty()) Toast.makeText(this, R.string.files_no_pc, Toast.LENGTH_LONG).show()
+            return
+        }
         if (chosen.size > MAX_FILES) model?.notice = R.string.files_many
         reading.execute {
             val (files, unread) = storage.read(chosen)
@@ -108,6 +123,7 @@ class NodeDesk : Application() {
         awaySince?.let {
             // Android does not tell an app that it has stopped about every other network.
             connectivity.activeNetwork?.let(::use)
+            model?.metered(connectivity.isActiveNetworkMetered)
             // The timer stands still while the phone sleeps.
             if (SystemClock.elapsedRealtime() - it >= AWAY) model?.leave()
         }

@@ -41,6 +41,11 @@ impl<T: Serialize + DeserializeOwned + Default> Store<T> {
         self.value.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// False if the file could not be read so far, so that the value may be wrong. [`Store::settle`] tries again.
+    pub fn is_read(&self) -> bool {
+        !self.unread.load(Relaxed)
+    }
+
     /// Takes a few milliseconds, because the change is on the disk when this returns.
     pub fn change<R>(&self, change: impl FnOnce(&mut T) -> R) -> R {
         let mut value = self.read();

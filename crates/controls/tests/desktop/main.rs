@@ -15,7 +15,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 use window::{clear, raw_keys, seen, settle, wait, Window, SLOW};
 use windows::core::{w, HSTRING, PWSTR};
-use windows::Win32::Foundation::{CloseHandle, LocalFree, HANDLE, HLOCAL, HWND, POINT, RECT};
+use windows::Win32::Foundation::{CloseHandle, LocalFree, HANDLE, HLOCAL, HWND, LPARAM, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::Security::Authorization::ConvertStringSidToSidW;
 use windows::Win32::Security::*;
@@ -311,8 +311,9 @@ fn keys_arrive_as_from_a_real_keyboard() {
     let mut hand = Hand::new();
     let _window = in_front(&mut hand);
     let keys = [
-        VK_A, VK_RETURN, VK_ESCAPE, VK_LEFT, VK_UP, VK_DELETE, VK_HOME, VK_NEXT, VK_NUMPAD7, VK_DIVIDE, VK_F5, VK_LCONTROL,
-        VK_RCONTROL, VK_LSHIFT, VK_RSHIFT, VK_SHIFT, VK_CONTROL, VK_OEM_PERIOD, VK_BACK, VK_TAB, VK_SPACE,
+        VK_A, VK_RETURN, VK_ESCAPE, VK_LEFT, VK_UP, VK_DELETE, VK_HOME, VK_NEXT, VK_NUMPAD7, VK_DIVIDE, VK_F5, VK_F13,
+        VK_F24, VK_LCONTROL, VK_RCONTROL, VK_LSHIFT, VK_RSHIFT, VK_SHIFT, VK_CONTROL, VK_OEM_PERIOD, VK_BACK, VK_TAB,
+        VK_SPACE,
     ];
     for vk in keys {
         clear();
@@ -358,6 +359,41 @@ fn keys_arrive_as_from_a_real_keyboard() {
     hand.controls.apply(&Input::Unknown);
     settle();
     assert_eq!((seen(KEYS), raw_keys()), (vec![], vec![]));
+}
+
+#[test]
+#[ignore = "presses keys over its own window"]
+fn a_program_that_waits_for_ctrl_alt_f13_hears_it() {
+    let _awake = begin();
+    let mut hand = Hand::new();
+    let _window = in_front(&mut hand);
+    // It has no window, like a program that waits in the background.
+    let (tell, heard) = std::sync::mpsc::channel();
+    let program = std::thread::spawn(move || unsafe {
+        RegisterHotKey(None, 1, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, VK_F13.0.into()).unwrap();
+        tell.send(GetCurrentThreadId() as isize).unwrap();
+        let mut message = MSG::default();
+        while GetMessageW(&mut message, None, 0, 0).as_bool() {
+            if message.message == WM_HOTKEY {
+                tell.send(message.lParam.0).unwrap();
+            }
+        }
+        UnregisterHotKey(None, 1).unwrap();
+    });
+    let thread = heard.recv().expect("nobody else waits for this shortcut") as u32;
+    let keys = [VK_CONTROL, VK_MENU, VK_F13];
+    for _ in 0..2 {
+        keys.iter().for_each(|vk| hand.key(*vk, true));
+        keys.iter().rev().for_each(|vk| hand.key(*vk, false));
+        let what = heard.recv_timeout(Duration::from_secs(5)).expect("the shortcut");
+        println!("heard {what:#x}");
+        assert_eq!(what, isize::from(VK_F13.0 as i16) << 16 | (MOD_CONTROL | MOD_ALT).0 as isize);
+    }
+    settle();
+    assert!(heard.try_recv().is_err(), "each time once");
+    assert!(keys.iter().all(|vk| unsafe { GetAsyncKeyState(vk.0.into()) } >= 0), "nothing stays held");
+    unsafe { PostThreadMessageW(thread, WM_QUIT, WPARAM(0), LPARAM(0)) }.unwrap();
+    program.join().unwrap();
 }
 
 /// 2,000 characters of many scripts, with line breaks and tabs.

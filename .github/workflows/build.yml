@@ -5,7 +5,7 @@ on:
       publish:
         type: boolean
         default: false
-        description: Publish a new GitHub prerelease from main
+        description: Publish a new version on GitHub from main and mark it as Latest
   push:
     branches: [preview/windows-setup]
     paths: ['apps/**', 'crates/**', 'installer/**', '.github/workflows/build.yml']
@@ -85,6 +85,7 @@ jobs:
     if: github.repository == 'berkkarabacak/nodedesk' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.publish
     needs: [windows, android]
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     # The key for updates belongs to this environment, which only main may use.
     environment: updates
     permissions:
@@ -121,6 +122,17 @@ jobs:
           cd release
           sha256sum NodeDesk-Setup-x64.exe NodeDesk-Android.apk > SHA256SUMS.txt
           echo "VERSION=$version" >> "$GITHUB_ENV"
+      # Otherwise, running the job of an older version again would mark that one as Latest and offer it to the PCs.
+      - name: Stop if a newer version is out
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --limit 100 --json tagName --jq '.[].tagName' > "$RUNNER_TEMP/tags.txt"
+          # With "~" in place of "-", sort puts the previews of a version before the version itself.
+          newest=$( (sed -n 's/^v\([0-9]\)/\1/p' "$RUNNER_TEMP/tags.txt"; echo "$VERSION") | sed 's/-/~/' | sort -V | tail -n 1 | sed 's/~/-/')
+          if [[ "$newest" != "$VERSION" ]]; then
+            echo "::error::Version $newest is out already, so $VERSION is not published again."; exit 1
+          fi
       - name: Sign the setup file for the PCs that update themselves
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.NODEDESK_UPDATE_KEY }}
@@ -138,9 +150,9 @@ jobs:
               echo "::error::Version $VERSION is published already with other files. Choose a higher one."; exit 1
             fi
             gh release upload "v$VERSION" --repo "$GITHUB_REPOSITORY" --clobber *
-            gh release edit "v$VERSION" --repo "$GITHUB_REPOSITORY" --draft=false
+            gh release edit "v$VERSION" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease=false --latest
           else
-            gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "NodeDesk $VERSION" --notes-file ../built/windows/RELEASE.md *
+            gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title "NodeDesk $VERSION" --notes-file ../built/windows/RELEASE.md *
           fi
       - name: Tell the installed copies about it
         env:

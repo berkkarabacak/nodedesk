@@ -17,13 +17,21 @@ import android.view.inputmethod.InputMethodManager
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import java.util.Locale
+
+/** Ctrl, Win or the left Alt is down. The right Alt only chooses the third character of a key. */
+val KeyEvent.shortcut get() = isCtrlPressed || isMetaPressed || metaState and KeyEvent.META_ALT_LEFT_ON != 0
+
+/** Chinese or Japanese is written in steps. A keyboard that does not say its language has the one of the phone. */
+fun writesInSteps(tag: String, locale: String, phone: String) =
+    tag.ifEmpty { locale }.ifEmpty { phone }.split('-', '_').first().lowercase() in setOf("zh", "ja", "yue")
 
 /**
  * The text field that the phone's keyboard writes into. It remembers the text,
  * because a keyboard corrects words after they are written, and passes every
  * change on to the PC.
  */
-class Writer(private val view: View, private val keys: ExtraKeys) {
+class Writer(private val view: View, private val keys: ExtraKeys, private val real: RealKeys) {
     private val text = SpannableStringBuilder().also { Selection.setSelection(it, 0) }
     private val typing = Typing()
     private val keyboard = view.context.getSystemService(InputMethodManager::class.java)
@@ -51,8 +59,26 @@ class Writer(private val view: View, private val keys: ExtraKeys) {
         return Connection()
     }
 
+    /** A key has moved the cursor on the PC or changed what stands there. */
+    private var outdated = false
+
+    /** Keys that only change others, such as Shift, do not count here. */
+    fun pressed() {
+        outdated = true
+        settle()
+    }
+
+    /**
+     * Forgets as soon as no key is down any more. Forgetting starts the keyboard again. In the middle of a key it would
+     * never say that this key came up, and after its own Shift it would write a small letter.
+     */
+    fun settle() {
+        if (outdated && !real.busy) forget()
+    }
+
     /** The next text goes to another place on the PC. Letters written while the keyboard starts again are lost. */
     fun forget() {
+        outdated = false
         typing.forget()
         unfinished = ""
         if (text.isEmpty()) return
@@ -81,7 +107,25 @@ class Writer(private val view: View, private val keys: ExtraKeys) {
         )
     }
 
-    private fun writesInSteps() = keyboard.currentInputMethodSubtype?.languageTag?.take(2) in setOf("zh", "ja")
+    @Suppress("DEPRECATION") // Older keyboards say their language only there.
+    private fun writesInSteps() = keyboard.currentInputMethodSubtype.let {
+        writesInSteps(it?.languageTag.orEmpty(), it?.locale.orEmpty(), Locale.getDefault().language)
+    }
+
+    /** Keys of the phone's keyboard that are no text and are down. */
+    private val passed = mutableSetOf<Int>()
+
+    private fun pass(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN) passed += event.keyCode else passed -= event.keyCode
+        return view.dispatchKeyEvent(event)
+    }
+
+    /** The phone's keyboard starts again or closes. It does not always say then that its keys came up. */
+    fun letGo() {
+        real.shift = false
+        for (key in passed) real.lift(key)?.let(keys::write)
+        passed.clear()
+    }
 
     private inner class Connection : BaseInputConnection(view, true) {
         private var changes = 0
@@ -124,14 +168,18 @@ class Writer(private val view: View, private val keys: ExtraKeys) {
 
         override fun sendKeyEvent(event: KeyEvent): Boolean {
             val down = event.action == KeyEvent.ACTION_DOWN
-            when (event.keyCode) {
-                KeyEvent.KEYCODE_DEL -> if (down) delete()
-                KeyEvent.KEYCODE_ENTER -> if (down) commitText("\n", 1)
-                else -> {
-                    val character = event.unicodeChar
-                    if (character <= ' '.code) return view.dispatchKeyEvent(event)
-                    if (down) commitText(String(Character.toChars(character)), 1)
+            val character = event.unicodeChar
+            when {
+                event.keyCode == KeyEvent.KEYCODE_SHIFT_LEFT || event.keyCode == KeyEvent.KEYCODE_SHIFT_RIGHT -> {
+                    real.shift = down
+                    settle()
                 }
+                // Some keyboards have Ctrl. Ctrl and Backspace take a whole word, and this text does not know which.
+                !down || event.shortcut -> return pass(event)
+                event.keyCode == KeyEvent.KEYCODE_DEL -> delete()
+                event.keyCode == KeyEvent.KEYCODE_ENTER -> commitText("\n", 1)
+                character < ' '.code -> return pass(event)
+                else -> commitText(String(Character.toChars(character)), 1)
             }
             return true
         }

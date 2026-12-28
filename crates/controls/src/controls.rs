@@ -24,6 +24,10 @@ pub struct Controls {
     out: Out,
     /// What comes now is from the person and not from the helper.
     person: bool,
+    /// What is sent now gets to the window that it is for.
+    arrives: bool,
+    /// See [`Self::hit`].
+    hit: Option<(i32, i32)>,
     report: Report,
 }
 
@@ -72,7 +76,8 @@ impl Controls {
         let (keys, buttons) = (BTreeSet::new(), BTreeSet::new());
         let (front, out, report) = (Front::default(), Out::default(), Report::default());
         let screen = Screen::new(display);
-        Self { screen, keys, buttons, owes: false, click: None, moves: 0, front, out, person: true, report }
+        let (owes, click, moves, person, arrives, hit) = (false, None, 0, true, true, None);
+        Self { screen, keys, buttons, owes, click, moves, front, out, person, arrives, hit, report }
     }
 
     /// From now on the person also reaches programs that run as administrator, if somebody has turned that on at
@@ -105,8 +110,15 @@ impl Controls {
         self.screen = Screen::new(display);
     }
 
+    /// The pixel where the last input pressed the left button. `None` if it was something else, or if the click did
+    /// not get to the window there.
+    pub fn hit(&self) -> Option<(i32, i32)> {
+        self.hit
+    }
+
     pub fn apply(&mut self, input: &Input) {
         let _pixels = RealPixels::here();
+        self.hit = None;
         if self.owes {
             self.release();
         }
@@ -149,6 +161,7 @@ impl Controls {
 
     /// Makes sure that the input arrives. If a program with more rights is in the way, the person hears about it.
     fn look_ahead(&mut self, input: &Input) {
+        self.arrives = true;
         if let Some(there) = self.out.news() {
             self.report.write(if there {
                 "Programs that run as administrator can be used"
@@ -166,6 +179,7 @@ impl Controls {
             Way::Freed => self.report.write("A program with more rights was in front, so no input arrived. It does again"),
             Way::Shut => {
                 self.report.write("A program with more rights is in front and keeps all input away");
+                self.arrives = false;
                 return self.report.admin(true);
             }
         }
@@ -176,6 +190,7 @@ impl Controls {
             _ => false,
         };
         if lost {
+            self.arrives = false;
             self.report.write("A program with more rights keeps input away from its window");
             self.report.admin(false);
         }
@@ -209,6 +224,9 @@ impl Controls {
             return;
         }
         let taken = self.out.send(&[side.event(down)]);
+        if down && taken && self.arrives && button == Button::Left {
+            self.hit = pointer();
+        }
         self.owes |= !note(&mut self.buttons, button, down, taken);
     }
 
@@ -325,7 +343,7 @@ pub(crate) fn tap_shift() {
     Out::default().send(&[press(VK_SHIFT.0, true), press(VK_SHIFT.0, false)]);
 }
 
-fn pointer() -> Option<(i32, i32)> {
+pub(crate) fn pointer() -> Option<(i32, i32)> {
     let mut at = POINT::default();
     // SAFETY: fills in the point.
     unsafe { GetCursorPos(&mut at) }.ok()?;
@@ -379,10 +397,20 @@ fn press(vk: u16, down: bool) -> INPUT {
 /// Where the key is on the keyboard. Games and terminals look at this.
 fn scan_code(vk: u16) -> (u16, bool) {
     // SAFETY: only looks things up. The program in front may use another keyboard layout than this one.
-    let code = unsafe {
+    let layout = unsafe {
         let front = GetKeyboardLayout(GetWindowThreadProcessId(GetForegroundWindow(), None));
-        let layout = if front.is_invalid() { GetKeyboardLayout(0) } else { front };
-        MapVirtualKeyExW(vk.into(), MAPVK_VK_TO_VSC_EX, Some(layout))
+        if front.is_invalid() { GetKeyboardLayout(0) } else { front }
+    };
+    scan_code_in(layout, vk)
+}
+
+fn scan_code_in(layout: HKL, vk: u16) -> (u16, bool) {
+    // SAFETY: only looks it up.
+    let code = match (unsafe { MapVirtualKeyExW(vk.into(), MAPVK_VK_TO_VSC_EX, Some(layout)) }, vk) {
+        // F13 to F24, which a few layouts do not know.
+        (0, 0x7c..=0x86) => u32::from(vk) - 0x7c + 0x64,
+        (0, 0x87) => 0x76,
+        (code, _) => code,
     };
     match VIRTUAL_KEY(vk) {
         // Windows names the keys of the number block that do the same, or something else entirely.
@@ -570,6 +598,46 @@ mod tests {
         ];
         for (vk, scan, extended) in cases {
             assert_eq!(scan_code(vk.0), (scan, extended), "{vk:?}");
+        }
+    }
+
+    /// F13 to F24 with their codes. Hardly any keyboard has them, so people like them for their own shortcuts.
+    fn rare_keys() -> impl Iterator<Item = (u16, u16)> {
+        (VK_F13.0..=VK_F24.0).zip((0x64..=0x6e).chain([0x76]))
+    }
+
+    #[test]
+    fn shortcuts_of_people_are_pressed_key_by_key() {
+        // As the phone sends Ctrl+Alt+F13, and the same with every other rare key.
+        for (vk, scan) in rare_keys() {
+            let (ctrl, alt, key) = ((VK_CONTROL.0, 0x1d), (VK_MENU.0, 0x38), (vk, scan));
+            let steps = [(ctrl, true), (alt, true), (key, true), (key, false), (alt, false), (ctrl, false)];
+            for ((vk, scan), down) in steps {
+                let event = press(vk, down);
+                assert_eq!(event.r#type, INPUT_KEYBOARD);
+                // SAFETY: the type says that this is a key.
+                let sent = unsafe { event.Anonymous.ki };
+                // It counts by its name, so programs that wait for it hear it whatever layout is active.
+                let up = if down { KEYBD_EVENT_FLAGS(0) } else { KEYEVENTF_KEYUP };
+                assert_eq!((sent.wVk.0, sent.wScan, sent.dwFlags), (vk, scan, up), "{vk:#x} {down}");
+            }
+        }
+    }
+
+    #[test]
+    fn letters_and_rare_keys_are_keys_in_every_layout() {
+        let mut layouts = [HKL::default(); 64];
+        // SAFETY: fills in the layouts that this PC has.
+        let count = unsafe { GetKeyboardLayoutList(Some(&mut layouts)) }.clamp(0, 64) as usize;
+        assert!(count > 0);
+        for layout in &layouts[..count] {
+            for vk in (b'A'..=b'Z').chain(b'0'..=b'9') {
+                let (scan, extended) = scan_code_in(*layout, vk.into());
+                assert!(scan != 0 && !extended, "{} {layout:?}", char::from(vk));
+            }
+            for (vk, scan) in rare_keys() {
+                assert_eq!(scan_code_in(*layout, vk), (scan, false), "{vk:#x} {layout:?}");
+            }
         }
     }
 }

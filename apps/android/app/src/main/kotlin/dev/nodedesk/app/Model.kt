@@ -10,16 +10,13 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
-enum class Page { Home, Remote, About }
+enum class Page { Home, Remote, Settings }
 
 /** How long the time to the PC and back may be, in milliseconds. */
 enum class Speed(val below: Int) { Good(150), Slow(400), VerySlow(Int.MAX_VALUE) }
 
 /** The largest picture this phone can use, and how many a second. */
 class Glass(val edge: Int, val fps: Int)
-
-/** Whether the PC hears the microphone of this phone. */
-enum class Mic { Off, Starting, On }
 
 /** So many lines of the conversation with the helper are kept, as on the PC. */
 private const val LINES = 300
@@ -42,6 +39,22 @@ class Remote(val id: String, val name: String) {
     var microphone by mutableStateOf(false)
     var mic by mutableStateOf(Mic.Off)
 
+    /** The person has turned it on for this connection. It only matters if it does not come on by itself. */
+    var wanted = false
+
+    /** The page has explained the fingers, so the microphone may begin or ask. */
+    var ready = false
+
+    /** How often it has failed, and whether that was just now. */
+    var failures = 0
+    var rests by mutableStateOf(false)
+
+    /** Its sign has all its words, for a moment. */
+    var words by mutableStateOf(false)
+
+    /** It had them already. After a short break the person knows what the small sign means. */
+    var told = false
+
     /** The files of the offer are on their way, so there is nothing to ask. */
     var taken by mutableStateOf(false)
     var jobs by mutableStateOf(emptyMap<Job, Event.Files>())
@@ -62,6 +75,9 @@ class Remote(val id: String, val name: String) {
     /** The helper waits for a yes or a no. */
     val asked get() = helper == HelperState.Ready && asks(said)
 
+    /** Nobody has ended the connection. If it is made anew, it is still the same one for the person. */
+    val lost get() = why in listOf(null, Why.Unreachable, Why.NoInternet)
+
     /** The person sees the PC and can use it. */
     val usable get() = link == LinkState.Connected && screen == ScreenState.Shown && picture != null
 
@@ -69,6 +85,9 @@ class Remote(val id: String, val name: String) {
     var cursor = Event.Cursor(0, 0, false)
     var shape: Shape? = null
     var changed = {}
+
+    /** The person has tapped a field for text on the PC, which is here if the PC knows it. */
+    var field: (Area?) -> Unit = {}
 
     /** The first event of this connection has come. What comes before belongs to the one before. */
     var begun = false
@@ -110,6 +129,8 @@ class Model(
     private val copy: (String) -> Unit,
     /** Files from the PC can get into Downloads. */
     private val saves: Boolean,
+    /** Android lets NodeDesk use the microphone. */
+    private val mayHear: () -> Boolean,
 ) {
     var page by mutableStateOf(Page.Home)
         private set
@@ -142,9 +163,24 @@ class Model(
     @get:StringRes
     var notice by mutableStateOf<Int?>(null)
 
+    /** The person has pulled the list down and waits for the answers. */
+    var refreshing by mutableStateOf(false)
+        private set
+
     fun open(page: Page) {
         this.page = page
+        refreshing = false
         look()
+    }
+
+    fun refresh() {
+        refreshing = true
+        engine.refresh()
+    }
+
+    /** Every PC has answered, or it takes too long to go on showing that. */
+    fun refreshed() {
+        refreshing = false
     }
 
     /** Google reads the list more often while somebody looks at it. */
@@ -209,13 +245,21 @@ class Model(
         // The one that is on the screen may be gone from the list.
         val name = account.devices.find { it.id == id }?.name ?: remote?.takeIf { it.id == id }?.name ?: return
         val glass = glass()
-        val before = remote?.takeIf { it.id == id && it.displays.size > 1 }
+        val same = remote?.takeIf { it.id == id }
+        val before = same?.takeIf { it.displays.size > 1 }
         mute()
-        remote = Remote(id, name)
+        remote = Remote(id, name).also {
+            it.told = same?.lost == true && same.told
+            it.wanted = same?.lost == true && same.wanted
+        }
+        begins++
         notice = null
         open(Page.Remote)
+        settle()
+        engine.metered(metered)
         engine.connect(id, glass.edge, glass.edge, glass.fps, choices.sound)
         if (choices.quality != Quality.Auto) engine.send(Say.quality(choices.quality))
+        if (choices.opens) engine.send(Say.fields(true))
         if (before != null) engine.send(Say.display(before.display))
     }
 
@@ -223,6 +267,7 @@ class Model(
         if (remote == null) return
         mute()
         remote = null
+        asksToHear = false
         notice = null
         engine.disconnect()
         open(Page.Home)
@@ -231,37 +276,189 @@ class Model(
     fun send(input: Input) = engine.send(input.json())
 
     fun quality(level: Quality) {
-        choices.quality(level)
-        engine.send(Say.quality(level))
+        choices.quality = level
+        if (remote != null) engine.send(Say.quality(level))
     }
 
     fun sound(on: Boolean) {
-        choices.sound(on)
-        engine.send(Say.sound(on))
+        choices.sound = on
+        if (remote != null) engine.send(Say.sound(on))
     }
 
-    /** The programs on the PC hear this phone in place of the PC's own microphone, or not any more. */
-    fun microphone(on: Boolean) {
+    /** The keyboard opens by itself for a field for text. Without that the PC does not look for any. */
+    fun opens(on: Boolean) {
+        choices.opens = on
+        if (remote != null) engine.send(Say.fields(on))
+    }
+
+    /** All settings are as at the beginning, also for the PC that is shown. A microphone that was turned off stays off. */
+    fun putBack() {
+        choices.putBack()
+        holding = false
+        remote?.wanted = false
+        // If it goes on now, nobody has asked for that. So its sign says it in words.
+        if (remote?.mic == Mic.Off) remote?.told = false
+        settle()
+        if (remote == null) return
+        engine.send(Say.quality(choices.quality))
+        engine.send(Say.sound(choices.sound))
+        engine.send(Say.fields(choices.opens))
+    }
+
+    /** The sentence that comes before Android's question about the microphone is open. */
+    var asksToHear by mutableStateOf(false)
+        private set
+
+    /** Android asks the person now. If the app ends meanwhile, there was no answer. */
+    private var asking = false
+
+    /** A finger is on the button of the microphone. It only matters if the person wants to hold it while speaking. */
+    private var holding = false
+
+    /** The person speaks to the phone itself. */
+    private var dictation = false
+
+    /** A permission that is gone was not always refused: "Only this time" ends by itself. Then the person is asked again. */
+    private fun allowed(): Allowed {
+        val yes = mayHear()
+        if (yes && choices.refused) choices.refused = false
+        return if (yes) Allowed.Yes else if (choices.refused) Allowed.No else Allowed.Open
+    }
+
+    /** Turns the microphone on or off as [next] says. Everything that it looks at ends here when it changes. */
+    private fun settle() {
+        val allowed = allowed()
         val remote = remote ?: return
-        if (!on) {
-            if (mute()) notice = R.string.notice_microphone_off
-        } else if (remote.microphone && remote.usable && remote.mic == Mic.Off) {
+        val hears = choices.hears
+        val next = next(
+            Ear(
+                hears, if (hears == Hears.ByItself) choices.microphone else remote.wanted, holding, allowed, remote.microphone, remote.link == LinkState.Connected, remote.usable, seen && page == Page.Remote, remote.ready, dictation,
+                remote.mic != Mic.Off, remote.failures, remote.rests,
+            ),
+        )
+        asksToHear = next == Next.Ask && !asking
+        if (next != Next.On) mute()
+        else if (remote.mic == Mic.Off) {
             remote.mic = Mic.Starting
+            // Whoever holds the button knows, and needs the place to look at.
+            if (!holding && !remote.told) {
+                remote.told = true
+                remote.words = true
+            }
             engine.microphone(true)
         }
     }
 
+    /** The page of the PC is there and has nothing left to explain. */
+    fun ready() {
+        remote?.ready = true
+        settle()
+    }
+
+    /** The person has read what the microphone is for. After a yes the page lets Android ask. */
+    fun toldWhatHears(yes: Boolean) {
+        if (yes) asking = true else choices.microphone = false
+        settle()
+    }
+
+    /** Android asks now. Its answer comes as [microphone] or [microphoneRefused]. */
+    fun androidAsks() {
+        asking = true
+        settle()
+    }
+
+    /** When the PC hears this phone from now on. True if that needs a yes to Android first, so it has to ask. */
+    fun hears(hears: Hears): Boolean {
+        choices.hears = hears
+        choices.microphone = true
+        remote?.wanted = false
+        holding = false
+        settle()
+        return hears == Hears.ByItself && !mayHear()
+    }
+
+    /** The button was tapped or a gesture for it was made. True if Android has to say first that it is allowed. */
+    fun switchMicrophone(): Boolean {
+        val remote = remote ?: return false
+        when {
+            remote.mic != Mic.Off -> microphone(false)
+            // There is no button then, but there can be a gesture. It is no word about the other PCs.
+            !remote.microphone -> if (remote.link == LinkState.Connected) notice = R.string.notice_microphone_missing
+            // A gesture cannot hold it, so this only says how it is meant.
+            choices.hears == Hears.Held -> microphone(true)
+            else -> return true
+        }
+        return false
+    }
+
+    /** The finger comes down on the button or is lifted. */
+    fun hold(on: Boolean) {
+        holding = on
+        if (on) tryAgain()
+        settle()
+    }
+
+    /** The programs on the PC hear this phone in place of the PC's own microphone, or not any more. The person wants it. */
+    fun microphone(on: Boolean) {
+        asking = false
+        // The settings may have asked while no PC was there.
+        allowed()
+        val remote = remote ?: return
+        if (!on) {
+            val was = remote.mic != Mic.Off
+            wants(false)
+            holding = false
+            settle()
+            if (was) notice = R.string.notice_microphone_off
+        } else if (choices.hears != Hears.Held) {
+            wants(true)
+            tryAgain()
+            settle()
+        } else if (holding) settle()
+        // While Android asked for the permission, the finger was lifted. Or something else than the button was used.
+        else notice = R.string.notice_microphone_hold
+    }
+
+    /** What the person says last stays: for this connection, and for the next ones too if it comes on by itself. */
+    private fun wants(on: Boolean) {
+        if (choices.hears == Hears.ByItself) choices.microphone = on else remote?.wanted = on
+    }
+
+    /**
+     * What failed before does not count: the person tries it, comes back to it, or the connection is a new one. The PC
+     * may still say that the voice before this one failed, so this one has all its tries.
+     */
+    private fun tryAgain() {
+        remote?.failures = 0
+        remote?.rests = false
+    }
+
+    /** It has worked for a while. If it fails some time later, that is not the second time. */
+    fun lasted() {
+        remote?.failures = 0
+    }
+
+    /** It has rested long enough after it failed. */
+    fun rested() {
+        remote?.rests = false
+        settle()
+    }
+
     /** The person did not let NodeDesk use the microphone. */
     fun microphoneRefused() {
+        asking = false
+        choices.refused = true
+        settle()
         notice = R.string.notice_microphone_refused
     }
 
-    /** False if the microphone was off already. */
-    private fun mute(): Boolean {
-        val remote = remote?.takeIf { it.mic != Mic.Off } ?: return false
+    private fun mute() {
+        val remote = remote?.takeIf { it.mic != Mic.Off } ?: return
         remote.mic = Mic.Off
+        // Nobody has read them to the end, so they come again with it.
+        if (remote.words) remote.told = false
+        remote.words = false
         engine.microphone(false)
-        return true
     }
 
     /** The headphones are gone. Nobody else should hear the PC before the person has turned the sound on again. */
@@ -310,14 +507,17 @@ class Model(
 
     /** The person speaks to the phone. The sound of the PC would get in between, and the PC should not hear it. */
     fun listen() {
-        mute()
+        dictation = true
+        settle()
         engine.send(Say.sound(false))
     }
 
     /** What the phone has understood, or `null`. The person can still change it. */
     fun heard(text: String?) {
+        dictation = false
         val remote = remote ?: return
         engine.send(Say.sound(choices.sound))
+        settle()
         if (text != null) remote.draft = "${remote.draft} $text".trim()
     }
 
@@ -325,7 +525,7 @@ class Model(
     fun away() {
         seen = false
         look()
-        if (mute()) notice = R.string.notice_microphone_off
+        settle()
         if (remote != null) engine.send(Say.pause(true))
     }
 
@@ -333,25 +533,51 @@ class Model(
     fun back() {
         seen = true
         look()
+        // The person may come from the settings of Android.
+        allowed()
         val remote = remote ?: return
         when {
-            remote.link == LinkState.Connected -> engine.send(Say.pause(false))
-            remote.why in listOf(null, Why.Unreachable, Why.NoInternet) -> connect(remote.id)
+            remote.link == LinkState.Connected -> {
+                engine.send(Say.pause(false))
+                tryAgain()
+                // The engine does not take the microphone before that.
+                settle()
+            }
+            remote.lost -> connect(remote.id)
         }
     }
 
     fun surface(surface: Surface?) = engine.surface(surface)
 
+    /** The network costs by the amount. The engine then sends nothing while it is quiet. */
+    private var metered = false
+
+    fun metered(on: Boolean) {
+        if (on == metered) return
+        metered = on
+        if (remote != null) engine.metered(on)
+    }
+
     fun network(there: Boolean) {
+        // Without a network no PC could answer, so those that were silent are not known to be away.
+        if (there && !online) account = account.copy(devices = account.devices.map { if (it.here == Here.No) it.copy(here = null) else it })
         online = there
         if (there && account.state == AccountState.Out && account.problem == Problem.NoInternet) account = account.copy(problem = null)
     }
 
+    /**
+     * So many connections were asked for and have not begun yet. If the person was quicker than the engine, the end of
+     * one that was left comes after the next one was asked for. It must not close the page of that one.
+     */
+    private var begins = 0
+
     fun on(event: Event) {
+        if (event is Event.Link && event.state == LinkState.Connecting && begins > 0) begins--
         when (event) {
             is Event.Account -> {
                 val ended = event.state == AccountState.Out && account.state != AccountState.Out
                 account = event
+                if (!event.asking) refreshing = false
                 if (ended) {
                     wish = null
                     leave()
@@ -370,6 +596,7 @@ class Model(
 
     private fun on(remote: Remote, event: Event) {
         if (event is Event.Link && event.state == LinkState.Connecting) remote.begun = true
+        if (event is Event.Link && event.why == Why.Closed && begins > 0) remote.begun = false
         if (!remote.begun) return
         when (event) {
             is Event.Link -> {
@@ -380,8 +607,12 @@ class Model(
                 // What the PC offered is over with the connection.
                 if (event.state != LinkState.Connected) {
                     remote.offer = null
-                    mute()
-                } else remote.said = emptyList() // The helper tells again what was said.
+                    remote.microphone = false
+                } else {
+                    remote.said = emptyList() // The helper tells again what was said.
+                    tryAgain()
+                }
+                settle()
                 if (event.why == Why.Closed) leave()
             }
             is Event.Stats -> remote.measured(event.ms)
@@ -391,24 +622,31 @@ class Model(
                 event.files?.let { remote.files = it }
                 event.microphone?.let { remote.microphone = it }
                 remote.changed()
+                settle()
             }
             is Event.Picture -> {
                 remote.picture = event
                 remote.changed()
+                settle()
             }
-            is Event.Screen -> remote.screen = event.state
+            is Event.Screen -> {
+                remote.screen = event.state
+                settle()
+            }
             is Event.Microphone ->
-                if (!event.on) {
-                    if (mute()) notice = R.string.notice_microphone_failed
-                } else if (remote.mic == Mic.Starting) {
-                    remote.mic = Mic.On
-                    notice = R.string.notice_microphone_on
+                if (event.on) {
+                    if (remote.mic == Mic.Starting) remote.mic = Mic.On
+                } else if (remote.mic != Mic.Off) {
+                    remote.failures++
+                    if (remote.failures < TRIES) remote.rests = true else notice = R.string.notice_microphone_failed
+                    settle()
                 }
             is Event.Admin -> notice = if (event.all) R.string.notice_admin_all else R.string.notice_admin
             is Event.Cursor -> {
                 remote.cursor = event
                 remote.changed()
             }
+            is Event.Field -> remote.field(event.area)
             is Event.CursorShape -> {
                 remote.shape = event.shape
                 remote.changed()

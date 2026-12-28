@@ -104,12 +104,13 @@ impl Desk for PretendDesk {
 
     fn screen(&self, id: u32, limit: (u32, u32), fps: u32, bitrate: u32) -> Result<Box<dyn Screen>, ScreenError> {
         let shown = self.displays().into_iter().find(|d| d.id == id).ok_or(ScreenError::Off)?;
-        let size = fit((shown.width, shown.height), limit);
+        let whole = (shown.width, shown.height);
+        let size = fit(whole, limit);
         let folder = self.0.lock().unwrap().folder.clone();
         let pictures = video(&folder, id, size).map_err(|e| ScreenError::Failed(e.to_string()))?;
         println!("screen {id} at {size:?}, {fps} per second, {bitrate} bits per second");
         Ok(Box::new(PretendScreen {
-            pc: self.0.clone(), size, pictures, at: 0, last: Instant::now(), key: true, again: true,
+            pc: self.0.clone(), whole, size, pictures, at: 0, last: Instant::now(), key: true, again: true,
         }))
     }
 
@@ -171,6 +172,7 @@ impl Desk for PretendDesk {
 
 struct PretendScreen {
     pc: Shared,
+    whole: (u32, u32),
     size: (u32, u32),
     pictures: Vec<Vec<u8>>,
     at: usize,
@@ -182,6 +184,10 @@ struct PretendScreen {
 impl Screen for PretendScreen {
     fn size(&self) -> (u32, u32) {
         self.size
+    }
+
+    fn size_within(&self, limit: (u32, u32)) -> (u32, u32) {
+        fit(self.whole, limit)
     }
 
     fn next(&mut self, wait: Duration) -> Result<Option<Encoded>, ScreenError> {
@@ -209,7 +215,7 @@ impl Screen for PretendScreen {
             }
         }
         let data = self.pictures.get(self.at).cloned().unwrap_or_default();
-        Ok(Some(Encoded { key: h264::is_key(&data), at: nodedesk_screen::now(), data }))
+        Ok(Some(Encoded { key: h264::is_key(&data), new: true, at: nodedesk_screen::now(), data }))
     }
 
     fn refresh(&mut self, key: bool) {
@@ -217,8 +223,19 @@ impl Screen for PretendScreen {
         self.key |= key;
     }
 
+    /// The film has no picture that changes nothing.
+    fn push(&mut self) {}
+
     fn set_bitrate(&mut self, bits_per_second: u32) {
         println!("bitrate {bits_per_second}");
+    }
+
+    fn set_fps(&mut self, fps: u32) {
+        println!("{fps} per second");
+    }
+
+    fn steps(&self) -> String {
+        "nothing measured".into()
     }
 
     fn describe(&self) -> String {

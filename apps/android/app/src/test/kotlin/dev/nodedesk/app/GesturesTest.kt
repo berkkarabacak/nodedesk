@@ -3,6 +3,7 @@ package dev.nodedesk.app
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.random.Random
 
 private val DOWN = Input.Press(Button.Left, true)
 private val UP = Input.Press(Button.Left, false)
@@ -22,7 +23,7 @@ class GesturesTest {
         Box(0f, 0f, 1000f, 2000f).let { room(it, it) }
         picture(2000, 1000)
     }
-    private val gestures = Gestures(view, Outbox { sent += it; sentAt += now }, 1f, 400, { buzzed++ }, {})
+    private val gestures = Gestures(view, Outbox { sent += it; sentAt += now }, 1f, { buzzed++ }, {})
     private val fingers = linkedMapOf<Int, Point>()
 
     private fun at(x: Int, y: Int) = Point(x.toFloat(), y.toFloat())
@@ -63,9 +64,9 @@ class GesturesTest {
     @Test
     fun aTapClicksWhereItTouches() {
         tap(250, 875)
-        assertEquals(listOf(Input.Move(16384, 16384), DOWN), took())
-        pass(300)
-        assertEquals("the button comes up when no drag follows", listOf(UP), took())
+        assertEquals("nothing waits for a second tap", listOf(Input.Move(16384, 16384), DOWN, UP), took())
+        pass(500)
+        assertEquals(emptyList<Input>(), took())
     }
 
     @Test
@@ -73,7 +74,7 @@ class GesturesTest {
         tap(250, 875)
         pass(120)
         tap(258, 869)
-        assertEquals(listOf(place(250, 875), DOWN, UP, DOWN, UP), took())
+        assertEquals(List(2) { listOf(place(250, 875), DOWN, UP) }.flatten(), took())
         pass(500)
         assertEquals(emptyList<Input>(), took())
     }
@@ -85,6 +86,19 @@ class GesturesTest {
             pass(300)
         }
         assertEquals(List(3) { listOf(place(250, 875), DOWN, UP) }.flatten(), took())
+    }
+
+    /** Two small buttons can be closer to each other than a finger is wide. */
+    @Test
+    fun afterAPauseANearbyTapIsAPlaceOfItsOwn() {
+        for ((pause, second) in listOf(300 to place(250, 875), 301 to place(265, 875), 380 to place(265, 875))) {
+            tap(250, 875)
+            pass(pause)
+            took()
+            tap(265, 875)
+            assertEquals("$pause", listOf(second, DOWN, UP), took())
+            pass(1000)
+        }
     }
 
     @Test
@@ -302,48 +316,36 @@ class GesturesTest {
         up()
         took()
         pass(3000)
-        // 8 pixels in a millisecond fade away within 300 milliseconds: 4900 pixels of the PC, 49 notches.
-        assertEquals(-5890.0, took().wheel.sumOf { it.dy }.toDouble(), 60.0)
+        // 8 pixels in a millisecond fade away within 300 milliseconds: 4800 pixels of the PC, 48 notches.
+        assertEquals(-5760.0, took().wheel.sumOf { it.dy }.toDouble(), 60.0)
     }
 
     @Test
-    fun aTapAndADragAtOnceHoldTheButton() {
+    fun aTapAndADragAtOnceOnlyScrolls() {
         tap(300, 900)
         pass(120)
+        took()
         down(306, 905)
-        slide(500, 1000, 200)
-        assertEquals(listOf(place(300, 900), DOWN), sent.take(2))
-        assertTrue(took().drop(2).all { it is Input.Move })
-        pass(300)
+        slide(306, 1050, 200)
+        pass(100)
         up()
-        assertEquals("only one press for the whole drag", listOf(UP), took())
+        val all = took()
+        assertEquals(place(306, 905), all.first())
+        assertTrue("holding is for dragging there", all.drop(1).run { isNotEmpty() && all { it is Input.Wheel } })
     }
 
     @Test
     fun aDragToTheEdgeBringsTheRestIntoView() {
         view.zoom(4f, 500f, 1000f)
         val left = view.left
-        tap(500, 1000)
-        pass(100)
         down(500, 1000)
+        pass(500)
         slide(990, 1000, 160)
         took()
         pass(400)
         assertTrue(view.left < left - 50)
         val moves = took().filterIsInstance<Input.Move>()
         assertTrue(moves.zipWithNext().all { (a, b) -> a.x < b.x })
-    }
-
-    @Test
-    fun aTapThenAFingerThatStaysHoldsTheButton() {
-        tap(300, 900)
-        pass(100)
-        down(300, 900)
-        pass(600)
-        assertEquals(1, buzzed)
-        assertEquals(listOf(place(300, 900), DOWN), took())
-        up()
-        assertEquals(listOf(UP), took())
     }
 
     @Test
@@ -391,11 +393,10 @@ class GesturesTest {
 
     @Test
     fun aGestureThatIsCutOffReleasesEverything() {
-        tap(300, 900)
-        pass(100)
         down(300, 900)
+        pass(500)
         slide(500, 900, 100)
-        took()
+        assertTrue(DOWN in took())
         gestures.cancel()
         assertEquals(listOf(Input.Release), took())
         slide(600, 900, 100)
@@ -403,14 +404,13 @@ class GesturesTest {
         pass(500)
         assertEquals("the rest of the gesture does nothing", emptyList<Input>(), took())
         tap(300, 900)
-        assertEquals(listOf(place(300, 900), DOWN), took())
+        assertEquals(listOf(place(300, 900), DOWN, UP), took())
     }
 
     @Test
     fun movesNeverComeFasterThan125ASecond() {
-        tap(300, 900)
-        pass(100)
         down(300, 900)
+        pass(500)
         repeat(1000) {
             now++
             fingers[0] = at(320 + it / 2, 1000)
@@ -428,6 +428,9 @@ class GesturesTest {
         tap(500, 1000)
         gestures.pointer(300, 400)
         assertEquals(Input.Move(gestures.clickX, gestures.clickY), place(500, 1000))
+        gestures.clickedAt(5000, 6000)
+        gestures.pointer(300, 400)
+        assertEquals("a real mouse clicks too", 5000 to 6000, gestures.clickX to gestures.clickY)
     }
 
     @Test
@@ -453,7 +456,7 @@ class GesturesTest {
         pass(500)
         assertEquals(emptyList<Input>(), took())
         tap(250, 875)
-        assertEquals("the thumb counts again", DOWN, took().last())
+        assertEquals("the thumb counts again", listOf(place(250, 875), DOWN, UP), took())
     }
 
     @Test
@@ -619,7 +622,19 @@ class GesturesTest {
         up(0)
         up(1)
         pass(500)
-        assertEquals(emptyList<Input>(), took())
+        assertTrue("nothing is clicked or scrolled", took().all { it is Input.Move })
+    }
+
+    @Test
+    fun aTapThenAFingerThatStaysOnTheTouchpadHoldsTheButton() = pad {
+        tap(300, 900)
+        pass(100)
+        down(300, 900)
+        pass(600)
+        assertEquals(1, buzzed)
+        assertEquals(listOf(DOWN), took())
+        up()
+        assertEquals(listOf(UP), took())
     }
 
     @Test
@@ -673,5 +688,588 @@ class GesturesTest {
         up()
         pass(500)
         assertTrue("but it can still move the pointer", took().run { isNotEmpty() && all { it is Input.Nudge } })
+    }
+
+    // Zooming goes to where the fingers are
+
+    private fun spread(a: Point, b: Point, toA: Point, toB: Point) {
+        fingers[0] = a
+        touch()
+        fingers[1] = b
+        touch()
+        for (n in 1..25) {
+            pass(8)
+            fingers[0] = a + (toA - a) * (n / 25f)
+            fingers[1] = b + (toB - b) * (n / 25f)
+            touch()
+        }
+    }
+
+    /** The place of the PC below the middle of the fingers. */
+    private fun below(at: Point) = view.pcX(at.x) to view.pcY(at.y)
+    private fun assertThere(place: Pair<Int, Int>, at: Point) {
+        assertEquals(at.x, view.xOf(place.first), 0.5f)
+        assertEquals(at.y, view.yOf(place.second), 0.5f)
+    }
+
+    private fun pointerSeen() = Point(view.xOf(gestures.pointerX), view.yOf(gestures.pointerY)).let { view.outside(it, 0f).length < 1f }
+
+    @Test
+    fun zoomGoesToTheFingersAndNotToThePointer() {
+        for (touchpad in listOf(false, true)) {
+            view.whole()
+            gestures.touchpad = touchpad
+            gestures.pointer(1000, 32768)
+            val place = below(at(800, 980))
+            // They also move while they spread.
+            spread(at(760, 980), at(840, 980), at(640, 940), at(920, 1060))
+            assertTrue("${view.zoom}", view.zoom > 2.5f)
+            assertThere(place, at(780, 1000))
+            val (left, top) = view.left to view.top
+            up(0)
+            up(1)
+            assertEquals("the picture stays there", left to top, view.left to view.top)
+            assertTrue("the right side is seen", view.pcX(0f) > 30000)
+            val sent = took()
+            if (touchpad) {
+                assertEquals("one movement and nothing else", listOf(Input.Move(gestures.pointerX, gestures.pointerY)), sent)
+                assertTrue("comfortably", view.outside(Point(view.xOf(gestures.pointerX), view.yOf(gestures.pointerY)), 50f).length < 1f)
+            } else assertEquals(emptyList<Input>(), sent)
+            // The PC tells late where the pointer was, and then where it is.
+            val now = gestures.pointerX to gestures.pointerY
+            gestures.pointer(1000, 32768)
+            gestures.pointer(1010, 32768)
+            gestures.pointer(now.first, now.second)
+            assertEquals("no message brings it back", left to top, view.left to view.top)
+            pass(500)
+            assertEquals(emptyList<Input>(), took())
+        }
+    }
+
+    @Test
+    fun aPointerThatCanStillBeSeenStaysWhereItIs() = pad {
+        gestures.pointer(below(at(500, 1000)).first, 32768)
+        spread(at(450, 1000), at(550, 1000), at(400, 1000), at(600, 1000))
+        up(0)
+        up(1)
+        pass(300)
+        assertTrue(view.zoom > 1.5f)
+        assertEquals(emptyList<Input>(), took())
+        spread(at(300, 1000), at(700, 1000), at(480, 1000), at(520, 1000))
+        up(0)
+        up(1)
+        assertEquals("the whole picture has no hidden pointer", emptyList<Input>(), took())
+        assertEquals(1f, view.zoom, 0f)
+    }
+
+    @Test
+    fun zoomingAtTheEdgeLeavesNoGap() {
+        for (touchpad in listOf(false, true)) {
+            view.whole()
+            gestures.touchpad = touchpad
+            val place = below(at(940, 1000))
+            spread(at(900, 1000), at(980, 1000), at(600, 1000), at(990, 1000))
+            assertThere(place, at(795, 1000))
+            assertTrue(view.xOf(EDGE) >= 999.5f)
+            spread(at(20, 1000), at(120, 1000), at(20, 1000), at(500, 1000))
+            assertTrue(view.xOf(0) <= 0.5f)
+            up(0)
+            up(1)
+            assertTrue(took().none { it is Input.Press || it is Input.Wheel })
+        }
+    }
+
+    @Test
+    fun afterAZoomThePointerGoesOnWhereItIsSeen() = pad {
+        gestures.pointer(1000, 32768)
+        spread(at(760, 1000), at(840, 1000), at(600, 1000), at(1000, 1000))
+        up(0)
+        up(1)
+        val from = gestures.pointerX
+        took()
+        down(500, 1500)
+        slide(520, 1500, 200)
+        up()
+        assertTrue(took().all { it is Input.Nudge })
+        val left = view.left
+        gestures.pointer(EDGE, gestures.pointerY)
+        assertTrue("now the picture follows the pointer again", from < EDGE && view.left < left && pointerSeen())
+    }
+
+    // Two and three fingers
+
+    @Test
+    fun twoFingersScrollTheWholePictureAndMoveAZoomedOne() {
+        spread(at(400, 1100), at(600, 1100), at(400, 950), at(600, 950))
+        assertEquals(1f, view.zoom, 0f)
+        val all = took()
+        assertEquals("what is between them scrolls", place(500, 1100), all.first())
+        assertTrue(all.drop(1).run { isNotEmpty() && all { it is Input.Wheel && it.dy < 0 } })
+        pass(100)
+        up(0)
+        up(1)
+        pass(500)
+        took()
+        view.zoom(3f, 500f, 1000f)
+        val before = view.left
+        spread(at(400, 1000), at(600, 1000), at(500, 1000), at(700, 1000))
+        assertEquals("the picture follows them", before + 100, view.left, 1f)
+        up(0)
+        up(1)
+        pass(500)
+        assertEquals(emptyList<Input>(), took())
+    }
+
+    @Test
+    fun threeFingersTapForOneMiddleClick() {
+        val middle = listOf(Input.Press(Button.Middle, true), Input.Press(Button.Middle, false))
+        for (touchpad in listOf(false, true)) for (order in listOf(listOf(0, 1, 2), listOf(2, 0, 1), listOf(1, 2, 0), emptyList())) {
+            gestures.touchpad = touchpad
+            down(300, 900, 0)
+            pass(40)
+            down(400, 900, 1)
+            pass(40)
+            down(500, 900, 2)
+            pass(60)
+            for (finger in order) {
+                up(finger)
+                pass(20)
+            }
+            fingers.clear() // All in the same moment.
+            touch()
+            pass(500)
+            val all = took()
+            assertEquals("$touchpad $order", middle, all.filter { it is Input.Press })
+            if (!touchpad) assertEquals(place(400, 900), all.first())
+        }
+        assertEquals(0, buzzed)
+    }
+
+    @Test
+    fun aThirdFingerThatComesLateIsAnAccident() {
+        for (wait in listOf(140 to 1, 160 to 0)) {
+            down(300, 900, 0)
+            down(400, 900, 1)
+            pass(wait.first)
+            down(500, 900, 2)
+            pass(50)
+            for (finger in 2 downTo 0) up(finger)
+            pass(500)
+            assertEquals("${wait.first}", wait.second * 2, took().count { it is Input.Press })
+        }
+        for (last in 3..5) {
+            for (finger in 0..last) down(300 + finger * 100, 900, finger)
+            pass(50)
+            for (finger in 0..last) up(finger)
+            pass(500)
+            assertEquals("a whole hand means nothing", emptyList<Input>(), took())
+        }
+    }
+
+    private fun swipe(x: Int, y: Int): List<Deed> {
+        val all = mutableListOf<Deed>()
+        gestures.act = { all += it }
+        for (n in 0..2) down(400 + n * 100, 1000, n)
+        for (step in 1..10) {
+            pass(10)
+            for (n in 0..2) fingers[n] = at(400 + n * 100 + x * step / 10, 1000 + y * step / 10)
+            touch()
+        }
+        for (n in 0..2) up(n)
+        pass(500)
+        assertEquals("nothing is clicked or scrolled", emptyList<Input>(), took())
+        return all
+    }
+
+    @Test
+    fun threeFingersSwipeOnce() {
+        for (touchpad in listOf(false, true)) {
+            gestures.touchpad = touchpad
+            assertEquals("it comes from the right", listOf(Action.NextDesktop), swipe(-90, 10))
+            assertEquals(listOf(Action.PreviousDesktop), swipe(90, 10))
+            assertEquals(listOf(Action.AllWindows), swipe(10, -200))
+            assertEquals("some phones take a picture then", emptyList<Action>(), swipe(10, 200))
+            assertEquals("too short", emptyList<Action>(), swipe(40, 0))
+        }
+    }
+
+    @Test
+    fun gesturesDoWhatThePersonHasChosen() {
+        gestures.actions = FIRST + mapOf(
+            Gesture.Hold to Action.Keyboard, Gesture.TwoTap to Action.DoubleClick, Gesture.ThreeTap to Action.Nothing,
+            Gesture.Down to Action.Desktop, Gesture.Left to Action.Copy,
+        )
+        assertEquals(listOf(Action.Desktop), swipe(0, 100))
+        assertEquals(listOf(Action.Copy), swipe(-100, 0))
+        val all = mutableListOf<Deed>()
+        gestures.act = { all += it }
+        down(250, 875)
+        pass(600)
+        up()
+        assertEquals(listOf(Action.Keyboard), all)
+        assertEquals(1, buzzed)
+        assertEquals(emptyList<Input>(), took())
+        down(250, 875)
+        pass(600)
+        slide(400, 1000, 100)
+        up()
+        assertEquals("it still drags", listOf(place(250, 875), DOWN), took().take(2))
+        assertEquals(1, all.size)
+        down(200, 900, 0)
+        down(300, 900, 1)
+        pass(60)
+        up(0)
+        up(1)
+        assertEquals(listOf(place(250, 900), DOWN, UP, DOWN, UP), took())
+        for (n in 0..2) down(300 + n * 100, 900, n)
+        pass(60)
+        for (n in 0..2) up(n)
+        assertEquals(emptyList<Input>(), took())
+        gestures.actions = FIRST + (Gesture.Hold to Action.Nothing)
+        gestures.touchpad = true
+        buzzed = 0
+        down(250, 875)
+        pass(600)
+        up()
+        assertEquals("nothing happens, so nothing is felt", 0, buzzed)
+        assertEquals(emptyList<Input>(), took())
+    }
+
+    /** Two fingers that move so far together and may go on for some way. Returns what they did besides sending something. */
+    private fun sweep(vararg way: Pair<Int, Int>): List<Deed> {
+        val all = mutableListOf<Deed>()
+        gestures.act = { all += it }
+        for (n in 0..1) down(450 + n * 100, 1000, n)
+        for ((x, y) in way) {
+            val from = fingers.toMap()
+            for (step in 1..10) {
+                pass(10)
+                for ((n, place) in from) fingers[n] = place + at(x, y) * (step / 10f)
+                touch()
+            }
+        }
+        for (n in 0..1) up(n)
+        pass(1500)
+        return all
+    }
+
+    @Test
+    fun twoFingersScrollSidewaysUntilThePersonWantsSomethingElse() {
+        for (touchpad in listOf(false, true)) {
+            gestures.touchpad = touchpad
+            gestures.actions = FIRST
+            assertEquals(emptyList<Deed>(), sweep(-100 to 10))
+            // What was too little to be sent before may still come.
+            assertTrue("$touchpad", took().wheel.run { isNotEmpty() && all { it.dx > 0 && it.dy < 6 } })
+            gestures.actions = FIRST + mapOf(Gesture.TwoLeft to Action.NextDesktop, Gesture.TwoRight to Mine(1, "Notes", setOf(Vk.CTRL), 'K'.code))
+            assertEquals(listOf(Action.NextDesktop), sweep(-100 to 10))
+            assertEquals("once, however far they go", listOf(gestures.actions[Gesture.TwoRight]), sweep(100 to -20, 200 to 0))
+            assertEquals("and once if they come back or go on up", listOf(Action.NextDesktop), sweep(-100 to 0, 200 to 0, 0 to 200))
+            assertEquals("nothing scrolls or clicks", emptyList<Input>(), took())
+            assertEquals("too short, and no tap either", emptyList<Deed>(), sweep(-40 to 0))
+            assertEquals(emptyList<Input>(), took())
+            assertEquals(emptyList<Deed>(), sweep(20 to -150))
+            assertTrue("up and down go on scrolling", took().wheel.run { isNotEmpty() && all { it.dy < 0 && it.dx < 6 } })
+            assertEquals("that is not clearly sideways", emptyList<Deed>(), sweep(-100 to 90))
+            assertTrue(took().wheel.run { isNotEmpty() && all { it.dy > 0 && it.dx < 6 } })
+        }
+    }
+
+    @Test
+    fun oneSideCanScrollWhileTheOtherDoesSomething() {
+        gestures.actions = FIRST + (Gesture.TwoLeft to Action.Copy)
+        assertEquals(emptyList<Deed>(), sweep(100 to 0))
+        assertTrue(took().wheel.run { isNotEmpty() && all { it.dx < 0 } })
+        assertEquals(listOf(Action.Copy), sweep(-100 to 0))
+        gestures.actions = FIRST + (Gesture.TwoLeft to Action.Nothing)
+        took()
+        assertEquals(emptyList<Deed>(), sweep(-100 to 0))
+        assertEquals("nothing is nothing", emptyList<Input>(), took())
+        gestures.actions = FIRST + (Gesture.TwoLeft to Action.RightClick)
+        sweep(-100 to 0)
+        assertEquals("where the fingers began", listOf(place(500, 1000)) + RIGHT_CLICK, took())
+    }
+
+    @Test
+    fun twoFingersThatSwipeStillMoveAZoomedPictureAndZoom() {
+        gestures.actions = FIRST + mapOf(Gesture.TwoLeft to Action.Copy, Gesture.TwoRight to Action.Copy)
+        val all = mutableListOf<Deed>()
+        gestures.act = { all += it }
+        spread(at(450, 1000), at(550, 1000), at(300, 1000), at(700, 1000))
+        up(0)
+        up(1)
+        assertTrue(view.zoom > 2)
+        val before = view.left
+        assertEquals("there is something to move", emptyList<Deed>(), sweep(-100 to 0))
+        assertEquals(before - 100, view.left, 1f)
+        assertEquals(emptyList<Deed>(), all)
+        assertEquals(emptyList<Input>(), took())
+        // The touchpad has never moved the picture with two fingers.
+        gestures.touchpad = true
+        assertEquals(listOf(Action.Copy), sweep(-100 to 0))
+        assertEquals(before - 100, view.left, 1f)
+    }
+
+    @Test
+    fun aFingerThatComesBackDoesNotSwipeASecondTime() {
+        gestures.actions = FIRST + mapOf(Gesture.TwoLeft to Action.Copy, Gesture.TwoRight to Action.Copy)
+        for (touchpad in listOf(false, true)) {
+            gestures.touchpad = touchpad
+            val all = mutableListOf<Deed>()
+            gestures.act = { all += it }
+            // It scrolled, one finger was lifted and came back.
+            for (n in 0..1) down(450 + n * 100, 1000, n)
+            slide(450, 900, 80, 0)
+            up(1)
+            pass(100)
+            down(550, 900, 1)
+            for (step in 1..10) {
+                pass(10)
+                for (n in 0..1) fingers[n] = at(450 + n * 100 - step * 15, 900)
+                touch()
+            }
+            for (n in 0..1) up(n)
+            pass(1500)
+            assertEquals("$touchpad", emptyList<Deed>(), all)
+        }
+    }
+
+    /** Three fingers that already move while they come down are three fingers, and not two that swipe. */
+    @Test
+    fun twoFingersThatSwipeWaitForAThirdOne() {
+        gestures.actions = FIRST + mapOf(Gesture.TwoLeft to Action.Copy, Gesture.TwoRight to Action.Copy)
+        for (touchpad in listOf(false, true)) for ((late, means) in listOf(100 to Action.NextDesktop, 170 to Action.Copy)) {
+            gestures.touchpad = touchpad
+            val all = mutableListOf<Deed>()
+            gestures.act = { all += it }
+            fun move(by: Int) {
+                for (n in fingers.keys.toList()) fingers[n] = fingers.getValue(n) - at(by, 0)
+                touch()
+            }
+            for (n in 0..1) down(600 + n * 100, 1000, n)
+            repeat(late / 10) { pass(10); move(7) }
+            down(500, 1000, 2)
+            repeat(15) { pass(10); move(7) }
+            for (n in 0..2) up(n)
+            pass(1500)
+            assertEquals("$touchpad $late", listOf(means), all)
+            assertEquals(emptyList<Input>(), took())
+        }
+    }
+
+    @Test
+    fun aVeryQuickSwipeWithTwoFingersCountsToo() {
+        gestures.actions = FIRST + (Gesture.TwoLeft to Action.Copy)
+        for (moment in listOf(true, false)) for (touchpad in listOf(false, true)) {
+            gestures.touchpad = touchpad
+            val all = mutableListOf<Deed>()
+            gestures.act = { all += it }
+            for (n in 0..1) down(500 + n * 100, 1000, n)
+            repeat(4) { pass(10); for (n in 0..1) fingers[n] = fingers.getValue(n) - at(20, 0); touch() }
+            if (!moment) up(0)
+            fingers.clear()
+            touch()
+            assertEquals("$moment $touchpad", listOf(Action.Copy), all)
+            // Fingers that stop there and stay do not have to move again.
+            all.clear()
+            for (n in 0..1) down(500 + n * 100, 1000, n)
+            repeat(4) { pass(10); for (n in 0..1) fingers[n] = fingers.getValue(n) - at(20, 0); touch() }
+            pass(200)
+            assertEquals(listOf(Action.Copy), all)
+            fingers.clear()
+            touch()
+            pass(1500)
+            assertEquals(1, all.size)
+        }
+        assertEquals(emptyList<Input>(), took())
+    }
+
+    @Test
+    fun aFingerThatTouchesAgainWhileTheOthersLeaveDoesNothing() {
+        gestures.actions = FIRST + (Gesture.TwoLeft to Action.Copy)
+        for (touchpad in listOf(false, true)) for (count in 2..3) for (moves in listOf(0, 10)) {
+            gestures.touchpad = touchpad
+            val all = mutableListOf<Deed>()
+            gestures.act = { all += it }
+            for (n in 0 until count) down(500 + n * 100, 1000, n)
+            repeat(10) { pass(20); for (n in 0 until count) fingers[n] = fingers.getValue(n) - at(10, 0); touch() }
+            up(0)
+            pass(40)
+            down(400, 1000, 0)
+            repeat(moves) { pass(10); for (n in 0 until count) fingers[n] = fingers.getValue(n) - at(0, 10); touch() }
+            pass(40)
+            for (n in 0 until count) up(n)
+            pass(1500)
+            assertEquals("$touchpad $count", 1, all.size)
+            assertEquals("$touchpad $count", emptyList<Input>(), took())
+        }
+    }
+
+    @Test
+    fun threeFingersSwipeWhileThePageStillRolls() {
+        for (touchpad in listOf(false, true)) {
+            gestures.touchpad = touchpad
+            for (n in 0..1) down(500 + n * 100, 850, n)
+            repeat(10) { pass(10); for (n in 0..1) fingers[n] = fingers.getValue(n) + at(0, 25); touch() }
+            fingers.clear()
+            touch()
+            pass(50)
+            assertTrue(took().wheel.size > 9)
+            val all = mutableListOf<Deed>()
+            gestures.act = { all += it }
+            for (n in 0..2) down(500 + n * 100, 1000, n)
+            pass(20)
+            took()
+            repeat(10) { pass(10); for (n in 0..2) fingers[n] = fingers.getValue(n) - at(9, 0); touch() }
+            fingers.clear()
+            touch()
+            pass(1500)
+            assertEquals("$touchpad", listOf(Action.NextDesktop), all)
+            assertEquals(emptyList<Input>(), took())
+        }
+    }
+
+    // How the person wants it
+
+    @Test
+    fun thePointerIsAsFastAsThePersonWants() = pad {
+        fun way(feel: Feel): Int {
+            gestures.feel = feel
+            down(500, 300)
+            slide(700, 300, 80)
+            up()
+            pass(500)
+            return took().filterIsInstance<Input.Nudge>().sumOf { it.dx }
+        }
+        val usual = way(Feel())
+        assertEquals(usual / 2f, way(Feel(pointer = 0.5f)).toFloat(), 3f)
+        assertEquals(usual * 3f, way(Feel(pointer = 3f)).toFloat(), 3f)
+        assertEquals("200 pixels are 400 of the PC", 400f, way(Feel(faster = false)).toFloat(), 20f)
+    }
+
+    @Test
+    fun scrollingIsAsFastAsThePersonWantsAndCanGoTheOtherWay() {
+        fun way(feel: Feel): Int {
+            gestures.feel = feel
+            down(500, 1000)
+            slide(500, 900, 240)
+            pass(100)
+            up()
+            pass(500)
+            return took().wheel.sumOf { it.dy }
+        }
+        val usual = way(Feel())
+        assertEquals(usual / 2f, way(Feel(scroll = 0.5f)).toFloat(), 8f)
+        assertEquals(usual * 3f, way(Feel(scroll = 3f)).toFloat(), 8f)
+        assertEquals(-usual.toFloat(), way(Feel(reversed = true)).toFloat(), 8f)
+    }
+
+    @Test
+    fun holdingTakesAsLongAsThePersonWants() {
+        for (touchpad in listOf(false, true)) for (hold in listOf(250, 600, 1000)) {
+            gestures.touchpad = touchpad
+            gestures.feel = Feel(hold = hold.toLong())
+            for ((time, button) in listOf(hold - 1 to Button.Left, hold to Button.Right)) {
+                down(250, 875)
+                pass(time)
+                up()
+                pass(600)
+                assertEquals("$touchpad $hold $time", button, took().filterIsInstance<Input.Press>().first().button)
+            }
+        }
+    }
+
+    @Test
+    fun aFingerMaySlipAsFarAsThePersonWants() {
+        for (slip in listOf(4, 8, 24)) {
+            gestures.feel = Feel(slip = slip.toFloat())
+            for ((way, clicks) in listOf(slip - 1 to true, slip + 1 to false)) {
+                down(500, 1000)
+                pass(30)
+                fingers[0] = at(500, 1000 + way)
+                touch()
+                pass(30)
+                up()
+                pass(3000)
+                assertEquals("$slip $way", clicks, took().any { it is Input.Press })
+            }
+        }
+    }
+
+    @Test
+    fun theFieldForTryingHearsWhatAGestureWas() {
+        val did = mutableListOf<Did>()
+        gestures.noticed = { did += it }
+        fun after(run: () -> Unit) = did.clear().let { run(); pass(1000); did.toList() }
+        assertEquals(listOf(Did.Click, Did.DoubleClick), after { tap(500, 1000); pass(100); tap(500, 1000) })
+        assertEquals(listOf(Did.RightClick), after { down(500, 1000); pass(500); up() })
+        assertEquals(listOf(Did.Drag), after { down(500, 1000); pass(500); slide(600, 1000, 80); up() })
+        assertEquals(listOf(Did.Scroll), after { down(500, 1000); slide(500, 900, 80); up() })
+        assertEquals(Did.Zoom, after { spread(at(450, 1000), at(550, 1000), at(300, 1000), at(700, 1000)); up(0); up(1) }.last())
+    }
+
+    @Test
+    fun aClickSaysThatAFieldForTextMayFollow() {
+        var taps = 0
+        gestures.tapped = { taps++ }
+        tap(500, 1000)
+        assertEquals(1, taps)
+        pass(1000)
+        tap(500, 200)
+        down(500, 1000)
+        pass(600)
+        up()
+        down(500, 1000)
+        slide(500, 900, 80)
+        up()
+        pass(3000)
+        assertEquals("beside the picture, a right-click and scrolling are nothing to type into", 1, taps)
+        gestures.touchpad = true
+        tap(500, 200)
+        assertEquals(2, taps)
+    }
+
+    /** Fingers that come, go and move as they like, a thousand times. The same number always does the same. */
+    @Test
+    fun whateverFingersDoNothingStaysPressedAndThePointerStaysInSight() {
+        for (seed in 0..1000) {
+            val chance = Random(seed)
+            fingers.clear()
+            touch()
+            pass(3000)
+            view.whole()
+            gestures.touchpad = chance.nextBoolean()
+            gestures.feel = Feel(chance.nextInt(2, 13) / 4f, chance.nextBoolean(), 1f, false, chance.nextLong(250, 1000), chance.nextInt(4, 25).toFloat())
+            gestures.actions = FIRST.mapValues { (gesture) -> (Action.entries + Mine(1, "Notes", setOf(Vk.CTRL), 'K'.code)).filter(gesture::takes).random(chance) }
+            gestures.pointer(chance.nextInt(EDGE), chance.nextInt(EDGE))
+            took()
+            repeat(chance.nextInt(1, 40)) {
+                val finger = chance.nextInt(4)
+                if (finger !in fingers || chance.nextInt(3) > 0) {
+                    val to = Point(chance.nextFloat() * 1000, chance.nextFloat() * 2000)
+                    val from = fingers[finger]
+                    fingers[finger] = if (from == null) to else from + (to - from) * chance.nextFloat()
+                } else fingers -= finger
+                touch()
+                pass(chance.nextInt(1, 200))
+                // The PC follows.
+                for (input in sent) if (input is Input.Move) gestures.pointer(input.x, input.y)
+                sentAt.clear()
+            }
+            val zoom = view.zoom
+            val (left, top) = view.left to view.top
+            fingers.clear()
+            touch()
+            pass(3000)
+            val all = took()
+            for (button in Button.entries) {
+                val presses = all.filterIsInstance<Input.Press>().filter { it.button == button }.map { it.down }
+                assertEquals("$seed: down and up take turns", List(presses.size) { it % 2 == 0 }, presses)
+                assertEquals("$seed: nothing stays pressed", 0, presses.size % 2)
+            }
+            for (input in all) if (input is Input.Move) assertTrue("$seed", input.x in 0..EDGE && input.y in 0..EDGE)
+            if (gestures.touchpad && zoom > 1.1f && zoom == view.zoom && left to top == view.left to view.top && all.none { it is Input.Nudge })
+                assertTrue("$seed: the pointer can be seen", pointerSeen())
+        }
     }
 }

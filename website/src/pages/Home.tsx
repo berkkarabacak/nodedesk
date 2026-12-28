@@ -6,7 +6,7 @@ import {
 import Devices from '../sections/Devices'
 
 const repo = 'https://github.com/berkkarabacak/nodedesk'
-const version = '2.0.0-preview.10'
+const version = '2.0.0-preview.11'
 const release = `${repo}/releases/download/v${version}/`
 const windows = release + 'NodeDesk-Setup-x64.exe'
 const android = release + 'NodeDesk-Android.apk'
@@ -71,7 +71,7 @@ const guides = {
     steps: [
       ['Sign in on the PC', <>Run <a href={windows}>NodeDesk-Setup-x64.exe</a> on the PC you want to control. Open NodeDesk and choose <strong>Sign in with Google</strong>.</>],
       ['Sign in on the phone', <>Install the <a href={android}>Android app</a>. Tap <strong>Sign in with Google</strong> and pick the same account.</>],
-      ['Use your PC', <>Your PC is in the list on the phone. Tap it, and its screen appears.</>],
+      ['Use your PC', <>Your PC is in the list on the phone. Tap it, and its screen appears. Your phone then works like the touchpad of a laptop.</>],
     ],
   },
   pc: {
@@ -80,7 +80,7 @@ const guides = {
     steps: [
       ['Install NodeDesk on both PCs', <>Run <a href={windows}>NodeDesk-Setup-x64.exe</a> on each PC and open NodeDesk.</>],
       ['Sign in on both', <>Choose <strong>Sign in with Google</strong> on each PC and pick the same account.</>],
-      ['Use your PC', <>Each PC shows the other one in its list. Choose <strong>Connect</strong>, and its screen appears in the NodeDesk window.</>],
+      ['Use your PC', <>Each PC shows the other one in its list. Choose <strong>Connect</strong>, and its screen appears in the NodeDesk window. The pointer there goes straight to the place where yours is.</>],
     ],
   },
   voice: {
@@ -166,11 +166,12 @@ const questions = [
   ['How do I stop access?', <>Open NodeDesk on the PC. <strong>End connection</strong> stops the running connection. <strong>Remove</strong> in the menu of a device signs it out. <strong>Allow connections to this PC</strong> under <strong>Settings</strong> turns everything off.</>],
   ['Can I help a friend with their PC?', <>Not with this version. It connects the devices of one Google account. Do not sign in with your account on somebody else’s PC.</>],
   ['What can I not do from my phone?', <>Unlock Windows or answer its permission questions. Programs that run as administrator, such as the Task Manager, work only if you turn that on at the PC under <strong>Settings</strong>. Read <a href={docs + 'security.md#programs-that-run-as-administrator'}>what you give up</a> first. Everything else works without it.</>],
+  ['How do I use the mouse and the keyboard from my phone?', <>Your phone works like the touchpad of a laptop. Move the pointer with one finger and tap to click. Tap with two fingers for a right-click, and drag with two fingers to scroll. If you would rather tap on the picture itself, choose <strong>Touch</strong> in the toolbar. The keyboard of your phone opens by itself when you tap a field for text on the PC. From another PC there is nothing to choose: the pointer goes straight to the place where yours is.</>],
   ['Can I copy and paste between the devices?', <>Yes, plain text in both directions while you are connected. Text that a password manager marks as private stays on the PC.</>],
   ['Can I send files?', <>Yes. Tap <strong>Send files</strong> on the phone, or drop files on the picture on a PC. To get files, copy them on the PC you control and press <strong>Save</strong> on your device. They land in the Downloads folder. Folders do not work yet, and saving on the phone needs Android 10 or later.</>],
   ['Can an AI do something for me on the PC?', <>Yes, if you want. Turn on the <strong>AI helper</strong> on the PC under <strong>Settings</strong> and paste your own key from Anthropic, OpenAI or Google. Then write or say on your phone what you want, and watch the AI do it. You pay that company for it, and pictures of the screen go there while it works. It can make mistakes, so read <a href={docs + 'security.md#the-ai-helper'}>what to think of</a> first.</>],
-  ['Can I control the laptop with just a headset?', <>Yes, with fixed English commands: open programs, switch windows, read selected text, take short notes. The microphone is off until you start it. <a href="?mode=voice#setup">See the voice guide</a>.</>],
-  ['Can I use my microphone on the other PC?', <>From the phone, yes, if the PC has a virtual microphone: tap <strong>Microphone</strong> in the toolbar, and programs on the PC hear your phone. NodeDesk does not bring a virtual microphone itself yet. For two PCs in the same private network, NodeDesk can open Windows Remote Desktop with your microphone. You find it under <strong>Settings → More tools</strong>. The other PC needs Windows Pro, Enterprise, Education or Server.</>],
+  ['Can I control the laptop with just a headset?', <>Yes, with fixed English commands: open programs, switch windows, read selected text, take short notes. It does not listen until you start it. <a href="?mode=voice#setup">See the voice guide</a>.</>],
+  ['Can I use my microphone on the other PC?', <>From the phone, yes, if the PC has a virtual microphone. While your phone shows this PC, the programs there hear your phone in place of the PC’s own microphone. The first time, NodeDesk and Android ask you. After that it is on by itself, like the microphone of a laptop, and a green dot shows it. To turn it off, also for later connections, tap the dot and choose <strong>Turn off</strong>. <a href="privacy.html#microphone">More about this</a>. NodeDesk does not bring a virtual microphone itself yet. For two PCs in the same private network, NodeDesk can open Windows Remote Desktop with your microphone. You find it under <strong>Settings → More tools</strong>. The other PC needs Windows Pro, Enterprise, Education or Server.</>],
   ['How do I get new versions?', <>On the PC, NodeDesk installs them by itself while nobody uses it. On the phone, download the new file from this page and install it over the old app. You stay signed in.</>],
   ['Why do Windows and Android warn me?', <>This is a preview, and the files are not signed with a public certificate yet. Download them only from this page or from GitHub, and compare the checksum. <a href={repo + '/issues'}>Report problems on GitHub</a>, but leave out personal information.</>],
 ] as const

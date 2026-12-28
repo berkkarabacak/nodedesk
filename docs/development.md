@@ -21,7 +21,7 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 ```
 
-`crates/host/tests/whole.rs` connects real viewers to a real host with a pretended PC. Run it after every change to `wire`, `link`, `viewer` or `host`. Some of its tests measure time, so do not run them at low priority. Tests that need a real screen, a microphone or the internet are marked `ignored`, and the text next to them says what they need.
+`crates/host/tests/whole.rs` connects real viewers to a real host with a pretended PC. Run it after every change to `wire`, `link`, `viewer` or `host`. Some of its tests measure time, so do not run them at low priority. `Net::Slow` in `crates/link` (feature `pretend`) is a line that carries only so many bytes a second. Tests that need a real screen, a microphone or the internet are marked `ignored`, and the text next to them says what they need.
 
 ## Signing in without Google
 
@@ -88,7 +88,7 @@ The setup file comes from [`installer/windows`](../installer/windows/README.md).
 
 ## Android app
 
-See [`apps/android`](../apps/android/README.md).
+See [`apps/android`](../apps/android/README.md). `bash apps/android/try.sh` uses the finished debug app on a simulated phone.
 
 ## Checks for everything
 

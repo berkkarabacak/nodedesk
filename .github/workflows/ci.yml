@@ -12,10 +12,12 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# Every job has a time limit. One that hangs would keep a machine busy for six hours.
 jobs:
   engine:
     name: Engine (lint · test)
     runs-on: windows-latest
+    timeout-minutes: 40
     env:
       # The parts are separate projects. One shared folder builds their libraries once.
       CARGO_TARGET_DIR: ${{ github.workspace }}/target
@@ -42,6 +44,7 @@ jobs:
   desktop:
     name: Windows app (lint · test · build)
     runs-on: windows-latest
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -72,6 +75,7 @@ jobs:
   phone:
     name: Android app (lint · test · build)
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/android
@@ -79,10 +83,108 @@ jobs:
         working-directory: apps/android/core
       - run: sh gradlew lint test assembleDebug
         working-directory: apps/android
+      - name: Keep the reports if something is wrong
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phone-reports
+          path: |
+            apps/android/app/build/reports
+            apps/android/app/build/test-results
+          retention-days: 7
+      - name: Hand the app to the simulated phone
+        uses: actions/upload-artifact@v4
+        with:
+          name: phone-debug
+          path: apps/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 1
+
+  # The two jobs below use real windows and a whole phone. They are new, and nobody knows yet how often they fail for
+  # reasons of their own, so they do not stop a change. Take out `continue-on-error` when they were calm for two weeks.
+  # They need nothing but GitHub's own actions and what is on the machine.
+  hands:
+    name: Real mouse and keyboard on Windows
+    runs-on: windows-2025
+    timeout-minutes: 30
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        shell: bash
+        run: |
+          rustup toolchain install 1.101.0 --profile minimal --no-self-update
+          rustup default 1.101.0
+      # One after the other: there is only one pointer. The Task Manager needs the part that a person has to turn on.
+      - name: Point, click and type in windows of the test itself
+        shell: bash
+        working-directory: crates/controls
+        run: |
+          cargo test --locked --test desktop -- --ignored --nocapture --test-threads=1 \
+            --skip the_real_task_manager_can_be_used 2>&1 | tee "$RUNNER_TEMP/hands.txt"
+      - name: Keep what the tests said if something is wrong
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hands
+          path: ${{ runner.temp }}/hands.txt
+          retention-days: 7
+
+  phone-used:
+    name: Android app on a simulated phone
+    needs: phone
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: phone-debug
+          path: apps/android/app/build/outputs/apk/debug
+      - name: Let the simulated phone use the processor directly
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Start a simulated phone with Android 14
+        timeout-minutes: 20
+        shell: bash
+        run: |
+          image="system-images;android-34;google_apis;x86_64"
+          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          (yes || true) | "$tools/sdkmanager" --install emulator platform-tools "$image" > /dev/null
+          # Both tools have to look for the phone in the same place.
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME" "$RUNNER_TEMP/phone"
+          echo no | "$tools/avdmanager" create avd --name phone --package "$image" --device pixel_6
+          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot \
+            -camera-back none -camera-front none -gpu swiftshader_indirect > "$RUNNER_TEMP/phone/emulator.txt" 2>&1 < /dev/null &
+          adb="$ANDROID_HOME/platform-tools/adb"
+          until [ "$("$adb" shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ]; do
+            kill -0 $! || { tail -20 "$RUNNER_TEMP/phone/emulator.txt"; exit 1; }
+            sleep 3
+          done
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+      - name: Use the app as a person would
+        timeout-minutes: 20
+        run: bash apps/android/try.sh "$RUNNER_TEMP/phone"
+      - name: Keep the last page and the log if something is wrong
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phone-seen
+          path: ${{ runner.temp }}/phone
+          retention-days: 7
 
   website:
     name: Website (typecheck · build)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: website
@@ -99,6 +201,7 @@ jobs:
   names:
     name: No other product is named to people
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - run: node installer/names.mjs
@@ -106,6 +209,7 @@ jobs:
   dependency-audit:
     name: Dependency security audit
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

@@ -155,7 +155,11 @@ function Connection({ pc, showing, full, finger, whole, toggle, onLeave, onAgain
               <Sparkles size={18} />
             </Tool>
           )}
-          {files.can && <Tool label="Send files" onClick={files.pick}><FileUp size={18} /></Tool>}
+          {files.can && (
+            <Tool label="Send files" onClick={files.pick}>
+              <FileUp size={18} />Send files
+            </Tool>
+          )}
           <Tool label={sound ? 'Turn sound off' : 'Turn sound on'} onClick={() => { session.current?.sound(!sound); setSound(!sound) }}>
             {sound ? <Volume2 size={18} /> : <VolumeX size={18} />}
           </Tool>

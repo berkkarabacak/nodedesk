@@ -2,21 +2,24 @@ package dev.nodedesk.app
 
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.annotation.StringRes
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -34,8 +37,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -44,45 +49,76 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
+import androidx.compose.ui.input.pointer.motionEventSpy
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
 /** These take longer to read than the others. */
 private val longNotices = listOf(
-    R.string.notice_admin, R.string.notice_admin_all, R.string.notice_microphone_off, R.string.notice_microphone_refused,
+    R.string.notice_admin, R.string.notice_admin_all, R.string.notice_microphone_failed, R.string.notice_microphone_missing, R.string.notice_microphone_refused,
 )
+
+/** After so many milliseconds without the PC the person is asked whether to try again. */
+private const val LONG = 8_000L
+
+/** How long the sign of the microphone has words, and what is behind it stays open. */
+private const val WORDS = 4_000L
+private const val ABOUT = 8_000L
+
+/** A microphone that has failed is tried once more after so many milliseconds. */
+private const val REST = 2_000L
+
+/** After so many it has worked long enough to forget an old failure. */
+private const val LASTS = 60_000L
 
 /** The screen of the PC and everything that lies on it. */
 @Composable
@@ -91,13 +127,21 @@ fun RemotePage(model: Model, remote: Remote, choose: () -> Unit, listen: () -> U
     val view = remember { RemoteView(context, model, remote) }
     var toolbar by remember { mutableStateOf(false) }
     var help by remember { mutableStateOf(false) }
+    var settings by remember { mutableStateOf(false) }
     var row by remember { mutableIntStateOf(0) }
     var wrote by remember { mutableStateOf(false) }
+    // What is behind the sign of the microphone.
+    var about by remember { mutableStateOf(false) }
     val usable = remote.usable
+    val choices = model.choices
+    val hands = remember {
+        Hands(model, remote, view, { toolbar = it }, choose, speak, { toolbar = false; help = true }, { toolbar = false; settings = true })
+    }
 
     val lying = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val helper = remote.helper
-    val talking = usable && remote.helperOpen && helper != null
+    // It may open by itself when it is ready. While the person types on the PC it waits.
+    val talking = usable && remote.helperOpen && helper != null && !view.typing
     // While the person types there is no room for it on a phone that lies.
     val waits = helper == HelperState.Paused && !(lying && view.typing)
     val bar = usable && !talking && (helper == HelperState.Working || waits)
@@ -106,8 +150,24 @@ fun RemotePage(model: Model, remote: Remote, choose: () -> Unit, listen: () -> U
     val beside = if (talking && lying) room.width else 0
 
     FullScreen()
-    Picture(view, if (view.typing) row else 0, below, beside)
-    LaunchedEffect(model.choices.touchpad) { view.touchpad(model.choices.touchpad) }
+    Picture(view, if (view.typing) row else 0, below, beside) { about = false }
+    Turned(choices.turning, remote.picture != null)
+    LaunchedEffect(choices.touchpad, choices.feel, choices.actions(choices.touchpad), choices.pointerSize, choices.fills) {
+        view.touchpad(choices.touchpad)
+        view.choose(choices)
+    }
+    LaunchedEffect(Unit) {
+        view.others = {
+            when (it) {
+                Action.Keyboard -> hands.keyboard()
+                Action.Menu -> toolbar = true
+                Action.Microphone -> hands.microphone()
+                else -> {}
+            }
+        }
+    }
+    SideEffect { view.free = !toolbar && !help && !settings && !talking && !model.asksToHear }
+    LaunchedEffect(settings) { if (settings || view.behind) view.behind(settings) }
     LaunchedEffect(usable) {
         if (!usable) {
             wrote = view.typing
@@ -115,11 +175,35 @@ fun RemotePage(model: Model, remote: Remote, choose: () -> Unit, listen: () -> U
             view.rightNext(false)
             toolbar = false
             help = false
-        } else if (wrote) view.type(true) // It was only a short interruption.
-        else if (model.choices.newToFingers()) help = true
+        } else {
+            if (wrote) view.type(true) // It was only a short interruption.
+            else if (choices.newToFingers) help = true
+            if (!help) model.ready()
+        }
+    }
+    val hears = remote.mic != Mic.Off
+    val patience = LocalAccessibilityManager.current
+    LaunchedEffect(hears) { if (!hears) about = false }
+    LaunchedEffect(remote.words) {
+        if (!remote.words) return@LaunchedEffect
+        delay(patience?.calculateRecommendedTimeoutMillis(WORDS, containsText = true) ?: WORDS)
+        remote.words = false
+    }
+    LaunchedEffect(about) {
+        delay(patience?.calculateRecommendedTimeoutMillis(ABOUT, containsText = true, containsControls = true) ?: ABOUT)
+        about = false
+    }
+    LaunchedEffect(remote.rests) {
+        delay(REST)
+        if (remote.rests) model.rested()
+    }
+    LaunchedEffect(remote.mic) {
+        delay(LASTS)
+        if (remote.mic == Mic.On) model.lasted()
     }
     LaunchedEffect(view.typing) { if (view.typing) remote.helperOpen = false }
-    LaunchedEffect(remote.link) { view.keepScreenOn = remote.link != LinkState.Ended }
+    LaunchedEffect(remote.link, choices.awake) { view.keepScreenOn = choices.awake && remote.link != LinkState.Ended }
+    LaunchedEffect(remote.link) { if (remote.link == LinkState.Ended) settings = false }
     // The link is stuck when nothing is heard for a while.
     LaunchedEffect(remote.link, remote.heard) {
         delay(3_000)
@@ -129,9 +213,22 @@ fun RemotePage(model: Model, remote: Remote, choose: () -> Unit, listen: () -> U
         delay(if (model.notice in longNotices) 7_000 else 3_000)
         model.notice = null
     }
+    val done = {
+        help = false
+        choices.knowsFingers()
+        model.ready()
+    }
+    // Something new is on the page, or everything has moved. The second tap of two was meant for what was there before.
+    val shown = listOf(view.typing, help, settings, model.asksToHear)
+    // Screen readers must not find what is behind a card.
+    val covered = help || model.asksToHear
+    val behind = if (covered) Modifier.clearAndSetSemantics {} else Modifier
+    LaunchedEffect(covered, settings) { if (!settings) view.covered(covered) }
     BackHandler {
         when {
-            help -> help = false
+            help -> done()
+            model.asksToHear -> model.toldWhatHears(false)
+            about -> about = false
             view.typing -> view.type(false)
             toolbar -> toolbar = false
             talking -> remote.helperOpen = false
@@ -141,44 +238,80 @@ fun RemotePage(model: Model, remote: Remote, choose: () -> Unit, listen: () -> U
         }
     }
 
-    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+    val signs = signs(model.notice, usable, model.online, remote.speed)
+    val said = if (!hears) Said.Nothing else if (about) Said.All else if (remote.words) Said.Words else Said.Nothing
+    val words = @Composable { MicWords(said, { about = !about }) { model.microphone(false) } }
+    if (settings) {
+        SettingsPage(
+            model, model.account, speak, Modifier.background(roles.background).pointerInput(Unit) { detectTapGestures {} }, { settings = false },
+            // Nobody may be heard without knowing it.
+            { if (hears) MicDot(Modifier.size(48.dp)) { about = !about } },
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                words()
+                Signs(signs)
+            }
+        }
+        return DoubleTaps(shown)
+    }
+    Box(Modifier.fillMaxSize().then(behind).windowInsetsPadding(WindowInsets.safeDrawing)) {
         Column(Modifier.align(Alignment.BottomCenter)) {
             if (view.typing) Unfinished(view.writer.unfinished)
             if (bar) HelperBar(model, remote, Modifier.align(Alignment.CenterHorizontally).onSizeChanged { room = it }.padding(8.dp))
-            if (view.typing) KeyRow(view, Modifier.onSizeChanged { row = it.height })
+            if (view.typing) KeyRow(view, choices.extras, Modifier.onSizeChanged { row = it.height })
         }
     }
-    if (talking) BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+    if (talking) BoxWithConstraints(Modifier.fillMaxSize().then(behind).windowInsetsPadding(WindowInsets.safeDrawing)) {
         val wide = min(340.dp * LocalDensity.current.fontScale.coerceAtLeast(1f), maxWidth * 0.45f)
         // The picture gets the rest, so that the person sees both.
         val place = if (lying) Modifier.align(Alignment.CenterEnd).width(wide).fillMaxHeight()
         else Modifier.align(Alignment.BottomCenter).widthIn(max = 600.dp).fillMaxWidth().fillMaxHeight(0.5f)
         HelperPanel(model, remote, maxHeight < 280.dp, listen, view::takeKeys, place.onSizeChanged { room = it }.padding(8.dp))
     }
-    Box(Modifier.fillMaxSize().padding(end = with(LocalDensity.current) { beside.toDp() })) {
+    val spot by rememberSpot(view, beside)
+    Box(Modifier.fillMaxSize().then(behind).padding(end = with(LocalDensity.current) { beside.toDp() })) {
         if (usable) {
             val lift = with(LocalDensity.current) { (below + if (view.typing) row else 0).toDp() }
-            Toolbar(model, remote, view, toolbar, Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = lift), { toolbar = it }, choose, speak) {
-                toolbar = false
-                help = true
-            }
+            // The place stays free also while the microphone is off, so that nothing jumps when somebody turns it on.
+            Toolbar(hands, toolbar, spot.box.takeIf { remote.microphone }, Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = lift))
         } else Cover(model, remote)
-        Row(
-            Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(8.dp),
-            Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+        // At the upper edge the small sign has the first place.
+        val under = with(LocalDensity.current) { if (hears && spot.middle) spot.box.height.toDp() else 0.dp }
+        Column(
+            Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(top = under).padding(8.dp),
+            Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally,
         ) {
-            if (usable) when {
-                !model.online -> LinkLine(R.string.no_internet, Bad)
-                remote.speed == Speed.Slow -> LinkLine(R.string.slow, Warning)
-                remote.speed == Speed.VerySlow -> LinkLine(R.string.very_slow, Bad)
-            }
-            // Also while the PC is locked: nobody may be heard without knowing it.
-            if (remote.mic != Mic.Off) MicSign { model.microphone(false) }
+            words()
+            Signs(signs)
+            FileBars(model, remote)
         }
-        FileBars(model, remote, if (model.notice == null) 56.dp else 112.dp)
     }
-    if (help) Help(model.choices.touchpad) { help = false }
-    Notice(model.notice)
+    if (help) Help(choices.touchpad, choices.actions(choices.touchpad), done)
+    // Nothing may cover it, not even the help.
+    if (hears) MicDot(Modifier.place(spot.box)) {
+        if (help) done()
+        about = !about
+    }
+    if (model.asksToHear) MicQuestion(remote.name) {
+        model.toldWhatHears(it)
+        if (it) speak()
+    }
+    DoubleTaps(shown)
+}
+
+/** The phone stays upright or lying while there is a picture, if the person wants that. */
+@Composable
+private fun Turned(turning: Turning, picture: Boolean) {
+    val activity = LocalActivity.current ?: return
+    val turns = turns(LocalConfiguration.current.smallestScreenWidthDp)
+    DisposableEffect(activity, turning, picture, turns) {
+        activity.requestedOrientation = when (turning.takeIf { picture && turns }) {
+            Turning.Upright -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+            Turning.Lying -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            else -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+        onDispose { activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
+    }
 }
 
 /** Hides the bars of the system while the PC can be seen. */
@@ -193,9 +326,9 @@ private fun FullScreen() {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalComposeUiApi::class)
 @Composable
-private fun Picture(view: RemoteView, row: Int, below: Int, beside: Int) {
+private fun Picture(view: RemoteView, row: Int, below: Int, beside: Int, touched: () -> Unit) {
     val density = LocalDensity.current
     val direction = LocalLayoutDirection.current
     val camera = WindowInsets.displayCutout
@@ -204,20 +337,35 @@ private fun Picture(view: RemoteView, row: Int, below: Int, beside: Int) {
     val open = WindowInsets.isImeVisible
     val turned = LocalConfiguration.current.orientation
     var before by remember { mutableIntStateOf(turned) }
-    // Whoever closes the keyboard is done with typing. Changing to another one closes it only for a moment.
-    // After the phone was turned Android brings it back, which can take seconds.
+    // After the phone was turned Android brings the keyboard back, which can take seconds.
     LaunchedEffect(open) {
+        val wait = view.keyboard(open)
         if (open) before = turned
         if (open || !view.typing) return@LaunchedEffect
-        delay(if (turned == before) 300 else 3_000)
-        if (!view.writer.changing) view.type(false)
+        delay(if (turned == before) wait else 3_000)
+        view.closed()
+    }
+    // It may still hide the keyboard for that a moment later.
+    LaunchedEffect(open, turned) {
+        delay(3_000)
+        if (open) before = turned
+    }
+    val there by rememberUpdatedState(open)
+    LaunchedEffect(view.typing, view.asks) {
+        if (view.typing && view.byItself && !comes({ there }, view::askAgain) { delay(it) }) view.giveUp()
     }
     // It is asked before the picture hears of the event, and only about fingers that are on the picture.
     val fingers = Modifier.pointerInput(view) {
         awaitPointerEventScope {
-            while (true) view.lands = awaitPointerEvent(PointerEventPass.Initial).changes.any { it.changedToDownIgnoreConsumed() }
+            while (true) {
+                val changes = awaitPointerEvent(PointerEventPass.Initial).changes
+                view.lands = changes.any { it.changedToDownIgnoreConsumed() }
+                if (view.lands) touched()
+                // Nobody has used it up before, so the system took the touch away.
+                if (changes.all { it.changedToUpIgnoreConsumed() && it.isConsumed }) view.lost()
+            }
         }
-    }
+    }.motionEventSpy(view::besides) // It only looks. A filter would keep the movements of a real mouse from the picture.
     AndroidView({ view }, Modifier.fillMaxSize().then(fingers)) {
         val insets = Box(
             camera.getLeft(density, direction).toFloat(), camera.getTop(density).toFloat(),
@@ -231,19 +379,38 @@ private fun Picture(view: RemoteView, row: Int, below: Int, beside: Int) {
 @Composable
 private fun Cover(model: Model, remote: Remote) {
     val ended = remote.link == LinkState.Ended
+    val again = remote.link == LinkState.Reconnecting && remote.picture != null
+    var long by remember(remote, again) { mutableStateOf(false) }
+    LaunchedEffect(remote, again) {
+        delay(LONG)
+        long = again
+    }
     // The buttons move when the reason changes, and the second tap of two would hit the wrong one.
-    var still by remember(remote, remote.why) { mutableStateOf(false) }
-    LaunchedEffect(remote, remote.why) {
+    var still by remember(remote, remote.why, again, long) { mutableStateOf(false) }
+    LaunchedEffect(remote, remote.why, again, long) {
         delay(500)
         still = true
     }
+    // Without a network it is tried all the same, but the person should know why nothing happens.
+    val sentence = stringResource(if (model.online || ended) sentence(remote) else R.string.no_internet, remote.name)
+    val said = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+    val leave = { if (still) model.leave() }
     Box(
         // The last picture stays visible.
-        Modifier.fillMaxSize().background(if (remote.picture == null) Background else Color.Black.copy(alpha = 0.7f))
-            .pointerInput(Unit) { detectTapGestures {} }.windowInsetsPadding(WindowInsets.safeDrawing),
+        Modifier.fillMaxSize().background(if (remote.picture == null) roles.background else Color.Black.copy(alpha = 0.6f))
+            .pointerInput(Unit) { detectTapGestures {} }.windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp),
         Alignment.Center,
     ) {
-        Surface(Modifier.padding(16.dp).widthIn(max = 420.dp).fillMaxWidth(), Corners, Card, border = Edge) {
+        // Most interruptions are over in a moment.
+        if (again && !long) return@Box Row(
+            Modifier.widthIn(max = 480.dp).background(roles.surfaceContainer, RoundedCornerShape(28.dp)).heightIn(min = 56.dp).padding(20.dp, 4.dp, 8.dp, 4.dp),
+            Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
+        ) {
+            Wheel(24.dp)
+            Text(sentence, said.weight(1f, false), roles.onSurface, style = MaterialTheme.typography.bodyMedium)
+            TextButton(leave, Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.leave)) }
+        }
+        Surface(Modifier.widthIn(max = 420.dp).fillMaxWidth(), MaterialTheme.shapes.extraLarge, roles.surfaceContainer) {
             Column(
                 Modifier.verticalScroll(rememberScrollState()).padding(24.dp, 28.dp, 24.dp, 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -254,19 +421,11 @@ private fun Cover(model: Model, remote: Remote) {
                     remote.screen == ScreenState.Locked -> R.drawable.ic_locked
                     else -> R.drawable.ic_no_screen
                 }
-                if (symbol == null) CircularProgressIndicator(Modifier.size(48.dp).padding(4.dp), strokeWidth = 3.dp) else Tile(symbol, tint = Quiet)
-                // Without a network it is tried all the same, but the person should know why nothing happens.
-                val sentence = if (model.online || ended) sentence(remote) else R.string.no_internet
-                Text(
-                    stringResource(sentence, remote.name),
-                    Modifier.padding(vertical = 20.dp).semantics { liveRegion = LiveRegionMode.Polite },
-                    textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyLarge,
-                )
-                when (remote.why) {
-                    null, Why.OldVersion -> {}
-                    else -> MainButton(R.string.try_again, Modifier.fillMaxWidth()) { if (still) model.connect(remote.id) }
-                }
-                TextButton({ if (still) model.leave() }, Modifier.padding(top = 4.dp).size(width = 240.dp, height = 48.dp)) {
+                if (symbol == null) Wheel(48.dp, 4.dp) else Tile(symbol, tint = roles.onSurfaceVariant, size = 56.dp)
+                Text(sentence, said.padding(vertical = 20.dp), textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyLarge)
+                if (long || remote.why != null && remote.why != Why.OldVersion)
+                    MainButton(R.string.try_again, Modifier.fillMaxWidth()) { if (still) model.connect(remote.id) }
+                TextButton(leave, Modifier.padding(top = 4.dp).widthIn(min = 240.dp).heightIn(min = 48.dp)) {
                     Text(stringResource(if (ended) R.string.to_computers else R.string.leave))
                 }
             }
@@ -287,76 +446,163 @@ fun sentence(remote: Remote): Int = when (remote.link) {
     }
 }
 
-/** The PC has its tabs and fields there, so the words do not stay and taps go through. */
+/** The only place where something is said about the connection. Only the first sign has words. */
 @Composable
-private fun LinkLine(@StringRes text: Int, color: Color) {
-    var words by remember(text) { mutableStateOf(true) }
-    LaunchedEffect(text) {
+private fun Signs(signs: List<Sign>) {
+    val link = signs.filterIsInstance<Sign.Link>().firstOrNull()
+    // The PC has its tabs and fields there, so the words about the connection do not stay.
+    var words by remember(link) { mutableStateOf(true) }
+    LaunchedEffect(link) {
         delay(4_000)
         words = false
     }
-    Row(
-        Modifier.background(Card.copy(alpha = 0.9f), Corners).border(Edge, Corners)
-            .padding(if (words) 12.dp else 6.dp, 6.dp),
-        Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
-    ) {
-        Symbol(R.drawable.ic_quality, color, 16.dp, if (words) null else stringResource(text))
-        if (words) Text(stringResource(text), color = color, style = MaterialTheme.typography.labelMedium)
+    AnimatedContent(
+        signs, transitionSpec = { fadeIn(Motion.fade()) togetherWith fadeOut(Motion.fade()) using SizeTransform(clip = false) },
+        contentAlignment = Alignment.TopCenter, label = "signs",
+    ) { shown ->
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            shown.forEachIndexed { place, sign ->
+                when (sign) {
+                    is Sign.Notice -> Text(
+                        stringResource(sign.text),
+                        Modifier.weight(1f, false).widthIn(max = 480.dp).background(roles.inverseSurface, RoundedCornerShape(24.dp)).padding(20.dp, 12.dp)
+                            .semantics { liveRegion = LiveRegionMode.Polite },
+                        roles.inverseOnSurface, style = MaterialTheme.typography.bodyMedium,
+                    )
+                    is Sign.Link -> LinkSign(sign, place == 0 && words)
+                }
+            }
+        }
     }
 }
 
-/** Stays as long as the PC hears this phone. A tap turns the microphone off. */
+/** Taps go through it to the PC. */
 @Composable
-private fun MicSign(off: () -> Unit) = Row(
-    Modifier.clip(Corners).background(Accent).clickable(onClickLabel = stringResource(R.string.microphone_turn_off), role = Role.Button, onClick = off)
-        .heightIn(min = 40.dp).padding(12.dp, 6.dp),
-    Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
-) {
-    Symbol(R.drawable.ic_speak, OnAccent, 16.dp)
-    Text(stringResource(R.string.microphone_on), color = OnAccent, style = MaterialTheme.typography.labelMedium)
-    Symbol(R.drawable.ic_close, OnAccent, 16.dp)
+private fun LinkSign(sign: Sign.Link, words: Boolean) {
+    val color = if (sign.bad) roles.error else States.warning.color
+    val text = stringResource(sign.text)
+    Row(
+        Modifier.background(roles.surfaceContainer.copy(alpha = 0.92f), CircleShape).heightIn(min = 32.dp).padding(if (words) 14.dp else 8.dp, 6.dp),
+        Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+    ) {
+        Symbol(R.drawable.ic_quality, color, 16.dp, if (words) null else text)
+        if (words) Text(text, color = color, style = MaterialTheme.typography.labelMedium)
+    }
+}
+
+/** Where the small sign of the microphone is. [middle]: at the upper edge, where the words and the other signs begin. */
+private class Spot(val box: Box, val middle: Boolean)
+
+@Composable
+private fun rememberSpot(view: RemoteView, beside: Int): State<Spot> {
+    val density = LocalDensity.current
+    val direction = LocalLayoutDirection.current
+    val camera = WindowInsets.displayCutout
+    val screen = LocalWindowInfo.current.containerSize.run { Box(0f, 0f, width.toFloat(), height.toFloat()) }
+    val open = Box(
+        camera.getLeft(density, direction).toFloat(), camera.getTop(density).toFloat(),
+        screen.right - camera.getRight(density, direction) - beside, screen.bottom - camera.getBottom(density),
+    )
+    val cameras = ViewCompat.getRootWindowInsets(LocalView.current)?.displayCutout?.boundingRects.orEmpty()
+        .map { Box(it.left.toFloat(), it.top.toFloat(), it.right.toFloat(), it.bottom.toFloat()) }
+    return remember(view, screen, open, cameras, density) {
+        derivedStateOf {
+            val box = spot(screen, open, view.area, cameras, density.density)
+            Spot(box, box.top >= open.top && (open.left + open.right) / 2 in box.left..box.right)
+        }
+    }
+}
+
+private fun Modifier.place(box: Box) = layout { inside, _ ->
+    val sign = inside.measure(Constraints.fixed(box.width.roundToInt(), box.height.roundToInt()))
+    layout(sign.width, sign.height) { sign.place(box.left.roundToInt(), box.top.roundToInt()) }
+}
+
+/** The PC hears this phone. It is there as long as that is true. Only its own place takes touches, and they turn nothing off. */
+@Composable
+private fun MicDot(modifier: Modifier, open: () -> Unit) {
+    val name = stringResource(R.string.microphone_on)
+    Box(
+        modifier.clip(CircleShape).clickable(onClickLabel = stringResource(R.string.microphone_open), role = Role.Button, onClick = open)
+            .semantics { contentDescription = name }.drawBehind {
+                // The dark edge makes it visible on a bright picture.
+                drawCircle(States.microphone.on, 8.dp.toPx())
+                drawCircle(States.microphone.color, 7.dp.toPx())
+            },
+        Alignment.Center,
+    ) { Symbol(R.drawable.ic_speak, States.microphone.on, 10.dp) }
+}
+
+/** What the sign of the microphone says besides its dot. */
+private enum class Said { Nothing, Words, All }
+
+/** Only the button [off] ends it. Everything else opens or closes the words. */
+@Composable
+private fun MicWords(said: Said, turn: () -> Unit, off: () -> Unit) = AnimatedContent(
+    said, transitionSpec = { fadeIn(Motion.fade()) togetherWith fadeOut(Motion.fade()) using SizeTransform(clip = false) },
+    contentAlignment = Alignment.TopCenter, label = "microphone",
+) { now ->
+    val name = stringResource(R.string.microphone_on)
+    val live = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+    when (now) {
+        Said.Nothing -> {}
+        Said.Words -> Box(
+            Modifier.clip(CircleShape).background(States.microphone.color)
+                .clickable(onClickLabel = stringResource(R.string.microphone_open), role = Role.Button, onClick = turn).heightIn(min = 48.dp).padding(20.dp, 6.dp),
+            Alignment.Center,
+        ) { Text(name, live, States.microphone.on, style = MaterialTheme.typography.labelLarge) }
+        Said.All -> Row(
+            Modifier.widthIn(max = 480.dp).clip(MaterialTheme.shapes.large).background(roles.surfaceContainerHigh)
+                .clickable(onClickLabel = stringResource(R.string.dismiss), onClick = turn).padding(20.dp, 12.dp, 12.dp, 12.dp),
+            Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f, false)) {
+                Text(name, live, States.microphone.color, style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.microphone_on_text), color = roles.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+            }
+            Button(off, Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.microphone_turn_off), style = MaterialTheme.typography.labelLarge) }
+        }
+    }
+}
+
+/** Says what the microphone is for, before Android asks for the permission. */
+@Composable
+private fun MicQuestion(pc: String, answer: (Boolean) -> Unit) = Over(stringResource(R.string.microphone), {}) {
+    // The second tap of two on what was here before must not answer it.
+    var new by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        delay(400)
+        new = false
+    }
+    Tile(R.drawable.ic_speak, Modifier.align(Alignment.CenterHorizontally), States.microphone.color, 56.dp, States.microphone.container)
+    Text(
+        stringResource(R.string.microphone_ask, pc), Modifier.weight(1f, false).verticalScroll(rememberScrollState()).padding(vertical = 20.dp).semantics { heading() },
+        textAlign = TextAlign.Center, style = MaterialTheme.typography.titleLarge,
+    )
+    MainButton(R.string.microphone_yes, Modifier.fillMaxWidth()) { if (!new) answer(true) }
+    TextButton({ if (!new) answer(false) }, Modifier.padding(top = 4.dp).fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.microphone_no)) }
 }
 
 /** Letters that wait to become Chinese or Japanese characters. */
 @Composable
 private fun Unfinished(letters: String) {
-    if (letters.isNotEmpty()) Surface(Modifier.padding(8.dp), Corners, Card, border = Edge) {
+    if (letters.isNotEmpty()) Surface(Modifier.padding(8.dp), MaterialTheme.shapes.medium, roles.surfaceContainerHigh) {
         Text(letters, Modifier.padding(16.dp, 8.dp), style = MaterialTheme.typography.bodyLarge)
     }
 }
 
+/** What the PC offers, and how far files are. */
 @Composable
-private fun Notice(@StringRes notice: Int?) = Box(
-    // Below the line about the link. At the bottom are the keyboard and what Android shows after copying.
-    Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp, 56.dp), Alignment.TopCenter,
-) {
-    var last by remember { mutableIntStateOf(R.string.app_name) }
-    if (notice != null) last = notice
-    AnimatedVisibility(notice != null, enter = fadeIn(), exit = fadeOut()) {
-        Text(
-            stringResource(last),
-            Modifier.background(Ink, Corners).padding(16.dp, 12.dp).semantics { liveRegion = LiveRegionMode.Polite },
-            Background, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium,
+private fun FileBars(model: Model, remote: Remote) = Column(Modifier.widthIn(max = 480.dp), Arrangement.spacedBy(8.dp)) {
+    remote.unread?.let { Bar(stringResource(R.string.files_not_sent, it), R.string.dismiss, { remote.unread = null }) }
+    for (files in remote.jobs.values) key(files.job) { Progress(model, remote, files) }
+    remote.offer?.takeIf { !remote.taken }?.let { offer ->
+        val what = words(offer)
+        val missing = missing(offer)?.let { stringResource(it) }
+        Bar(
+            what?.text() ?: missing.orEmpty(), R.string.dismiss, { remote.offer = null },
+            more = missing.takeIf { what != null }, save = if (what == null) null else model::saveFiles,
         )
-    }
-}
-
-/** What the PC offers, and how far files are. Below the line about the link and the notice. */
-@Composable
-private fun FileBars(model: Model, remote: Remote, top: Dp) = Box(
-    Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp, top, 16.dp, 16.dp), Alignment.TopCenter,
-) {
-    Column(Modifier.widthIn(max = 420.dp), Arrangement.spacedBy(8.dp)) {
-        remote.unread?.let { Bar(stringResource(R.string.files_not_sent, it), R.string.dismiss, { remote.unread = null }) }
-        for (files in remote.jobs.values) key(files.job) { Progress(model, remote, files) }
-        remote.offer?.takeIf { !remote.taken }?.let { offer ->
-            val what = words(offer)
-            val missing = missing(offer)?.let { stringResource(it) }
-            Bar(
-                what?.text() ?: missing.orEmpty(), R.string.dismiss, { remote.offer = null },
-                more = missing.takeIf { what != null }, save = if (what == null) null else model::saveFiles,
-            )
-        }
     }
 }
 
@@ -380,53 +626,73 @@ private fun Progress(model: Model, remote: Remote, files: Event.Files) {
 @Composable
 private fun Bar(
     text: String, @StringRes end: Int, onEnd: () -> Unit, more: String? = null, save: (() -> Unit)? = null, part: Float? = null,
-) = Surface(Modifier.fillMaxWidth().pointerInput(Unit) { detectTapGestures {} }, Corners, Card, border = Edge) {
-    Column(Modifier.padding(16.dp, 4.dp, 8.dp, 4.dp)) {
+) = Surface(Modifier.fillMaxWidth().pointerInput(Unit) { detectTapGestures {} }, MaterialTheme.shapes.large, roles.surfaceContainerHigh) {
+    Column(Modifier.padding(20.dp, 4.dp, 8.dp, 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
                 Text(text, maxLines = 3, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
-                if (more != null) Text(more, color = Quiet, style = MaterialTheme.typography.labelMedium)
+                if (more != null) Text(more, color = roles.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
             }
-            TextButton(onEnd) { Text(stringResource(end), color = if (save == null) Accent else Quiet) }
+            TextButton(onEnd) { Text(stringResource(end), color = if (save == null) roles.primary else roles.onSurfaceVariant) }
             if (save != null) TextButton(save) { Text(stringResource(R.string.save)) }
         }
-        if (part != null) LinearProgressIndicator({ part }, Modifier.fillMaxWidth().padding(end = 8.dp, bottom = 12.dp), Accent, Line)
+        if (part != null) LinearProgressIndicator({ part }, Modifier.fillMaxWidth().padding(end = 12.dp, bottom = 12.dp), roles.primary, roles.surfaceContainerHighest)
     }
 }
 
-/** What the fingers do. */
+/** What the fingers do now: a gesture and what it is good for. */
+fun lines(touchpad: Boolean, actions: Map<Gesture, Deed>): List<Pair<Int, Words>> = buildList {
+    fun add(@StringRes name: Int, @StringRes meaning: Int) = add(name to Words(meaning))
+    fun add(@StringRes name: Int, gesture: Gesture) = actions[gesture]?.takeIf { it != Action.Nothing && it != Action.Sideways }?.let { add(name to it.called) }
+    add(R.string.help_tap, R.string.help_click)
+    add(R.string.help_drag, if (touchpad) R.string.help_pointer else R.string.help_scroll)
+    // Most people learn one of the two ways, and it does not matter which one.
+    if (actions[Gesture.Hold] == actions[Gesture.TwoTap]) add(R.string.help_hold, Gesture.Hold)
+    else for (gesture in listOf(Gesture.Hold, Gesture.TwoTap)) add(gesture.title, gesture)
+    add(if (touchpad) R.string.help_tap_drag else R.string.help_hold_drag, R.string.help_move)
+    add(R.string.help_two_drag, if (touchpad) R.string.help_scroll else R.string.help_scroll_or_pan)
+    for (gesture in listOf(Gesture.TwoLeft, Gesture.TwoRight)) add(gesture.title, gesture)
+    add(R.string.help_two_spread, R.string.help_zoom)
+    add(Gesture.ThreeTap.title, Gesture.ThreeTap)
+    if (actions[Gesture.Left] == actions[Gesture.Right]) add(R.string.help_sideways, Gesture.Left)
+    else for (gesture in listOf(Gesture.Left, Gesture.Right)) add(gesture.title, gesture)
+    for (gesture in listOf(Gesture.Up, Gesture.Down)) add(gesture.title, gesture)
+}
+
+/** A card that lies over the picture and everything on it. Screen readers say its [name] when it opens. */
 @Composable
-private fun Help(touchpad: Boolean, close: () -> Unit) = Box(
-    Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.7f)).pointerInput(Unit) { detectTapGestures { close() } }
+private fun Over(name: String, beside: () -> Unit, content: @Composable ColumnScope.() -> Unit) = Box(
+    Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)).pointerInput(Unit) { detectTapGestures { beside() } }
         .windowInsetsPadding(WindowInsets.safeDrawing),
     Alignment.Center,
 ) {
-    val lines = if (touchpad) listOf(
-        R.string.help_drag to R.string.help_pointer,
-        R.string.help_tap to R.string.help_click,
-        R.string.help_two_tap to R.string.right_click,
-        R.string.help_two_drag to R.string.help_scroll,
-        R.string.help_tap_drag to R.string.help_move,
-        R.string.help_two_spread to R.string.help_zoom_only,
-    ) else listOf(
-        R.string.help_tap to R.string.help_click,
-        R.string.help_drag to R.string.help_scroll,
-        R.string.help_hold to R.string.right_click,
-        R.string.help_hold_drag to R.string.help_move,
-        R.string.help_two to R.string.help_zoom,
+    Surface(
+        Modifier.padding(16.dp).widthIn(max = 480.dp).semantics { paneTitle = name }.pointerInput(Unit) { detectTapGestures {} }, MaterialTheme.shapes.extraLarge, roles.surfaceContainer,
+    ) { Column(Modifier.padding(24.dp, 24.dp, 24.dp, 16.dp), content = content) }
+}
+
+@Composable
+private fun Help(touchpad: Boolean, actions: Map<Gesture, Deed>, close: () -> Unit) = Over(stringResource(R.string.help), close) {
+    val scroll = rememberScrollState()
+    Text(
+        stringResource(if (touchpad) R.string.help_touchpad else R.string.help_touch), Modifier.semantics { heading() },
+        style = MaterialTheme.typography.headlineSmall,
     )
-    Surface(Modifier.padding(16.dp).widthIn(max = 460.dp).pointerInput(Unit) { detectTapGestures {} }, Corners, Card, border = Edge) {
-        Column(Modifier.padding(20.dp, 20.dp, 20.dp, 16.dp)) {
-            Text(stringResource(if (touchpad) R.string.help_touchpad else R.string.help_touch), style = MaterialTheme.typography.headlineSmall)
-            Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState()).padding(vertical = 16.dp), Arrangement.spacedBy(14.dp)) {
-                for ((gesture, meaning) in lines) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp)) {
-                    Text(stringResource(gesture), Modifier.weight(1f), Quiet, style = MaterialTheme.typography.bodyLarge)
-                    Text(stringResource(meaning), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                }
-            }
-            MainButton(R.string.help_done, Modifier.fillMaxWidth(), onClick = close)
+    Column(
+        Modifier.weight(1f, false).fadeBelow(scroll, roles.surfaceContainer).verticalScroll(scroll).padding(vertical = 16.dp), Arrangement.spacedBy(14.dp),
+    ) {
+        for ((gesture, meaning) in lines(touchpad, actions)) Row(
+            Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, Arrangement.spacedBy(16.dp),
+        ) {
+            Text(stringResource(gesture), Modifier.weight(1f), roles.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
+            Text(meaning.text(), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
         }
+        Text(
+            stringResource(if (touchpad) R.string.help_to_touch else R.string.help_to_touchpad), Modifier.padding(top = 2.dp), roles.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium,
+        )
     }
+    MainButton(R.string.help_done, Modifier.fillMaxWidth(), onClick = close)
 }
 
 /** Sends what is copied on the phone and pastes it on the PC. Returns what to say if that is not possible. */

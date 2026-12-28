@@ -38,8 +38,11 @@ export const nobody: Notice = [
 export const removing = (name: string): Notice =>
   [`Remove ${name}?`, `NodeDesk is signed out there. ${name} cannot connect until somebody signs in there again.`]
 
-/** What the list says about a device. */
-export function whereabouts({ here, used }: Device, connected: boolean): string {
+/**
+ * What the list says about a device. `offline`: this PC has no internet connection, so it cannot find out more.
+ * What a PC said some time ago never reads like what it says now.
+ */
+export function whereabouts({ platform, here, seen, used }: Device, connected: boolean, offline = false, now = Date.now()): string {
   if (connected) return 'Connected now'
   switch (here) {
     case 'yes':
@@ -47,9 +50,11 @@ export function whereabouts({ here, used }: Device, connected: boolean): string 
     case 'off':
       return 'Connections are turned off there'
     case 'no':
-      return 'Offline'
+      return seen === null ? 'Offline' : `Offline · last online ${ago(seen, now)}`
     default:
-      return lastUsed(used)
+      if (platform !== 'windows') return lastUsed(used, now)
+      if (seen !== null) return `Last online ${ago(seen, now)}`
+      return offline ? lastUsed(used, now) : 'Checking…'
   }
 }
 
@@ -112,11 +117,26 @@ export function asks(lines: HelperLine[]): boolean {
   return said?.who === 'helper' && /[?？؟]$/.test(said.text.trimEnd())
 }
 
+const midnight = (time: number) => new Date(time).setHours(0, 0, 0, 0)
+
+/** `seconds` since 1970, for the middle of a sentence. The phone counts in the same way. */
+export function ago(seconds: number, now = Date.now()): string {
+  const then = seconds * 1000
+  const minutes = Math.floor((now - then) / 60_000)
+  if (minutes < 1) return 'just now'
+  if (minutes < 60) return minutes === 1 ? 'a minute ago' : `${minutes} minutes ago`
+  const days = Math.round((midnight(now) - midnight(then)) / DAY)
+  const hours = Math.floor(minutes / 60)
+  if (days === 0) return hours === 1 ? 'an hour ago' : `${hours} hours ago`
+  if (days === 1) return 'yesterday'
+  const year = new Date(then).getFullYear() === new Date(now).getFullYear() ? undefined : 'numeric'
+  return `on ${new Date(then).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year })}`
+}
+
 /** `seconds` since 1970, as the native half counts. */
 export function lastUsed(seconds: number | null, now = Date.now()): string {
   if (seconds === null) return 'Not used yet'
   const used = seconds * 1000
-  const midnight = (time: number) => new Date(time).setHours(0, 0, 0, 0)
   const days = Math.round((midnight(now) - midnight(used)) / DAY)
   if (days <= 0) return 'Used today'
   if (days === 1) return 'Used yesterday'

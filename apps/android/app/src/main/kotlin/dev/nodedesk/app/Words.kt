@@ -142,18 +142,43 @@ fun ago(at: Long, now: Long, zone: ZoneId): Ago {
     }
 }
 
-/** For example "Used 5 minutes ago". */
+/** For example "5 minutes ago". It goes on in the middle of a sentence. */
 @Composable
-fun used(at: Long?, now: Long): String {
-    if (at == null) return stringResource(R.string.used_never)
-    return when (val ago = ago(at, now, ZoneId.systemDefault())) {
-        Ago.Now -> stringResource(R.string.used_now)
-        is Ago.Minutes -> pluralStringResource(R.plurals.used_minutes, ago.count, ago.count)
-        is Ago.Hours -> pluralStringResource(R.plurals.used_hours, ago.count, ago.count)
-        Ago.Yesterday -> stringResource(R.string.used_yesterday)
-        is Ago.On -> {
-            val form = DateTimeFormatter.ofPattern(if (ago.thisYear) "d MMMM" else "d MMMM yyyy", Locale.ENGLISH)
-            stringResource(R.string.used_on, ago.day.format(form))
-        }
+fun ago(at: Long, now: Long): String = when (val ago = ago(at, now, ZoneId.systemDefault())) {
+    Ago.Now -> stringResource(R.string.ago_now)
+    is Ago.Minutes -> pluralStringResource(R.plurals.ago_minutes, ago.count, "${ago.count}")
+    is Ago.Hours -> pluralStringResource(R.plurals.ago_hours, ago.count, "${ago.count}")
+    Ago.Yesterday -> stringResource(R.string.ago_yesterday)
+    is Ago.On -> {
+        val form = DateTimeFormatter.ofPattern(if (ago.thisYear) "d MMMM" else "d MMMM yyyy", Locale.ENGLISH)
+        stringResource(R.string.ago_on, ago.day.format(form))
     }
 }
+
+/** What is known about a PC. [Old] is only what it said some time ago, and must never look like [Online]. */
+enum class Mark { Online, Off, Offline, Old, Unknown }
+
+/** What the list says about a PC. [at] is the time in the sentence, if there is one. */
+data class Status(val mark: Mark, @param:StringRes val id: Int, val at: Long? = null) {
+    @Composable
+    fun text(now: Long) = if (at == null) stringResource(id) else stringResource(id, ago(at, now))
+}
+
+/**
+ * `null` if there is nothing true to say. [network]: Android says that this phone has one. [internet]: nothing says
+ * that this phone has no internet connection, see [internet]. Without it no PC can answer, so silence proves nothing.
+ */
+fun status(pc: Device, network: Boolean, internet: Boolean): Status? = when (pc.here.takeIf { network && (internet || it != Here.No) }) {
+    Here.Yes -> Status(Mark.Online, R.string.here_yes)
+    Here.Off -> Status(Mark.Off, R.string.here_off)
+    Here.No -> if (pc.seen == null) Status(Mark.Offline, R.string.here_no) else Status(Mark.Offline, R.string.here_no_seen, pc.seen)
+    null -> when {
+        pc.seen != null -> Status(Mark.Old, R.string.here_seen, pc.seen)
+        internet -> Status(Mark.Unknown, R.string.here_unknown)
+        else -> null
+    }
+}
+
+/** False if this phone has no internet connection. A PC that answers proves more than a Google that does not. */
+fun internet(network: Boolean, account: Event.Account) =
+    network && (account.problem != Problem.NoInternet || account.devices.any { it.here == Here.Yes || it.here == Here.Off })

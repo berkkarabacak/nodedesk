@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import type { Account, Device, Files, HelperLine, HelperState, Link, Problem, Trouble, Why } from './remote'
 import {
-  amount, asks, helping, lastUsed, news, nobody, offered, progress, refused, removing, signingIn, whereabouts, type Notice,
+  ago, amount, asks, helping, lastUsed, news, nobody, offered, progress, refused, removing, signingIn, whereabouts, type Notice,
 } from './words'
 
 /** The table of sentences in the contract, as this PC says them. */
@@ -40,7 +40,8 @@ describe('What the window says about the account', () => {
 })
 
 describe('What the window says about the other devices', () => {
-  const pc: Device = { id: 'office', name: 'Office', platform: 'windows', used: Date.now() / 1000, here: null }
+  const now = new Date(2026, 11, 23, 8, 0).getTime()
+  const pc: Device = { id: 'office', name: 'Office', platform: 'windows', used: now / 1000, here: null, last: null, seen: null }
 
   it('uses the sentences of docs/one-app.md', () => {
     for (const here of ['yes', 'off', 'no'] as const) expect(whereabouts({ ...pc, here }, false), here).toBe(agreed.get('here: ' + here))
@@ -48,8 +49,19 @@ describe('What the window says about the other devices', () => {
     expect(whole(removing('My phone'))).toBe(agreed.get('before removing'))
   })
 
+  it('says how long ago a PC was there, and never as if it were now', () => {
+    const seen = now / 1000 - 300
+    const said = (when: string) => agreed.get(when)?.replace('{time}', '5 minutes ago')
+    expect(whereabouts({ ...pc, here: 'no', seen }, false, false, now)).toBe(said('here: no, seen before'))
+    for (const here of ['yes', 'off', 'no'] as const) {
+      expect(whereabouts({ ...pc, last: { here, at: seen }, seen }, false, false, now), here).toBe(said('here: null, seen before'))
+    }
+    expect(whereabouts(pc, false, false, now)).toBe(agreed.get('here: null, never seen'))
+  })
+
   it('says when a device was used while it cannot know more', () => {
-    expect(whereabouts(pc, false)).toBe('Used today')
+    expect(whereabouts(pc, false, true, now)).toBe('Used today')
+    expect(whereabouts({ ...pc, platform: 'android' }, false, false, now)).toBe('Used today')
     expect(whereabouts({ ...pc, here: 'no' }, true)).toBe('Connected now')
   })
 })
@@ -108,7 +120,15 @@ describe('Times', () => {
     expect(lastUsed(at(2026, 8, 3, 12), now)).toMatch(/^Used on 3 Sept? 2026$/)
   })
 
+  it('says how long ago something was', () => {
+    const before = (minutes: number) => ago(now / 1000 - minutes * 60, now)
+    expect([0.9, 1, 59.9, 60, 7 * 60].map(before)).toEqual(['just now', 'a minute ago', '59 minutes ago', 'an hour ago', '7 hours ago'])
+    expect([8 * 60 + 1, 32 * 60].map(before)).toEqual(['yesterday', 'yesterday'])
+    expect([ago(at(2026, 8, 3, 12), now), ago(at(2025, 11, 31, 12), now)]).toEqual(['on 3 September', 'on 31 December 2025'])
+  })
+
   it('does not mind a clock that is wrong', () => {
+    expect(ago(at(2027, 0, 5, 12), now)).toBe('just now')
     expect(lastUsed(at(2027, 0, 5, 12), now)).toBe('Used today')
   })
 })

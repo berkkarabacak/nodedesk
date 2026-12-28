@@ -3,10 +3,10 @@ package dev.nodedesk.app
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntOffsetAsState
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -14,13 +14,20 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.BoxWithConstraintsScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -30,17 +37,22 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.systemGestureExclusion
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,111 +65,421 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToDown
+import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.coerceAtMost
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
-private val ROUND = 52.dp
+// The bar stands below the picture if there is room, otherwise there is the round button with its shortcuts. Both open the
+// menu, and what is a shortcut is in the bar too.
+
+/** The bar appears when so much is free below the picture, and goes when less than the other one is left. In dp. */
+private const val ENOUGH = 120f
+private const val TOO_LITTLE = 88f
+
+/** Whether the bar stands there. Two limits, because one would make it come and go with every small movement. */
+fun standing(stands: Boolean, free: Float) = free >= if (stands) TOO_LITTLE else ENOUGH
+
+/** A button of the bar or beside the round one, the gap between two in the bar, and what is around all of them there. In dp. */
+const val BUTTON = 48
+private const val SPACE = 4
+private const val EDGES = 16
+
+/** A finger rests so many milliseconds on the microphone's shortcut before the PC hears it. Until then it may want to move the buttons. */
+private const val RESTS = 150L
+
+/**
+ * Which buttons the bar has in this [width] in dp. The one for the menu always fits, and so does the first one. Every
+ * one of the [shortcuts] is there too, but only once. If there is little room, the last ones of the others are left out.
+ */
+fun fitting(tools: List<Knob>, shortcuts: List<Knob>, width: Float): List<Knob> {
+    val most = (((width - EDGES + SPACE) / (BUTTON + SPACE)).toInt() - 1).coerceAtLeast(1)
+    val all = (tools + shortcuts).distinct()
+    val out = all.filter { it != Tool.Keyboard && it !in shortcuts }.takeLast((all.size - most).coerceAtLeast(0))
+    return (all - out.toSet()).take(most)
+}
+
+/** What the present PC can do. Without its AI helper there is the button for pasting in that place. */
+fun usable(tools: List<Knob>, helper: Boolean, files: Boolean, microphone: Boolean): List<Knob> = tools.mapNotNull {
+    when (it) {
+        Tool.Helper -> if (helper) it else Tool.Paste
+        Tool.Files -> it.takeIf { files }
+        Tool.Microphone -> it.takeIf { microphone }
+        else -> it
+    }
+}.distinct()
 
 private enum class Part { Main, Quality, Screens }
 
-/** The round button that opens the toolbar, and the toolbar. */
+/** What the buttons do, wherever they are. */
+class Hands(
+    val model: Model, val remote: Remote, val view: RemoteView,
+    val menu: (Boolean) -> Unit, val choose: () -> Unit, val speak: () -> Unit, val help: () -> Unit, val settings: () -> Unit,
+) {
+    fun keyboard() {
+        menu(false)
+        view.turnKeyboard()
+    }
+
+    fun rightClick(on: Boolean) {
+        menu(false)
+        view.rightNext(on)
+        model.notice = R.string.notice_right_click.takeIf { on }
+    }
+
+    fun touchpad(on: Boolean) {
+        menu(false)
+        model.choices.touchpad = on
+        if (model.choices.newToFingers) help() else model.notice = if (on) R.string.notice_touchpad else R.string.notice_touch
+    }
+
+    fun helper() {
+        menu(false)
+        view.type(false)
+        remote.helperOpen = true
+    }
+
+    fun files() {
+        menu(false)
+        choose()
+    }
+
+    fun fill() {
+        menu(false)
+        view.fill(!view.enlarged)
+    }
+
+    fun microphone() {
+        if (model.switchMicrophone()) speak()
+    }
+}
+
+/** 8 dp away from every edge, but above and below only if a button still fits then: a phone that lies with its keyboard open is low. */
+private val ROOM = Modifier.layout { room, all ->
+    val side = 8.dp.roundToPx()
+    val end = ((all.maxHeight - ceil(BUTTON.dp.toPx()).toInt()) / 2).coerceIn(0, side)
+    val inner = room.measure(Constraints.fixed((all.maxWidth - 2 * side).coerceAtLeast(0), all.maxHeight - 2 * end))
+    layout(all.maxWidth, all.maxHeight) { inner.place(side, end) }
+}
+
+/** The round button or the bar, and the menu that both of them open. [sign]: the place of the microphone's sign, if it can have one. */
 @Composable
-fun Toolbar(
-    model: Model, remote: Remote, view: RemoteView, open: Boolean, modifier: Modifier, show: (Boolean) -> Unit,
-    choose: () -> Unit, speak: () -> Unit, help: () -> Unit,
-) = BoxWithConstraints(modifier.fillMaxSize().padding(8.dp)) {
+fun Toolbar(hands: Hands, open: Boolean, sign: Box?, modifier: Modifier) {
+    // Where the room for the buttons begins on the page.
+    var corner by remember { mutableStateOf(Offset.Zero) }
+    BoxWithConstraints(modifier.fillMaxSize().then(ROOM).onGloballyPositioned { corner = it.positionInRoot() }) { Everything(hands, open, sign, corner) }
+}
+
+@Composable
+private fun BoxWithConstraintsScope.Everything(hands: Hands, open: Boolean, sign: Box?, corner: Offset) {
+    val (model, remote, view) = Triple(hands.model, hands.remote, hands.view)
+    val shortcuts = usable(model.choices.shortcuts, remote.helper != null, remote.files, remote.microphone)
     val lying = maxWidth > maxHeight
-    val right = model.choices.buttonRight
     // Larger letters need more room.
     val letters = LocalDensity.current.fontScale.coerceAtLeast(1f)
-    val width = if (lying) 256.dp * letters else 460.dp
-    val columns = ((width.coerceAtMost(maxWidth) - 16.dp) / (78.dp * letters)).toInt().coerceIn(1, 4)
-    if (open) {
-        // A touch beside the toolbar closes it and does not reach the PC.
-        Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures(onPress = { show(false) }) })
-    } else if (maxHeight >= ROUND) { // In a phone that lies, a keyboard with large letters may need the place.
-        RoundButton(model.choices, view, constraints.maxWidth, constraints.maxHeight) { show(true) }
+    val width = if (lying) (320.dp * letters).coerceAtMost(maxWidth * 0.45f) else 560.dp
+    val touched = Modifier.pointerInput(view) {
+        awaitPointerEventScope {
+            while (true) if (awaitPointerEvent(PointerEventPass.Initial).changes.any { it.changedToDownIgnoreConsumed() }) view.touched()
+        }
     }
-    val corner = if (!lying) Alignment.BottomCenter else if (right) Alignment.CenterEnd else Alignment.CenterStart
-    AnimatedVisibility(open, Modifier.align(corner), enter = fadeIn() + scaleIn(initialScale = 0.95f), exit = fadeOut() + scaleOut(targetScale = 0.95f)) {
+    if (open) {
+        // A touch beside the menu closes it and does not reach the PC.
+        Box(Modifier.fillMaxSize().then(touched).pointerInput(Unit) { detectTapGestures(onPress = { hands.menu(false) }) })
+    } else if (!view.bar) RoundButton(hands, shortcuts, touched, constraints.maxWidth, constraints.maxHeight, sign, corner)
+    val bar = view.bar && !open
+    AnimatedVisibility(bar, Modifier.align(Alignment.BottomCenter), enter = fadeIn(Motion.fade()), exit = fadeOut(Motion.fade())) {
+        val tools = usable(model.choices.tools, remote.helper != null, remote.files, remote.microphone)
+        Bar(hands, fitting(tools, shortcuts, this@Everything.maxWidth.value), bar, touched.padding(bottom = 8.dp))
+    }
+    val side = if (!lying) Alignment.BottomCenter else if (model.choices.buttonRight) Alignment.CenterEnd else Alignment.CenterStart
+    AnimatedVisibility(
+        open, Modifier.align(side), enter = fadeIn(Motion.fade()) + scaleIn(Motion.move(), 0.95f), exit = fadeOut(Motion.fade()) + scaleOut(Motion.move(), 0.95f),
+    ) {
         Box {
-            Panel(model, remote, view, width, columns, { show(false) }, choose, speak, help)
-            // While it fades away it takes no more taps, and lets none through to the PC.
-            if (!open) Box(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures {} })
+            Menu(hands, width, (this@Everything.maxHeight * if (lying) 1f else 0.8f), touched)
+            Fading(!open)
         }
     }
 }
 
+/** What fades away takes no more taps, and lets none through to the PC. */
+@Composable
+private fun BoxScope.Fading(on: Boolean) {
+    if (on) Box(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures {} })
+}
+
+/** Always there, below the picture. It never moves the picture, and a tap beside it is for the PC. */
+@Composable
+private fun Bar(hands: Hands, tools: List<Knob>, there: Boolean, modifier: Modifier) = Box(modifier) {
+    Row(
+        Modifier.background(roles.surfaceContainerHigh, CircleShape).pointerInput(Unit) { detectTapGestures {} }.padding((EDGES / 2).dp),
+        Arrangement.spacedBy(SPACE.dp),
+    ) {
+        val face: Face = { label, on, touch -> ButtonFace(label, on, Color.Transparent, Modifier, touch) }
+        for (tool in tools) key(tool) { ToolButton(hands, tool, face) }
+        Press(face, R.drawable.ic_menu, R.string.toolbar_open) { hands.menu(true) }
+    }
+    Fading(!there)
+}
+
+/** What stands on a button: a symbol, or [letters] on a shortcut that the person has made. The [name] is read out. */
+private class Label(val name: Words, @param:DrawableRes val symbol: Int, val letters: String? = null)
+
+/** Draws a button: what stands on it, whether it is on, and what notices the finger. */
+private typealias Face = @Composable (Label, Boolean, Modifier) -> Unit
+
+/** What the button does and how it shows its state. [rests]: the finger has to rest on it so long before it is heard. */
+@Composable
+private fun ToolButton(hands: Hands, tool: Knob, face: Face, rests: Long = 0) {
+    val (model, remote, view) = Triple(hands.model, hands.remote, hands.view)
+    if (tool is Mine) return Press(face, Label(tool.called, 0, letters(tool.name))) { view.act(tool) }
+    when (tool as Tool) {
+        Tool.Keyboard -> Press(face, if (view.typing) R.drawable.ic_hide_keyboard else tool.symbol, tool.title, view.typing) { hands.keyboard() }
+        Tool.RightClick -> Press(face, tool.symbol, tool.title, view.rightNext) { hands.rightClick(!view.rightNext) }
+        Tool.Mode -> {
+            val pad = model.choices.touchpad
+            Press(
+                face, if (pad) R.drawable.ic_touchpad else R.drawable.ic_touch, tool.title,
+                state = stringResource(if (pad) R.string.touchpad else R.string.touch),
+            ) { hands.touchpad(!pad) }
+        }
+        Tool.Helper -> Press(face, tool.symbol, R.string.helper) { hands.helper() }
+        Tool.Paste -> {
+            val context = LocalContext.current
+            Press(face, tool.symbol, tool.title) { model.notice = paste(context, model, view) }
+        }
+        Tool.Files -> Press(face, tool.symbol, tool.title) { hands.files() }
+        Tool.Fill -> Press(
+            face, if (view.enlarged) R.drawable.ic_whole else tool.symbol, if (view.enlarged) R.string.whole else R.string.fill,
+        ) { hands.fill() }
+        Tool.Sound -> {
+            val on = model.choices.sound
+            Press(face, if (on) R.drawable.ic_sound_on else R.drawable.ic_sound_off, tool.title, on) { model.sound(!on) }
+        }
+        Tool.Microphone -> {
+            val on = remote.mic != Mic.Off
+            if (model.choices.hears == Hears.Held) Held(hands, rests) { now, press -> face(Label(tool.called, tool.symbol), now, press) }
+            else Press(face, if (on) R.drawable.ic_speak else R.drawable.ic_speak_off, tool.title, on) { hands.microphone() }
+        }
+        Tool.Settings -> Press(face, tool.symbol, tool.title) { hands.settings() }
+    }
+}
+
+/** [on]: `null` for a button that only does something. */
+@Composable
+private fun Press(face: Face, @DrawableRes symbol: Int, @StringRes name: Int, on: Boolean? = null, state: String? = null, click: () -> Unit) =
+    Press(face, Label(Words(name), symbol), on, state, click)
+
+@Composable
+private fun Press(face: Face, label: Label, on: Boolean? = null, state: String? = null, click: () -> Unit) {
+    val feel = rememberBuzz()
+    val press = {
+        feel(Buzz.Tap)
+        click()
+    }
+    val touch = if (on == null) Modifier.clickable(role = Role.Button, onClick = press) else Modifier.toggleable(on, role = Role.Switch) { press() }
+    face(label, on == true, if (state == null) touch else touch.semantics { stateDescription = state })
+}
+
+/** Round, and with corners while it is on. It stands on [back]. [touch] notices the finger. */
+@Composable
+private fun ButtonFace(label: Label, on: Boolean, back: Color, modifier: Modifier, touch: Modifier) {
+    val name = label.name.text()
+    val color by animateColorAsState(if (on) roles.primary else back, Motion.fade(), label = "button")
+    val shape = if (on) MaterialTheme.shapes.medium else CircleShape
+    val edge = if (back == Color.Transparent) Modifier else Modifier.border(1.dp, roles.onSurfaceVariant.copy(alpha = 0.6f), shape)
+    Box(modifier.size(BUTTON.dp).clip(shape).background(color).then(edge).then(touch).semantics { contentDescription = name }, Alignment.Center) {
+        val ink = if (on) roles.onPrimary else roles.onSurface
+        if (label.letters == null) Symbol(label.symbol, ink) else Letters(label.letters, ink, Modifier.padding(horizontal = 5.dp))
+    }
+}
+
+/** They take the place of a symbol, so they are as large as they fit and do not grow with the other letters of the phone. */
+@Composable
+fun Letters(letters: String, ink: Color, modifier: Modifier = Modifier, largest: Dp = 17.dp) = with(LocalDensity.current) {
+    Text(
+        letters, modifier.clearAndSetSemantics {}, ink, TextAutoSize.StepBased(7.dp.toSp(), largest.toSp(), 0.5.dp.toSp()),
+        textAlign = TextAlign.Center, maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelLarge.copy(lineHeight = TextUnit.Unspecified, letterSpacing = 0.sp),
+    )
+}
+
 /**
- * It can be dragged out of the way, sticks to the nearest side and fades when it is not used. It fades even more
- * when the pointer is below it, so that the person sees what a tap would hit. It also shows that the next tap is a
- * right click.
+ * The PC hears the phone only while the finger stays on it. [face] gets whether it does, and what notices the finger.
+ * [rests]: a finger that moves before so many milliseconds are over wants something else.
  */
 @Composable
-private fun RoundButton(choices: Choices, view: RemoteView, width: Int, height: Int, click: () -> Unit) {
-    val pixels = with(LocalDensity.current) { ROUND.roundToPx() }
-    val room = Offset((width - pixels).coerceAtLeast(0).toFloat(), (height - pixels).coerceAtLeast(0).toFloat())
-    val home by rememberUpdatedState(Offset(if (choices.buttonRight) room.x else 0f, choices.buttonDown * room.y))
+private fun Held(hands: Hands, rests: Long = 0, face: @Composable (Boolean, Modifier) -> Unit) {
+    val feel = rememberBuzz()
+    val speak by rememberUpdatedState(hands.speak)
+    val on = hands.remote.mic != Mic.Off
+    val state = stringResource(if (on) R.string.on else R.string.off_short)
+    val hold = stringResource(R.string.microphone_hold)
+    // It may disappear below the finger, and then nobody would notice that it is lifted.
+    DisposableEffect(Unit) { onDispose { hands.model.hold(false) } }
+    val press = Modifier.pointerInput(rests) {
+        awaitEachGesture {
+            awaitFirstDown().consume()
+            if (rests > 0) {
+                var moved = false
+                val lifted = withTimeoutOrNull(rests) { waitForUpOrCancellation().also { moved = it == null } }
+                // A short tap says how it is meant.
+                if (lifted != null) hands.microphone()
+                if (lifted != null || moved) return@awaitEachGesture
+            }
+            hands.model.hold(true)
+            feel(Buzz.Hold)
+            speak()
+            // Now it speaks, wherever it goes, and moves nothing any more.
+            do {
+                val event = awaitPointerEvent()
+                event.changes.forEach { it.consume() }
+            } while (event.changes.any { it.pressed })
+            hands.model.hold(false)
+        }
+    }.semantics {
+        role = Role.Button
+        stateDescription = state
+        onClick(hold) { hands.microphone(); true }
+    }
+    face(on, press)
+}
+
+/**
+ * The round button and its shortcuts. Any of them can be dragged, and then all move together and nothing is pressed.
+ * They stick to the nearest side and fade when they are not used. They fade even more while the pointer moves below them,
+ * so that the person sees where it is. If no shortcut shows that the next tap is a right-click, the round button does.
+ * Holding it opens and closes the keyboard.
+ */
+@Composable
+private fun RoundButton(
+    hands: Hands, tools: List<Knob>, modifier: Modifier, width: Int, height: Int, sign: Box?, corner: Offset,
+) {
+    val (model, remote, view) = Triple(hands.model, hands.remote, hands.view)
+    val choices = model.choices
+    val dp = LocalDensity.current.density
+    val round = choices.buttonSize.dp * dp
+    val feel = rememberBuzz()
+    /** The middle of the round button while a finger moves it, and how all of them stood before that. */
     var held by remember { mutableStateOf<Offset?>(null) }
-    var touched by remember { mutableIntStateOf(0) }
+    var lifted by remember { mutableStateOf<Cluster?>(null) }
+    var used by remember { mutableIntStateOf(0) }
     var faded by remember { mutableStateOf(false) }
-    LaunchedEffect(touched) {
+    LaunchedEffect(used) {
         faded = false
         delay(2_500)
         faded = true
     }
-    val at = held ?: home
-    val place by animateIntOffsetAsState(
-        IntOffset(at.x.roundToInt(), at.y.roundToInt()), if (held == null) spring() else snap(),
-    )
+    fun wanted(right: Boolean, down: Float) = Wanted(width.toFloat(), height.toFloat(), round, dp, tools.size, right, down)
+    fun here(box: Box) = box.moved(-corner.x, -corner.y)
+    val dragged = held
+    // A finger may take the group everywhere, and it stays as it is meanwhile. When the finger is lifted, it makes room for
+    // what has to stay free.
+    val group = if (dragged != null) lifted?.taken(dragged.x, dragged.y, width.toFloat(), height.toFloat()) ?: return
+    else cluster(wanted(choices.buttonRight, choices.buttonDown), sign?.let(::here), view.typed.map(::here)) ?: return
+    val hull = group.hull.moved(corner.x, corner.y)
+    SideEffect { view.button = hull }
+    DisposableEffect(Unit) { onDispose { view.button = Box(0f, 0f, 0f, 0f) } }
+    val place by animateIntOffsetAsState(group.round.corner(), if (dragged == null) Motion.move() else snap(), label = "place")
+    val speaks = choices.hears == Hears.Held && remote.mic != Mic.Off
     val alpha by animateFloatAsState(
-        if (held != null) 1f else if (view.hidden) 0.15f else if (faded && !view.rightNext) 0.45f else 1f,
+        if (dragged != null || speaks) 1f else if (view.hidden) 0.15f else if (faded && !view.rightNext) 0.45f else 1f, label = "alpha",
     )
+    val now by rememberUpdatedState(group)
+    val room by rememberUpdatedState(width to height)
+    val drag = Modifier.systemGestureExclusion().pointerInput(Unit) { // A drag of a button must not be the system's gesture for going back.
+        awaitPointerEventScope {
+            while (true) if (awaitPointerEvent(PointerEventPass.Initial).changes.any { it.changedToDownIgnoreConsumed() }) used++
+        }
+    }.pointerInput(Unit) {
+        detectDragGestures(
+            {
+                lifted = now
+                held = now.round.run { Offset((left + right) / 2, (top + bottom) / 2) }
+            },
+            {
+                held?.let {
+                    choices.buttonRight = it.x > room.first / 2
+                    choices.buttonDown = part(it.y, now.round.width, room.second)
+                }
+                held = null
+                used++
+            },
+            { held = null },
+        ) { _, way ->
+            held = held?.let { Offset((it.x + way.x).coerceIn(0f, room.first.toFloat()), (it.y + way.y).coerceIn(0f, room.second.toFloat())) }
+        }
+    }
+    group.shortcuts.zip(tools).forEach { (box, tool) ->
+        key(tool) {
+            val beside by animateIntOffsetAsState(box.corner() - group.round.corner(), Motion.move(), label = "shortcut")
+            val goal by rememberUpdatedState(box.corner())
+            // It may disappear below the finger that drags it.
+            DisposableEffect(Unit) { onDispose { held = null } }
+            ToolButton(hands, tool, { label, on, touch ->
+                ButtonFace(label, on, roles.surfaceContainerHigh, Modifier.offset { place + beside }.then(modifier).alpha(alpha), drag.onceStill { place + beside == goal }.then(touch))
+            }, RESTS)
+        }
+    }
+    val hold = stringResource(if (view.typing) R.string.keyboard_hide else R.string.keyboard)
     Box(
-        // A drag of the button must not be the system's gesture for going back.
-        Modifier.offset { place }.size(ROUND)
-            .onGloballyPositioned { it.boundsInRoot().run { view.button = dev.nodedesk.app.Box(left, top, right, bottom) } }
-            .systemGestureExclusion().alpha(alpha).clip(CircleShape)
-            .background(Card).border(1.dp, Quiet.copy(alpha = 0.6f), CircleShape)
-            .pointerInput(room) {
-                detectDragGestures(
-                    { held = home },
-                    {
-                        held?.let { choices.button(it.x > room.x / 2, if (room.y > 0) it.y / room.y else 0f) }
-                        held = null
-                        touched++
-                    },
-                    { held = null },
-                ) { _, way -> held = held?.let { Offset((it.x + way.x).coerceIn(0f, room.x), (it.y + way.y).coerceIn(0f, room.y)) } }
-            }
-            .clickable(role = Role.Button, onClick = click),
+        Modifier.offset { place }.size((group.round.width / dp).dp).then(modifier).alpha(alpha).clip(CircleShape).background(roles.surfaceContainerHigh)
+            .border(1.dp, roles.onSurfaceVariant.copy(alpha = 0.6f), CircleShape).then(drag).onceStill { place == now.round.corner() }
+            .combinedClickable(
+                role = Role.Button, hapticFeedbackEnabled = false, onLongClickLabel = hold,
+                onLongClick = {
+                    feel(Buzz.Hold)
+                    hands.keyboard()
+                },
+            ) { hands.menu(true) },
         Alignment.Center,
     ) {
-        val (symbol, color) = if (view.rightNext) R.drawable.ic_right_click to Accent else R.drawable.ic_menu to Ink
+        val (symbol, color) = if (view.rightNext && Tool.RightClick !in tools.take(group.shortcuts.size)) R.drawable.ic_right_click to roles.primary else R.drawable.ic_menu to roles.onSurface
         Symbol(symbol, color, label = stringResource(R.string.toolbar_open))
     }
 }
 
+/** While buttons slide to another place, the finger is meant for what was there a moment ago. It can still drag them. */
+private fun Modifier.onceStill(still: () -> Boolean) = pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { if (it.changedToDown() && !still()) it.consume() }
+    }
+}
+
+/** How far down the middle of the round button is, from 0 to 1. */
+private fun part(middle: Float, round: Float, height: Int) = if (height > round) ((middle - round / 2) / (height - round)).coerceIn(0f, 1f) else 0f
+
+private fun Box.corner() = IntOffset(left.roundToInt(), top.roundToInt())
+
+/** Everything that can be done with the connection. */
 @Composable
-private fun Panel(
-    model: Model, remote: Remote, view: RemoteView, width: Dp, columns: Int, close: () -> Unit,
-    choose: () -> Unit, speak: () -> Unit, help: () -> Unit,
-) {
+private fun Menu(hands: Hands, width: Dp, height: Dp, modifier: Modifier) {
+    val (model, remote, view) = Triple(hands.model, hands.remote, hands.view)
     var part by remember { mutableStateOf(Part.Main) }
     val patience = LocalAccessibilityManager.current?.calculateRecommendedTimeoutMillis(10_000, containsControls = true) ?: 10_000
     var touched by remember { mutableStateOf(false) }
@@ -165,39 +487,35 @@ private fun Panel(
     LaunchedEffect(part, touched) {
         if (touched) return@LaunchedEffect
         delay(patience)
-        close()
+        hands.menu(false)
     }
     val fingers = Modifier.pointerInput(Unit) {
         awaitPointerEventScope {
             while (true) touched = awaitPointerEvent(PointerEventPass.Initial).changes.any { it.pressed }
         }
     }
-    Surface(Modifier.widthIn(max = width).fillMaxWidth().then(fingers), Corners, Card, border = Edge) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(8.dp)) {
+    Surface(
+        modifier.widthIn(max = width).fillMaxWidth().heightIn(max = height).then(fingers).pointerInput(Unit) { detectTapGestures {} },
+        MaterialTheme.shapes.extraLarge, roles.surfaceContainer,
+    ) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(12.dp)) {
             when (part) {
-                Part.Main -> Main(model, remote, view, columns, close, choose, speak, help) { part = it }
+                Part.Main -> Main(hands) { part = it }
                 Part.Quality -> {
                     Head(R.string.quality) { part = Part.Main }
-                    for (level in Quality.entries) {
-                        val (name, text) = when (level) {
-                            Quality.Auto -> R.string.quality_auto to R.string.quality_auto_text
-                            Quality.Saver -> R.string.quality_saver to R.string.quality_saver_text
-                            Quality.Sharp -> R.string.quality_sharp to R.string.quality_sharp_text
-                        }
-                        Option(stringResource(name), stringResource(text), model.choices.quality == level) {
-                            model.quality(level)
-                            close()
-                        }
+                    for (level in Quality.entries) Option(stringResource(level.title), stringResource(level.about), model.choices.quality == level) {
+                        model.quality(level)
+                        hands.menu(false)
                     }
                 }
                 Part.Screens -> {
                     Head(R.string.screens) { part = Part.Main }
                     for (display in remote.displays) {
-                        val size = stringResource(R.string.screen_size, display.width, display.height)
+                        val size = stringResource(R.string.screen_size, "${display.width}", "${display.height}")
                         Option(display.name, size, display.id == remote.display) {
                             model.show(display)
                             view.writer.forget()
-                            close()
+                            hands.menu(false)
                         }
                     }
                 }
@@ -206,85 +524,134 @@ private fun Panel(
     }
 }
 
-@Composable
-private fun Main(
-    model: Model, remote: Remote, view: RemoteView, room: Int, close: () -> Unit, choose: () -> Unit,
-    speak: () -> Unit, help: () -> Unit, turn: (Part) -> Unit,
-) {
-    val context = LocalContext.current
-    val choices = model.choices
-    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp).background(Background, RoundedCornerShape(12.dp)).padding(4.dp)) {
-        for (touchpad in listOf(false, true)) {
-            val on = choices.touchpad == touchpad
-            val color = if (on) OnAccent else Ink
-            Row(
-                Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp)).background(if (on) Accent else Color.Transparent)
-                    .selectable(on, role = Role.RadioButton) {
-                        choices.touchpad(touchpad)
-                        if (choices.newToFingers()) help() else {
-                            model.notice = if (touchpad) R.string.notice_touchpad else R.string.notice_touch
-                            close()
-                        }
-                    }.padding(6.dp),
-                Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
-            ) {
-                Symbol(if (touchpad) R.drawable.ic_touchpad else R.drawable.ic_touch, color, 20.dp)
-                Text(stringResource(if (touchpad) R.string.touchpad else R.string.touch), color = color, style = MaterialTheme.typography.labelMedium)
-            }
-        }
-    }
-    val tiles = buildList<@Composable (Modifier) -> Unit> {
-        add { ToolTile(R.drawable.ic_keyboard, R.string.keyboard, it) { close(); view.type(!view.typing) } }
-        add {
-            val on = view.rightNext
-            val switch = it.toggleable(on, role = Role.Switch) { on ->
-                view.rightNext(on)
-                model.notice = R.string.notice_right_click.takeIf { on }
-                close()
-            }
-            Tool(R.drawable.ic_right_click, R.string.right_click, switch, if (on) Accent else Ink)
-        }
-        add { ToolTile(R.drawable.ic_paste, R.string.paste, it) { close(); model.notice = paste(context, model, view) } }
-        if (remote.files) add { ToolTile(R.drawable.ic_files, R.string.files, it) { close(); choose() } }
-        if (remote.helper != null) add { ToolTile(R.drawable.ic_helper, R.string.helper, it) { close(); view.type(false); remote.helperOpen = true } }
-        if (remote.microphone) add {
-            val on = remote.mic != Mic.Off
-            val switch = it.toggleable(on, role = Role.Switch) { on ->
-                close()
-                if (on) speak() else model.microphone(false)
-            }
-            Tool(R.drawable.ic_speak, R.string.microphone, switch, if (on) Accent else Ink)
-        }
-        add { ToolTile(R.drawable.ic_quality, R.string.quality, it) { turn(Part.Quality) } }
-        if (remote.displays.size > 1) add { ToolTile(R.drawable.ic_screens, R.string.screens, it) { turn(Part.Screens) } }
-        add {
-            val on = choices.sound
-            val sound = stringResource(R.string.sound)
-            val switch = it.toggleable(on, role = Role.Switch) { on -> model.sound(on) }.semantics { contentDescription = sound }
-            Tool(if (on) R.drawable.ic_sound_on else R.drawable.ic_sound_off, if (on) R.string.sound_on else R.string.sound_off, switch, if (on) Accent else Ink)
-        }
-        add { ToolTile(R.drawable.ic_help, R.string.help, it, help) }
-        add { ToolTile(R.drawable.ic_leave, R.string.leave, it, model::leave) }
-    }
-    val columns = room.coerceAtMost(if (tiles.size > 6) 4 else 3)
-    // Leaving is always in the corner.
-    val gap = List((columns - tiles.size % columns) % columns) { @Composable { space: Modifier -> Box(space) } }
-    for (row in (tiles.dropLast(1) + gap + tiles.last()).chunked(columns)) Row(Modifier.fillMaxWidth()) {
-        for (tile in row) tile(Modifier.weight(1f))
-    }
+val Quality.title @StringRes get() = when (this) {
+    Quality.Auto -> R.string.quality_auto
+    Quality.Saver -> R.string.quality_saver
+    Quality.Sharp -> R.string.quality_sharp
+}
+
+val Quality.about @StringRes get() = when (this) {
+    Quality.Auto -> R.string.quality_auto_text
+    Quality.Saver -> R.string.quality_saver_text
+    Quality.Sharp -> R.string.quality_sharp_text
 }
 
 @Composable
-private fun ToolTile(@DrawableRes symbol: Int, @StringRes text: Int, modifier: Modifier, onClick: () -> Unit) =
-    Tool(symbol, text, modifier.clickable(role = Role.Button, onClick = onClick))
+private fun Main(hands: Hands, turn: (Part) -> Unit) {
+    val context = LocalContext.current
+    val (model, remote, view) = Triple(hands.model, hands.remote, hands.view)
+    val choices = model.choices
+    Row(Modifier.fillMaxWidth().selectableGroup(), Arrangement.spacedBy(GAP)) {
+        for (touchpad in listOf(true, false)) {
+            val on = choices.touchpad == touchpad
+            val color = if (on) roles.onPrimary else roles.onSurface
+            val (outer, inner) = 24.dp to 6.dp
+            val shape = if (touchpad) RoundedCornerShape(outer, inner, inner, outer) else RoundedCornerShape(inner, outer, outer, inner)
+            Row(
+                Modifier.weight(1f).heightIn(min = 56.dp).clip(shape).background(if (on) roles.primary else roles.surfaceContainerHighest)
+                    .selectable(on, role = Role.RadioButton) { hands.touchpad(touchpad) }.padding(8.dp),
+                Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
+            ) {
+                Symbol(if (touchpad) R.drawable.ic_touchpad else R.drawable.ic_touch, color, 20.dp)
+                Text(stringResource(if (touchpad) R.string.touchpad else R.string.touch), color = color, style = MaterialTheme.typography.labelLarge)
+            }
+        }
+    }
+    Spacer(Modifier.size(8.dp))
+    val state = @Composable { on: Boolean -> stringResource(if (on) R.string.on else R.string.off_short) }
+    Cells(buildList {
+        add { Cell(R.drawable.ic_keyboard, R.string.keyboard, it, view.typing, state(view.typing)) { hands.keyboard() } }
+        add { Cell(R.drawable.ic_right_click, R.string.right_click, it, view.rightNext, stringResource(R.string.right_click_next)) { hands.rightClick(!view.rightNext) } }
+        add {
+            val on = choices.sound
+            Cell(if (on) R.drawable.ic_sound_on else R.drawable.ic_sound_off, R.string.sound, it, on, state(on)) { model.sound(!on) }
+        }
+        if (remote.microphone) add { place ->
+            val on = remote.mic != Mic.Off
+            if (choices.hears == Hears.Held) Held(hands) { now, press ->
+                CellFace(R.drawable.ic_speak, stringResource(R.string.microphone), place, now, stringResource(R.string.microphone_hold), press)
+            } else Cell(if (on) R.drawable.ic_speak else R.drawable.ic_speak_off, R.string.microphone, place, on, state(on)) {
+                hands.menu(false)
+                hands.microphone()
+            }
+        }
+        add { Cell(R.drawable.ic_quality, R.string.quality, it, null, stringResource(choices.quality.title)) { turn(Part.Quality) } }
+        if (remote.displays.size > 1) add {
+            Cell(R.drawable.ic_screens, R.string.screens, it, null, remote.displays.find { one -> one.id == remote.display }?.name.orEmpty()) { turn(Part.Screens) }
+        }
+    })
+    Spacer(Modifier.size(8.dp))
+    Cells(buildList {
+        add { Line(if (view.enlarged) R.drawable.ic_whole else R.drawable.ic_fill, if (view.enlarged) R.string.whole else R.string.fill, it) { hands.fill() } }
+        add {
+            Line(R.drawable.ic_paste, R.string.paste, it) {
+                hands.menu(false)
+                model.notice = paste(context, model, view)
+            }
+        }
+        if (remote.files) add { Line(R.drawable.ic_files, R.string.files, it) { hands.files() } }
+        if (remote.helper != null) add { Line(R.drawable.ic_helper, R.string.helper, it) { hands.helper() } }
+        add { Line(R.drawable.ic_help, R.string.help, it, onClick = hands.help) }
+        add { Line(R.drawable.ic_settings, R.string.settings, it, onClick = hands.settings) }
+    })
+    Spacer(Modifier.size(8.dp))
+    Line(R.drawable.ic_leave, R.string.leave, Modifier.fillMaxWidth(), roles.errorContainer, roles.onErrorContainer, model::leave)
+}
+
+/** Two beside each other, or one if the letters are large or there is little room. */
+@Composable
+private fun Cells(all: List<@Composable (Modifier) -> Unit>) = BoxWithConstraints {
+    val columns = if (maxWidth / LocalDensity.current.fontScale.coerceAtLeast(1f) < 260.dp) 1 else 2
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        for (row in all.chunked(columns)) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(4.dp)) {
+            for (cell in row) cell(Modifier.weight(1f))
+            if (row.size < columns) Spacer(Modifier.weight(1f))
+        }
+    }
+}
+
+/** Something with a state. [on]: `null` if it opens more to choose from. */
+@Composable
+private fun Cell(@DrawableRes symbol: Int, @StringRes name: Int, modifier: Modifier, on: Boolean?, state: String, click: () -> Unit) {
+    val feel = rememberBuzz()
+    val press = {
+        feel(Buzz.Tap)
+        click()
+    }
+    val touch = if (on == null) Modifier.clickable(role = Role.Button, onClick = press) else Modifier.toggleable(on, role = Role.Switch) { press() }
+    CellFace(symbol, stringResource(name), modifier, on == true, state, touch)
+}
 
 @Composable
-private fun Tool(@DrawableRes symbol: Int, @StringRes text: Int, modifier: Modifier, tint: Color = Ink) = Column(
-    Modifier.clip(RoundedCornerShape(12.dp)).then(modifier).heightIn(min = 72.dp).padding(4.dp, 12.dp),
-    Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally,
+private fun CellFace(@DrawableRes symbol: Int, name: String, modifier: Modifier, on: Boolean, state: String, touch: Modifier) {
+    val back by animateColorAsState(if (on) roles.primaryContainer else roles.surfaceContainerHighest, Motion.fade(), label = "cell")
+    val ink = if (on) roles.onPrimaryContainer else roles.onSurface
+    Row(
+        modifier.clip(MaterialTheme.shapes.medium).background(back).then(touch).heightIn(min = 64.dp).padding(14.dp, 8.dp),
+        Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+    ) {
+        Symbol(symbol, ink, 20.dp)
+        Column(Modifier.weight(1f)) {
+            Text(name, color = ink, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
+            Text(
+                state, color = if (on) ink else roles.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.labelMedium,
+            )
+        }
+    }
+}
+
+/** Something that happens at once. */
+@Composable
+private fun Line(
+    @DrawableRes symbol: Int, @StringRes name: Int, modifier: Modifier, back: Color = Color.Transparent, ink: Color = roles.onSurface, onClick: () -> Unit,
+) = Row(
+    modifier.clip(MaterialTheme.shapes.medium).background(back).clickable(role = Role.Button, onClick = onClick)
+        .heightIn(min = 52.dp).padding(14.dp, 8.dp),
+    Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
 ) {
-    Symbol(symbol, tint)
-    Text(stringResource(text), color = Quiet, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium)
+    Symbol(symbol, ink, 20.dp)
+    Text(stringResource(name), color = ink, style = MaterialTheme.typography.labelLarge)
 }
 
 @Composable
@@ -296,13 +663,13 @@ private fun Head(@StringRes title: Int, back: () -> Unit) = Row(verticalAlignmen
 /** One of several choices. */
 @Composable
 private fun Option(name: String, text: String, on: Boolean, choose: () -> Unit) = Row(
-    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).selectable(on, role = Role.RadioButton, onClick = choose)
+    Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).selectable(on, role = Role.RadioButton, onClick = choose)
         .heightIn(min = 60.dp).padding(16.dp, 8.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
     Column(Modifier.weight(1f).padding(end = 8.dp)) {
         Text(name, style = MaterialTheme.typography.bodyLarge)
-        Text(text, color = Quiet, style = MaterialTheme.typography.bodyMedium)
+        Text(text, color = roles.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
     }
-    if (on) Symbol(R.drawable.ic_check, Accent, 20.dp)
+    if (on) Symbol(R.drawable.ic_check, roles.primary, 20.dp)
 }

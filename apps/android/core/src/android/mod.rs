@@ -269,6 +269,14 @@ extern "system" fn Java_dev_nodedesk_app_Core_look<'l>(env: EnvUnowned<'l>, _: J
 }
 
 #[no_mangle]
+extern "system" fn Java_dev_nodedesk_app_Core_refresh<'l>(env: EnvUnowned<'l>, _: JObject<'l>) {
+    with_app(env, |app, _| {
+        app.refresh();
+        Ok(())
+    });
+}
+
+#[no_mangle]
 extern "system" fn Java_dev_nodedesk_app_Core_rename<'l>(
     env: EnvUnowned<'l>,
     _: JObject<'l>,
@@ -409,6 +417,12 @@ extern "system" fn Java_dev_nodedesk_app_Core_microphone<'l>(env: EnvUnowned<'l>
         MIC.send(on != 0).ok();
         Ok(())
     });
+}
+
+/// `on` is a truth value, see `look`. It counts for every connection until it is said again.
+#[no_mangle]
+extern "system" fn Java_dev_nodedesk_app_Core_metered<'l>(_: EnvUnowned<'l>, _: JObject<'l>, on: u8) {
+    mic::METERED.store(on != 0, Relaxed);
 }
 
 #[no_mangle]

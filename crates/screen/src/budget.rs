@@ -279,6 +279,13 @@ impl Budget {
         quality
     }
 
+    /// The quality number for the same picture once more, if it must not change anything for the viewer.
+    /// What the viewer has stays as it is known, so the next better picture is not affected.
+    pub fn repeat(&mut self) -> u8 {
+        (self.key, self.quality, self.parts) = (false, REPEAT, Parts::default());
+        REPEAT
+    }
+
     /// The size of a picture if the encoder does not find this part of what was moved.
     fn bits(&self, parts: Parts, lost: f64) -> f64 {
         parts.still * self.still + (parts.new + parts.moved * lost) * self.fresh
@@ -525,6 +532,30 @@ mod tests {
                 last = quality;
             }
             assert_eq!(last, BEST);
+        }
+    }
+
+    #[test]
+    fn a_push_does_not_count_as_better_or_worse() {
+        for rate in [MBIT / 2, 6 * MBIT, 40 * MBIT] {
+            let [plain, pushed] = [0, 3].map(|pushes| {
+                let mut encoder = Encoder::new(rate);
+                encoder.key(page(1));
+                let mut all = vec![encoder.picture(page(2), New, 5_000_000).0];
+                for round in 1..=12 {
+                    let had: Vec<u8> = encoder.budget.seen.iter().map(|s| s.sent).collect();
+                    for _ in 0..pushes {
+                        assert_eq!(encoder.budget.repeat(), REPEAT);
+                        encoder.budget.spent(100);
+                    }
+                    assert!(encoder.budget.seen.iter().map(|s| s.sent).eq(had));
+                    all.push(encoder.repeat(5_000_000 + round * 90_000).0);
+                }
+                all
+            });
+            assert_eq!(pushed.last(), Some(&REPEAT), "{rate}: {pushed:?}");
+            // Pushes take a little of the room, so one step may be a little coarser.
+            assert!(plain.iter().zip(&pushed).all(|(a, b)| a.abs_diff(*b) <= 1), "{rate}: {plain:?} {pushed:?}");
         }
     }
 

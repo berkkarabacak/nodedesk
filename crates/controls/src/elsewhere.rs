@@ -60,6 +60,10 @@ pub mod controls {
 
         pub fn apply(&mut self, _input: &Input) {}
 
+        pub fn hit(&self) -> Option<(i32, i32)> {
+            None
+        }
+
         pub fn write(&mut self, _text: &str, _go_on: &dyn Fn() -> bool) {}
 
         pub fn release(&mut self) {}
@@ -103,6 +107,30 @@ pub mod desk {
 
     pub fn stay_on_with_lid_closed() -> Result<(), String> {
         Err("not supported here".into())
+    }
+}
+
+pub mod field {
+    use nodedesk_wire::{Input, ToViewer};
+
+    pub struct Watch {}
+
+    impl Watch {
+        pub fn new(_display: u32) -> Self {
+            Self {}
+        }
+
+        pub fn show(&mut self, _display: u32) {}
+
+        pub fn clicked(&mut self, _place: (i32, i32), _at: u32) {}
+
+        pub fn after(&mut self, _input: &Input, _person: bool) {}
+
+        pub fn forget(&mut self) {}
+
+        pub fn news(&mut self) -> Option<ToViewer> {
+            None
+        }
     }
 }
 

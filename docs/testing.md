@@ -4,36 +4,53 @@
 
 | Part | What the tests prove |
 | --- | --- |
-| [`crates/wire`](../crates/wire/) | Messages keep their written form, unknown messages of newer versions are ignored, video headers are repaired, the speed control keeps the delay small on slow, fast and distant links, also while a file is on its way, and names of files from another device are cleaned |
+| [`crates/wire`](../crates/wire/) | Messages keep their written form, unknown messages of newer versions are ignored, video headers are repaired, the speed control keeps the delay small on slow, fast and distant links, also while a file is on its way, names of files from another device are cleaned, nonsense from the other side does no harm, and an example of every message of every version is still understood |
 | [`crates/account`](../crates/account/tests/whole.rs) | Signing in to a pretended Google with a pretended browser, the list of devices, renaming and removing, a device that was installed again, what happens when Google is silent, busy, full or ends the sign-in |
-| [`crates/link`](../crates/link/) | Two devices connect by their ids, a refused device learns why, asking whether a PC is there |
-| [`crates/viewer`](../crates/viewer/) | What the list says about the PCs |
-| [`crates/host`](../crates/host/tests/whole.rs) | Whole connections between real viewers and a real host with a pretended PC, all signed in to a pretended Google: who gets in and who does not, removing, signing out, turning access off, taking over, coming back after a break, locked screen, slow links, clipboard, released keys, and files in both directions with cancelling, a lost connection, a full disk, false names and sizes, and older versions |
+| [`crates/link`](../crates/link/) | Two devices connect by their ids, a refused device learns why, asking whether a PC is there, and on a slow line a click does not wait for the voice |
+| [`crates/viewer`](../crates/viewer/) | What the list says about the PCs. If a line is too slow for the voice, words are lost and do not come later and later |
+| [`crates/host`](../crates/host/tests/whole.rs) | Whole connections between real viewers and a real host with a pretended PC, all signed in to a pretended Google: who gets in and who does not, removing, signing out, turning access off, taking over, coming back after a break, locked screen, slow links, a phone whose decoder keeps the newest picture, the voice from the phone, also after a long silence, clipboard, released keys, and files in both directions with cancelling, a lost connection, a full disk, false names and sizes, and older versions. [Another test](../crates/host/tests/clicks.rs) measures how long it takes from a click until the phone shows the result, with the phone's own code for pictures and decoders that keep up to four of them |
 | [`crates/helper`](../crates/helper/tests/work.rs) | Whole tasks with a pretended AI service: steps, questions, pausing, stopping, a PC that nobody watches, a service that refuses, is busy or does not know the key, and that nothing gets to Windows after **Stop** |
 | [`crates/admin`](../crates/admin/) | Events stay the same on the way to the part with more rights, it ends with NodeDesk and refuses nonsense, and nobody else can be given these rights. The test of the setup file on GitHub turns it on, lets it move the pointer and removes it |
-| [`crates/screen`](../crates/screen/), [`crates/controls`](../crates/controls/) | Picture sizes, encoding, pointer positions, keys, clipboard rules. Tests that need a real screen or sound device are ignored by default |
-| [`apps/desktop`](../apps/desktop/) | The window's pages with a pretended engine, the commands, the settings |
-| [`apps/android`](../apps/android/) | Touch, zoom and keyboard translation, the texts for every event |
+| [`crates/screen`](../crates/screen/), [`crates/controls`](../crates/controls/) | Picture sizes, encoding, that a picture without news changes nothing for the viewer (with the encoders of the PC and made-up pictures), pointer positions, keys, clipboard rules. Tests that need a real screen or sound device are ignored by default. GitHub runs those that click and type in windows of their own |
+| [`apps/desktop`](../apps/desktop/) | The window's pages with a pretended engine, the commands, the settings, and that the microphone of a device is announced once in a visit |
+| [`apps/android`](../apps/android/) | Touch, zoom and keyboard translation, the texts for every event. Thousands of made-up movements of fingers: no button stays down, a resting finger is one right-click, a slow phone sends the same clicks as a fast one. The microphone is never on without the permission, while nobody sees it or against the last choice, tried with every combination of its rules. On networks that cost by the amount, silence is not sent and no first word is cut. The buttons beside the round button leave the line that is typed into and the microphone's sign free, in 20,000 made-up windows. Messages of every version are understood, and damaged ones do not stop the app. The Kotlin and the Rust half know the same functions. A script uses the whole app on a simulated phone |
 | [`installer/names.mjs`](../installer/names.mjs) | Nothing that people read names another product |
 
-[CI](../.github/workflows/ci.yml) runs them for every change. They cannot tell whether a real phone on a real mobile network feels good. The list below can.
+[CI](../.github/workflows/ci.yml) runs them for every change. Two of its jobs are new and may fail for now without stopping a change:
+
+- **Real mouse and keyboard on Windows** clicks and types in small windows of the test on one of GitHub's PCs.
+- **Android app on a simulated phone** runs the 22 steps of [`try.sh`](../apps/android/try.sh) with a pretended PC. It looks for the saved PCs, opens one, taps in a text field, writes, turns the phone, taps and drags the shortcuts beside the round button, opens the settings, makes the shortcut Ctrl + Alt + F13 and uses it, leaves the app and comes back, breaks the connection, and goes back to the list. The microphone has to be on only after the help, off in the background, and on again afterwards. It also taps twice quickly, taps on the picture while a finger rests on a button, moves a real mouse and turns its wheel, and looks whether a screen reader finds what is behind a card. A test keyboard in the debug app presses Shift in the middle of a word and marks text with Shift and an arrow. The letter must be large, and Shift must never stay down on the PC. It is not the keyboard of a real phone, so writing with that one is still for a person. The permission is given before. At the end it is taken away: NodeDesk's own question has to come, and after **Not now** never again. Android's question is not part of this. It fails if something is missing or if the app crashed.
+
+These need a person, and the list below has them:
+
+- how a real phone on a real mobile network feels, with real fingers
+- whether the phone's keyboard opens by itself. Most simulated phones say that they have a real one, and then it stays closed
+- sound, the microphone and a real voice: soft speech after a silence on mobile data, and speaking into the phone's own keyboard while the microphone is on
+- Android's question before the microphone goes on the first time, and a real screen reader
+- whether the buttons beside the round button are easy to reach and in nobody's way
+- a closed lid, a locked PC, a screen saver and a restart
+- signing in at the real Google
+- the Task Manager and other programs that run as administrator
+- updating over an older version
+
+A few tests stay ignored everywhere, because they keep the PC awake, end its screen saver, change its power plan, play a tone or use the internet. `cargo test -- --ignored` in their folder runs them on your own PC.
 
 ## Try it with real devices
 
 Use your own PC and phone. Use an empty document and harmless text.
 
 1. **First connection.** Install both apps and sign in on both with the same account. Write down every question that Windows, Android or Google asks. The PC is in the phone's list within 15 seconds. Tap it, and its screen appears within a few seconds.
-2. **Work.** Open a program, type a sentence with capitals and accents, right-click by holding and with two fingers, scroll a long page, move a window, zoom in and out, change to touchpad and back.
+2. **Work.** Open a program, type a sentence with capitals and accents, right-click by holding and with two fingers, scroll a long page, move a window, zoom in and out, change to touch and back. Open and close the keyboard with its button, with the phone upright and lying. Drag the round button to the other side: the buttons beside it come along, and nothing is pressed. Turn on the screen reader of Android once: it says the name of every button and whether it is on.
 3. **Sound.** Play a video on the PC. Turn sound off and on in the toolbar. Connect headphones to the phone and pull them out again: it is silent then, and the toolbar shows that.
-   Then tap **Microphone** on the phone, if the PC has a virtual microphone, and record a sentence with a program on the PC. Leave NodeDesk on the phone: the PC has its own microphone back.
+   If the PC has a virtual microphone, the phone asks once whether programs on the PC may hear it. Say yes and record a sentence with a program on the PC. The green dot on the phone is there meanwhile. Leave NodeDesk on the phone: the PC has its own microphone back. Return: it hears the phone again. While it is on, speak into the phone's own keyboard: write down whether the text arrives. Tap the dot and **Turn off**, and connect again: it stays off.
 4. **Text and files.** Copy text on the PC and paste it on the phone, then the other way round. Send a photo and a large video from the phone while a film plays on the PC. Copy two files on the PC and save them on the phone. Cancel once. Open what arrived.
-5. **Another network.** Turn off Wi-Fi on the phone while connected. The picture comes back within some seconds. End, and connect again over mobile data.
+5. **Another network.** Turn off Wi-Fi on the phone while connected. The picture comes back within some seconds. End, and connect again over mobile data. If the PC hears the phone, say nothing for ten seconds and then something softly: the recording on the PC has the first word.
 6. **Closed lid.** Plug the laptop in, close the lid, wait five minutes, connect. Then open the lid while connected. Do it once with a monitor and once without.
 7. **Lock.** Lock Windows while connected. The phone says so. Unlock at the PC, and the picture returns.
 8. **Restart.** Restart the PC and sign in. NodeDesk runs next to the clock without being opened. Connect.
 9. **Signing in.** Stop halfway once on each device: close the page of Google, and refuse the permission. Sign out and in again. Sign in with another account on the phone: the two devices do not see each other any more. Each time, the app says what to do.
 10. **Take access away.** Remove the phone on the PC while it is connected. The connection ends at once, and the phone says that it was removed. Sign in there again. Then try **Allow connections to this PC** off and on.
-11. **Two PCs.** Repeat steps 1, 2 and 4 with a second PC instead of the phone. Try keyboard shortcuts such as Alt+Tab.
+11. **Two PCs.** Repeat steps 1, 2 and 4 with a second PC instead of the phone. The pointer there goes straight to the place where your own mouse is. Try keyboard shortcuts such as Alt+Tab.
 12. **Update.** Install a newer version over the old one on both devices. The PC is still in the phone's list and connects.
 13. **AI helper.** Turn it on at the PC with a key of your own. Close everything private first. Ask it for something harmless, for example to open the calculator and work out 12 × 7. In the middle of a second task click somewhere yourself, let it go on, and then press **Stop**. Ask it to send a mail to yourself: it has to ask before it sends. Write down what it cost and whether it was right.
 14. **Programs that run as administrator.** Connect and open the Task Manager on the PC. A click in it does nothing, and your device says why. At the PC, turn on **Settings → Control programs that run as administrator**, connect again and click in the Task Manager: now it works, also with the keyboard. Let the AI helper try the same: it does not get in. Turn it off again.
@@ -43,6 +60,18 @@ For voice control, follow [its guide](voice.md) with a real headset: start, list
 Write each result into the table below with the date, version, devices, network and what you saw. Leave out names, addresses and pictures of private content.
 
 ## Results
+
+### 28 December 2026, version 2.0.0-preview.11
+
+New are the faster taps, the new look of the phone app, its settings, own shortcuts and gestures, the keyboard that opens by itself, and the microphone that is on by itself.
+
+- **Taps, with a pretended slow network at home.** With a decoder that holds one picture back, a tap showed after about 2.2 seconds in 2.0.0-preview.10. Now it is about 55 thousandths of a second, at worst 64. With a pretended mobile network it is just under a fifth of a second. Decoders that hold back two pictures or more and need long for each one are not faster than before.
+- **A simulated phone** with Android 16, 1220 x 2712, and a pretended PC: first start and sign-in, the list at once at the second start, touchpad and touch, zoom, all gestures of the first settings, a shortcut of one's own on a gesture and on a button, every group of the settings, letters at 200 %, the phone upright and lying, files in both directions, leaving and coming back, and a PC that goes away and returns.
+- **The keyboard that opens by itself** was tried there too: a tap in a pretended text field opens it, one touch closes it.
+- **Found and repaired:** a real mouse at the phone hardly moved the pointer. After Shift on the phone's keyboard the letter stayed small, and Shift stayed down on the PC. A finger that came back after a swipe with three fingers clicked.
+- **Not possible to try beforehand:** the update over 2.0.0-preview.10 on a phone, because only the workflow has the permanent key. Its saved settings were read by the new version without trouble.
+
+Not tried yet: a real phone with its own decoder and keyboard, a real PC for F13 to F24 in a script and for changing the desktop, and a real voice.
 
 ### 28 December 2026, version 2.0.0-preview.10
 

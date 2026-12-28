@@ -9,10 +9,10 @@ use nodedesk_host::helper::{pretend, Service, MODELS};
 use nodedesk_host::{Host, Log, Status};
 use nodedesk_link::{new_key, ConnectError, Link, Net, Reader, Session, Writer};
 use nodedesk_screen::{Encoded, Part, ScreenError, Still};
-use nodedesk_viewer::{Here, Job, Stage, Viewer, Want};
+use nodedesk_viewer::{Here, Job, Memory, Other, Stage, Viewer, Want};
 use nodedesk_wire::files::{Landing, Source, Target};
 use nodedesk_wire::{
-    frame, parse, Button, Display, End, FileHead, FileInfo, Input, News, Picture, Quality, SoundFormat, SoundPacket,
+    frame, parse, Area, Button, Display, End, FileHead, FileInfo, Input, News, Picture, Quality, SoundFormat, SoundPacket,
     Order as Task, ToHost, ToViewer, Trouble, FILES, VERSION,
     VOICE,
 };
@@ -38,6 +38,9 @@ struct Pretend {
     locked: AtomicBool,
     /// Something moves on the screen all the time.
     busy: AtomicBool,
+    /// A click and a turn of the wheel change something on the screen, and so often they did.
+    reacts: AtomicBool,
+    reactions: AtomicU32,
     unplugged: AtomicBool,
     /// The next picture crashes the thread that makes it.
     crash: AtomicBool,
@@ -59,6 +62,10 @@ struct Pretend {
     released: AtomicU32,
     awake: Mutex<Vec<(bool, bool)>>,
     opened: Mutex<Vec<Opened>>,
+    /// So many screens are open at the moment.
+    open: AtomicU32,
+    /// A screen stays open for so many milliseconds while the viewer is in the background. 0 is the usual time.
+    patience: AtomicU32,
     /// The PC has no virtual microphone.
     deaf: AtomicBool,
     /// The virtual microphone stops working.
@@ -69,6 +76,12 @@ struct Pretend {
     voices: AtomicU32,
     /// Every picture for the helper.
     stills: Mutex<Vec<(u32, Option<Part>)>>,
+    /// What viewers said about wanting to hear of fields for text.
+    fields: Mutex<Vec<bool>>,
+    /// The times of the clicks for which programs would be asked.
+    clicked: Mutex<Vec<u32>>,
+    /// What is said next, such as an answer about a field.
+    news: Mutex<Vec<ToViewer>>,
 }
 
 /// The Downloads folder of a device.
@@ -148,8 +161,10 @@ impl Desk for PretendDesk {
     fn screen(&self, id: u32, limit: (u32, u32), fps: u32, _: u32) -> Result<Box<dyn Screen>, ScreenError> {
         let shown = self.displays().into_iter().find(|d| d.id == id).ok_or(ScreenError::Off)?;
         self.0.opened.lock().unwrap().push((id, limit, fps));
-        let size = nodedesk_wire::fit((shown.width, shown.height), limit);
-        Ok(Box::new(PretendScreen { pc: self.0.clone(), id, size, fresh: true, key: true, again: false, drawn: 0 }))
+        self.0.open.fetch_add(1, SeqCst);
+        let whole = (shown.width, shown.height);
+        let (pc, size) = (self.0.clone(), nodedesk_wire::fit(whole, limit));
+        Ok(Box::new(PretendScreen { pc, id, whole, size, fresh: true, key: true, again: false, push: false, drawn: 0, reactions: 0 }))
     }
 
     fn still(&self, id: u32, part: Option<Part>) -> Result<Still, ScreenError> {
@@ -183,6 +198,13 @@ impl Desk for PretendDesk {
         self.0.locked.load(SeqCst)
     }
 
+    fn patience(&self) -> Duration {
+        match self.0.patience.load(SeqCst) {
+            0 => Duration::from_secs(60),
+            ms => Duration::from_millis(ms.into()),
+        }
+    }
+
     fn awake(&self, wanted: bool, session: bool) {
         self.0.awake.lock().unwrap().push((wanted, session));
     }
@@ -199,16 +221,32 @@ impl Desk for PretendDesk {
 struct PretendScreen {
     pc: Arc<Pretend>,
     id: u32,
+    whole: (u32, u32),
     size: (u32, u32),
     fresh: bool,
     key: bool,
     again: bool,
+    push: bool,
     drawn: u32,
+    reactions: u32,
+}
+
+/// The bytes of a picture that changes nothing. All others are larger.
+const PUSH: usize = 80;
+
+impl Drop for PretendScreen {
+    fn drop(&mut self) {
+        self.pc.open.fetch_sub(1, SeqCst);
+    }
 }
 
 impl Screen for PretendScreen {
     fn size(&self) -> (u32, u32) {
         self.size
+    }
+
+    fn size_within(&self, limit: (u32, u32)) -> (u32, u32) {
+        nodedesk_wire::fit(self.whole, limit)
     }
 
     fn next(&mut self, wait: Duration) -> Result<Option<Encoded>, ScreenError> {
@@ -219,8 +257,15 @@ impl Screen for PretendScreen {
         if self.pc.hang.swap(false, SeqCst) {
             std::thread::sleep(Duration::from_secs(25));
         }
-        let changed = std::mem::take(&mut self.fresh) || self.pc.busy.load(SeqCst);
+        let reactions = self.pc.reactions.load(SeqCst);
+        let reacted = std::mem::replace(&mut self.reactions, reactions) != reactions;
+        let changed = std::mem::take(&mut self.fresh) || self.pc.busy.load(SeqCst) || reacted;
+        let push = std::mem::take(&mut self.push);
         if !changed && !self.again {
+            if push {
+                let data = vec![self.id as u8; PUSH];
+                return Ok(Some(Encoded { key: false, new: false, at: nodedesk_screen::now(), data }));
+            }
             std::thread::sleep(wait);
             return Ok(None);
         }
@@ -228,7 +273,8 @@ impl Screen for PretendScreen {
         self.drawn = if changed { 0 } else { self.drawn + 1 };
         self.again = false;
         let size = if self.key { 30_000 } else { 12_000 >> self.drawn.min(8) };
-        Ok(Some(Encoded { key: std::mem::take(&mut self.key), at: 1, data: vec![self.id as u8; size.max(200)] }))
+        let (key, at) = (std::mem::take(&mut self.key), nodedesk_screen::now());
+        Ok(Some(Encoded { key, new: changed, at, data: vec![self.id as u8; size.max(200)] }))
     }
 
     fn refresh(&mut self, key: bool) {
@@ -236,7 +282,17 @@ impl Screen for PretendScreen {
         self.key |= key;
     }
 
+    fn push(&mut self) {
+        self.push = true;
+    }
+
     fn set_bitrate(&mut self, _: u32) {}
+
+    fn set_fps(&mut self, _: u32) {}
+
+    fn steps(&self) -> String {
+        "no steps".into()
+    }
 
     fn describe(&self) -> String {
         "pretended".into()
@@ -255,6 +311,9 @@ impl Hands for PretendHands {
     fn apply(&mut self, input: &Input) {
         std::thread::sleep(Duration::from_millis(self.0.slow.load(SeqCst).into()));
         self.0.applied.lock().unwrap().push(input.clone());
+        if matches!(input, Input::Button { down: true, .. } | Input::Wheel { .. }) && self.0.reacts.load(SeqCst) {
+            self.0.reactions.fetch_add(1, SeqCst);
+        }
         if !self.0.person.load(SeqCst) {
             self.0.helped.lock().unwrap().push(input.clone());
         }
@@ -271,7 +330,20 @@ impl Hands for PretendHands {
     }
 
     fn look(&mut self) -> Vec<ToViewer> {
-        self.0.copied.lock().unwrap().take().map(|text| ToViewer::Clipboard { text }).into_iter().collect()
+        let mut news = std::mem::take(&mut *self.0.news.lock().unwrap());
+        news.extend(self.0.copied.lock().unwrap().take().map(|text| ToViewer::Clipboard { text }));
+        news
+    }
+
+    fn fields(&mut self, on: bool) {
+        self.0.fields.lock().unwrap().push(on);
+    }
+
+    fn clicked(&mut self, at: u32) {
+        let click = Input::Button { button: Button::Left, down: true };
+        assert_eq!(self.0.applied.lock().unwrap().last(), Some(&click), "right after its click");
+        assert!(self.0.person.load(SeqCst), "never for the helper");
+        self.0.clicked.lock().unwrap().push(at);
     }
 
     fn copied(&mut self) -> Option<Vec<PathBuf>> {
@@ -415,7 +487,8 @@ impl World {
         let (tell, seen) = unbounded_channel();
         let downloads = Disk::default();
         downloads.at(&self.folder.join(link.id()));
-        let viewer = Viewer::open(link.clone(), account.clone(), Arc::new(Collect(tell, downloads.clone())));
+        let memory = Memory::open(&self.folder.join(link.id()));
+        let viewer = Viewer::open(link.clone(), account.clone(), memory, Arc::new(Collect(tell, downloads.clone())));
         Phone { viewer, link, account, seen, downloads, answer: true }
     }
 
@@ -509,6 +582,7 @@ impl Phone {
         let (name, platform) = ("Phone".into(), "android".into());
         let hello = ToHost::Hello {
             version: VERSION, name, platform, width: 1280, height: 1280, fps: 30, sound: false, again, files,
+            quality: Quality::Auto, display: None, paused: false,
         };
         out.send(&frame(&hello)).await.unwrap();
         Bare { session, out, inn }
@@ -660,9 +734,74 @@ async fn a_still_screen_gets_sharp_and_then_costs_nothing() {
     phone.picture().await;
     let seen = phone.listen(Duration::from_secs(3)).await;
     let sizes: Vec<_> = pictures(&seen).iter().map(|p| p.data.len()).collect();
-    assert!((3..=12).contains(&sizes.len()), "{sizes:?}");
+    // This phone shows the first one at once, so nothing has to push it out of its decoder.
+    assert!((3..=12).contains(&sizes.len()) && !sizes.contains(&PUSH), "{sizes:?}");
     assert!(sizes.is_sorted_by(|a, b| a >= b), "{sizes:?}");
     assert!(pictures(&phone.listen(Duration::from_secs(2)).await).is_empty());
+}
+
+/// Some phones have a decoder that gives a picture out only when the next one comes. Only a key picture it shows at
+/// once. The phone answers what it shows.
+struct Keeping {
+    phone: Phone,
+    kept: Option<Picture>,
+    newest: u32,
+    /// The key pictures so far.
+    keys: usize,
+}
+
+impl Keeping {
+    /// What it shows within `time`, and when.
+    async fn shows(&mut self, time: Duration) -> Vec<(Instant, Picture)> {
+        let end = Instant::now() + time;
+        let mut all = vec![];
+        while let Ok(Some(seen)) = timeout(end.saturating_duration_since(Instant::now()), self.phone.seen.recv()).await {
+            let Seen::Picture(picture) = seen else { continue };
+            self.newest = picture.id;
+            let shown = if picture.key {
+                self.keys += 1;
+                self.kept = None;
+                Some(picture)
+            } else {
+                self.kept.replace(picture)
+            };
+            if let Some(shown) = shown {
+                self.phone.viewer.shown(shown.id);
+                all.push((Instant::now(), shown));
+            }
+        }
+        all
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_decoder_that_keeps_the_newest_picture_shows_every_click_soon() {
+    let world = World::new().await;
+    let (pc, mut phone) = world.both().await;
+    pc.pretend.reacts.store(true, SeqCst);
+    phone.answer = false;
+    phone.viewer.connect(&pc.link.id(), Want { sound: false, ..WANT });
+    phone.link("connected").await;
+    let mut phone = Keeping { phone, kept: None, newest: 0, keys: 0 };
+    phone.shows(Duration::from_secs(1)).await;
+    let mut took = vec![];
+    for _ in 0..12 {
+        for _ in 0..10 {
+            phone.phone.viewer.send(input(Input::Wheel { dx: 0, dy: -120 }));
+            phone.shows(Duration::from_millis(16)).await;
+        }
+        phone.shows(Duration::from_millis(500)).await;
+        let (before, clicked) = (phone.newest, Instant::now());
+        click(&phone.phone);
+        let shown = phone.shows(Duration::from_millis(400)).await;
+        let result = shown.iter().find(|(_, picture)| picture.id > before && picture.data.len() == 12_000);
+        took.push(result.map(|(at, _)| at.duration_since(clicked)));
+    }
+    println!("{took:?}");
+    assert!(took.iter().all(|time| time.is_some_and(|time| time < Duration::from_millis(200))), "{took:?}");
+    assert_eq!(phone.keys, 1);
+    phone.phone.viewer.disconnect();
+    pc.says("key pictures asked for: 0, ").await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -686,6 +825,8 @@ async fn moving_pictures_keep_coming_and_wait_for_a_slow_viewer() {
     assert!(phone.picture().await.key);
     let again = pictures(&phone.listen(Duration::from_secs(1)).await).len();
     assert!(again > 20, "only {again} pictures in the second after the key picture");
+    phone.viewer.disconnect();
+    pc.says("key pictures asked for: 1, ").await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -743,6 +884,154 @@ async fn a_phone_in_the_background_gets_nothing() {
     phone.viewer.send(ToHost::Sound { on: false });
     phone.listen(Duration::from_millis(400)).await;
     assert!(!phone.listen(Duration::from_millis(500)).await.iter().any(|s| matches!(s, Seen::Sound)));
+}
+
+/// How the screen was opened so far.
+fn opened(pc: &Pc) -> Vec<Opened> {
+    pc.pretend.opened.lock().unwrap().clone()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_a_phone_wants_from_the_start_opens_the_screen_once() {
+    let world = World::new().await;
+    let (pc, mut phone) = world.both().await;
+    phone.connect(&pc);
+    phone.viewer.send(ToHost::Quality { level: Quality::Sharp });
+    phone.viewer.send(ToHost::Display { id: 2 });
+    let welcome = phone.message("welcome").await;
+    assert_eq!(welcome["display"], 2);
+    let second = |s: &Seen| matches!(s, Seen::Picture(p) if p.key && p.data[0] == 2);
+    phone.all("the second screen", &[&second]).await;
+    phone.listen(Duration::from_secs(1)).await;
+    assert_eq!(opened(&pc), [(2, (2712, 2712), 60)]);
+
+    // It has gone since then, and nobody looks.
+    pc.pretend.unplugged.store(true, SeqCst);
+    phone.viewer.disconnect();
+    until("no connection", || pc.host.status().connected.is_none().then_some(())).await;
+    phone.connect(&pc);
+    phone.viewer.send(ToHost::Display { id: 2 });
+    phone.viewer.send(ToHost::Pause { on: true });
+    assert_eq!(phone.message("welcome").await["display"], 1);
+    let quiet = phone.listen(Duration::from_secs(1)).await;
+    assert!(!quiet.iter().any(|s| matches!(s, Seen::Picture(_) | Seen::Sound)), "{quiet:?}");
+    assert_eq!((opened(&pc).len(), pc.pretend.open.load(SeqCst)), (1, 0));
+    phone.viewer.send(ToHost::Pause { on: false });
+    assert!(phone.picture().await.key);
+    assert_eq!(opened(&pc)[1..], [(1, (1920, 1920), 60)]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn another_size_with_the_same_picture_opens_nothing() {
+    let world = World::new().await;
+    let (pc, mut phone) = world.both().await;
+    phone.connect(&pc);
+    phone.picture().await;
+    // The phone is turned, and more than this is not sent in either position.
+    phone.viewer.send(ToHost::Size { width: 2400, height: 2400 });
+    // As wide as before, because the screen is wider than high.
+    phone.viewer.send(ToHost::Size { width: 2000, height: 1300 });
+    phone.listen(Duration::from_secs(1)).await;
+    assert_eq!(opened(&pc).len(), 1);
+    phone.viewer.send(ToHost::Size { width: 960, height: 2000 });
+    phone.all("a smaller picture", &[&|s| sized(s, 960, 600)]).await;
+    phone.listen(Duration::from_millis(500)).await;
+    assert_eq!(opened(&pc)[1..], [(1, (960, 1920), 60)]);
+    let why = "again because of the size";
+    until("the reason in the log", || pc.said.lock().unwrap().iter().any(|line| line.contains(why)).then_some(())).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_short_look_at_another_app_keeps_the_screen_open() {
+    let world = World::new().await;
+    let (pc, mut phone) = world.both().await;
+    phone.connect(&pc);
+    phone.picture().await;
+    phone.listen(Duration::from_secs(2)).await;
+    phone.viewer.send(ToHost::Pause { on: true });
+    let quiet = phone.listen(Duration::from_secs(5)).await;
+    assert!(pictures(&quiet).is_empty(), "{quiet:?}");
+    phone.viewer.send(ToHost::Pause { on: false });
+    let begun = Instant::now();
+    assert!(phone.picture().await.key, "nothing changed on the screen meanwhile, and it is shown all the same");
+    assert!(begun.elapsed() < Duration::from_secs(1), "{:?}", begun.elapsed());
+    phone.viewer.send(ToHost::NeedKey);
+    let back = phone.listen(Duration::from_secs(1)).await;
+    assert!(pictures(&back).iter().filter(|p| p.key).count() <= 1, "{back:?}");
+    assert_eq!(opened(&pc).len(), 1);
+
+    // Another quality counts although it came in between, with one opening.
+    phone.viewer.send(ToHost::Pause { on: true });
+    phone.viewer.send(ToHost::Quality { level: Quality::Saver });
+    phone.listen(Duration::from_millis(700)).await;
+    assert_eq!(opened(&pc).len(), 1);
+    phone.viewer.send(ToHost::Pause { on: false });
+    phone.all("a small picture", &[&|s| sized(s, 1280, 800)]).await;
+    assert_eq!(opened(&pc)[1..], [(1, (1280, 1280), 24)]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_long_time_in_the_background_closes_the_screen() {
+    let world = World::new().await;
+    let (pc, mut phone) = world.both().await;
+    pc.pretend.patience.store(700, SeqCst);
+    phone.connect(&pc);
+    phone.picture().await;
+    phone.viewer.send(ToHost::Pause { on: true });
+    sleep(Duration::from_millis(300)).await;
+    assert_eq!(pc.pretend.open.load(SeqCst), 1);
+    until("a closed screen", || (pc.pretend.open.load(SeqCst) == 0).then_some(())).await;
+    phone.listen(Duration::from_millis(300)).await;
+    phone.viewer.send(ToHost::Pause { on: false });
+    assert!(phone.picture().await.key);
+    assert_eq!(opened(&pc).len(), 2);
+    let why = "again because of the pause";
+    until("the reason in the log", || pc.said.lock().unwrap().iter().any(|line| line.contains(why)).then_some(())).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn nothing_stays_open_for_a_phone_that_is_gone() {
+    let world = World::new().await;
+    let (pc, mut phone) = world.both().await;
+    let closed = || (pc.pretend.open.load(SeqCst) == 0).then_some(());
+    phone.connect(&pc);
+    phone.picture().await;
+    phone.viewer.send(ToHost::Pause { on: true });
+    phone.listen(Duration::from_millis(300)).await;
+    assert_eq!(pc.pretend.open.load(SeqCst), 1);
+    phone.viewer.disconnect();
+    let begun = Instant::now();
+    until("a closed screen", closed).await;
+    until("no connection", || pc.host.status().connected.is_none().then_some(())).await;
+
+    phone.connect(&pc);
+    phone.picture().await;
+    phone.viewer.send(ToHost::Pause { on: true });
+    phone.listen(Duration::from_millis(300)).await;
+    pc.account.remove(&phone.link.id()).await.unwrap();
+    until("a closed screen", closed).await;
+    assert!(begun.elapsed() < Duration::from_secs(10), "{:?}", begun.elapsed());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_log_says_how_long_clicks_take() {
+    let world = World::new().await;
+    let (pc, mut phone) = world.both().await;
+    pc.pretend.busy.store(true, SeqCst);
+    phone.connect(&pc);
+    phone.picture().await;
+    for down in [true, false, true, false] {
+        phone.viewer.send(input(Input::Button { button: Button::Left, down }));
+        phone.listen(Duration::from_millis(200)).await;
+    }
+    phone.viewer.send(input(Input::Text { text: "secret".into() }));
+    phone.listen(Duration::from_millis(500)).await;
+    phone.viewer.disconnect();
+    let line = until("the line about clicks", || {
+        pc.said.lock().unwrap().iter().find(|line| line.starts_with("3 clicks and keys")).cloned()
+    });
+    let line = line.await;
+    assert!(line.contains(" direct, ") && line.contains("1920x1200") && !line.contains("secret"), "{line}");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -1025,6 +1314,24 @@ async fn the_phone_shows_which_pcs_are_there() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_pc_that_was_controlled_counts_as_seen_although_nobody_asked_it() {
+    let world = World::new().await;
+    let (pc, mut phone) = world.both().await;
+    let laptop = |phone: &Phone| phone.viewer.overview().devices.remove(0);
+    phone.account.refresh();
+    until("the PC in the list", || phone.viewer.overview().devices.pop()).await;
+    assert_eq!((laptop(&phone).last, laptop(&phone).seen), (None, None));
+    phone.connect(&pc);
+    phone.link("connected").await;
+    until("here", || (laptop(&phone).here == Some(Here::Yes)).then_some(())).await;
+    phone.viewer.disconnect();
+    phone.link("ended").await;
+    until("the end", || laptop(&phone).here.is_none().then_some(())).await;
+    let Other { last, seen, .. } = laptop(&phone);
+    assert_eq!(last.map(|last| (last.here, Some(last.at))), Some((Here::Yes, seen)));
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_pc_that_missed_the_first_question_is_not_off_for_long() {
     let (world, key) = (World::new().await, new_key());
     let pc = world.pc(&key).await;
@@ -1051,9 +1358,9 @@ async fn a_new_name_is_everywhere() {
     pc.account.refresh();
     until("the new name", || (pc.latest.lock().unwrap().as_ref()?.name == "Office").then_some(())).await;
     phone.connect(&pc);
-    assert_eq!(phone.message("welcome").await["name"], "Office");
+    let welcomed = |s: &Seen| message(s, "welcome").is_some_and(|m| m["name"] == "Office");
     let named = |s: &Seen| account(s).is_some_and(|e| e["devices"][0]["name"] == "Office" && e["devices"][0]["here"] == "yes");
-    phone.all("the PC that it is connected to", &[&named]).await;
+    phone.all("the welcome and the PC that it is connected to", &[&welcomed, &named]).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -1251,6 +1558,169 @@ async fn clicks_that_come_much_too_late_are_dropped() {
         click(left, true),
     ];
     until("all but the late ones", || (*pc.pretend.applied.lock().unwrap() == expected).then_some(())).await;
+    drop(bare);
+    pc.says("late clicks and keys dropped: 2").await;
+}
+
+const AREA: Area = Area { left: 100, top: 200, right: 300, bottom: 240 };
+
+/// A click of the left button.
+fn click(phone: &Phone) {
+    for down in [true, false] {
+        phone.viewer.send(input(Input::Button { button: Button::Left, down }));
+    }
+}
+
+impl Pc {
+    /// This is somewhere in the log.
+    async fn says(&self, words: &str) {
+        until(words, || self.said.lock().unwrap().iter().any(|line| line.contains(words)).then_some(())).await;
+    }
+
+    /// The time of the click with this number, counted from 0, once programs would be asked about it.
+    async fn asked(&self, number: usize) -> u32 {
+        until("the question about a click", || self.pretend.clicked.lock().unwrap().get(number).copied()).await
+    }
+
+    /// The click with this time went into a field.
+    fn field(&self, at: u32, area: Option<Area>) {
+        self.pretend.news.lock().unwrap().push(ToViewer::Field { at, area });
+    }
+
+    async fn told_about_fields(&self, wanted: &[bool]) {
+        until("what the phone wants", || (*self.pretend.fields.lock().unwrap() == wanted).then_some(())).await;
+    }
+}
+
+impl Phone {
+    /// Everything that it hears about fields within a moment.
+    async fn fields(&mut self) -> Vec<Value> {
+        let seen = self.listen(Duration::from_millis(500)).await;
+        seen.iter().filter_map(|seen| message(seen, "field").cloned()).collect()
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_phone_hears_that_a_click_went_into_a_field() {
+    let world = World::new().await;
+    let (pc, mut phone) = world.both().await;
+    phone.connect(&pc);
+    // Said before there is a connection.
+    phone.viewer.send(ToHost::Fields { on: true });
+    phone.picture().await;
+    pc.told_about_fields(&[true]).await;
+    click(&phone);
+    let at = pc.asked(0).await;
+    pc.field(at, Some(AREA));
+    let area = serde_json::json!({ "left": 100, "top": 200, "right": 300, "bottom": 240 });
+    assert_eq!(phone.message("field").await, serde_json::json!({ "t": "field", "at": at, "area": area }));
+    // Nobody knows what a PC sends. The place is left out if it is none.
+    sleep(Duration::from_millis(5)).await;
+    click(&phone);
+    let at = pc.asked(1).await;
+    pc.field(at, Some(Area { left: 9, right: 8, ..AREA }));
+    assert_eq!(phone.message("field").await, serde_json::json!({ "t": "field", "at": at }));
+
+    // The answer to an older click comes when the person has clicked somewhere else already.
+    click(&phone);
+    let old = pc.asked(2).await;
+    sleep(Duration::from_millis(5)).await;
+    click(&phone);
+    let new = pc.asked(3).await;
+    assert!(new > old);
+    pc.field(old, Some(AREA));
+    pc.field(0, None);
+    assert_eq!(phone.fields().await, Vec::<Value>::new());
+    pc.field(new, None);
+    assert_eq!(phone.message("field").await["at"], new);
+
+    // Another button, a wheel and a key are no reason to ask.
+    let right = |down| Input::Button { button: Button::Right, down };
+    for event in [right(true), right(false), Input::Wheel { dx: 0, dy: 120 }, Input::Key { vk: 13, down: true }] {
+        phone.viewer.send(input(event));
+    }
+    // Turned off, nothing is asked, and what is still on its way does not count.
+    phone.viewer.send(ToHost::Fields { on: false });
+    pc.told_about_fields(&[true, false]).await;
+    pc.field(new, None);
+    click(&phone);
+    assert_eq!(phone.fields().await, Vec::<Value>::new());
+    assert_eq!(pc.pretend.clicked.lock().unwrap().len(), 4);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn nothing_is_asked_about_fields_unless_the_viewer_wants_it() {
+    let world = World::new().await;
+    let (pc, mut phone) = world.both().await;
+    phone.connect(&pc);
+    phone.picture().await;
+    click(&phone);
+    until("the click", || (pc.pretend.applied.lock().unwrap().len() == 2).then_some(())).await;
+    // A PC that says it all the same is not heard.
+    pc.field(1, Some(AREA));
+    assert_eq!(phone.fields().await, Vec::<Value>::new());
+    assert!(pc.pretend.clicked.lock().unwrap().is_empty() && pc.pretend.fields.lock().unwrap().is_empty());
+    phone.viewer.disconnect();
+    phone.link("ended").await;
+
+    // A click without a time cannot be told from another one.
+    let mut bare = phone.greet(&pc, false).await;
+    assert!(bare.welcomed().await);
+    let left = Input::Button { button: Button::Left, down: true };
+    let all = [ToHost::Fields { on: true }, input(left.clone()), ToHost::Input { event: left, at: 77 }];
+    for message in all {
+        bare.out.send(&frame(&message)).await.unwrap();
+    }
+    assert_eq!(pc.asked(0).await, 77);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn after_a_lost_connection_the_pc_hears_again_about_fields() {
+    let world = World::new().await;
+    let (pc, mut phone) = world.both().await;
+    pc.pretend.busy.store(true, SeqCst);
+    phone.connect(&pc);
+    phone.picture().await;
+    phone.viewer.send(ToHost::Fields { on: true });
+    click(&phone);
+    let before = pc.asked(0).await;
+    pc.pretend.crash.store(true, SeqCst);
+    phone.link("reconnecting").await;
+    phone.link("connected").await;
+    pc.told_about_fields(&[true, true]).await;
+    // The click from before was meant for another moment.
+    pc.field(before, Some(AREA));
+    assert_eq!(phone.fields().await, Vec::<Value>::new());
+    click(&phone);
+    let at = pc.asked(1).await;
+    pc.field(at, Some(AREA));
+    assert_eq!(phone.message("field").await["at"], at);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_next_viewer_begins_without_fields() {
+    let world = World::new().await;
+    let mut tablet = world.phone("Tablet").await;
+    let (pc, mut phone) = world.both().await;
+    phone.connect(&pc);
+    phone.viewer.send(ToHost::Fields { on: true });
+    phone.picture().await;
+    click(&phone);
+    let of_phone = pc.asked(0).await;
+    tablet.connect(&pc);
+    tablet.picture().await;
+    phone.link("ended").await;
+    click(&tablet);
+    // The PC answers the phone too late. The tablet neither asked nor hears it.
+    pc.field(of_phone, Some(AREA));
+    assert_eq!(tablet.fields().await, Vec::<Value>::new());
+    assert_eq!((pc.pretend.clicked.lock().unwrap().len(), pc.pretend.fields.lock().unwrap().len()), (1, 1));
+    tablet.viewer.send(ToHost::Fields { on: true });
+    click(&tablet);
+    let at = pc.asked(1).await;
+    pc.field(at, None);
+    assert_eq!(tablet.message("field").await["at"], at);
+    assert_eq!(phone.fields().await, Vec::<Value>::new());
 }
 
 /// Turns the helper of this PC on. Its AI does what the person writes, see [`pretend::obey`].
@@ -1739,7 +2209,8 @@ async fn programs_on_the_pc_hear_the_microphone_of_the_phone() {
     phone.viewer.send(ToHost::Pause { on: true });
     hears(&pc, false).await;
     until("the phone knows", || (!voice.say(&[1])).then_some(())).await;
-    until("it stays off", || (!phone.viewer.speak(16_000).say(&[1])).then_some(())).await;
+    let voice = phone.viewer.speak(16_000);
+    until("it stays off", || (!voice.say(&[1])).then_some(())).await;
     phone.viewer.send(ToHost::Pause { on: false });
 
     // The virtual microphone goes away, and then it does not even open.
@@ -1767,6 +2238,41 @@ async fn programs_on_the_pc_hear_the_microphone_of_the_phone() {
     assert_eq!(phone.message("welcome").await.get("microphone"), None);
     let voice = phone.viewer.speak(16_000);
     until("this PC cannot", || (!voice.say(&[1])).then_some(())).await;
+    hears(&pc, false).await;
+}
+
+/// A phone sends nothing while nobody speaks, where the network costs by the amount.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_voice_may_be_silent_for_a_long_time() {
+    let world = World::new().await;
+    let (pc, mut phone) = world.both().await;
+    phone.connect(&pc);
+    phone.message("welcome").await;
+    phone.picture().await;
+    let voice = phone.viewer.speak(16_000);
+    assert_eq!(phone.message("microphone").await["on"], true);
+    let mut said = vec![1; 48_000];
+    for part in said.chunks(320) {
+        assert!(voice.say(part));
+        sleep(Duration::from_millis(20)).await;
+    }
+    // The first words after a silence come with up to a tenth of a second from before.
+    for (part, silence) in [(320, 5), (1920, 4), (1920, 0)] {
+        let words = vec![part as i16; part];
+        assert!(voice.say(&words));
+        said.extend(words);
+        until("all that was said", || (pc.pretend.heard.lock().unwrap()[0].1 == said).then_some(())).await;
+        for _ in 0..silence {
+            sleep(Duration::from_secs(1)).await;
+            assert!(voice.is_heard());
+            assert!(pc.host.status().microphone);
+        }
+    }
+    // It was one voice all the time, and nobody was told anything else.
+    assert_eq!(pc.pretend.heard.lock().unwrap().len(), 1);
+    let told = phone.listen(Duration::from_millis(200)).await;
+    assert!(!format!("{told:?}").contains("microphone"), "{told:?}");
+    drop(voice);
     hears(&pc, false).await;
 }
 

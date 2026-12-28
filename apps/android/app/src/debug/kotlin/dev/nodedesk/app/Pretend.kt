@@ -19,8 +19,9 @@ import kotlin.math.roundToInt
 
 /** The real engine, unless it is missing or a file asks for the pretended one. See README.md. */
 fun engine(context: Context): Engine? {
-    val pretend = !Core.ready || File(context.filesDir, "pretend").exists()
-    return if (pretend) Pretend.also { it.begin() } else Core
+    val pretend = File(context.filesDir, "pretend")
+    if (Core.ready && !pretend.exists()) return Core
+    return Pretend.also { it.begin(if (pretend.exists()) pretend.readText().trim() else "") }
 }
 
 /**
@@ -34,6 +35,8 @@ object Pretend : Engine {
     private const val DISPLAYS = """[{"id":1,"name":"Built-in screen","width":2880,"height":1800,"primary":true},""" +
         """{"id":2,"name":"Second screen","width":1920,"height":1080,"primary":false}]"""
 
+    private val SEARCH = Box(420f, HEIGHT - 70f, 1020f, HEIGHT - 16f)
+
     private val thread = Handler(HandlerThread("pretend").apply { start() }.looper)
     private var listener: Listener? = null
 
@@ -42,6 +45,7 @@ object Pretend : Engine {
     private var problem: String? = null
     private var called = ""
     private var devices = listOf<Device>()
+    private var asking = false
 
     /** How the next request for another name or for removing a device ends: ok, failed, noInternet or never. */
     var next = "ok"
@@ -55,13 +59,20 @@ object Pretend : Engine {
     private var x = WIDTH / 2f
     private var y = HEIGHT / 2f
     private var down = false
+
+    /** The phone wants to know when a click goes into a field for text. */
+    private var fields = false
     private var window = Point(700f, 420f)
     private var scrolled = Point(0f, 0f)
     private var text = StringBuilder()
     private var frame = 0
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 
-    fun begin() = thread.post(::draw)
+    /** With a [scene] the account is there from the first moment, as after a restart. */
+    fun begin(scene: String) {
+        if (scene.isNotEmpty()) scene(scene)
+        thread.post(::draw)
+    }
 
     override fun start(
         context: Context, folder: String, deviceName: String, machine: String, tokens: Tokens, shelf: Shelf, google: String?,
@@ -71,26 +82,57 @@ object Pretend : Engine {
     }
     override fun listen(listener: Listener?) { this.listener = listener }
     override fun look(yes: Boolean) = log("look $yes")
+    override fun refresh() {
+        log("refresh")
+        // Everybody answers what they answered before, one after the other.
+        thread.post {
+            val before = devices
+            if (state != "in" || before.none { it.pc }) return@post
+            devices = before.map { it.copy(here = null) }
+            enter(devices, problem, true)
+            answer(before.filter { it.pc && it.here != null })
+        }
+    }
+
+    /** One more PC answers every second. */
+    private fun answer(left: List<Device>): Unit = after(1000) {
+        val next = left.firstOrNull() ?: return@after enter(devices, problem)
+        enter(devices.map { if (it.id == next.id) next else it }, problem, left.size > 1)
+        if (left.size > 1) answer(left.drop(1))
+    }
+
     override fun networkChanged(other: Boolean) = log("networkChanged $other")
 
     override fun account(): String {
         val list = devices.map {
             JSONObject().put("id", it.id).put("name", it.name).put("platform", if (it.pc) "windows" else "android")
                 .put("used", it.used ?: JSONObject.NULL).put("here", it.here?.name?.lowercase() ?: JSONObject.NULL)
+                .put("seen", it.seen ?: JSONObject.NULL)
+                .put("last", it.last?.let { last -> JSONObject().put("here", last.here.name.lowercase()).put("at", last.at) } ?: JSONObject.NULL)
         }
         return JSONObject().put("e", "account").put("state", state).put("email", if (state == "in") "ann@example.com" else JSONObject.NULL)
-            .put("problem", problem ?: JSONObject.NULL).put("name", called).put("devices", JSONArray(list)).toString()
+            .put("problem", problem ?: JSONObject.NULL).put("name", called).put("devices", JSONArray(list)).put("asking", asking).toString()
     }
 
     /** One of the scenes in README.md. */
-    fun play(scene: String) = thread.post {
+    fun play(scene: String) = thread.post { scene(scene) }
+
+    private fun scene(scene: String) {
         val now = System.currentTimeMillis() / 1000
-        fun pc(id: Int, name: String, here: Here?, ago: Long?) = Device("$id", name, true, ago?.let { now - it }, here)
+        fun pc(id: Int, name: String, here: Here?, ago: Long?, seen: Long? = null): Device {
+            val reached = if (here == Here.Yes || here == Here.Off) 0 else seen
+            return Device("$id", name, true, ago?.let { now - it }, here, here?.let { Last(it, now) }, reached?.let { now - it })
+        }
+        /** Nobody has asked it since the start, but this phone still knows what it said. */
+        fun Device.old(here: Here, ago: Long, reached: Long? = ago) = copy(here = null, last = Last(here, now - ago), seen = reached?.let { now - it })
         val phones = listOf(Device("8", "Ann's old phone", false, null, null), Device("9", "Tablet in the kitchen", false, null, null))
         val office = pc(1, "Office", Here.Yes, 240)
         val many = listOf(
             office, pc(2, "Laptop", Here.Off, 7_300), pc(3, "Living room", Here.No, 95_000), pc(4, "Workshop", Here.Yes, null),
-            pc(5, "Kids", null, 2_000_000), pc(6, "Old laptop", Here.No, 40_000_000),
+            pc(5, "Kids", null, 2_000_000), pc(6, "Old laptop", Here.No, 40_000_000, 40_000_000),
+        )
+        val remembered = listOf(
+            office.old(Here.Yes, 300), many[1].old(Here.Off, 7_300), many[2].old(Here.No, 600, 95_000), many[3].copy(here = null, last = null, seen = null),
         )
         when (scene) {
             "none" -> enter(listOf())
@@ -104,22 +146,37 @@ object Pretend : Engine {
                 pc(2, "DESKTOP-9F3K2LQ7ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789", Here.Yes, null),
                 Device("8", "The phone of grandmother that nobody has found again since the last summer", false, null, null),
             ))
-            "checking" -> enter(many.map { it.copy(here = null) })
-            "offline" -> enter(many.take(3), "noInternet")
+            "nine" -> enter(many + listOf(pc(7, "Studio", Here.Yes, 50_000_000), pc(10, "Music room", Here.No, null, 200_000), pc(11, "Office at home", Here.Off, null)))
+            "checking" -> enter(many.map { it.copy(here = null, last = null, seen = null) }, asking = true)
+            "remembered" -> enter(remembered)
+            "asking" -> enter(remembered, asking = true)
+            // Two are there at once. The third one needs the time that a silent PC takes.
+            "silent" -> {
+                enter(remembered.take(3), asking = true)
+                after(700) { enter(listOf(office) + remembered.subList(1, 3), asking = true) }
+                after(1500) { enter(many.take(2) + remembered[2], asking = true) }
+                after(12_000) { enter(many.take(2) + many[2].copy(seen = now - 95_000)) }
+            }
+            "offline" -> enter(remembered, "noInternet")
+            "fresh" -> enter(listOf(office) + remembered.drop(1), "noInternet")
             "out", "opening" -> leave(scene, null)
             else -> leave("out", scene)
         }
     }
 
-    private fun enter(devices: List<Device>, problem: String? = null) {
+    private fun enter(devices: List<Device>, problem: String? = null, asking: Boolean = false) {
         this.devices = devices
+        this.asking = asking
         leave("in", problem)
     }
 
     private fun leave(state: String, problem: String?) {
         this.state = state
         this.problem = problem
-        if (state != "in") devices = listOf()
+        if (state != "in") {
+            devices = listOf()
+            asking = false
+        }
         raw(account())
     }
 
@@ -163,6 +220,7 @@ object Pretend : Engine {
     }
 
     override fun connect(id: String, width: Int, height: Int, fps: Int, sound: Boolean) {
+        fields = false
         log("connect $width $height $fps $sound")
         disconnect()
         say("link", "state" to "connecting")
@@ -190,6 +248,8 @@ object Pretend : Engine {
         log("microphone $on")
         if (on) after(200) { message("""{"t":"microphone","on":true}""") }
     }
+
+    override fun metered(on: Boolean) = log("metered $on")
 
     override fun surface(surface: Surface?) {
         synchronized(paint) { this.surface = surface }
@@ -239,6 +299,7 @@ object Pretend : Engine {
                 }
                 "helper" -> order(said.getJSONObject("order"))
                 "input" -> input(said.getJSONObject("event"))
+                "fields" -> fields = said.getBoolean("on")
             }
         }
     }
@@ -291,7 +352,10 @@ object Pretend : Engine {
                 x = (x + it.getInt("dx")).coerceIn(0f, WIDTH - 1f)
                 y = (y + it.getInt("dy")).coerceIn(0f, HEIGHT - 1f)
             }
-            "button" -> down = it.getBoolean("down")
+            "button" -> {
+                down = it.getBoolean("down")
+                if (down && it.getString("button") == "left") field()
+            }
             "wheel" -> scrolled += Point(it.getInt("dx").toFloat(), it.getInt("dy").toFloat())
             "text" -> text.append(it.getString("text"))
             "key" -> if (it.getBoolean("down")) when (it.getInt("vk")) {
@@ -303,6 +367,16 @@ object Pretend : Engine {
         }
         if (down && Point(x, y) != before) window += Point(x, y) - before
         if (Point(x, y) != before) follow()
+    }
+
+    /** The window has a page of text, and the bar at the bottom a line for searching. A real PC needs a moment to find out. */
+    private fun field() {
+        val page = Box(window.x, window.y + 70, window.x + 1400, window.y + 900)
+        val hit = listOf(page, SEARCH).find { x in it.left..it.right && y in it.top..it.bottom } ?: return
+        if (!fields) return
+        fun part(at: Float, size: Int) = (at * EDGE / size).roundToInt().coerceIn(0, EDGE)
+        val area = """{"left":${part(hit.left, WIDTH)},"top":${part(hit.top, HEIGHT)},"right":${part(hit.right, WIDTH)},"bottom":${part(hit.bottom, HEIGHT)}}"""
+        after(90) { message("""{"t":"field","at":0,"area":$area}""") }
     }
 
     private fun follow() = message("""{"t":"cursor","x":${(x * EDGE / WIDTH).roundToInt()},"y":${(y * EDGE / HEIGHT).roundToInt()},"shown":true}""")
@@ -354,6 +428,7 @@ object Pretend : Engine {
             canvas.drawText("${'A' + column / 240}${line / 240 + 1}", column + 24f, line + 60f, paint)
         }
         box(canvas, 0f, HEIGHT - 80f, WIDTH.toFloat(), 80f, Color.rgb(20, 24, 32))
+        box(canvas, SEARCH.left, SEARCH.top, SEARCH.width, SEARCH.height, Color.rgb(70, 78, 92))
         box(canvas, (frame * 12 % WIDTH).toFloat(), HEIGHT - 12f, 160f, 12f, Color.rgb(110, 231, 183))
         box(canvas, window.x, window.y, 1400f, 900f, Color.rgb(250, 250, 250))
         box(canvas, window.x, window.y, 1400f, 70f, if (down) Color.rgb(90, 130, 220) else Color.rgb(215, 220, 230))
@@ -392,5 +467,6 @@ class Orders : BroadcastReceiver() {
         intent.getStringExtra("person")?.let { File(context.filesDir, "person").writeText(it) }
         intent.getStringExtra("event")?.let(Pretend::raw)
         intent.getStringExtra("ms")?.let { Pretend.ms = it.toInt() }
+        intent.getStringExtra("type")?.let(PretendKeyboard::write)
     }
 }

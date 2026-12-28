@@ -13,6 +13,9 @@ interface Engine {
     fun signIn()
     fun signOut()
     fun look(yes: Boolean)
+
+    /** Reads the list at once and asks every PC again. `asking` in the event account says how long that takes. */
+    fun refresh()
     fun rename(id: String, name: String)
     fun remove(id: String)
 
@@ -29,6 +32,9 @@ interface Engine {
 
     /** The PC hears the microphone of this phone, or not. If that ends for another reason, a message says so. */
     fun microphone(on: Boolean)
+
+    /** The network costs by the amount, so nothing is sent while nobody speaks. It counts until it is said again. */
+    fun metered(on: Boolean)
     fun disconnect()
     /** The phone is on another network or has one again. If `other` is false, something about the one it had is different. */
     fun networkChanged(other: Boolean)
@@ -78,6 +84,7 @@ object Core : Engine {
     external override fun signIn()
     external override fun signOut()
     external override fun look(yes: Boolean)
+    external override fun refresh()
     external override fun rename(id: String, name: String)
     external override fun remove(id: String)
     external override fun cancelChange()
@@ -88,6 +95,7 @@ object Core : Engine {
     external override fun saveFiles(offer: Int)
     external override fun cancelFiles(job: String)
     external override fun microphone(on: Boolean)
+    external override fun metered(on: Boolean)
     external override fun disconnect()
     external override fun networkChanged(other: Boolean)
 }

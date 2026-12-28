@@ -3,6 +3,7 @@
 //! [`Host`] decides who gets in, one device at a time. Everything about the PC
 //! itself is behind [`desk::Desk`].
 
+mod delay;
 pub mod desk;
 mod files;
 mod hands;

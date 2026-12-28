@@ -7,6 +7,10 @@ edition = "2021"
 license = "GPL-3.0-only"
 publish = false
 
+[features]
+# A pretended slow line for tests. Never part of a published version.
+pretend = []
+
 [dependencies]
 iroh = { version = "1.7", default-features = false, features = ["portmapper", "tls-ring-ml-kem"] }
 nodedesk-wire = { path = "../wire" }

@@ -33,15 +33,24 @@ On the PC, NodeDesk installs new versions by itself while nobody uses it. On the
 
 ## On the phone
 
-| You want to | Touch | Touchpad |
-| --- | --- | --- |
-| Click | Tap it | Move the pointer with one finger, then tap |
-| Right-click | Press and hold, or tap with two fingers | Tap with two fingers, or press and hold |
-| Scroll | Drag with one finger | Drag with two fingers |
-| Move a window, select text | Press and hold, then drag | Tap, then drag at once |
-| Zoom | Pinch, then move with two fingers | Pinch, the picture follows the pointer |
+Your phone works like the touchpad of a laptop. If you would rather tap on the picture itself, choose **Touch** in the toolbar.
 
-The menu of a right-click opens when you lift your finger. The round button opens the toolbar: keyboard, **Right-click** for your next tap, touch or touchpad, the screens of the PC, quality, sound, paste, **Send files**, **AI helper**, help and **Leave**. **Microphone** is there too if the PC has a virtual microphone: programs on the PC then hear your phone. Text you copy on one device can be pasted on the other.
+| You want to | Touchpad | Touch |
+| --- | --- | --- |
+| Click | Move the pointer with one finger, then tap | Tap it |
+| Right-click | Tap with two fingers, or press and hold | Press and hold, or tap with two fingers |
+| Scroll | Drag with two fingers | Drag with one finger |
+| Move a window, select text | Tap, then drag at once | Press and hold, then drag |
+| Zoom | Pinch | Pinch, then move with two fingers |
+
+The menu of a right-click opens when you lift your finger. In the settings you can change what gestures do, how fast the pointer is and much more.
+
+- **Keyboard.** It opens by itself when you tap a field for text on the PC. One touch on its button opens or closes it.
+- **Microphone.** If the PC has a virtual microphone, the programs there hear your phone while you see the PC, like the microphone of a laptop. The first time, NodeDesk and Android ask you. A green dot shows it as long as it is on. To turn it off, also for later connections, tap the dot and choose **Turn off**.
+- **Buttons.** The keyboard and the microphone each have a button, below the picture or beside the round button on it. In the settings you choose which buttons are there.
+- **Toolbar.** The round button opens it, and so does the last button below the picture: **Right-click** for your next tap, touchpad or touch, the screens of the PC, quality, sound, paste, **Send files**, **AI helper**, help, settings and **Leave**.
+
+From PC to PC there is nothing to choose: the pointer goes straight to the place where yours is. Text you copy on one device can be pasted on the other.
 
 ## Send and save files
 

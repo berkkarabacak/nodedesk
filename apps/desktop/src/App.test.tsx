@@ -2,8 +2,8 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import App from './App'
-import { out, pretend, usual } from './dev/pretend'
-import type { Device, Problem, Remote } from './lib/remote'
+import { out, pretend, tablet, usual } from './dev/pretend'
+import type { Problem, Remote } from './lib/remote'
 
 /** Opens the window on a PC in this state. */
 async function show(state: Partial<Remote> = {}) {
@@ -17,7 +17,6 @@ const button = (name: string | RegExp) => screen.getByRole('button', { name })
 const title = () => screen.getByRole('heading', { level: 1 })
 const list = () => within(screen.getByRole('region', { name: 'Your devices' }))
 const rows = () => list().getAllByRole('listitem').map(row => row.textContent)
-const tablet: Device = { id: 'tablet', name: 'Kitchen tablet', platform: 'android', used: null, here: null }
 
 describe('Signing in', () => {
   it('is one button, and the browser does the rest', async () => {
@@ -138,8 +137,8 @@ describe('This PC', () => {
     expect(screen.getByText('Your devices can connect')).toBeVisible()
     await act(() => vi.advanceTimersByTimeAsync(6500))
     expect(screen.getByText('This PC has no internet connection')).toBeVisible()
-    // It cannot know now whether the others are there.
-    expect(rows()[0]).toBe('Office PCUsed todayConnect')
+    // Whoever answers is there all the same. Silence says nothing now.
+    expect([rows()[0], rows()[2]]).toEqual(['Office PCOnlineConnect', 'Living roomLast online yesterdayConnect'])
     await act(() => change({ online: true }))
     expect(screen.getByText('Your devices can connect')).toBeVisible()
     expect(rows()[0]).toBe('Office PCOnlineConnect')
@@ -205,9 +204,23 @@ describe('The other devices', () => {
   it('are listed with what is known about them', async () => {
     await show()
     expect(rows()).toEqual([
-      'Office PCOnlineConnect', 'My phoneUsed today', 'Living roomOfflineConnect', 'Travel laptopConnections are turned off thereConnect',
+      'Office PCOnlineConnect', 'My phoneUsed today', 'Living roomOffline · last online yesterdayConnect', 'Travel laptopConnections are turned off thereConnect',
     ])
     expect(list().getByText('ann@example.com')).toBeVisible()
+  })
+
+  it('say at once what they said last, and not as if it were now', async () => {
+    const before = usual.devices.map(device => ({ ...device, here: null }))
+    const { change } = await show({ devices: before, asking: true })
+    const lights = () => list().getAllByRole('listitem').map(row => row.querySelector('[data-light]')?.getAttribute('data-light'))
+    expect(rows().slice(0, 3)).toEqual(['Office PCLast online just nowConnect', 'My phoneUsed today', 'Living roomLast online yesterdayConnect'])
+    expect(lights()).toEqual(['asking', undefined, 'asking', 'asking'])
+    await act(() => change({ asking: false }))
+    expect(lights()).toEqual(['before', undefined, undefined, undefined])
+    await act(() => change({ devices: usual.devices }))
+    expect(lights()).toEqual(['accent', undefined, undefined, undefined])
+    await act(() => change({ devices: [{ ...usual.devices[0], here: null, last: null, seen: null }] }))
+    expect(rows()).toEqual(['Office PCChecking…Connect'])
   })
 
   it('are missed kindly while there are none', async () => {

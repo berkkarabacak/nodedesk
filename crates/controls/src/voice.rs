@@ -589,6 +589,12 @@ mod tests {
         // After a hole it waits again.
         buffer.add(&[1; 20]);
         assert!(buffer.next(0).is_empty());
+        // Even a very long one. A word brings a tenth of a second from before, and all of it is played at once.
+        for _ in 0..500 {
+            assert!(buffer.next(0).is_empty());
+        }
+        buffer.add(&[1; 120]);
+        assert_eq!(buffer.next(0).len(), 140);
         // Two seconds at once: only the newest are played.
         let samples: Vec<i16> = (0..2000).collect();
         buffer.add(&samples);

@@ -416,13 +416,18 @@ fn compile(source: &str, name: &str) -> Result<Vec<u8>> {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
 
-    type Colour = [f64; 3];
+    pub type Colour = [f64; 3];
 
     /// A captured screen. On a bright one the numbers are amounts of light, otherwise ordinary sRGB.
-    fn screen(card: &Card, size: (u32, u32), white: Option<f32>, colour: impl Fn(u32, u32) -> Colour) -> ID3D11Texture2D {
+    pub fn screen(
+        card: &Card,
+        size: (u32, u32),
+        white: Option<f32>,
+        colour: impl Fn(u32, u32) -> Colour,
+    ) -> ID3D11Texture2D {
         let light = |c: f64| if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) };
         let mut bytes = vec![];
         for (x, y) in (0..size.1).flat_map(|y| (0..size.0).map(move |x| (x, y))) {

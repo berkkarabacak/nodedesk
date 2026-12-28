@@ -35,7 +35,13 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         volumeControlStream = AudioManager.STREAM_MUSIC
         setContent {
-            Look { Pages(app.model, ::choose, ::listen) { microphone.launch(Manifest.permission.RECORD_AUDIO) } }
+            val choices = app.model?.choices
+            Look(choices?.wallpaper == true, choices?.vibration != false) {
+                Pages(app.model, ::choose, ::listen) {
+                    app.model?.androidAsks()
+                    microphone.launch(Manifest.permission.RECORD_AUDIO)
+                }
+            }
             val sheet = app.model?.sheet
             LaunchedEffect(sheet) {
                 if (sheet != null) {
