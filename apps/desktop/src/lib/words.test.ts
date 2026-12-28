@@ -23,7 +23,7 @@ describe('What the window says about the account', () => {
   const out = (problem: Problem | null): Account => ({ state: 'out', email: null, problem })
 
   it('uses the sentences of docs/one-app.md for every way that signing in can end', () => {
-    const problems: Problem[] = ['noInternet', 'cancelled', 'ended', 'removed', 'unavailable', 'full', 'failed']
+    const problems: Problem[] = ['noInternet', 'cancelled', 'ended', 'removed', 'unavailable', 'full', 'leaving', 'failed']
     for (const problem of problems) {
       const sentence = agreed.get('problem: ' + problem)
       expect(sentence, problem).toMatch(/\.$/)

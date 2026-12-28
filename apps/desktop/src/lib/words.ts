@@ -31,6 +31,8 @@ export function signingIn({ state, problem }: Account): Notice {
       return ['This copy of NodeDesk cannot sign in', 'Install the newest one.']
     case 'full':
       return ['Your Google account has no space left', 'Free some up there and try again.']
+    case 'leaving':
+      return ['You are signed out', 'This PC stays in your list of devices until it has internet again.']
     default:
       return ['Signing in did not work', 'Try again in a moment.']
   }

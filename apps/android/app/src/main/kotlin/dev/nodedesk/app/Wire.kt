@@ -68,7 +68,7 @@ object Say {
 enum class AccountState { Out, Opening, In }
 
 /** Why this phone is not signed in, or why Google could not be asked for something. */
-enum class Problem { NoInternet, Cancelled, Ended, Removed, Unavailable, NoServices, Full, Failed }
+enum class Problem { NoInternet, Cancelled, Ended, Removed, Unavailable, NoServices, Full, Leaving, Failed }
 
 /** Whether a PC can be controlled at the moment. */
 enum class Here { Yes, Off, No }

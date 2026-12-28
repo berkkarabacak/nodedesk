@@ -65,6 +65,19 @@ pub(crate) struct Saved {
     /// The name that a person gave this device.
     pub called: Option<String>,
     pub devices: Vec<Device>,
+    /// Signed out, but not gone from the account yet.
+    pub leaving: Option<Leaving>,
+}
+
+/// What this device still has to delete at Google.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub(crate) struct Leaving {
+    pub email: Option<String>,
+    /// The file with the entry of this device.
+    pub own: Option<String>,
+    /// It was just signing in. Nobody has heard whether Google made the entry, and there may be two.
+    pub cut_off: bool,
 }
 
 impl Saved {

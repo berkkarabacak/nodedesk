@@ -8,7 +8,7 @@ export const WEBSITE = 'https://berkkarabacak.github.io/nodedesk/'
 export const PRIVACY = WEBSITE + 'privacy.html'
 
 /** Why nobody is signed in here. The Google account is `full` when it has no space left. */
-export type Problem = 'noInternet' | 'cancelled' | 'ended' | 'removed' | 'unavailable' | 'full' | 'failed'
+export type Problem = 'noInternet' | 'cancelled' | 'ended' | 'removed' | 'unavailable' | 'full' | 'leaving' | 'failed'
 
 export type Account = {
   /** While it is `opening`, the page of Google is open in the browser. */

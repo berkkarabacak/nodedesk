@@ -122,7 +122,7 @@ private fun Entrance(model: Model, account: Event.Account) = Column(Modifier.fil
 private fun Reason(problem: Problem) {
     val (color, back) = when (problem) {
         Problem.Cancelled -> roles.onSurface to roles.surfaceContainerHigh
-        Problem.Ended, Problem.Removed, Problem.Full -> States.warning.run { color to container }
+        Problem.Ended, Problem.Removed, Problem.Full, Problem.Leaving -> States.warning.run { color to container }
         else -> roles.onErrorContainer to roles.errorContainer
     }
     Text(

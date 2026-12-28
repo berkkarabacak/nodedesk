@@ -21,6 +21,7 @@ fun words(problem: Problem) = when (problem) {
     Problem.Unavailable -> R.string.out_unavailable
     Problem.NoServices -> R.string.out_no_services
     Problem.Full -> R.string.out_full
+    Problem.Leaving -> R.string.out_leaving
     Problem.Failed -> R.string.out_failed
 }
 

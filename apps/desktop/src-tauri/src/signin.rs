@@ -105,7 +105,7 @@ pub fn sentence(problem: Problem) -> String {
         Problem::Full => "Your Google account has no space left. Free some up there and try again.",
         Problem::Ended => "Google asks you to sign in again.",
         Problem::Removed => "This PC was removed from your devices. Sign in to add it again.",
-        Problem::Cancelled | Problem::Unavailable | Problem::Failed => "That did not work. Try again in a moment.",
+        Problem::Cancelled | Problem::Unavailable | Problem::Leaving | Problem::Failed => "That did not work. Try again in a moment.",
     }
     .into()
 }
@@ -127,7 +127,7 @@ mod tests {
     #[test]
     fn every_problem_is_a_finished_sentence() {
         use Problem::*;
-        for text in [NoInternet, Cancelled, Ended, Removed, Unavailable, Full, Failed].map(sentence) {
+        for text in [NoInternet, Cancelled, Ended, Removed, Unavailable, Full, Leaving, Failed].map(sentence) {
             assert!(text.ends_with('.') && text.starts_with(char::is_uppercase), "{text}");
         }
     }

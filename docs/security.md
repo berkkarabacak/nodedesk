@@ -15,7 +15,7 @@ Every device that is signed in to NodeDesk with the same Google account as the P
 
 **To remove a device**, open NodeDesk on any of your devices and choose **Remove** in its menu. It is signed out and cannot connect until somebody signs in there again. On the PC where you do this, a running connection ends at once, also in the middle of a file. Your other PCs notice it when the removed device tries to connect, and after five minutes at the latest.
 
-**Allow connections to this PC** under **Settings** turns everything off for one PC without removing a device: nobody sees its screen, and no file comes in. What this PC itself sends to others still goes out. **Sign out** does the same and takes the PC off the list. Without internet it stays on the list, so remove it on one of your other devices then.
+**Allow connections to this PC** under **Settings** turns everything off for one PC without removing a device: nobody sees its screen, and no file comes in. What this PC itself sends to others still goes out. **Sign out** does the same and takes the PC off the list. Without internet it stays on the list for now. NodeDesk says so, keeps the permission of your account until it has taken the PC off the list, and does that as soon as there is internet again. Until then the PC lets nobody in. If you give the PC away before that, remove it on one of your other devices.
 
 While a device is connected, the PC shows a notification and a different icon next to the clock. **End connection** is on the main page.
 
