@@ -50,7 +50,7 @@ The menu of a right-click opens when you lift your finger. In the settings you c
 - **Buttons.** The keyboard and the microphone each have a button, below the picture or beside the round button on it. In the settings you choose which buttons are there.
 - **Toolbar.** The round button opens it, and so does the last button below the picture: **Right-click** for your next tap, touchpad or touch, the screens of the PC, quality, sound, paste, **Send files**, **AI helper**, help, settings and **Leave**.
 
-Text you copy on one device can be pasted on the other.
+Text and pictures that you copy on one device can be pasted on the other. **Share the clipboard** in the settings turns that off.
 
 ## From PC to PC
 
