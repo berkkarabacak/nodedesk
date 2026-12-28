@@ -135,6 +135,8 @@ class Model(
     private val copy: (String) -> Unit,
     /** Files from the PC can get into Downloads. */
     private val saves: Boolean,
+    /** Newer versions of this app. */
+    val updates: Updates = Updates(engine, choices),
     /** Android lets NodeDesk use the microphone. */
     private val mayHear: () -> Boolean,
 ) {
@@ -275,6 +277,7 @@ class Model(
         }
         begins++
         notice = null
+        updates.busy(true)
         open(Page.Remote)
         settle()
         engine.metered(metered)
@@ -291,6 +294,7 @@ class Model(
         asksToHear = false
         notice = null
         engine.disconnect()
+        updates.busy(false)
         open(Page.Home)
     }
 
@@ -315,6 +319,7 @@ class Model(
     /** All settings are as at the beginning, also for the PC that is shown. A microphone that was turned off stays off. */
     fun putBack() {
         choices.putBack()
+        updates.looks(choices.news)
         holding = false
         remote?.wanted = false
         // If it goes on now, nobody has asked for that. So its sign says it in words.
@@ -590,6 +595,7 @@ class Model(
         seen = false
         look()
         settle()
+        updates.seen(false)
         if (remote != null) engine.send(Say.pause(true))
     }
 
@@ -597,6 +603,7 @@ class Model(
     fun back() {
         seen = true
         look()
+        updates.seen(true)
         // The person may come from the settings of Android.
         allowed()
         val remote = remote ?: return
@@ -619,6 +626,7 @@ class Model(
     fun metered(on: Boolean) {
         if (on == metered) return
         metered = on
+        updates.costs(on)
         if (remote != null) engine.metered(on)
     }
 
@@ -626,6 +634,7 @@ class Model(
         // Without a network no PC could answer, so those that were silent are not known to be away.
         if (there && !online) account = account.copy(devices = account.devices.map { if (it.here == Here.No) it.copy(here = null) else it })
         online = there
+        updates.network(there)
         if (there && account.state == AccountState.Out && account.problem == Problem.NoInternet) account = account.copy(problem = null)
     }
 
@@ -656,6 +665,7 @@ class Model(
                 if (event.problem == null) wish = null
             }
             is Event.Post -> on(event)
+            is Event.News -> updates.on(event)
             else -> remote?.let { on(it, event) }
         }
     }
@@ -679,7 +689,10 @@ class Model(
                     tryAgain()
                 }
                 settle()
+                // Nothing of the PC is on the screen any more, only the reason.
+                updates.busy(event.state != LinkState.Ended)
                 if (event.why == Why.Closed) leave()
+                if (event.why == Why.OldVersion) updates.tooOld()
             }
             is Event.Stats -> remote.measured(event.ms)
             is Event.Displays -> {

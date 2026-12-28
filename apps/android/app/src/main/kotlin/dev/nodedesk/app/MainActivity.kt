@@ -5,6 +5,7 @@ import android.content.Intent
 import android.graphics.Color
 import android.media.AudioManager
 import android.os.Bundle
+import android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES
 import android.speech.RecognizerIntent
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -15,6 +16,7 @@ import androidx.activity.result.contract.ActivityResultContracts.RequestPermissi
 import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
 import androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult
 import androidx.compose.runtime.LaunchedEffect
+import androidx.core.net.toUri
 
 private const val TO = "to"
 
@@ -33,6 +35,9 @@ class MainActivity : ComponentActivity() {
     private val speech = registerForActivityResult(StartActivityForResult()) {
         app.model?.heard(it.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull())
     }
+
+    /** Android has no answer on this page, so NodeDesk looks for itself. */
+    private val permission = registerForActivityResult(StartActivityForResult()) { app.model?.updates?.permitted() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val dark = SystemBarStyle.dark(Color.TRANSPARENT)
@@ -55,7 +60,20 @@ class MainActivity : ComponentActivity() {
                     google.launch(sheet)
                 }
             }
+            val page = app.model?.updates?.page
+            LaunchedEffect(page) { if (page != null) open(page) }
         }
+    }
+
+    /** Some phones do not have the page for the permission. */
+    private fun open(page: AndroidPage) {
+        val worked = runCatching {
+            when (page) {
+                AndroidPage.Permission -> permission.launch(Intent(ACTION_MANAGE_UNKNOWN_APP_SOURCES, "package:$packageName".toUri()))
+                AndroidPage.Question -> startActivity(checkNotNull(app.installer?.question))
+            }
+        }.isSuccess
+        app.model?.updates?.opened(page, worked)
     }
 
     /** Every phone should have the page of Android for this. */
@@ -84,6 +102,16 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         app.back()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        app.model?.updates?.front(true)
+    }
+
+    override fun onPause() {
+        app.model?.updates?.front(false)
+        super.onPause()
     }
 
     override fun onStop() {

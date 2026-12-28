@@ -1,5 +1,5 @@
 //! `messages.json` holds an example of everything that the two sides and the app say to each other. All who read or
-//! write these messages are checked with it: this crate here, `crates/viewer` for its events, and the phone.
+//! write these messages are checked with it: this crate here, `crates/viewer` for its events, and both halves of the phone.
 //!
 //! A line is never deleted or changed: the old ones prove that older versions still fit. A new message or field gets a
 //! new line. What the fields mean:

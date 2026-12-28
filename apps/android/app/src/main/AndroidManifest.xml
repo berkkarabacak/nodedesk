@@ -6,6 +6,9 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Asked for once, in the first connection with a PC that can use the microphone, or when somebody turns it on. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- NodeDesk installs its own new versions, nothing else. The person allows that on a page of Android. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
     <!-- A library brings this pair for receivers. NodeDesk has none. -->
     <permission
@@ -45,6 +48,11 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- What Android says about a new version of NodeDesk that it has got. -->
+        <receiver
+            android:name=".InstallAnswers"
+            android:exported="false" />
 
         <!-- A library brings these for an older way of signing in with Google. -->
         <activity

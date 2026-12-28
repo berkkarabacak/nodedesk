@@ -215,11 +215,20 @@ fn plain(path: &str) -> bool {
     path.split('/').all(|name| !name.is_empty() && !name.starts_with('.') && name.bytes().all(letter))
 }
 
+/// Removes everything that [`Source::load`] has put into this folder. Whoever loads into it has to stop first.
+pub fn forget(folder: &Path) {
+    remove(folder, |_| true);
+}
+
 /// Removes all versions but this one. Each one would keep its space until somebody notices.
 fn tidy(folder: &Path, keep: &Path) {
+    remove(folder, |file| file != keep);
+}
+
+fn remove(folder: &Path, which: impl Fn(&Path) -> bool) {
     for file in fs::read_dir(folder).into_iter().flatten().flatten() {
         let ours = file.file_name().to_string_lossy().starts_with("NodeDesk-");
-        if ours && file.path() != keep {
+        if ours && which(&file.path()) {
             fs::remove_file(file.path()).ok();
         }
     }

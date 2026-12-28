@@ -218,12 +218,25 @@ class Choices(private val saved: SharedPreferences, usualHold: Float = 0.4f) {
     /** The app has the colours of the person's wallpaper. Only Android 12 and newer can do that. */
     var wallpaper by flag("wallpaper", false)
 
+    /** NodeDesk looks by itself whether there is a newer version. */
+    var news by flag("news", true)
+
+    private fun mark(name: String): Kept<String?> = Kept(name, null, { getString(it, null) }, { key, value -> putString(key, value) })
+    private val was = mark("news.was")
+    private val quiet = mark("news.quiet")
+
+    /** The version that ran here last. */
+    var newsWas by was
+
+    /** The version that the person does not want to hear of for a while, and until when. */
+    var newsQuiet by quiet
+
     /**
      * Everything is as it was after the installation. What was explained does not have to be explained again, the
      * shortcuts that the person has made stay in their list, and whoever said no to the microphone is not heard because
-     * of this.
+     * of this. What is known about versions is no choice.
      */
-    fun putBack() = saved.edit { (all - setOf(own, wants, refusal)).forEach { it.back(this) } }
+    fun putBack() = saved.edit { (all - setOf(own, wants, refusal, was, quiet)).forEach { it.back(this) } }
 
     private val mode get() = if (touchpad) "touchpad" else "touch"
 

@@ -30,7 +30,8 @@ class CoreTest {
             name to Regex("""\w+: (\w+)""").findAll(all).map { it.groupValues[1] }.drop(2) + returns
         }
         assertEquals(here, there.mapValues { it.value.toList() })
-        assertEquals(Engine::class.java.declaredMethods.map { it.name }.toSet(), here.keys)
+        // Kotlin adds some of its own for functions that already do something in the interface.
+        assertEquals(Engine::class.java.declaredMethods.filter { !it.isSynthetic }.map { it.name }.toSet(), here.keys)
     }
 
     @Test

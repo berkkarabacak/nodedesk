@@ -42,10 +42,24 @@ private const val FROM_ANOTHER_DEVICE = "android.content.extra.IS_REMOTE_DEVICE"
 fun machine(phone: String, app: String) =
     MessageDigest.getInstance("SHA-256").digest((phone + app).toByteArray()).take(8).joinToString("") { "%02x".format(it) }
 
+private class PhoneClock(private val main: Handler) : Clock {
+    override val now get() = SystemClock.elapsedRealtime()
+    override val today get() = System.currentTimeMillis()
+    override fun later(time: Long, what: () -> Unit): () -> Unit {
+        val run = Runnable(what)
+        main.postDelayed(run, time)
+        return { main.removeCallbacks(run) }
+    }
+}
+
 /** Starts the engine and holds what must survive when the pages are closed. */
 class NodeDesk : Application() {
     /** `null` if the library is missing. */
     var model: Model? = null
+        private set
+
+    /** `null` in the same case. */
+    var installer: Installer? = null
         private set
 
     private val main = Handler(Looper.getMainLooper())
@@ -64,7 +78,10 @@ class NodeDesk : Application() {
         val google = Google(this)
         engine.start(this, noBackupFilesDir.path, deviceName(), machine(phone(), packageName), google, storage, BuildConfig.GOOGLE)
         val choices = Choices(getSharedPreferences("choices", MODE_PRIVATE), ViewConfiguration.getLongPressTimeout() / 1000f)
-        val model = Model(engine, google, choices, ::glass, ::copy, savesFiles) { checkSelfPermission(RECORD_AUDIO) == PERMISSION_GRANTED }
+        val installer = Installer(this, main) { model?.updates?.reply(it) }
+        this.installer = installer
+        val updates = Updates(engine, choices, installer, PhoneClock(main))
+        val model = Model(engine, google, choices, ::glass, ::copy, savesFiles, updates) { checkSelfPermission(RECORD_AUDIO) == PERMISSION_GRANTED }
         engine.listen { json -> event(json)?.let { main.post { model.on(it) } } }
         this.model = model
         val first = connectivity.activeNetwork

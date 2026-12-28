@@ -7,8 +7,8 @@ import org.junit.Test
 import java.time.ZoneOffset
 import kotlin.random.Random
 
-/** Values that nobody expects at the place where they stand. */
-private val ODD = listOf(
+/** Values that nobody expects at the place where they stand. Always new ones, or a list could end up inside itself. */
+private val ODD get() = listOf(
     JSONObject.NULL, true, "", "7", "ünd \ud83d \u0000", "x".repeat(5_000), -1, 0, 1, 1025, 65_536, Int.MAX_VALUE, Int.MIN_VALUE,
     4_294_967_295, Long.MAX_VALUE, Long.MIN_VALUE, 1e300, 0.5, JSONArray(), JSONObject(), JSONArray(listOf(1, "a", JSONObject.NULL)),
 )

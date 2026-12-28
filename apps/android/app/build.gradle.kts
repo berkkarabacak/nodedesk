@@ -12,6 +12,12 @@ plugins {
 /** The address of the pretended Google, only for test versions. See README.md. */
 val google = providers.gradleProperty("google").orNull
 
+/** Another list of new versions and the key that signs it, also only for test versions. */
+val news = providers.gradleProperty("news").orNull
+val newsKey = providers.gradleProperty("newsKey").orNull
+
+fun text(value: String?) = value?.let { "\"$it\"" } ?: "null"
+
 android {
     namespace = "dev.nodedesk.app"
     compileSdk = 36
@@ -25,7 +31,9 @@ android {
         versionName = "2.0.0-preview.12"
         // Those the engine is built for. An older phone must not get an app without it.
         ndk.abiFilters += Engine.TARGETS.keys
-        buildConfigField("String", "GOOGLE", google?.let { "\"$it\"" } ?: "null")
+        buildConfigField("String", "GOOGLE", text(google))
+        buildConfigField("String", "NEWS", text(news))
+        buildConfigField("String", "NEWS_KEY", text(newsKey))
     }
     // Only one of the two is ever inside the app.
     sourceSets["main"].kotlin.directories += if (google == null) "src/google/kotlin" else "src/pretended/kotlin"
@@ -33,6 +41,7 @@ android {
     sourceSets["main"].jniLibs.directories.clear()
     // The key of the published versions, see README.md.
     val key = providers.environmentVariable("NODEDESK_KEY").orNull
+    check(key == null || listOfNotNull(google, news, newsKey).isEmpty()) { "A published version must not know a pretended Google or another list of new versions." }
     signingConfigs.create("published") {
         storeFile = key?.let(::file)
         storePassword = providers.environmentVariable("NODEDESK_KEY_PASSWORD").orNull

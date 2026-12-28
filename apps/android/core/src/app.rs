@@ -3,6 +3,7 @@
 
 use crate::key;
 use crate::log::say;
+use crate::news::{source, News};
 use crate::post::Desk;
 use nodedesk_account::{Account, Google, Me, Problem, State as Signed, Status, Tokens};
 use nodedesk_files::{Files, Thing};
@@ -44,6 +45,7 @@ pub struct App {
     /// There as soon as the key of this phone is, which is nearly always at once.
     account: OnceLock<(Account, Memory)>,
     state: Mutex<State>,
+    news: Arc<News>,
 }
 
 /// What a panic elsewhere left behind is still good.
@@ -61,7 +63,8 @@ impl App {
     pub fn start(outside: Outside) -> std::io::Result<&'static Self> {
         let runtime = Builder::new_multi_thread().worker_threads(3).thread_name("nodedesk").enable_all().build()?;
         let state = Mutex::new(State::Opening(vec![]));
-        let app: &Self = Box::leak(Box::new(Self { runtime, outside, account: OnceLock::new(), state }));
+        let news = News::new(outside.stage.clone());
+        let app: &Self = Box::leak(Box::new(Self { runtime, outside, account: OnceLock::new(), state, news }));
         {
             // The first page of the app already shows whether somebody is signed in, and what is known about the PCs.
             let _inside = app.runtime.enter();
@@ -233,6 +236,22 @@ impl App {
     /// Empties the list of what was sent.
     pub fn clear_files(&self) {
         self.when_all(|_, _, files| files.clear());
+    }
+
+    /// Looks for a newer version of this app, which needs neither an account nor a link. The answer is an event.
+    pub fn news(&self, mine: &str, sdk: u32, address: Option<String>, key: Option<String>) {
+        let _inside = self.runtime.enter();
+        self.news.look(mine, sdk, source(address, key));
+    }
+
+    /// Loads the newest version. How that goes is in the events `news`.
+    pub fn fetch_news(&self, folder: PathBuf) {
+        let _inside = self.runtime.enter();
+        self.news.load(folder);
+    }
+
+    pub fn stop_news(&self, forget: bool) {
+        self.news.stop(forget);
     }
 
     pub fn disconnect(&self) {

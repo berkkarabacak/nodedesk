@@ -785,6 +785,20 @@ async fn whoever_stops_can_go_on_later() {
     assert_eq!((first, fs::read(folder.whole()).unwrap()), (Some(Step::Moving(7)), APP.to_vec()));
 }
 
+#[test]
+fn forgetting_leaves_the_files_of_others() {
+    let folder = Folder::new("forget");
+    for file in ["NodeDesk-9.9.9.apk", "NodeDesk-9.9.9.apk.part", "NodeDesk-9.9.8.apk", "photo.jpg"] {
+        fs::write(folder.0.join(file), b"something").unwrap();
+    }
+    forget(&folder.0);
+    assert_eq!(folder.files(), ["photo.jpg"]);
+    // Nothing is there any more, and then not even the folder.
+    forget(&folder.0);
+    forget(&folder.0.join("never made"));
+    assert_eq!(folder.files(), ["photo.jpg"]);
+}
+
 #[tokio::test]
 async fn a_disk_that_does_not_work_is_named_as_the_reason() {
     let (folder, web, (_server, source)) = (Folder::new("disk"), web(LONG), world().await);

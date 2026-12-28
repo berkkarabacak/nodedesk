@@ -479,6 +479,41 @@ extern "system" fn Java_dev_nodedesk_app_Core_metered<'l>(_: EnvUnowned<'l>, _: 
     mic::METERED.store(on != 0, Relaxed);
 }
 
+/// `address` and `key` are null in every published copy.
+#[no_mangle]
+extern "system" fn Java_dev_nodedesk_app_Core_news<'l>(
+    env: EnvUnowned<'l>,
+    _: JObject<'l>,
+    mine: JString<'l>,
+    sdk: jint,
+    address: JString<'l>,
+    key: JString<'l>,
+) {
+    with_app(env, |app, env| {
+        let mut text = |it: &JString<'l>| if it.is_null() { Ok(None) } else { it.try_to_string(env).map(Some) };
+        let (address, key) = (text(&address)?, text(&key)?);
+        app.news(&mine.try_to_string(env)?, sdk.max(0) as u32, address, key);
+        Ok(())
+    });
+}
+
+#[no_mangle]
+extern "system" fn Java_dev_nodedesk_app_Core_fetchNews<'l>(env: EnvUnowned<'l>, _: JObject<'l>, folder: JString<'l>) {
+    with_app(env, |app, env| {
+        app.fetch_news(PathBuf::from(folder.try_to_string(env)?));
+        Ok(())
+    });
+}
+
+/// `forget` is a truth value, see `look`.
+#[no_mangle]
+extern "system" fn Java_dev_nodedesk_app_Core_stopNews<'l>(env: EnvUnowned<'l>, _: JObject<'l>, forget: u8) {
+    with_app(env, |app, _| {
+        app.stop_news(forget != 0);
+        Ok(())
+    });
+}
+
 #[no_mangle]
 extern "system" fn Java_dev_nodedesk_app_Core_disconnect<'l>(env: EnvUnowned<'l>, _: JObject<'l>) {
     with_app(env, |app, _| {

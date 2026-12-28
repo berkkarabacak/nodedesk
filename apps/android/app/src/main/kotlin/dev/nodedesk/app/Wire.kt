@@ -113,6 +113,9 @@ enum class Holds { Away, NoInternet, Off, Older }
 
 enum class End { Done, Failed, Cancelled }
 
+/** What the engine says about newer versions. */
+enum class Tidings { None, TooNew, There, Moving, Checking, Ready, Failed }
+
 /** Why files did not get there without the screen of the PC. */
 enum class Reason { Cancelled, Full, Gone, Changed, InUse, Denied, Long, Many, Folders, Failed, Removed, Late, Closed }
 
@@ -233,6 +236,17 @@ sealed interface Event {
 
     /** All files that go to PCs without their screen, those that did, newest first, and the PCs that are too old for it. */
     data class Post(val jobs: List<Giving> = emptyList(), val past: List<Given> = emptyList(), val older: Set<String> = emptySet()) : Event
+
+    /**
+     * About newer versions of this app. [size] is 0 if nobody knows it. [loading]: it failed while the file was loaded,
+     * not while NodeDesk was looking.
+     */
+    data class News(
+        val state: Tidings, val version: String = "", val size: Long = 0, val bytes: Long = 0,
+        /** Where the complete file is. */
+        val file: String = "",
+        val fault: Fault = Fault.Failed, val loading: Boolean = false,
+    ) : Event
 }
 
 /** `null` for everything this version does not know. */
@@ -253,8 +267,18 @@ private fun event(it: JSONObject): Event? = when (it.getString("e")) {
     "message" -> message(it.getJSONObject("message"))
     "files" -> files(it)
     "post" -> Event.Post(it.each("jobs", ::giving), it.each("past", ::given), words(it.optJSONArray("older")))
+    "news" -> named<Tidings>(it.getString("state"))?.let { state -> news(it, state) }
     else -> null
 }
+
+private fun news(it: JSONObject, state: Tidings): Event? {
+    if (state == Tidings.None) return Event.News(state)
+    if (state == Tidings.Failed) return Event.News(state, fault = FAULTS[it.optString("why")] ?: Fault.Failed, loading = it.optBoolean("loading"))
+    val file = if (state == Tidings.Ready) it.getString("file") else ""
+    return Event.News(state, it.getString("version"), it.optLong("size").coerceAtLeast(0), it.optLong("bytes").coerceAtLeast(0), file)
+}
+
+private val FAULTS = mapOf("noInternet" to Fault.NoInternet, "full" to Fault.NoRoom, "gone" to Fault.Gone, "wrong" to Fault.Wrong)
 
 private fun words(all: JSONArray?) = (0 until (all?.length() ?: 0)).mapNotNull { n -> all?.optString(n) }.toSet()
 

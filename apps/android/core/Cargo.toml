@@ -16,6 +16,7 @@ data-encoding = "2"
 nodedesk-account = { path = "../../../crates/account" }
 nodedesk-files = { path = "../../../crates/files" }
 nodedesk-link = { path = "../../../crates/link" }
+nodedesk-news = { path = "../../../crates/news" }
 nodedesk-viewer = { path = "../../../crates/viewer" }
 nodedesk-wire = { path = "../../../crates/wire" }
 serde_json = "1"

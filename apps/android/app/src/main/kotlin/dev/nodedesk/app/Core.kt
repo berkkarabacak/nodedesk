@@ -46,6 +46,18 @@ interface Engine {
     fun disconnect()
     /** The phone is on another network or has one again. If `other` is false, something about the one it had is different. */
     fun networkChanged(other: Boolean)
+
+    /**
+     * Looks for a newer version than [mine] for a phone with the level [sdk] of Android. An event news always follows.
+     * [address] and [key] are `null` in every published copy, and then only the list and the key of this project count.
+     */
+    fun news(mine: String, sdk: Int, address: String?, key: String?) {}
+
+    /** Reads the list again, loads the newest version into this folder and checks it. Needs a [news] before. */
+    fun fetchNews(folder: String) {}
+
+    /** Ends a loading. After this no event of that loading comes any more. [forget] also deletes what is loaded. */
+    fun stopNews(forget: Boolean) {}
 }
 
 /** Called on other threads. */
@@ -110,4 +122,7 @@ object Core : Engine {
     external override fun metered(on: Boolean)
     external override fun disconnect()
     external override fun networkChanged(other: Boolean)
+    external override fun news(mine: String, sdk: Int, address: String?, key: String?)
+    external override fun fetchNews(folder: String)
+    external override fun stopNews(forget: Boolean)
 }

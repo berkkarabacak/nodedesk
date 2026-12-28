@@ -540,7 +540,7 @@ class ModelTest {
         model.quality(Quality.Saver)
         model.sound(false)
         engine.calls.clear()
-        Model(engine, google, Choices(saved), { Glass(100, 60) }, {}, true, { true }).connect("a")
+        Model(engine, google, Choices(saved), { Glass(100, 60) }, {}, true) { true }.connect("a")
         assertEquals("connect a 100 100 60 false", engine.calls[0])
         assertTrue(engine.calls[1].contains("saver"))
     }
