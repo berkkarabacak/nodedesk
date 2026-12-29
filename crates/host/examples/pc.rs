@@ -21,9 +21,10 @@
 //! - only when pretending: `inputs` (what the viewer did since the last call),
 //!   `lock`, `unlock`, `still`, `busy`, `unplug`, `plug`, `copy/<text>`, `hide`,
 //!   `show` (the pointer), `slow/<milliseconds>` (each picture takes this long),
-//!   `files/<path>|<path>` (somebody copies these files), `press` (a key there), `dark` (whether its screens are black)
+//!   `files/<path>|<path>` (somebody copies these files), `picture/<path>` (or this PNG), `press` (a key there), `dark` (whether its screens are black)
 //!
-//! Files from a viewer go to `<folder>/downloads`, never to the real Downloads folder. What the person at the
+//! Files from a viewer go to `<folder>/downloads`, never to the real Downloads folder, and a copied picture to
+//! `<folder>/pasted.png`. What the person at the
 //! viewer says goes to `<folder>/voice.wav`, a new file each time, or with `--real` to the programs of this PC.
 
 mod shared;
@@ -67,6 +68,7 @@ struct Pretend {
     inputs: Vec<String>,
     copied: Option<String>,
     files: Option<Vec<PathBuf>>,
+    picture: Option<Vec<u8>>,
     dark: bool,
 }
 
@@ -349,7 +351,20 @@ impl Hands for PretendHands {
     }
 
     fn copied(&mut self) -> Option<Vec<PathBuf>> {
-        self.pc.lock().unwrap().files.take()
+        let mut pc = self.pc.lock().unwrap();
+        let picture = pc.picture.is_some().then(Vec::new);
+        pc.files.take().or(picture)
+    }
+
+    fn picture(&mut self) -> Option<Vec<u8>> {
+        self.pc.lock().unwrap().picture.take()
+    }
+
+    fn paste_picture(&mut self, png: Vec<u8>, done: Box<dyn FnOnce(bool) + Send>) {
+        let mut pc = self.pc.lock().unwrap();
+        let good = std::fs::write(pc.folder.join("pasted.png"), &png).is_ok();
+        pc.inputs.push(format!("pasted a picture of {} bytes", png.len()));
+        done(good);
     }
 
     fn lines(&mut self) -> Vec<&'static str> {
@@ -494,6 +509,10 @@ async fn main() -> Fallible<()> {
             "press" => shared.lock().unwrap().dark = false,
             "dark" => answer = shared.lock().unwrap().dark.to_string(),
             "copy" => shared.lock().unwrap().copied = Some(text.replace("%20", " ")),
+            "picture" => match std::fs::read(text.replace("%20", " ")) {
+                Ok(png) => shared.lock().unwrap().picture = Some(png),
+                Err(problem) => answer = problem.to_string(),
+            },
             "files" => {
                 let paths = text.replace("%20", " ");
                 let paths = paths.split('|').filter(|path| !path.is_empty()).map(PathBuf::from).collect();
