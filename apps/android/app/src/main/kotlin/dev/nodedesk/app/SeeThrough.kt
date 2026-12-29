@@ -139,19 +139,21 @@ private fun Caps(typist: Typist, skin: Skin) {
     }
 }
 
-private suspend fun PointerInputScope.hear(typist: Typist) = awaitPointerEventScope {
-    while (true) for (finger in awaitPointerEvent().changes) {
-        typist.least = ACCENT.dp.toPx() / size.width
-        val (id, now) = finger.id.value to finger.uptimeMillis
-        val (x, y) = finger.position.x / size.width to finger.position.y / size.height * LETTER_ROWS
-        when {
-            finger.changedToDownIgnoreConsumed() -> typist.down(id, x, y, now)
-            // Nobody has used it up before, so the system took the touch away.
-            finger.isConsumed -> typist.cancel()
-            finger.changedToUpIgnoreConsumed() -> typist.up(id, now)
-            finger.pressed -> typist.move(id, x, y, now)
+private suspend fun PointerInputScope.hear(typist: Typist) {
+    awaitPointerEventScope {
+        while (true) for (finger in awaitPointerEvent().changes) {
+            typist.least = ACCENT.dp.toPx() / size.width
+            val (id, now) = finger.id.value to finger.uptimeMillis
+            val (x, y) = finger.position.x / size.width to finger.position.y / size.height * LETTER_ROWS
+            when {
+                finger.changedToDownIgnoreConsumed() -> typist.down(id, x, y, now)
+                // Nobody has used it up before, so the system took the touch away.
+                finger.isConsumed -> typist.cancel()
+                finger.changedToUpIgnoreConsumed() -> typist.up(id, now)
+                finger.pressed -> typist.move(id, x, y, now)
+            }
+            finger.consume()
         }
-        finger.consume()
     }
 }
 
