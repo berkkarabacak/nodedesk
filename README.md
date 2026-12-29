@@ -45,7 +45,7 @@ Your phone works like the touchpad of a laptop. If you would rather tap on the p
 
 The menu of a right-click opens when you lift your finger. In the settings you can change what gestures do, how fast the pointer is and much more.
 
-- **Keyboard.** It opens by itself when you tap a field for text on the PC. One touch on its button opens or closes it.
+- **Keyboard.** It opens by itself when you tap a field for text on the PC. One touch on its button opens or closes it. In the settings you can choose a **see-through keyboard** instead. It lies on the picture, and you decide how much you see through it.
 - **Microphone.** If the PC has a virtual microphone, the programs there hear your phone while you see the PC, like the microphone of a laptop. The first time, NodeDesk and Android ask you. A green dot shows it as long as it is on. To turn it off, also for later connections, tap the dot and choose **Turn off**.
 - **Buttons.** The keyboard and the microphone each have a button, below the picture or beside the round button on it. In the settings you choose which buttons are there.
 - **Toolbar.** The round button opens it, and so does the last button below the picture: **Right-click** for your next tap, touchpad or touch, the screens of the PC, quality, sound, paste, **Send files**, **AI helper**, help, settings and **Leave**.

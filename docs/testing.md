@@ -94,6 +94,10 @@ New are files that are pasted from PC to PC, sending with a right-click, waking 
     - Files that were copied on a pretended PC could be pasted from the clipboard of the app.
 - **Pasting files** with a real folder of Windows as the place, on a desktop of its own: a folder with a file of 3 MB and an empty one arrived whole. When the connection broke off in the middle, Windows said so, and what was copied later stayed on the clipboard.
 - **Whole connections** between pretended devices: all 93 tests, among them pasting in both directions, the black screen and calling a PC that sleeps.
+- **On a simulated phone** with Android 16 and a pretended PC, all 30 steps of `try.sh` worked in one run. New is the black screen.
+- **The see-through keyboard** on the same simulated phone, by hand: small and large letters, a number, **é** after holding **e**, and Backspace reached the PC, and no key clicked on what lies behind it. The picture kept its size, upright and on the side. On the side, the letters were clear on a white window and on a dark one. Back closed the keyboard. It has no automatic tests of its own yet.
+
+Not tried: two real devices, pasting between two real PCs, waking a real PC, the entry in the menu of Windows by hand, the see-through keyboard with real fingers or a screen reader.
 
 ### 29 December 2026, version 2.0.0-preview.17
 

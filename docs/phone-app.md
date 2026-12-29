@@ -57,7 +57,7 @@ One page, opened from the list of PCs, from the page for signing in and from the
 | Pointer and touch | Size of the pointer, whether fast movements go further, how long to hold (0.25 to 1.5 seconds, at first as everywhere on the phone), how far a finger may slip, vibration |
 | Scrolling | Speed and direction |
 | Picture | Quality, whole or filling the phone at the start, turning with the phone, always upright or always sideways (not on tablets, which do not turn for an app), whether the screen stays on |
-| Keyboard | Opens by itself or not, which extra keys. *Later:* one's own shortcuts there too |
+| Keyboard | The phone's own one or a see-through one on the picture (since 2.1.0), with its letters and how much one sees through it. Opens by itself or not, which extra keys. *Later:* one's own shortcuts there too |
 | Sound and microphone | Sound. Whether the loudspeakers of the PC are off meanwhile. The microphone is on by itself, only when the person turns it on, or only while a button is held |
 | Toolbar and shortcuts | Up to three shortcuts, also one's own, which buttons the bar has, the order of both, size of the round button |
 | Look | Colours of the phone's wallpaper. *Later:* light pages |
