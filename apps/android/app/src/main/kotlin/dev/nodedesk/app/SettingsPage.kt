@@ -212,6 +212,7 @@ private fun everyday(model: Model, text: Texts, hears: (Hears) -> Unit, allow: (
         },
         R.string.set_keyboard to {
             switch(text(R.string.set_opens), text(R.string.set_opens_text), choices.opens, model::opens)
+            whichKeyboard(choices, text)
             link(text(R.string.set_extras), text(R.string.set_extras_text)) { turn(Behind.Extras) }
             switch(text(R.string.set_clipboard), text(R.string.set_clipboard_text), choices.clipboard, model::shares)
         },

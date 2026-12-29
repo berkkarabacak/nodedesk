@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
@@ -35,8 +36,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
@@ -44,6 +48,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlin.math.abs
@@ -55,8 +60,8 @@ private const val PULL = 24f
 fun closes(across: Float, down: Float) = down >= PULL && down > 2 * abs(across)
 
 /**
- * The keys of a PC that the phone's keyboard lacks, and at the right end the one that closes the keyboard. That one
- * never scrolls away. Pulling the row down closes the keyboard too.
+ * The keys of a PC that the keyboard below lacks, and at the right end the one that closes the keyboard. That one
+ * never scrolls away. Pulling the row down closes the keyboard too. [LocalSkin] makes the keys see-through.
  */
 @Composable
 fun KeyRow(view: RemoteView, extras: Set<Extra>, modifier: Modifier) {
@@ -83,15 +88,16 @@ fun KeyRow(view: RemoteView, extras: Set<Extra>, modifier: Modifier) {
             }
         }
     }
+    val back = if (LocalSkin.current == null) Modifier.background(roles.surfaceContainerLow) else Modifier
     Row(
-        modifier.fillMaxWidth().background(roles.surfaceContainerLow).pointerInput(Unit) { detectTapGestures {} }.then(pull),
+        modifier.fillMaxWidth().then(back).pointerInput(Unit) { detectTapGestures {} }.then(pull),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Keys(view.keys, extras, work, Modifier.weight(1f))
         Face(
             stringResource(R.string.keyboard_hide), Modifier.clickable(role = Role.Button) { feel(Buzz.Tap); hide() },
             roles.secondaryContainer, Modifier.padding(horizontal = 6.dp),
-        ) { Symbol(R.drawable.ic_hide_keyboard, roles.onSecondaryContainer) }
+        ) { Sign(R.drawable.ic_hide_keyboard, roles.onSecondaryContainer) }
     }
 }
 
@@ -101,7 +107,7 @@ private fun Keys(keys: ExtraKeys, extras: Set<Extra>, work: (() -> Unit) -> Unit
     val arrow = @Composable { symbol: Int, name: Int, vk: Int -> ArrowKey(symbol, name, press(vk), { work { keys.step(vk) } }, keys::free) }
     val scroll = rememberScrollState()
     Row(
-        modifier.fadeEnds(scroll, roles.surfaceContainerLow).horizontalScroll(scroll).padding(6.dp, 4.dp),
+        modifier.fadeEnds(scroll).horizontalScroll(scroll).padding(6.dp, if (LocalSkin.current == null) 4.dp else 2.dp),
         Arrangement.spacedBy(6.dp),
     ) {
         for (extra in Extra.entries.filter { it in extras }) when {
@@ -123,13 +129,14 @@ private fun Keys(keys: ExtraKeys, extras: Set<Extra>, work: (() -> Unit) -> Unit
 }
 
 /** Shows that there are more keys at the sides. */
-private fun Modifier.fadeEnds(scroll: ScrollState, color: Color) = drawWithContent {
+private fun Modifier.fadeEnds(scroll: ScrollState) = graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithContent {
     drawContent()
     val width = 40.dp.toPx()
-    val left = Brush.horizontalGradient(listOf(color, Color.Transparent), 0f, width)
-    val right = Brush.horizontalGradient(listOf(Color.Transparent, color), size.width - width, size.width)
-    if (scroll.canScrollBackward) drawRect(left, size = size.copy(width = width))
-    if (scroll.canScrollForward) drawRect(right, Offset(size.width - width, 0f))
+    val left = Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), 0f, width)
+    val right = Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), size.width - width, size.width)
+    // Only as much of the keys stays as there is of the black.
+    if (scroll.canScrollBackward) drawRect(left, size = size.copy(width = width), blendMode = BlendMode.DstIn)
+    if (scroll.canScrollForward) drawRect(right, Offset(size.width - width, 0f), blendMode = BlendMode.DstIn)
 }
 
 @Composable
@@ -139,8 +146,8 @@ private fun Key(@StringRes short: Int, @StringRes long: Int, press: () -> Unit) 
 /** It stays down until the next key. */
 @Composable
 private fun HeldKey(@StringRes short: Int, @StringRes long: Int, held: Boolean, press: () -> Unit) =
-    Face(stringResource(long), Modifier.toggleable(held, role = Role.Switch) { press() }, if (held) roles.primary else roles.surfaceContainerHigh) {
-        Name(stringResource(short), if (held) roles.onPrimary else roles.onSurface)
+    Face(stringResource(long), Modifier.toggleable(held, role = Role.Switch) { press() }, if (held) roles.primary else roles.surfaceContainerHigh, on = held) {
+        Name(stringResource(short), if (held) roles.onPrimary else roles.onSurface, held)
     }
 
 /** It repeats while it is held, like on a real keyboard. */
@@ -160,18 +167,28 @@ private fun ArrowKey(@DrawableRes symbol: Int, @StringRes name: Int, press: () -
         }
     }
     val clicks = Modifier.combinedClickable(touches, ripple(), role = Role.Button, onLongClick = { repeats = true }, hapticFeedbackEnabled = false, onClick = press)
-    Face(stringResource(name), clicks) { Symbol(symbol, size = 20.dp) }
+    Face(stringResource(name), clicks) { Sign(symbol, size = 20.dp) }
+}
+
+/** [on]: its colour says something, so it is never see-through. */
+@Composable
+private fun Face(
+    name: String, modifier: Modifier, color: Color = roles.surfaceContainerHigh, outside: Modifier = Modifier, on: Boolean = false, content: @Composable () -> Unit,
+) {
+    val skin = LocalSkin.current
+    val (back, height) = if (skin == null) Modifier.background(color) to 48.dp else Modifier.plate(skin.through, color.takeIf { on }) to skin.height - 4.dp
+    Box(
+        outside.clip(if (skin == null) MaterialTheme.shapes.small else RoundedCornerShape(8.dp)).then(back).then(modifier).semantics { contentDescription = name }
+            .heightIn(min = height).widthIn(min = 48.dp).padding(horizontal = 12.dp),
+        Alignment.Center,
+    ) { content() }
 }
 
 @Composable
-private fun Face(
-    name: String, modifier: Modifier, color: Color = roles.surfaceContainerHigh, outside: Modifier = Modifier, content: @Composable () -> Unit,
-) = Box(
-    outside.clip(MaterialTheme.shapes.small).background(color).then(modifier).semantics { contentDescription = name }
-        .heightIn(min = 48.dp).widthIn(min = 48.dp).padding(horizontal = 12.dp),
-    Alignment.Center,
-) { content() }
+private fun Name(text: String, color: Color = roles.onSurface, on: Boolean = false) =
+    if (LocalSkin.current != null && !on) Edged(text, 14.dp)
+    else Text(text, Modifier.clearAndSetSemantics {}, color, style = MaterialTheme.typography.labelMedium)
 
 @Composable
-private fun Name(text: String, color: Color = roles.onSurface) =
-    Text(text, Modifier.clearAndSetSemantics {}, color, style = MaterialTheme.typography.labelMedium)
+private fun Sign(@DrawableRes symbol: Int, color: Color = roles.onSurface, size: Dp = 24.dp) =
+    if (LocalSkin.current == null) Symbol(symbol, color, size) else Edged(symbol, 20.dp)

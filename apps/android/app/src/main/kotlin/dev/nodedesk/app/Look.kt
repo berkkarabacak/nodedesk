@@ -117,6 +117,28 @@ object States {
     val microphone = Meaning(Color(0xFF6EE7B7), Color(0xFF022C22), Color(0xFF0F3D31))
 }
 
+/**
+ * The see-through keyboard. [ink] and [edge] are as far apart as two colours can be: whatever the PC shows behind a letter,
+ * either the letter or the edge around it stands out from that. The person only chooses how much the rest lets [through],
+ * from 0 to 1.
+ */
+object Clear {
+    val ink = Color.White
+    val edge = Color.Black
+
+    /** What all keys lie on, and one key. Both stay faint. */
+    fun back(through: Float) = Color.Black.copy(alpha = 0.95f - 0.87f * through)
+    fun key(through: Float) = Color.White.copy(alpha = 0.16f - 0.1f * through)
+    val line = Color.White.copy(alpha = 0.24f)
+    val pressed = Color.White.copy(alpha = 0.4f)
+
+    /** The letter above a finger. Nothing has to be seen through that. */
+    val bubble = Color(0xFF323238)
+
+    /** For trying it in the settings: something light, something colourful and something dark. */
+    val sample = listOf(0xFFFFFFFF, 0xFFFDE047, 0xFFF97316, 0xFFDB2777, 0xFF2563EB, 0xFF09090B).map(::Color)
+}
+
 val roles: ColorScheme @Composable @ReadOnlyComposable get() = MaterialTheme.colorScheme
 
 /** Lines of about the same length look better than a last line with one word. */

@@ -20,6 +20,7 @@ enum class ButtonSize(val dp: Int) { Small(44), Medium(52), Large(64) }
 val SPEEDS = 0.5f..3f
 val HOLDS = 0.25f..1.5f
 val SLIPS = 4f..24f
+val THROUGH = 0f..1f
 
 /** What everything begins with that says what was explained already. That is no choice, so it is never put back. */
 private const val KNOWS = "knows."
@@ -159,6 +160,12 @@ class Choices(private val saved: SharedPreferences, usualHold: Float = 0.4f) {
 
     /** The keyboard opens by itself when the person taps a field for text. */
     var opens by flag("opens", true)
+
+    var keyboard by one("keyboard", KeyboardKind.Phone)
+
+    /** How much the see-through keyboard lets through, and where its letters are. */
+    var through by number("through", 0.8f, THROUGH)
+    var alphabet by one("alphabet", Alphabet.Qwerty)
 
     /** What is copied on the phone or on the PC can be pasted on the other one. */
     var clipboard by flag("clipboard", true)

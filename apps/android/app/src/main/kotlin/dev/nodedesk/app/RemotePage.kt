@@ -262,7 +262,8 @@ fun RemotePage(model: Model, remote: Remote, choose: () -> Unit, listen: () -> U
         Column(Modifier.align(Alignment.BottomCenter)) {
             if (view.typing) Unfinished(view.writer.unfinished)
             if (bar) HelperBar(model, remote, Modifier.align(Alignment.CenterHorizontally).onSizeChanged { room = it }.padding(8.dp))
-            if (view.typing) KeyRow(view, choices.extras, Modifier.onSizeChanged { row = it.height })
+            val high = Modifier.onSizeChanged { row = it.height }
+            if (view.own) SeeThrough(view, choices, high.align(Alignment.CenterHorizontally)) else if (view.typing) KeyRow(view, choices.extras, high)
         }
     }
     if (talking) BoxWithConstraints(Modifier.fillMaxSize().then(behind).windowInsetsPadding(WindowInsets.safeDrawing)) {
@@ -375,7 +376,9 @@ private fun Picture(view: RemoteView, row: Int, below: Int, beside: Int, touched
             camera.getLeft(density, direction).toFloat(), camera.getTop(density).toFloat(),
             (camera.getRight(density, direction) + beside).toFloat(), (camera.getBottom(density) + below).toFloat(),
         )
-        it.room(insets, (keyboard + row + below).toFloat())
+        // The picture makes no room for the see-through keyboard.
+        val over = if (it.own) row else 0
+        it.room(insets, (keyboard + row - over + below).toFloat(), over.toFloat())
     }
 }
 
