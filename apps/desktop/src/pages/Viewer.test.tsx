@@ -176,14 +176,12 @@ describe('Another PC', () => {
     await connect()
     await choose(user, 'Screen', 'Screen 2')
     expect(field()).toHaveFocus()
-    await choose(user, 'Picture', 'Less data')
     await user.click(button('Sound'))
     await user.click(button('Sound off'))
     expect(field()).toHaveFocus()
     await waitFor(() => expect(orders()).toEqual([
-      { t: 'display', id: 2 }, { t: 'quality', level: 'saver' }, { t: 'sound', on: false }, { t: 'sound', on: true },
+      { t: 'display', id: 2 }, { t: 'sound', on: false }, { t: 'sound', on: true },
     ]))
-    expect(button('Picture: Less data')).toBeVisible()
     // The PC decides which screen it shows.
     expect(button('Screen: Screen 1')).toBeVisible()
     await message({ t: 'displays', displays, display: 2 })
@@ -193,23 +191,21 @@ describe('Another PC', () => {
   })
 
   it('has lists that say what counts now and close without a choice', async () => {
-    const { user } = show({ quality: 'sharp' })
+    const { user } = show()
     await connect()
-    await user.click(button('Picture: Sharpest'))
-    expect(screen.getAllByRole('menuitemradio').map(one => [one.textContent, one.ariaChecked])).toEqual([
-      ['Automatic', 'false'], ['Less data', 'false'], ['Sharpest', 'true'],
-    ])
-    expect(screen.getByRole('menuitemradio', { name: 'Sharpest' })).toHaveFocus()
+    await user.click(button('Screen: Screen 1'))
+    expect(screen.getAllByRole('menuitemradio').map(one => [one.textContent, one.ariaChecked])).toEqual([['Screen 1', 'true'], ['Screen 2', 'false']])
+    expect(screen.getByRole('menuitemradio', { name: 'Screen 1' })).toHaveFocus()
     await user.keyboard('{Escape}')
     expect(screen.queryByRole('menu')).toBeNull()
     expect(field()).toHaveFocus()
     // Whoever has no mouse stays in the bar, and walks through the list with the arrows.
-    act(() => button('Picture: Sharpest').focus())
-    await user.keyboard('{Enter}{ArrowUp}{Enter}')
-    expect(button('Picture: Less data')).toHaveFocus()
+    act(() => button('Screen: Screen 1').focus())
+    await user.keyboard('{Enter}{ArrowDown}{Enter}')
+    expect(button('Screen: Screen 1')).toHaveFocus()
     await user.keyboard('{Escape}')
     expect(field()).toHaveFocus()
-    await waitFor(() => expect(orders()).toEqual([{ t: 'quality', level: 'sharp' }, { t: 'quality', level: 'saver' }]))
+    await waitFor(() => expect(orders()).toEqual([{ t: 'display', id: 2 }]))
   })
 
   it('does not get the keyboard back while a sentence covers it', async () => {
@@ -218,8 +214,6 @@ describe('Another PC', () => {
     await message({ t: 'screen', state: 'off' })
     // Another screen may show something.
     await choose(user, 'Screen', 'Screen 2')
-    expect(field()).not.toHaveFocus()
-    await choose(user, 'Picture', 'Less data')
     expect(field()).not.toHaveFocus()
     fireEvent.keyDown(button('Close Office'), { key: 'Escape', code: 'Escape', keyCode: 27 })
     expect(field()).not.toHaveFocus()
@@ -230,7 +224,7 @@ describe('Another PC', () => {
   it('closes a list when the connection breaks, and gets no keys then', async () => {
     const { user } = show()
     await connect()
-    await user.click(button(/^Picture/))
+    await user.click(button(/^Screen/))
     await link({ state: 'reconnecting' })
     expect(screen.queryByRole('menu')).toBeNull()
     expect(field()).not.toHaveFocus()
@@ -252,7 +246,7 @@ describe('Another PC', () => {
     await waitFor(() => expect(connections).toHaveLength(1))
     expect(names()).toEqual(['Close Office', 'Full screen'])
     await connect()
-    expect(names()).toEqual(['Close Office', 'Screen 1', 'Picture', 'Sound', 'Full screen', 'More'])
+    expect(names()).toEqual(['Close Office', 'Screen 1', 'Sound', 'Full screen', 'More'])
     for (const state of [{ state: 'reconnecting' }, { state: 'ended', why: 'off' }] as const) {
       await link(state)
       expect(names()).toEqual(['Close Office', 'Full screen'])
@@ -378,10 +372,8 @@ describe('Another PC', () => {
       await user.click(button('More'))
       expect(more().getByRole('radio', { name: 'Screen 1' })).toHaveFocus()
       await user.click(more().getByRole('radio', { name: 'Screen 2' }))
-      await user.click(more().getByRole('radio', { name: 'Sharpest' }))
       await user.click(more().getByRole('switch', { name: 'Sound' }))
-      await waitFor(() => expect(orders()).toEqual([{ t: 'display', id: 2 }, { t: 'quality', level: 'sharp' }, { t: 'sound', on: false }]))
-      expect(more().getByRole('radio', { name: 'Sharpest' })).toBeChecked()
+      await waitFor(() => expect(orders()).toEqual([{ t: 'display', id: 2 }, { t: 'sound', on: false }]))
       expect(more().getByRole('switch', { name: 'Sound' })).not.toBeChecked()
       await user.click(more().getByRole('button', { name: 'AI helper' }))
       expect(screen.queryByRole('dialog')).toBeNull()
@@ -396,9 +388,9 @@ describe('Another PC', () => {
       await user.tab()
       await user.tab()
       expect(button('More')).toHaveFocus()
-      await user.keyboard('{Enter}{ArrowRight}{Tab>8/} {Escape}')
+      await user.keyboard('{Enter}{ArrowRight}{Tab>7/} {Escape}')
       expect(button('More')).toHaveFocus()
-      await waitFor(() => expect(orders()).toEqual([{ t: 'quality', level: 'saver' }, { t: 'sound', on: false }]))
+      await waitFor(() => expect(orders()).toEqual([{ t: 'size', width: 1920, height: 1200 }, { t: 'sound', on: false }]))
       await user.keyboard('{Escape}')
       expect(field()).toHaveFocus()
     })
@@ -406,11 +398,10 @@ describe('Another PC', () => {
 
   describe('and what somebody chose for it', () => {
     it('is there from the first moment on, and other PCs have their own', async () => {
-      const { unmount } = show({ pcs: { office: { quality: 'saver', sound: false }, studio: { quality: 'sharp', sound: true } } })
+      const { unmount } = show({ quality: 'saver', pcs: { office: { quality: 'sharp', sound: false }, studio: { quality: 'sharp', sound: true } } })
       await connect()
       expect(last().sound).toBe(false)
       expect(orders()).toEqual([{ t: 'quality', level: 'saver' }])
-      expect(button('Picture: Less data')).toBeVisible()
       expect(button('Sound off')).toBeVisible()
       unmount()
       connections = []
@@ -422,14 +413,20 @@ describe('Another PC', () => {
       expect(orders()).toEqual([{ t: 'quality', level: 'sharp' }])
     })
 
-    it('is kept for the next time, and for trying again', async () => {
-      const { user } = show()
+    it('is only the sound, because the settings decide about the picture, also while it is open', async () => {
+      const { choose } = show({ pcs: { office: { quality: 'sharp', sound: true } } })
       await connect()
-      await choose(user, 'Picture', 'Sharpest')
+      noButton(/^Picture/)
+      expect(orders()).toEqual([])
+      choose({ quality: 'saver', pcs: { office: { quality: 'sharp', sound: true } } })
+      await waitFor(() => expect(orders()).toEqual([{ t: 'quality', level: 'saver' }]))
+    })
+
+    it('is kept for the next time, and for trying again', async () => {
+      const { user } = show({ quality: 'sharp' })
+      await connect()
       await user.click(button('Sound'))
-      expect(asked('choices_change')).toEqual([
-        { patch: { pcs: { office: { quality: 'sharp', sound: true } } } }, { patch: { pcs: { office: { quality: 'sharp', sound: false } } } },
-      ])
+      expect(asked('choices_change')).toEqual([{ patch: { pcs: { office: { quality: 'sharp', sound: false } } } }])
       await link({ state: 'ended', why: 'unreachable' })
       sent = []
       await user.click(button('Try again'))
@@ -442,10 +439,10 @@ describe('Another PC', () => {
       native.answers.choices_change = () => { throw 'NodeDesk could not save this.' }
       const { user } = show()
       await connect()
-      await choose(user, 'Picture', 'Sharpest')
+      await user.click(button('Sound'))
       expect(await screen.findByText('NodeDesk could not save this.')).toBeVisible()
-      expect(button('Picture: Sharpest')).toBeVisible()
-      await waitFor(() => expect(orders()).toEqual([{ t: 'quality', level: 'sharp' }]))
+      expect(button('Sound off')).toBeVisible()
+      await waitFor(() => expect(orders()).toEqual([{ t: 'sound', on: false }]))
     })
 
     it('is waited for, but only for a moment', async () => {
@@ -531,7 +528,7 @@ describe('Another PC', () => {
     point(1)
     expect(bar).not.toHaveAttribute('inert')
     point(40)
-    fireEvent.click(button(/^Picture/))
+    fireEvent.click(button(/^Screen/))
     point(300)
     expect(bar).not.toHaveAttribute('inert')
     fireEvent.keyDown(document.activeElement!, { key: 'Escape' })

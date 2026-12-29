@@ -5,7 +5,7 @@ import { Button, Icon } from '../../components/parts'
 import type { View as Look } from '../../lib/choices'
 import type { Display } from '../../lib/remote'
 import type { Speed } from '../../lib/speed'
-import { EXIT, PICTURES, SPEEDS } from '../../lib/words'
+import { EXIT, SPEEDS } from '../../lib/words'
 import type { Zoom } from '../../lib/zoom'
 import { More } from './More'
 
@@ -85,7 +85,6 @@ export function Bar({ tabs, controls, full, floats, shown, onFull, ...rest }: Pr
             {name => <><Monitor aria-hidden="true" size={17} /><span className="max-w-44 truncate">{name}</span></>}
           </Choice>
         )}
-        <Choice label="Picture" value={controls.look.quality} options={PICTURES} onChange={quality => controls.onLook({ quality })}>{() => 'Picture'}</Choice>
         <span aria-hidden="true" className="mx-1 h-6 w-px shrink-0 bg-top" />
       </>}
       {controls?.onSend && (

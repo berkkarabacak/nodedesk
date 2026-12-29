@@ -503,12 +503,13 @@ type Choices = {
   folder: string | null                                    // the name of the folder for received files. null: Downloads
   tell: boolean                                            // Windows says when files arrive
   lidRead: boolean                                         // somebody closed the line about the lid
-  quality: 'auto' | 'saver' | 'sharp'; sound: boolean      // of every PC that is not in pcs
+  quality: 'auto' | 'saver' | 'sharp'                      // of every PC, chosen only in the settings since 2.1.2
+  sound: boolean                                           // of every PC that is not in pcs
   keys: boolean                                            // the Windows key and Alt+Tab go to the other PC in full screen
   touchpad: boolean                                        // fingers on this screen move the pointer. false: they press what is under them
   menu: boolean                                            // the menu of files and folders in Windows has an entry for sending them
   clipboard: boolean                                       // shared with devices that are connected and with the PC in front. See "The shared clipboard"
-  pcs: { [id: string]: { quality: 'auto' | 'saver' | 'sharp'; sound: boolean; silent?: true } }   // of each PC for which somebody chose something
+  pcs: { [id: string]: { quality: 'auto' | 'saver' | 'sharp'; sound: boolean; silent?: true } }   // of each PC for which somebody chose something. Its quality is from older versions and does not count
 }
 choices_status(): Choices                                  // also sent as the event "choices-changed" with a Choices
 choices_change({ patch })                                  // everything but the folder, and of pcs only those that are different now

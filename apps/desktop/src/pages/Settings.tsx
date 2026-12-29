@@ -140,7 +140,7 @@ function OtherPc({ kept: { quality, sound, keys, touchpad } }: { kept: Choices }
   return (
     <Fold icon={MonitorSmartphone} title="Using another PC" text={`${seen}, sound ${sound ? 'on' : 'off'}, ${touchpad ? 'touchpad' : 'touch'}`}>
       <Row
-        inside title="Picture" text={<Says problem={picture.problem}>You can change it for each PC while you use it.</Says>}
+        inside title="Picture" text={<Says problem={picture.problem}>For all your PCs. Less data helps on a slow connection.</Says>}
         end={<Halves small label="Picture" options={PICTURES} value={quality} onChange={quality => picture.attempt(() => choices.change({ quality }))} />}
       />
       <Setting

@@ -1,7 +1,7 @@
 import { Camera, Ellipsis, MonitorOff, Sparkles, Speaker, Volume2, VolumeX } from 'lucide-react'
 import { Popup, usePopup } from '../../components/Menu'
 import { Halves, Icon, Toggle } from '../../components/parts'
-import { dark as darkness, KEYS, PICTURES, SAVE_PICTURE, silent, SIZES } from '../../lib/words'
+import { dark as darkness, KEYS, SAVE_PICTURE, silent, SIZES } from '../../lib/words'
 import type { Controls } from './Bar'
 
 const row = 'flex h-10 w-full items-center gap-3 rounded-key px-3 text-left hover:bg-top'
@@ -25,12 +25,6 @@ export function More({
           <div className={wraps}>
             <p aria-hidden="true" className={title}>Screen</p>
             <Halves small label="Screen" options={displays.map(({ id, name }) => [String(id), name] as const)} value={String(display)} onChange={id => onDisplay(Number(id))} />
-          </div>
-        )}
-        {!wide && (
-          <div className={wraps}>
-            <p aria-hidden="true" className={title}>Picture</p>
-            <Halves small label="Picture" options={PICTURES} value={look.quality} onChange={quality => onLook({ quality })} />
           </div>
         )}
         <div className={wraps}>
