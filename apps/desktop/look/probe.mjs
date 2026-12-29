@@ -47,7 +47,8 @@ export function probe() {
     const { width, height, right } = element.getBoundingClientRect()
     if (!named(element) && !element.labels?.length && !element.getAttribute('aria-labelledby')) wrong.push(`NO NAME: ${element.outerHTML.slice(0, 100)}`)
     if (element.matches('button') && Math.min(width, height) < 24) wrong.push(`HARD TO HIT, ${Math.round(width)} x ${Math.round(height)}: ${named(element)}`)
-    if (right > innerWidth + 0.5) wrong.push(`OUTSIDE: ${named(element)}`)
+    // The picture of another PC can be larger than the window.
+    if (right > innerWidth + 0.5 && !element.matches('textarea')) wrong.push(`OUTSIDE: ${named(element)}`)
   }
   for (const element of document.querySelectorAll('body *')) {
     if (!shown(element) || !/auto|scroll/.test(getComputedStyle(element).overflowY)) continue

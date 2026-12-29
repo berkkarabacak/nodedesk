@@ -7,7 +7,7 @@ import type { Controls } from './Bar'
 const row = 'flex h-10 w-full items-center gap-3 rounded-key px-3 text-left hover:bg-top'
 const title = 'text-note text-soft'
 /** A screen can have the name of its maker, and three such names do not fit beside each other. */
-const wraps = 'space-y-1.5 px-3 pb-2.5 [&>[role=radiogroup]]:flex-wrap [&_[role=radio]]:max-w-full [&_[role=radio]]:truncate'
+const wraps = 'space-y-1.5 px-3 pb-2.5 [&>[role=radiogroup]]:flex-wrap [&_[role=radio]]:max-w-full [&_[role=radio]]:flex-auto [&_[role=radio]]:truncate'
 
 /** What is needed less often, and in a narrow window also what has no place in the bar. */
 export function More({
@@ -19,7 +19,7 @@ export function More({
   return <>
     <Icon icon={Ellipsis} label="More" {...opener} className="aria-expanded:bg-high aria-expanded:text-ink" />
     {popup && (
-      <Popup {...popup} label="More" className="w-[336px] !pt-3">
+      <Popup {...popup} label="More" className="w-[368px] !pt-3">
         {!wide && displays.length > 1 && (
           <div className={wraps}>
             <p aria-hidden="true" className={title}>Screen</p>

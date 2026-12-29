@@ -244,6 +244,7 @@ function Connection({
           ref={room} className="relative min-w-0 flex-1 overflow-hidden bg-black"
           onMouseDown={event => { event.preventDefault(); back() }}
         >
+          {front && <h1 className="sr-only">{pc.name}</h1>}
           {/* Before the picture, because the Tab key goes to the other PC from there on. */}
           <Lines
             first={files.first} files={files.strips}

@@ -15,6 +15,11 @@ body {
   @apply cursor-default select-none bg-ground font-sans text-sm text-ink;
 }
 
+/* When the Tab key moves the page, there is also room for the line around it. */
+:where(a, button, input, select, textarea, summary, [tabindex]) {
+  scroll-margin: 8px;
+}
+
 :focus-visible {
   outline: 2px solid theme('colors.accent.DEFAULT');
   outline-offset: 2px;

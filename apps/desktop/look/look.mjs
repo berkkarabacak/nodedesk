@@ -60,13 +60,13 @@ const pages = [
   ['quit', 'files=sending&then=quit', [small, larger]],
   ['settings', settings + open, all],
   ['settings-out', 'pc=out&press=Settings', [small, larger]],
-  ['visits', `${settings}&press=Past connections`, [small, larger]],
+  ['visits', `${settings}&press=Past connectionsWhich of your devices used this PC, and when.`, [small, larger]],
   ['licences', `${settings}&press=About NodeDeskVersion 2.0.0&press=Licences`, [small]],
   ['pc', other(), [small, [1008, 700], [1280, 768], larger]],
   ['pc-long', other().replace('pc=two', 'pc=two&files=several&other=offer'), [small, [1280, 768], larger]],
   ['pc-more', other('', 'More'), [small, [1280, 768], larger]],
   ['pc-slow', other('&other=slow'), [small, [1280, 768], larger]],
-  ['pc-large', other('', 'More&press=200 %25'), [[1280, 768]]],
+  ['pc-large', other('', 'More&press=200 %'), [[1280, 768]]],
   ['pc-helper', other('&other=helper-works', 'AI helper'), [[1280, 768]]],
   ['pc-locked', other('&other=locked'), [small, larger]],
   ['pc-lost', other('&other=lost'), [small, larger]],
@@ -104,7 +104,11 @@ try {
     waiting.set(++last, done)
     socket.send(JSON.stringify({ id: last, method, params }))
   })
-  const ask = async expression => (await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }))?.result?.value
+  const ask = async expression => {
+    const answer = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })
+    if (answer?.exceptionDetails) throw new Error(`${expression.slice(0, 80)}: ${answer.exceptionDetails.exception?.description}`)
+    return answer?.result?.value
+  }
   /** The page stands still when nothing in it has changed for a moment. Progress bars and pictures do not count. */
   const settled = async () => {
     let [before, still] = ['', 0]

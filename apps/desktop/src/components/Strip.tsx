@@ -102,7 +102,7 @@ export function Strips({ jobs, ends, folder, held, over = false, few = FEW, atte
           {!held && hidden > 0 && (
             <div className={`flex items-center gap-3 bg-card text-soft ${over ? 'pointer-events-auto mx-auto mt-2 w-[30rem] max-w-full rounded-card border border-transparent pl-4 pr-3 shadow-over' : 'border-t border-line px-6 wide:px-page'}`}>
               <p className="flex-1 pl-12">{more(hidden)}</p>
-              <Button look="text" onClick={() => setAll(true)} className={`!px-3 ${over ? '' : '-mr-[13px] forced-colors:!mr-0'}`}>Show all</Button>
+              <Button look="text" onClick={() => setAll(true)} className={`!px-3 focus-visible:-outline-offset-2 ${over ? '' : '-mr-[13px] forced-colors:!mr-0'}`}>Show all</Button>
             </div>
           )}
         </section>

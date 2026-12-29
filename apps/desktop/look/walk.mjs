@@ -20,24 +20,34 @@ function look() {
   const picture = element.matches('textarea[aria-label^="Screen of"]')
   if (element === document.body) return { wrong: [] }
   const wrong = []
-  window.reached.add(element)
+  window.reached?.add(element)
   const style = getComputedStyle(element)
   const { left, top, right, bottom, width, height } = element.getBoundingClientRect()
   const ring = style.outlineStyle === 'none' ? 0 : parseFloat(style.outlineWidth)
   // The other PC shows itself where its keys go, and nobody can press a title. Windows may make two pixels a little less.
   if (!picture && element.tabIndex >= 0 && ring < 1.5) wrong.push(`NO SIGN OF THE FOCUS: ${name}`)
-  const around = ring + Math.max(parseFloat(style.outlineOffset), 0)
+  // In a tab, the sign is inside.
+  const around = Math.max(ring + parseFloat(style.outlineOffset), 0)
+  let edge
   for (let one = element.parentElement; one && !picture; one = one.parentElement) {
     const { overflowX, overflowY } = getComputedStyle(one)
     if (overflowX === 'visible' && overflowY === 'visible') continue
     const box = one.getBoundingClientRect()
-    const cut = Math.max(box.left - left + around, box.top - top + around, right + around - box.right, bottom + around - box.bottom)
-    if (cut > 1) wrong.push(`THE SIGN OF THE FOCUS IS CUT, ${Math.round(cut)} pixels: ${name}`)
+    const cuts = { left: box.left - left, top: box.top - top, right: right - box.right, bottom: bottom - box.bottom }
+    const hidden = Object.entries(cuts).filter(([, cut]) => cut + around > 1)
+    // The browser moves nothing that is in sight already, so at the edge of a list one of the four lines can be missing.
+    if (hidden.length === 1 && hidden[0][1] < 0.5 && ([overflowX, overflowY].includes('auto') || hidden[0][0] === edge)) {
+      edge = hidden[0][0]
+      continue
+    }
+    for (const [side, cut] of hidden) wrong.push(`THE SIGN OF THE FOCUS IS CUT, ${Math.round(cut + around)} pixels, ${side}: ${name}`)
     if (getComputedStyle(one).position === 'fixed') break
   }
+  // Enlarged, the picture of another PC goes on outside.
+  if (picture) return { wrong, picture }
   if (left < -0.5 || top < -0.5 || right > innerWidth + 0.5 || bottom > innerHeight + 0.5) wrong.push(`THE FOCUS IS OUTSIDE: ${name}`)
   const there = document.elementFromPoint(left + width / 2, top + height / 2)
-  if (!picture && !element.contains(there) && !there?.contains(element)) wrong.push(`THE FOCUS IS BEHIND SOMETHING: ${name}`)
+  if (!element.contains(there) && !there?.contains(element)) wrong.push(`THE FOCUS IS BEHIND SOMETHING: ${name}`)
   return { wrong, picture }
 }
 
@@ -82,16 +92,19 @@ export async function walk(send, ask) {
   }
   for (const name of await run(missed)) wrong.add(`THE KEYBOARD DOES NOT GET THERE: ${name}`)
 
+  // A question lies over the page, and nothing else is read out then.
+  const question = await ask('!!document.querySelector("dialog:modal")')
   const { nodes } = await send('Accessibility.getFullAXTree')
-  const heard = nodes.filter(({ ignored }) => !ignored).map(({ role, name, properties = [] }) => ({
-    role: role?.value, name: name?.value?.trim() ?? '', level: properties.find(({ name }) => name === 'level')?.value.value,
+  const heard = nodes.filter(({ ignored }) => !ignored).map(({ role, name, description, properties = [] }) => ({
+    role: role?.value, name: name?.value?.trim() ?? '', more: description?.value ?? '', level: properties.find(({ name }) => name === 'level')?.value.value,
   }))
   for (const { role, name } of heard) if (NAMED.has(role) && !name) wrong.add(`A SCREEN READER SAYS ONLY: ${role}`)
   const mains = heard.filter(({ role }) => role === 'main').length
-  if (mains !== 1) wrong.add(`MAIN PARTS OF THE PAGE: ${mains}`)
-  const buttons = heard.filter(({ role }) => ['button', 'link', 'switch'].includes(role)).map(({ name }) => name)
+  if (mains !== 1 && !question) wrong.add(`MAIN PARTS OF THE PAGE: ${mains}`)
+  // "Try again: Letter.pdf" says what it is about, so two of them do the same.
+  const buttons = heard.filter(({ role, name }) => ['button', 'link', 'switch'].includes(role) && !name.includes(': ')).map(({ name, more }) => `${name} ${more}`.trim())
   for (const name of new Set(buttons.filter((name, n) => buttons.indexOf(name) !== n))) wrong.add(`THE SAME NAME TWICE: ${name}`)
-  let level = 0
+  let level = question ? 1 : 0
   for (const heading of heard.filter(({ role }) => role === 'heading')) {
     if (heading.level > level + 1) wrong.add(`A HEADING IS MISSING BEFORE: ${heading.name}`)
     level = heading.level

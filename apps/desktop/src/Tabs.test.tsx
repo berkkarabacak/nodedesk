@@ -157,6 +157,17 @@ describe('Several PCs', () => {
     expect(title()).toHaveFocus()
   })
 
+  it('get the keyboard back from a line that goes away only when they are in front', async () => {
+    const { user, open } = await begin()
+    await open('Office PC')
+    const living = await open('Living room')
+    await act(async () => living.events.onmessage({ e: 'files', job: 'send', state: 'failed', why: 'failed', name: 'a.txt', nth: 1, count: 1, bytes: 0, size: 9 }))
+    const cross = [...document.querySelectorAll<HTMLElement>('main button')].find(one => one.ariaLabel === 'Dismiss' && !one.closest('[inert]'))
+    act(() => cross!.focus())
+    await user.keyboard('{Enter}')
+    expect(field('Living room')).toHaveFocus()
+  })
+
   it('get files only when they are in front', async () => {
     const { user, open, asked } = await begin()
     await open('Office PC')

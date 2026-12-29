@@ -79,7 +79,7 @@ export function useFiles({ pc, otherPc, front, view, tell, folder, few }: Props)
     ),
     /** Lines about what somebody has to answer or wants to know first. */
     first: <>
-      {problem && <Strip over sign="bad" words={[problem, '']} end={<Dismiss onClick={() => setProblem('')} />} />}
+      {problem && <Strip over sign="bad" words={[problem, '']} end={<Dismiss what={problem} onClick={() => setProblem('')} />} />}
       {offer && (what || missing) && (
         <Strip
           over sign={ArrowDownToLine} words={what ? [what, [copied(pc.name), missing].filter(Boolean).join(' ')] : [missing!, '']}
@@ -95,7 +95,7 @@ export function useFiles({ pc, otherPc, front, view, tell, folder, few }: Props)
                 Save
               </Button>
             )}
-            <Dismiss onClick={() => tell({ e: 'dismissed', what: 'offer' })} />
+            <Dismiss what={what ?? missing!} onClick={() => tell({ e: 'dismissed', what: 'offer' })} />
           </>}
         />
       )}
@@ -103,7 +103,7 @@ export function useFiles({ pc, otherPc, front, view, tell, folder, few }: Props)
     </>,
     /** What needs no open screen. It goes on when somebody leaves. */
     strips: <Strips over few={few} jobs={post.jobs} ends={ends} folder={folder} attempt={attempt} onDismiss={forget} />,
-    hint: hint && <Strip over sign={FileUp} words={[DROP, LAND]} end={<Dismiss onClick={() => setHint(false)} />} />,
+    hint: hint && <Strip over sign={FileUp} words={[DROP, LAND]} end={<Dismiss what={DROP} onClick={() => setHint(false)} />} />,
   }
 }
 
@@ -131,10 +131,11 @@ function Through({ files, pc, otherPc, folder, tell, onOpen }: ThroughProps) {
       over sign={state === 'done' ? 'done' : 'bad'} words={[words, '']}
       end={<>
         {state === 'done' && job === 'save' && <Button look="main" onClick={onOpen}><FolderOpen aria-hidden="true" size={17} />Open folder</Button>}
-        <Dismiss onClick={() => tell({ e: 'dismissed', what: job })} />
+        <Dismiss what={words} onClick={() => tell({ e: 'dismissed', what: job })} />
       </>}
     />
   )
 }
 
-const Dismiss = ({ onClick }: { onClick: () => void }) => <Icon icon={X} label="Dismiss" onClick={onClick} />
+/** Several can be there at once, so each one says what it takes away. */
+const Dismiss = ({ what, onClick }: { what: string; onClick: () => void }) => <Icon icon={X} label="Dismiss" aria-description={what} onClick={onClick} />
