@@ -1,6 +1,7 @@
 package dev.nodedesk.app
 
 import android.Manifest
+import android.app.KeyguardManager
 import android.content.Intent
 import android.graphics.Color
 import android.media.AudioManager
@@ -36,6 +37,8 @@ class MainActivity : ComponentActivity() {
         app.model?.heard(it.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull())
     }
 
+    private val lock = registerForActivityResult(StartActivityForResult()) { app.model?.lockClosed(it.resultCode == RESULT_OK) }
+
     /** Android has no answer on this page, so NodeDesk looks for itself. */
     private val permission = registerForActivityResult(StartActivityForResult()) { app.model?.updates?.permitted() }
 
@@ -60,9 +63,20 @@ class MainActivity : ComponentActivity() {
                     google.launch(sheet)
                 }
             }
+            val unlocking = app.model?.unlocking == true
+            LaunchedEffect(unlocking) { if (unlocking) unlock() }
             val page = app.model?.updates?.page
             LaunchedEffect(page) { if (page != null) open(page) }
         }
+    }
+
+    /** Android asks for the finger, the face or the PIN. NodeDesk only hears whether that was right. */
+    private fun unlock() {
+        app.model?.lockShown()
+        // The newer way needs a permission and does not know the PIN on Android 9 and 10.
+        @Suppress("DEPRECATION")
+        val page = getSystemService(KeyguardManager::class.java).createConfirmDeviceCredentialIntent(getString(R.string.lock_title), null)
+        if (page == null || runCatching { lock.launch(page) }.isFailure) app.model?.lockClosed(false)
     }
 
     /** Some phones do not have the page for the permission. */
@@ -106,6 +120,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        app.model?.looksForLock()
         app.model?.updates?.front(true)
     }
 

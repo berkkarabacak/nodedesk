@@ -277,6 +277,8 @@ private fun others(choices: Choices, model: Model, text: Texts, turns: Boolean):
             choices.turning,
         ) { choices.turning = it }
         switch(text(R.string.set_awake), text(R.string.set_awake_text), choices.awake) { choices.awake = it }
+        if (model.lockable) switch(text(R.string.set_lock), text(R.string.set_lock_text), choices.locked, model::locked)
+        else said(text(R.string.set_lock), text(R.string.set_lock_none))
     },
     // Older phones cannot tell the colours, so the row is not there.
     (R.string.set_look to { rows: Rows -> rows.switch(text(R.string.set_wallpaper), text(R.string.set_wallpaper_text), choices.wallpaper) { choices.wallpaper = it } })

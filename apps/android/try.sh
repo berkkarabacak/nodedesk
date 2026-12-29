@@ -15,6 +15,7 @@ file=nodedesk-try.txt # goes to the pretended PC
 mkdir -p "$seen"
 . ./phone.sh
 keyboard=$app/.PretendKeyboard
+pin=2468 # for a while, the phone has a lock
 
 keep() {
   look || true
@@ -23,6 +24,7 @@ keep() {
   adb shell settings put system accelerometer_rotation 1 || true
   adb shell ime disable $keyboard > /dev/null || true
   adb shell rm -f "/sdcard/Download/$file" || true
+  adb shell locksettings clear --old $pin > /dev/null 2>&1 || true
 }
 
 # A screen reader does not find it. The other checks also get what is there but hidden from screen readers.
@@ -507,6 +509,41 @@ sees "Screen of Office"
 sleep 3
 sees_not "Not now"
 [ "$(count 'microphone true')" = 0 ] || fail "the PC hears the phone without the permission"
+alive
+
+step "The phone asks for its own lock before it opens a PC, and only the right PIN counts"
+opens() {
+  sleep 2
+  adb shell input text "$1"
+  key KEYCODE_ENTER
+}
+order event '{"e":"link","state":"ended","why":"off"}'
+tap "Back to your PCs"
+sees "Connect to Office"
+adb shell locksettings set-pin $pin > /dev/null
+key KEYCODE_HOME
+start
+tap "Settings"
+finds "More settings"
+tap "More settings"
+finds "Unlock before connecting"
+tap "Unlock before connecting"
+sees_not "Unlock before connecting"
+opens $pin
+sees "Unlock before connecting"
+key KEYCODE_BACK
+tap "Connect to Office"
+sees_not "Connect to Office"
+opens 1111
+sleep 2
+key KEYCODE_BACK KEYCODE_BACK
+sees "Connect to Office"
+[ "$(count 'connect ')" = 0 ] || fail "a PC was opened with the wrong PIN"
+tap "Connect to Office"
+sees_not "Connect to Office"
+opens $pin
+hears 'connect '
+sees "Screen of Office"
 alive
 
 echo "Everything worked."

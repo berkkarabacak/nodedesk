@@ -150,6 +150,8 @@ class Model(
     private val saves: Boolean,
     /** Newer versions of this app. */
     val updates: Updates = Updates(engine, choices),
+    /** This phone has a lock, such as a finger or a PIN. */
+    private val hasLock: () -> Boolean = { false },
     /** Android lets NodeDesk use the microphone. */
     private val mayHear: () -> Boolean,
 ) {
@@ -278,6 +280,47 @@ class Model(
         tell(wish.device.id)
     }
 
+    /** There is a lock that can be asked for. */
+    var lockable by mutableStateOf(hasLock())
+        private set
+
+    /** The person may come from the settings of Android, which stop the app only after a moment. */
+    fun looksForLock() {
+        lockable = hasLock()
+    }
+
+    /** Android has to open its page for the lock. */
+    var unlocking by mutableStateOf(false)
+        private set
+
+    /** What the person wants to do as soon as the lock is open. */
+    private var behindLock: (() -> Unit)? = null
+
+    /** The person has chosen this PC from the list. */
+    fun choose(id: String) = if (choices.locked) unlock { connect(id) } else connect(id)
+
+    /** Turning it on asks as well, so that nobody finds out later that it does not open. */
+    fun locked(on: Boolean) = unlock { choices.locked = on }
+
+    private fun unlock(then: () -> Unit) {
+        // Android takes a lock away only from somebody who can open it.
+        if (!hasLock()) return then()
+        behindLock = then
+        unlocking = true
+    }
+
+    /** The page of Android is there now. */
+    fun lockShown() {
+        unlocking = false
+    }
+
+    fun lockClosed(opened: Boolean) {
+        val then = behindLock
+        behindLock = null
+        if (opened) then?.invoke()
+    }
+
+    /** Also for a connection that is lost and that the person wants back. The lock was open for it before. */
     fun connect(id: String) {
         // The one that is on the screen may be gone from the list.
         val name = account.devices.find { it.id == id }?.name ?: remote?.takeIf { it.id == id }?.name ?: return

@@ -3,6 +3,7 @@ package dev.nodedesk.app
 import android.Manifest.permission.RECORD_AUDIO
 import android.annotation.SuppressLint
 import android.app.Application
+import android.app.KeyguardManager
 import android.content.BroadcastReceiver
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -89,7 +90,7 @@ class NodeDesk : Application() {
         val installer = Installer(this, main, reply)
         this.installer = installer
         val updates = Updates(engine, choices, installs(installer, reply), PhoneClock(main))
-        val model = Model(engine, google, choices, ::glass, ::copy, savesFiles, updates) { checkSelfPermission(RECORD_AUDIO) == PERMISSION_GRANTED }
+        val model = Model(engine, google, choices, ::glass, ::copy, savesFiles, updates, ::hasLock) { checkSelfPermission(RECORD_AUDIO) == PERMISSION_GRANTED }
         engine.listen { json -> event(json)?.let { main.post { model.on(it) } } }
         this.model = model
         val first = connectivity.activeNetwork
@@ -192,6 +193,8 @@ class NodeDesk : Application() {
         val mode = getSystemService(DisplayManager::class.java).getDisplay(DEFAULT_DISPLAY)?.mode ?: return Glass(1920, 60)
         return Glass(max(mode.physicalWidth, mode.physicalHeight), mode.refreshRate.roundToInt())
     }
+
+    private fun hasLock() = getSystemService(KeyguardManager::class.java).isDeviceSecure
 
     private fun copy(text: String) {
         copy(ClipData.newPlainText(getString(R.string.app_name), text))

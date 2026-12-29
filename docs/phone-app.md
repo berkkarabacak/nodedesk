@@ -62,7 +62,7 @@ One page, opened from the list of PCs, from the page for signing in and from the
 | Toolbar and shortcuts | Up to three shortcuts, also one's own, which buttons the bar has, the order of both, size of the round button |
 | Look | Colours of the phone's wallpaper. *Later:* light pages |
 | Connection | *Later:* how long it stays in the background (today 10 minutes), saving data on mobile networks |
-| Safety | *Later:* fingerprint or PIN of the phone before a connection |
+| Phone | How the picture turns, whether the screen stays on, whether the phone asks for its own lock before a connection |
 | New versions | Whether NodeDesk looks for them, looking now, loading and installing one |
 | About | Account, signing out, version. *Later:* saving a report |
 
@@ -102,7 +102,7 @@ The owner's idea is right: Skydive runs on the laptop, and the phone needs nothi
 | The keyboard takes two taps every time | Built: it opens by itself when somebody taps a text field on the PC, and one touch opens or closes it |
 | The PC updated itself. The phone did not, and did not mention new versions. If the two no longer fitted, the text did not say which one was old | Built, in 2.0.0-preview.13: the phone offers new versions below the list of PCs and in the settings, see [ADR 0005](adr/0005-phone-updates.md). If a connection ends because of an old version, the page says which of the two it is |
 | Photos can only be sent from inside a connection | Since 2.0.0-preview.12: **Send files** beside every PC in the list. They go to its Downloads folder without opening the PC, and wait if it is not there. What is not there yet ends with the app. Not built: NodeDesk in Android's **Share** menu, folders, and files from a PC to the phone without its screen |
-| Whoever holds the unlocked phone can use the PC | Fingerprint or PIN, for those who turn it on |
+| Whoever holds the unlocked phone can use the PC | Since 2.0.0-preview.17: **Unlock before connecting** in the settings, off at first. What it does not stop stands in the [guide about security](security.md#known-limits) |
 | If something fails, nobody can see why | **Save a report**, without names, addresses or anything typed |
 | All texts are in English | They are all in one file already, so other languages can follow |
 

@@ -688,6 +688,56 @@ class ModelTest {
     }
 
     @Test
+    fun theLockOfThePhoneOpensBeforeAPcDoes() {
+        var hasLock = true
+        val model = Model(engine, google, Choices(saved), { Glass(100, 60) }, {}, true, hasLock = { hasLock }) { true }
+        fun connects() = engine.calls.count { it.startsWith("connect") }.also { engine.calls.clear() }
+        fun answers(opened: Boolean) {
+            assertTrue(model.unlocking)
+            model.lockShown()
+            assertFalse(model.unlocking)
+            model.lockClosed(opened)
+        }
+        model.on(signedIn)
+        model.choose("a")
+        assertEquals("it is off at first", 1, connects())
+        model.leave()
+
+        model.locked(true)
+        answers(false)
+        assertFalse("nobody can lock themselves out", model.choices.locked)
+        model.locked(true)
+        answers(true)
+        assertTrue(Choices(saved).locked)
+
+        model.choose("a")
+        assertEquals(0, connects())
+        answers(false)
+        assertEquals(0, connects())
+        assertNull(model.remote)
+        model.choose("a")
+        answers(true)
+        assertEquals(1, connects())
+        model.lockClosed(true)
+        assertEquals("one lock opens one PC", 0, connects())
+        model.away()
+        model.back()
+        assertEquals("it goes on without asking", 1, connects())
+        model.leave()
+
+        model.putBack()
+        assertTrue("whoever cannot open it cannot get rid of it", model.choices.locked)
+        model.locked(false)
+        answers(false)
+        assertTrue(model.choices.locked)
+        hasLock = false
+        model.looksForLock()
+        assertFalse(model.lockable)
+        model.choose("a")
+        assertEquals("Android has taken it away from somebody who knew it", 1, connects())
+    }
+
+    @Test
     fun aFieldForTextReachesThePicture() {
         model.connect("a")
         val fields = mutableListOf<Area?>()

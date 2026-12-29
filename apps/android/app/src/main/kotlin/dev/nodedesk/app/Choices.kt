@@ -150,6 +150,11 @@ class Choices(private val saved: SharedPreferences, usualHold: Float = 0.4f) {
     /** The phone's screen stays on while a PC is shown. */
     var awake by flag("awake", true)
 
+    private val lock = flag("locked", false)
+
+    /** The person opens the lock of the phone before it connects to a PC. */
+    var locked by lock
+
     // Keyboard, sound and microphone
 
     /** The keyboard opens by itself when the person taps a field for text. */
@@ -240,9 +245,9 @@ class Choices(private val saved: SharedPreferences, usualHold: Float = 0.4f) {
     /**
      * Everything is as it was after the installation. What was explained does not have to be explained again, the
      * shortcuts that the person has made stay in their list, and whoever said no to the microphone is not heard because
-     * of this. What is known about versions is no choice.
+     * of this. What is known about versions is no choice. The lock goes only when somebody opens it.
      */
-    fun putBack() = saved.edit { (all - setOf(own, wants, refusal, was, quiet)).forEach { it.back(this) } }
+    fun putBack() = saved.edit { (all - setOf(own, wants, refusal, was, quiet, lock)).forEach { it.back(this) } }
 
     private val mode get() = if (touchpad) "touchpad" else "touch"
 

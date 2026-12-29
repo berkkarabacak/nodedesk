@@ -468,6 +468,10 @@
     <string name="turning_lying">Sideways</string>
     <string name="set_awake">Keep the screen on</string>
     <string name="set_awake_text">While you see a PC</string>
+    <string name="set_lock">Unlock before connecting</string>
+    <string name="set_lock_text">With your finger, your face or your PIN, each time you open a PC</string>
+    <string name="set_lock_none">This phone has no screen lock yet. Set one in the settings of Android.</string>
+    <string name="lock_title">Connect to your PC</string>
     <string name="set_microphone">The PC hears this phone</string>
     <string name="set_microphone_text">Only while you see the PC, and a green sign shows it</string>
     <string name="hears_itself">On by itself</string>

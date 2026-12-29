@@ -288,7 +288,7 @@ private fun PcTile(online: Boolean, size: Int) = Tile(
 @Composable
 private fun LargeCard(model: Model, pc: Device, seen: Seen, send: Send, now: Long, modifier: Modifier, spoken: Modifier) {
     val room = LocalRoom.current
-    val connect = { model.connect(pc.id) }
+    val connect = { model.choose(pc.id) }
     val label = stringResource(R.string.connect_to, pc.name)
     val sendTo = stringResource(R.string.post_send, pc.name)
     val grey = send.grey?.text()
@@ -347,7 +347,7 @@ private fun LargeCard(model: Model, pc: Device, seen: Seen, send: Send, now: Lon
 private fun ComputerRow(model: Model, pc: Device, seen: Seen, send: Send, shape: Shape, modifier: Modifier, spoken: Modifier) {
     val label = stringResource(R.string.connect_to, pc.name)
     Surface(
-        { model.connect(pc.id) }, modifier.fillMaxWidth().semantics { onClick(label, null) }.then(spoken),
+        { model.choose(pc.id) }, modifier.fillMaxWidth().semantics { onClick(label, null) }.then(spoken),
         shape = shape, color = roles.surfaceContainer,
     ) {
         Row(Modifier.heightIn(min = 76.dp).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
