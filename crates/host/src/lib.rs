@@ -471,6 +471,8 @@ impl Host {
         let door = hold(&self.0.posts).take.is_some();
         serve::serve(desk, log, helper, &account.name(), door, &session, hello, ways, mouth).await;
         session.end(End::Closed);
+        let (sent, lost) = session.losses();
+        self.0.log.say(&format!("Packets sent: {sent}, lost on the way: {lost}"));
         self.0.log.say(&format!("Disconnected: {}", session.fate()));
         hold(&self.0.guests).retain(|guest| guest.number != number);
         self.count();

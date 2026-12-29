@@ -116,10 +116,22 @@ impl Pulse {
     }
 }
 
+/// Pictures per second that every link gets if the viewer asks for them.
+const USUAL: u32 = 60;
+/// Above this many bits per second there may be more of them, ...
+const ROOM: u32 = 12_000_000;
+/// ... until there is less than this. Otherwise each of them would only be worse.
+const NO_ROOM: u32 = 8_000_000;
+
+/// Whether there may be more pictures than usual at this rate, if there are more (`now`) or not.
+fn quick(now: bool, rate: u32) -> bool {
+    rate >= if now { NO_ROOM } else { ROOM }
+}
+
 /// The largest picture, the highest rate and the most pictures per second.
 fn bounds(quality: Quality, small: bool, size: (u32, u32), fps: u32) -> ((u32, u32), u32, u32) {
     let (edge, rate, most) = match quality {
-        Quality::Auto => (if small { 1280 } else { 1920 }, 16_000_000, 60),
+        Quality::Auto => (if small { 1280 } else { 1920 }, 16_000_000, 120),
         Quality::Saver => (1280, 1_500_000, 24),
         Quality::Sharp => (3840, 40_000_000, 60),
     };
@@ -260,6 +272,8 @@ struct Run {
     pacer: Pacer,
     quality: Quality,
     fit: Fit,
+    /// The link has room for more pictures per second than usual.
+    quick: bool,
     paused: bool,
     /// What is different since the screen was opened. Perhaps it can stay open all the same.
     changed: Option<&'static str>,
@@ -289,7 +303,8 @@ impl Show {
             // Most connections are forwarded only for a moment. Until the link has shown that it is slow, a small
             // picture would only have to be replaced soon.
             fit: Fit::default(),
-            pacer: Pacer::new(way, MIN, most, fps),
+            quick: false,
+            pacer: Pacer::new(way, MIN, most, fps.min(USUAL)),
             quality: self.quality,
             paused: self.paused,
             changed: None,
@@ -374,6 +389,8 @@ impl Run {
     /// The largest picture and the pictures per second that are right at the moment.
     fn wishes(&mut self) -> ((u32, u32), u32) {
         let (limit, most, fps) = bounds(self.quality, self.fit.small, self.show.size, self.show.fps);
+        self.quick = quick(self.quick, self.pacer.rate());
+        let fps = if self.quick { fps } else { fps.min(USUAL) };
         self.pacer.set_range(MIN, most);
         self.pacer.set_fps(fps);
         (limit, fps)
@@ -512,6 +529,9 @@ impl Run {
             self.fit.unfit = None;
         } else if self.fit.turns(self.pacer.rate(), self.pacer.proven(), self.begun.elapsed()) {
             self.changed = Some("the speed");
+        }
+        if quick(self.quick, self.pacer.rate()) != self.quick {
+            self.changed.get_or_insert("the speed");
         }
     }
 
@@ -1254,6 +1274,20 @@ mod tests {
         decoder.answered(7, trip, at(1302));
         decoder.answered(usize::MAX, trip, at(1303));
         assert_eq!(decoder.pushes(at(1303)), PUSHES);
+    }
+
+    #[test]
+    fn only_a_quick_link_gets_more_pictures_than_usual() {
+        let fps = |quality, asked| bounds(quality, false, (1920, 1200), asked).2;
+        assert_eq!([fps(Quality::Auto, 120), fps(Quality::Auto, 60), fps(Quality::Auto, 240)], [120, 60, 120]);
+        assert_eq!([fps(Quality::Sharp, 120), fps(Quality::Saver, 120)], [60, 24]);
+        // A rate that swings a little does not change it all the time.
+        let mut now = false;
+        let turns = [4, 11, 12, 9, 11, 7, 11, 16].map(|megabits| {
+            now = quick(now, megabits * 1_000_000);
+            now
+        });
+        assert_eq!(turns, [false, false, true, true, true, false, false, true]);
     }
 
     #[test]

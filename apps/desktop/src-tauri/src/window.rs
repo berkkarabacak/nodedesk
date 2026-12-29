@@ -1,7 +1,8 @@
 //! The window. It is made when somebody wants to see it and costs nothing while it is closed.
 
 use crate::remote::Remote;
-use crate::{log, toast, tray, voice};
+use crate::{handover, log, toast, tray, voice};
+use std::mem::{size_of, zeroed};
 use std::ptr::{null, null_mut};
 use std::sync::{LazyLock, Mutex, PoisonError};
 use tauri::webview::{NewWindowResponse, PageLoadEvent};
@@ -15,6 +16,10 @@ use webview2_com::Microsoft::Web::WebView2::Win32::{
 use webview2_com::{PermissionRequestedEventHandler, ProcessFailedEventHandler};
 use windows_sys::core::w;
 use windows_sys::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_CAPTION_COLOR};
+use windows_sys::Win32::Graphics::Gdi::{
+    EnumDisplaySettingsW, GetMonitorInfoW, MonitorFromWindow, DEVMODEW, ENUM_CURRENT_SETTINGS, MONITORINFOEXW,
+    MONITOR_DEFAULTTONEAREST,
+};
 use windows_sys::Win32::System::Com::{
     CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE,
 };
@@ -91,6 +96,7 @@ fn show(app: &AppHandle) -> Result<()> {
         paint_title_bar(&window, ground);
     }
     may_hear(&window)?;
+    handover::listen(&window)?;
     close_after_a_crash(&window)
 }
 
@@ -108,6 +114,22 @@ fn paint_title_bar(window: &WebviewWindow, ground: Color) {
             size_of_val(&colour) as u32,
         )
     };
+}
+
+/// How many pictures per second the screen shows that the window is on. Zero if Windows does not say.
+pub fn pictures_per_second(app: &AppHandle) -> u32 {
+    let Some(window) = get(app).and_then(|window| window.hwnd().ok()) else { return 0 };
+    // SAFETY: Windows only fills these two, and each says how large it is.
+    unsafe {
+        let mut monitor: MONITORINFOEXW = zeroed();
+        monitor.monitorInfo.cbSize = size_of::<MONITORINFOEXW>() as u32;
+        let mut mode: DEVMODEW = zeroed();
+        mode.dmSize = size_of::<DEVMODEW>() as u16;
+        let screen = MonitorFromWindow(window.0, MONITOR_DEFAULTTONEAREST);
+        let known = GetMonitorInfoW(screen, (&raw mut monitor).cast()) != 0
+            && EnumDisplaySettingsW(monitor.szDevice.as_ptr(), ENUM_CURRENT_SETTINGS, &mut mode) != 0;
+        if known { mode.dmDisplayFrequency } else { 0 }
+    }
 }
 
 /// Windows wants blue first, and nothing in the highest byte.

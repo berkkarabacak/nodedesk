@@ -2,6 +2,7 @@
 //! connections to other PCs, one for each tab. All use one link with one permanent key.
 
 use crate::board::{Board, Shown, What};
+use crate::handover::Handover;
 use crate::home::Home;
 use crate::signin::{sentence, Membership};
 use crate::vault::{Vault, KEY};
@@ -37,6 +38,9 @@ const STARTUP: &str =
 
 /// What was copied in a tab may arrive so long after the person has gone to another one.
 const ON_ITS_WAY: Duration = Duration::from_secs(2);
+
+/// A screen that shows more pictures per second than this gains nothing that anybody sees.
+const MOST_PICTURES: u32 = 120;
 
 /// A device that comes back this soon does not need to be announced again.
 pub const SHORT_BREAK: Duration = Duration::from_secs(60);
@@ -91,7 +95,7 @@ struct Engine {
 /// The two ways into the page that shows another PC.
 struct Page {
     events: ToPage,
-    media: ToPage,
+    media: Handover,
 }
 
 /// Another PC that is open in the window.
@@ -722,7 +726,7 @@ struct Screen {
 
 impl Screen {
     fn media(&self, kind: u8, record: &[u8]) {
-        self.page.media.send(InvokeResponseBody::Raw([&[kind], record].concat())).ok();
+        self.page.media.send([&[kind], record].concat());
     }
 }
 
@@ -891,6 +895,8 @@ pub async fn computer_connect(
         }
         sleep(Duration::from_millis(25)).await;
     }
+    let fps = fps.max(window::pictures_per_second(&app).min(MOST_PICTURES));
+    let media = Handover::new(app.clone(), media);
     let viewer = first.another(Arc::new(Screen { app, tab, page: Page { events: events.clone(), media } }));
     // People copy something, connect, and then want to paste it there.
     let seen = Mutex::new(Some(clipboard::Watch::fresh()));

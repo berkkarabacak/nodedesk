@@ -94,6 +94,8 @@ fn list(kind: MFT_ENUM_FLAG, card: Option<LUID>) -> Vec<IMFActivate> {
 impl Encoder {
     /// With `card` the pictures stay on it. `quality` is meant for the first picture.
     pub fn open(which: &IMFActivate, card: Option<&ID3D11Device>, size: (u32, u32), fps: u32, quality: u8) -> Result<Self> {
+        // Only a hint, because every picture brings its own quality. Some encoders refuse a large picture with more.
+        let fps = fps.min(60);
         unsafe {
             let transform: IMFTransform = which.ActivateObject()?;
             let guard = Guard(&transform);

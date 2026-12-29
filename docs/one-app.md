@@ -62,7 +62,7 @@ Whoever gets into the Google account of the person can add a device and control 
 
 ## Link
 
-- Each installation makes one permanent Ed25519 key. Its public half is the device's id. Connections are QUIC with TLS 1.3 between these keys. They go directly between the devices when the networks allow it. Otherwise a public forwarding server passes on data it cannot read.
+- Each installation makes one permanent Ed25519 key. Its public half is the device's id. Connections are QUIC with TLS 1.3 between these keys. They go directly between the devices when the networks allow it. Otherwise a public forwarding server passes on data it cannot read. Each device stays with a server that is near, measured by the time it needs to answer.
 - **Connecting.** `nodedesk/session/1`. The viewer connects to the PC's id. A viewer can be connected to several PCs at once, each with a connection of its own.
 - **Several viewers on one PC.** Up to eight, and none of them notices the others. Each has its own pictures, screen, quality, sound and keys that are held. The PC is silent as long as one of them wants that. All move the one pointer of Windows, so the last one to move it wins.
   - The ninth one takes the place of the one that is there for the longest time, which hears `replaced`. One that only comes back by itself hears that instead of taking a place. The same device a second time also takes the place of its older connection.
@@ -90,6 +90,7 @@ Whoever gets into the Google account of the person can add a device and control 
 - **The picture gets smaller only on a link that has shown that it is slow** (`Pacer::proven`). A new connection is often forwarded for a moment, and then the speed is only a guess. So it begins with the large picture. After a change of the size because of the speed, the next one comes no sooner than 30 seconds later.
 - **How much may be on its way at once** is left to the library of the connection. A lower limit for it was tried and left out: with at least 60,000 bytes a click on a line with 500 kbit/s took 1020 ms instead of 777, and 7.6 % of the packets got lost instead of 0.9 %. With at least 12,000 bytes a click at home with 1 % loss took 79 ms instead of 52. It only helped over long ways with about 5 % loss.
 - **In the background** (`pause`) nothing is sent, but the screen stays open for 60 seconds. Whoever comes back within that time sees a picture at once. A lock screen, a removed device or the end of the connection closes it as always.
+- **Pictures per second.** The viewer asks for as many as its screen shows, between PCs up to 120. More than 60 go out only while the link carries 12 megabits per second, and until it carries less than 8. On a slower one each of them would only be worse. Phones get up to 60, whatever they ask for.
 - **The log says what was slow.** For each opening: how long the card, the capture, the first frame, the encoder and the first picture took, which encoders failed before, direct or forwarded, and why it was opened again. And every 30 seconds with at least five clicks, keys or turns of the wheel, and at the end: the middle and the longest time until Windows had them, until a new picture left and until it was shown. The same line says how often the viewer asked for a key picture and how many clicks and keys were dropped because they came much too late. Never what was clicked or typed, or where.
 
 ## Files
@@ -424,8 +425,8 @@ remote_settings({ keepAwake, startWithWindows })
 remote_lid()                                               // keep working with the lid closed while plugged in
 computer_connect({ tab, id, width, height, fps, sound, events, media })   // events: Channel<the same JSON events link, message, stats and files as on the phone>, media: Channel<ArrayBuffer>
 computer_front({ tab })                                    // the person looks at this tab now, or at none that shows a PC: 0
-computer_send({ tab, message })                            // a wire ToHost message as an object
-computer_shown({ tab, id })                                // the picture with this id is on the screen, or was dropped
+computer_send({ tab, message })                            // a wire ToHost message as an object. The window sends { tab, message } as a message of the browser part instead, which is quicker and has no answer
+computer_shown({ tab, id })                                // the picture with this id is on the screen, or was dropped. The same way: { tab, shown: id }
 computer_pick({ tab })                                     // asks for files in a window of Windows and sends them
 computer_give({ tab, paths })                              // sends files that were dropped on the picture. The error says it if there is a folder among them
 computer_save({ tab, offer })                              // saves everything in this offer in the Downloads folder
@@ -535,7 +536,7 @@ external fun giveAgain(id: String)
 external fun clearFiles()
 ```
 
-`media` carries one record per message. Byte 0 is 1 for a picture, 2 for sound, 3 for a sound format and 4 for "start over, a key picture follows". A picture continues with its wire record (4 bytes id, 1 byte key, 8 bytes time, then H.264 in Annex B form), a sound packet with its own (8 bytes time, then AAC), a sound format with JSON.
+`media` carries one record per message. In the window a record comes in memory that both halves share, as the event `sharedbufferreceived` with `{ media: <the number of the channel> }`, and through the channel only where Windows is too old for that. Byte 0 is 1 for a picture, 2 for sound, 3 for a sound format and 4 for "start over, a key picture follows". A picture continues with its wire record (4 bytes id, 1 byte key, 8 bytes time, then H.264 in Annex B form), a sound packet with its own (8 bytes time, then AAC), a sound format with JSON.
 
 ## What people see
 

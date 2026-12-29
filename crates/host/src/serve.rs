@@ -28,6 +28,8 @@ const GREETING: Duration = Duration::from_secs(10);
 /// When the pictures give no sign of life for this long, they hang. Opening a
 /// screen can take some seconds on a PC whose video hardware does not work.
 const HANGING: Duration = Duration::from_secs(20);
+/// The most pictures per second for a phone.
+const PHONE: u32 = 60;
 
 /// What a viewer says first.
 pub struct Greeting {
@@ -124,7 +126,8 @@ pub async fn serve(
         pictures,
         display,
         size,
-        fps,
+        // Phones say how quick their screen is, but nobody has tried yet whether their decoders keep up with that.
+        fps: if pastes { fps } else { fps.min(PHONE) },
         quality,
         paused,
         way: Box::new({ let session = session.clone(); move || session.way() }),

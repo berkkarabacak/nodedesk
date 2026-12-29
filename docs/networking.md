@@ -9,6 +9,8 @@ NodeDesk needs an internet connection on both devices. There is nothing to set u
 3. If no direct path is possible, for example in some company or mobile networks, a public forwarding server passes the encrypted data on. This is slower.
 4. A connection that started through the server moves to the direct path as soon as one works. It also moves when the phone changes from Wi-Fi to mobile data.
 
+There are forwarding servers in Europe, America and Asia. NodeDesk measures how long each takes to answer and stays with a near one, because everything that is forwarded goes there and back. If that one does not answer, it takes another. The code is in [`near.rs`](../crates/link/src/near.rs).
+
 The directory and the forwarding servers are public ones that another company runs free of charge. They are meant for trying things out, limit how much they pass on, and promise no availability. The code that uses them is [`crates/link`](../crates/link/src/lib.rs). It can be pointed at own servers later without changing anything else.
 
 ## When it does not connect

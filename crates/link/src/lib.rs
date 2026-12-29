@@ -10,6 +10,7 @@
 
 pub mod copied;
 pub mod files;
+mod near;
 pub mod pasted;
 mod session;
 mod wake;
@@ -24,7 +25,7 @@ use iroh::address_lookup::memory::MemoryLookup;
 use iroh::endpoint::{presets, QuicTransportConfig, VarInt};
 use iroh::{Endpoint, EndpointId, SecretKey};
 use nodedesk_wire::window::MOST_ALONE;
-use std::sync::Arc;
+use std::sync::{Arc, PoisonError};
 use std::time::Duration;
 use tokio::sync::{watch, Mutex};
 
@@ -78,6 +79,8 @@ struct Inner {
     net: Net,
     /// The one that counts. Another one can take its place, see [`Link::renew`].
     endpoint: watch::Sender<Endpoint>,
+    /// Looks for a near forwarding server for this endpoint.
+    near: std::sync::Mutex<Option<near::Near>>,
     /// True after [`Link::close`]. Held while the endpoint is replaced or closed.
     closed: Mutex<bool>,
     /// Every network card that was called.
@@ -100,14 +103,23 @@ impl Link {
     pub async fn open(key: &[u8; 32], net: Net) -> Result<Self, String> {
         let key = SecretKey::from_bytes(key);
         let endpoint = watch::Sender::new(bind(&key, &net).await?);
-        Ok(Self(Arc::new(Inner {
+        let link = Self(Arc::new(Inner {
             key,
             net,
             endpoint,
+            near: std::sync::Mutex::default(),
             closed: Mutex::new(false),
             #[cfg(any(test, feature = "pretend"))]
             woken: std::sync::Mutex::default(),
-        })))
+        }));
+        link.look_near();
+        Ok(link)
+    }
+
+    /// The one before ends.
+    fn look_near(&self) {
+        let near = matches!(self.0.net, Net::Public).then(|| near::Near::keep(&self.endpoint()));
+        *self.0.near.lock().unwrap_or_else(PoisonError::into_inner) = near;
     }
 
     pub fn id(&self) -> String {
@@ -140,6 +152,7 @@ impl Link {
             Ok(new) => {
                 // Whoever waits at the old one finds the new one when the old one closes.
                 let old = self.0.endpoint.send_replace(new);
+                self.look_near();
                 // This takes seconds if the old network is gone.
                 tokio::spawn(async move { old.close().await });
             }
@@ -151,6 +164,7 @@ impl Link {
     pub async fn close(&self) {
         let mut closed = self.0.closed.lock().await;
         *closed = true;
+        self.0.near.lock().unwrap_or_else(PoisonError::into_inner).take();
         self.endpoint().close().await;
     }
 }

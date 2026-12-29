@@ -294,6 +294,13 @@ impl Session {
         }
     }
 
+    /// How many packets this side sent, and how many of them got lost on the way.
+    pub fn losses(&self) -> (u64, u64) {
+        self.connection.paths().iter().map(|path| path.stats()).fold((0, 0), |(sent, lost), path| {
+            (sent + path.sent_packets, lost + path.lost_packets)
+        })
+    }
+
     /// Grows with everything that the other side says, in any stream, also
     /// while a large record is still coming in.
     pub fn heard(&self) -> u64 {
