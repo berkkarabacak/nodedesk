@@ -162,6 +162,17 @@ async fn a_new_version_is_fetched_once_and_replaces_older_ones() {
 }
 
 #[tokio::test]
+async fn two_looks_at_once_fetch_it_only_once() {
+    let folder = Folder::new("twice");
+    let updater = folder.updater();
+    let (news, asked) = serve("9.9.9", SETUP).await;
+    let (one, other) = tokio::join!(look(&updater, &news), look(&updater, &news));
+    assert_eq!((one, other), (Ok(()), Ok(())));
+    assert_eq!((state(&updater), hold(&asked).len()), (Stage::Ready, 1));
+    assert_eq!(folder.files(), ["NodeDesk-9.9.9.exe"]);
+}
+
+#[tokio::test]
 async fn nothing_is_left_when_there_is_nothing_newer() {
     let folder = Folder::new("newest");
     fs::write(folder.0.join("NodeDesk-2.0.0-preview.1.exe"), "old").unwrap();

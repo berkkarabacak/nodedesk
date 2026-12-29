@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest'
 import { job, past, usual } from '../dev/pretend'
 import type { Account, Device, Files, HelperLine, HelperState, Link, PostJob, PostPast, PostWhy, Problem, Trouble, Why } from './remote'
 import {
-  APPEARS, BESIDE, DROP, EXIT, FIND, HERE, KEYS, LAND, LID, MENU, NO_VISITS, NONE, PHONE, PICTURES, RECEIVED, SAVE_IN, SAVE_PICTURE, SHARE, SIZES, SPEEDS, STAYS_HERE,
-  TELL, WELCOME, WHICH,
+  APPEARS, BESIDE, DROP, EXIT, FIND, HERE, KEYS, LAND, LID, LOOKS, MENU, NEWEST, NO_VISITS, NONE, PHONE, PICTURES, RECEIVED, SAVE_IN, SAVE_PICTURE, SHARE, SIZES, SPEEDS, STAYS_HERE,
+  TELL, UPDATES, WELCOME, WHICH,
   ago, amount, apart, asks, copied, dark, finished, first, grey, helping, lastUsed, letGo, lit, more, news, next, nobody, offered, openFolder, pictureSaved, progress, quitting,
   reachable, received, refused, removing, second, sending, signingIn, silent, standing, timeLeft, told, underway, visited, whereabouts, type Notice,
 } from './words'
@@ -93,6 +93,7 @@ describe('What the window says about a connection', () => {
     expect(NO_VISITS).toBe(agreed.get('visits: nobody yet'))
     expect(STAYS_HERE).toBe(agreed.get('visits: the list'))
     expect(SAVE_PICTURE).toBe(agreed.get('more: the button for a picture'))
+    expect([UPDATES, LOOKS, NEWEST]).toEqual(['before somebody asks', 'looking', 'nothing newer'].map(when => agreed.get('update: ' + when)))
     expect(pictureSaved('{name}')).toBe(agreed.get('more: a picture was saved')?.replace('My phone', '{name}'))
     for (const [, name] of SIZES) expect(agreed.get('more: size'), name).toContain(name)
     expect(KEYS.map(([name]) => name).join(', ')).toBe(agreed.get('more: keys'))

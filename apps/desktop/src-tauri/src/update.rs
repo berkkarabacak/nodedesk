@@ -63,6 +63,9 @@ const LONG_ENOUGH: Duration = Duration::from_secs(24 * 60 * 60);
 const BUSY: &str = "NodeDesk is in use at the moment. Try again when no device is connected.";
 const FILES: &str = "Files are on their way at the moment. Try again when they are done.";
 const FAILED: &str = "The new version could not be installed. NodeDesk tries again later.";
+const FULL: &str = "This PC does not have enough free space for the new version.";
+const UNSEEN: &str = "NodeDesk could not get the newest version. Check the internet connection and try again.";
+const COPIED: &str = "This copy of NodeDesk cannot update itself. Install NodeDesk with its setup file.";
 
 type Answer<T = ()> = Result<T, String>;
 
@@ -125,6 +128,8 @@ pub struct Updater {
     user: Mutex<RegKey>,
     ready: Mutex<Option<Ready>>,
     status: Mutex<Status>,
+    /// Two looks at once would write into the same file.
+    looking: tokio::sync::Mutex<()>,
     /// Tells the window.
     tell: Box<dyn Fn(&Status) + Send + Sync>,
 }
@@ -135,8 +140,8 @@ fn hold<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 impl Updater {
     fn new(folder: PathBuf, user: RegKey, tell: impl Fn(&Status) + Send + Sync + 'static) -> Self {
-        let (ready, status) = Default::default();
-        Self { folder, user: Mutex::new(user), ready, status, tell: Box::new(tell) }
+        let (ready, status, looking) = Default::default();
+        Self { folder, user: Mutex::new(user), ready, status, looking, tell: Box::new(tell) }
     }
 
     fn show(&self, state: Stage, version: &Version) {
@@ -196,6 +201,7 @@ impl Updater {
 
     /// Looks for a newer version and fetches it. The one that was ready stays until then.
     async fn look(&self, web: &reqwest::Client, news: &str, key: &str, mine: &Version) -> Answer {
+        let _alone = self.looking.lock().await;
         if hold(&self.status).state == Stage::Installing {
             return Ok(());
         }
@@ -225,7 +231,7 @@ impl Updater {
         let setup = self.setup(&next.version);
         if !signed(&setup, &next, key).await {
             if free(&self.folder).is_some_and(|free| free < ROOM) {
-                return Err("there is not enough space on the disk".into());
+                return Err(FULL.into());
             }
             let part = setup.with_extension("part");
             fetch(web, &offer.url, &part).await?;
@@ -500,6 +506,23 @@ fn runs_in(folder: &Path) -> bool {
 #[tauri::command]
 pub fn update_status(updater: State<'_, Updater>) -> Status {
     hold(&updater.status).clone()
+}
+
+/// Somebody does not want to wait for the next look. Also fetches what is newer, and then says what holds.
+#[tauri::command]
+pub async fn update_look(app: AppHandle, updater: State<'_, Updater>) -> Answer<Status> {
+    // A copy for trying NodeDesk out may look, because it has news of its own.
+    if !installed() && !cfg!(feature = "pretend") {
+        return Err(COPIED.into());
+    }
+    let web = nodedesk_account::web().and_then(|web| web.build().ok()).ok_or(UNSEEN)?;
+    let (news, key) = source();
+    let mine = updater.installed(&app.package_info().version);
+    updater.look(&web, &news, &key, &mine).await.map_err(|problem| {
+        log::say(&format!("No newer version could be fetched: {problem}"));
+        if problem == FULL { problem } else { UNSEEN.into() }
+    })?;
+    Ok(hold(&updater.status).clone())
 }
 
 #[tauri::command]

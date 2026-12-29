@@ -442,6 +442,7 @@ admin_status(): boolean                                    // whether devices re
 admin_change({ on })                                       // Windows asks the person at this PC first. Counts from the next connection on
 type Update = { state: 'none' | 'ready' | 'installing' | 'failed'; version: string }   // a newer version, see docs/adr/0004
 update_status(): Update                                    // also sent as the event "update-changed" with an Update
+update_look(): Update                                      // looks for a newer version now and fetches it, without waiting for the next look
 update_install()                                           // closes NodeDesk, so it only answers if it did not work
 ```
 
@@ -767,6 +768,9 @@ Since 2.0.0-preview.12. These words are new there, all others stayed.
 | `right-click: refused` | Your files were not sent. The text says why, for example: Files cannot go to a phone yet. |
 | `right-click: not there after 3 seconds` | {what} to {pc}. NodeDesk tells you when everything is there. Or what it waits for, as in `post: waiting` |
 | `look: lid`, setting | Stay on with the lid closed. Now this PC sleeps when you close the lid, and your devices cannot reach it. |
+| `update: before somebody asks` | NodeDesk updates itself. |
+| `update: looking` | NodeDesk looks for a newer version. If there is one, it is loaded now, and that can take a few minutes. |
+| `update: nothing newer` | This is the newest version. |
 | `look: picture`, setting | Automatic, Less data or Sharpest |
 
 Since 2.0.0-preview.14, with tabs:

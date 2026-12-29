@@ -11,6 +11,7 @@ NodeDesk runs on many PCs, and nobody wants to update each of them by hand. Some
 
 - One small file, `latest.json`, in the GitHub release named `updates` names the newest version. Publishing replaces it last.
 - NodeDesk looks at it every 30 minutes (every six hours before 2.0.0-preview.6), so that all PCs of a person soon have the same version, and fetches the setup file in the background ([`update.rs`](../../apps/desktop/src-tauri/src/update.rs)).
+- Somebody who does not want to wait presses **Check for updates** in the settings under **About NodeDesk** (since 2.1.2). It is the same look, only now. Then **Update now** installs what was found.
 - It runs only a setup file that carries a signature made with the key of the project. The public half is in the app. The signed text names the version, so nobody can announce an old version as a new one.
 - It waits until nobody is connected, voice control is off and nobody uses the window.
 - The setup closes NodeDesk and opens it again next to the clock, also after a failure. NodeDesk never closes itself for an update. The setup keeps the PC awake until NodeDesk does it again.

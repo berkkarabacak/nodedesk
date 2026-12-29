@@ -13,6 +13,7 @@ You need Windows 10 (64-bit, version 2004) or later and Android 9 or later. The 
 
 ### New in 2.1.2
 
+- **New button: Check for updates.** It is in the settings under **About NodeDesk**. If there is a newer version, NodeDesk loads it, and **Update now** installs it. You can still do nothing: NodeDesk updates itself when nobody uses it.
 - **The choice of the picture (Automatic, Less data, Sharpest) is only in the settings now**, under **Using another PC**. It counts for all your PCs, also for one that is open. It no longer takes up room on the screen of the other PC.
 
 ### New in version 2.1

@@ -327,6 +327,8 @@ export const choices = {
 export const update = {
   status: () => invoke<Update>('update_status'),
   onChange: (tell: (update: Update) => void) => listen<Update>('update-changed', event => tell(event.payload)),
+  /** Looks for a newer version now, and fetches it. */
+  look: () => invoke<Update>('update_look'),
   /** Closes NodeDesk, so this only ends if it did not work. */
   install: () => invoke<void>('update_install'),
 }

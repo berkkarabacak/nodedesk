@@ -170,6 +170,9 @@ export const KEYS: [name: string, keys: string, vks: readonly number[]][] = [
   ['Task manager', 'Ctrl + Shift + Esc', [0x11, 0x10, 0x1b]],
 ]
 export const SPEEDS: Record<Exclude<Speed, 'good'>, string> = { slow: 'Slow connection', verySlow: 'Very slow connection' }
+export const UPDATES = 'NodeDesk updates itself.'
+export const LOOKS = 'NodeDesk looks for a newer version. If there is one, it is loaded now, and that can take a few minutes.'
+export const NEWEST = 'This is the newest version.'
 export const SAVE_PICTURE = 'Save a picture'
 export const silent = (pc: string): Notice => ['Silent there', `The loudspeakers of ${pc} are off while you are connected.`]
 export const dark = (pc: string): Notice => ['Black screen there', `Nobody near ${pc} can see what you do. Any key on its keyboard shows its screen again.`]

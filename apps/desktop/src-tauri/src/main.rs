@@ -55,6 +55,7 @@ fn main() {
     let app = tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             update::update_status,
+            update::update_look,
             update::update_install,
             remote::remote_status,
             remote::remote_looking,

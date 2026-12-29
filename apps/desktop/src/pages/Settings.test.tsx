@@ -200,11 +200,50 @@ describe('The version', () => {
   const about = async () => within(await screen.findByRole('region', { name: 'About NodeDesk' }))
   const open = async (user: ReturnType<typeof userEvent.setup>) => user.click(await screen.findByRole('button', { name: /^About NodeDesk/ }))
 
-  it('is not called the newest one, because nobody knows that', async () => {
+  it('is not called the newest one before somebody asked', async () => {
     const { user } = await settings()
     await open(user)
     expect((await about()).getByText('NodeDesk updates itself.')).toBeVisible()
     expect((await about()).queryByText(/no newer|newest|up to date/)).toBeNull()
+  })
+
+  it('can be looked for, and is called the newest one if there is nothing newer', async () => {
+    const { user, answers, asked, offer } = await settings()
+    await open(user)
+    let answer = (_: unknown) => {}
+    answers.update_look = () => new Promise(done => { answer = done })
+    await user.click(button('Check for updates'))
+    expect((await about()).getByText(/^NodeDesk looks for a newer version\./)).toBeVisible()
+    await user.click(button('Check for updates'))
+    expect(asked('update_look')).toHaveLength(1)
+    await act(async () => answer({ state: 'none', version: '' }))
+    expect((await about()).getByText('This is the newest version.')).toBeVisible()
+    // Later there is one after all, and it is taken back again.
+    await act(async () => void offer({ state: 'ready', version: '2.1.0' }))
+    await act(async () => void offer({ state: 'none', version: '2.0.0' }))
+    expect((await about()).queryByText('This is the newest version.')).toBeNull()
+  })
+
+  it('that was found can be installed there', async () => {
+    const { user, answers, asked, offer } = await settings()
+    await open(user)
+    answers.update_look = () => { const now = { state: 'ready', version: '2.1.0' } as const; void offer(now); return now }
+    await user.click(button('Check for updates'))
+    await user.click(await screen.findByRole('button', { name: 'Update now' }))
+    expect(asked('update_install')).toHaveLength(1)
+    expect(screen.queryByRole('button', { name: 'Check for updates' })).toBeNull()
+  })
+
+  it('says why it could not be looked for, and can be tried again', async () => {
+    const { user, answers } = await settings()
+    await open(user)
+    const why = 'NodeDesk could not get the newest version. Check the internet connection and try again.'
+    answers.update_look = () => Promise.reject(why)
+    await user.click(button('Check for updates'))
+    expect(await (await about()).findByText(why)).toBeVisible()
+    answers.update_look = () => ({ state: 'none', version: '' })
+    await user.click(button('Check for updates'))
+    expect(await (await about()).findByText('This is the newest version.')).toBeVisible()
   })
 
   it('can be updated at once', async () => {

@@ -292,6 +292,7 @@ export function pretend(remote = usual, connect?: (args: Args) => Other, signing
     visits_status: () => visits,
     visits_clear: () => visit(visits.filter(({ here }) => here)),
     update_status: () => update,
+    update_look: () => update,
     update_install: () => offer({ ...update, state: 'installing' }),
     remote_status: () => remote,
     remote_access: ({ on }) => change({ access: on, connected: [], microphone: null }),

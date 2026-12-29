@@ -6,8 +6,8 @@ import { useFocusKept } from '../components/focus'
 import { Fold, Group, Row, Way } from '../components/Group'
 import { Button, Halves, Page, Question, Switch } from '../components/parts'
 import { useChoices } from '../lib/choices'
-import { account, admin, choices, helper, PRIVACY, thisPc, type Choices, type Remote } from '../lib/remote'
-import { DOWNLOADS, LID, MENU, PICTURES, reachable, received, SAVE_IN, SHARE, TELL } from '../lib/words'
+import { account, admin, choices, helper, PRIVACY, thisPc, update, type Choices, type Remote } from '../lib/remote'
+import { DOWNLOADS, LID, LOOKS, MENU, NEWEST, PICTURES, reachable, received, SAVE_IN, SHARE, TELL, UPDATES } from '../lib/words'
 import { LID_DONE } from './home/Notice'
 import { useUpdate } from './home/Update'
 
@@ -161,17 +161,26 @@ function OtherPc({ kept: { quality, sound, keys, touchpad } }: { kept: Choices }
 
 function About({ onLicences }: { onLicences: () => void }) {
   const [version, setVersion] = useState('')
-  const update = useUpdate()
+  const newer = useUpdate()
+  const { problem, busy, attempt } = useAttempt()
+  const [newest, setNewest] = useState(false)
   const kept = useFocusKept(headOf(ABOUT))
   useEffect(() => void getVersion().then(setVersion, () => {}), [])
+  // What was found out before is old as soon as there is news.
+  const news = newer !== null
+  useEffect(() => { if (news) setNewest(false) }, [news])
   const title = `Version ${version}`.trim()
+  const look = () => {
+    setNewest(false)
+    return attempt(async () => setNewest((await update.look()).state === 'none'))
+  }
   return (
     <div {...kept}>
-      <Fold icon={Info} title={ABOUT} text={update?.text ?? title}>
-        {/* Nobody knows here whether there is a newer version, only whether one was fetched. */}
+      <Fold icon={Info} title={ABOUT} text={newer?.text ?? title}>
+        {/* Whether this is the newest version is only known after somebody asked. */}
         <Row
-          inside title={title} end={update?.end}
-          text={<Says problem={update?.tone === 'fail' ? update.text : ''}>{update?.text ?? 'NodeDesk updates itself.'}</Says>}
+          inside title={title} end={newer ? newer.end : <Button busy={busy} onClick={look}>Check for updates</Button>}
+          text={<Says problem={newer ? (newer.tone === 'fail' ? newer.text : '') : problem}>{newer?.text ?? (busy ? LOOKS : newest ? NEWEST : UPDATES)}</Says>}
         />
         <Row
           inside title="Free software"
