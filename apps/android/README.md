@@ -108,7 +108,7 @@ adb shell "ime enable dev.nodedesk.app/.PretendKeyboard && ime set dev.nodedesk.
 send type "h i +SHIFT_LEFT -SHIFT_LEFT a l +SHIFT_LEFT DPAD_LEFT -SHIFT_LEFT"   # after the keyboard was opened in the app
 ```
 
-`bash try.sh` uses the debug app on a simulated phone in this way from the list to a connection and back, in 26 steps, and fails if something is missing or if the app crashed. It takes about ten minutes, removes everything that NodeDesk keeps on that phone, and refuses a real one. The last page, a picture and the log are in `app/build/reports/phone` then.
+`bash try.sh` uses the debug app on a simulated phone in this way from the list to a connection and back, in 29 steps, and fails if something is missing or if the app crashed. It takes about 15 minutes, gives the phone a PIN for a moment, removes everything that NodeDesk keeps on that phone, and refuses a real one. The last page, a picture and the log are in `app/build/reports/phone` then.
 
 `bash try-update.sh` builds three copies with the numbers 9.9.8 to 9.9.10 and lets the first one update itself twice on a simulated phone, from a list on your computer. On the way it takes the internet away, takes a version back and hands out a damaged file. The copies know the key of this trial only (`-Pnews`, `-PnewsKey`, `-Pnewer`), and a build with the permanent key refuses all three.
 

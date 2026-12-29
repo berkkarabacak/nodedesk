@@ -11,7 +11,29 @@ Your PC is in the list on the phone. Tap it, and its screen appears. Do the same
 
 You need Windows 10 (64-bit, version 2004) or later and Android 9 or later. The setup is not signed yet. If Windows warns, choose **More info → Run anyway**. Android asks once whether you allow the installation. `SHA256SUMS.txt` has the checksums of both files.
 
-### New in this version: very large files, safely
+### New in this version: copied pictures, and more under More
+
+- **Copy a picture on one device and paste it on the other**, for example a screenshot. Until now only text did that. Between two PCs it works by itself. On the phone, tap **Paste** to send a picture to the PC. What you copy on the PC can be pasted in the apps of the phone.
+- **You can turn sharing off.** **Share the clipboard** in the settings is a switch for each device. When it is off, nothing that is copied leaves that device or reaches it.
+- What a password manager copies always stays where it is, as before.
+- A picture can have up to 24 MB. The phone makes very large photos smaller. To send one in full size, send it as a file.
+
+Both devices need this version for pictures. Text works with older ones, too.
+
+**In the window of another PC**, the button **More** now has:
+
+- **Size:** the whole picture, or its original size up to 200 %. If it is larger than the window, move the pointer to an edge to see the rest.
+- **Keys** that your own Windows would take, such as the Start menu and the last window.
+- **Save a picture** of what you see, in the folder for your files.
+- **Silent there:** the loudspeakers of the other PC are off while you are connected, and you still hear its sound. On the phone, this is **Keep the PC silent** in the settings. The other PC needs this version for it.
+
+**Past connections** in the settings shows which of your devices used this PC, when and for how long. The list never leaves the PC, you can clear it, and signing out deletes it.
+
+**Unlock before connecting**, in the settings of the phone: it asks for your finger, your face or your PIN each time you open a PC. It is off at first.
+
+A sign tells you when the connection is slow, and all pages can be used with the keyboard alone.
+
+### New in 2.0.0-preview.16: very large files, safely
 
 For example a backup of hundreds of GB from one laptop to another.
 
@@ -21,7 +43,7 @@ For example a backup of hundreds of GB from one laptop to another.
 - **A break costs almost nothing**, as before: after a lost connection or a restart, files go on where they stopped.
 - In a trial between two copies of NodeDesk on one laptop, 11 GB were there after 68 seconds and read again 8 seconds later. Between two laptops, the Wi-Fi or the cable sets the speed.
 
-Both devices need this version for the second reading. Pause and the direct way need it only on the device that sends. On the phone, keep NodeDesk open until the files are sent.
+Both devices need that version for the second reading. Pause and the direct way need it only on the device that sends. On the phone, keep NodeDesk open until the files are sent.
 
 **Signing out without internet:** the device used to stay in the list of your other devices until you removed it there. Now it says so and leaves the list by itself as soon as there is internet again. Until then it lets nobody in.
 
@@ -169,7 +191,7 @@ You can click and type in programs such as the Task Manager, if you turn it on.
 Please know this before you turn it on:
 
 - It is off by default. A small part of NodeDesk then runs as administrator while a device is connected.
-- Other programs in your Windows account could misuse that part to get the same rights. So turn it on only if you need it. [What you give up](https://github.com/berkkarabacak/nodedesk/blob/v2.0.0-preview.16/docs/security.md#programs-that-run-as-administrator)
+- Other programs in your Windows account could misuse that part to get the same rights. So turn it on only if you need it. [What you give up](https://github.com/berkkarabacak/nodedesk/blob/v2.0.0-preview.17/docs/security.md#programs-that-run-as-administrator)
 - The AI helper does not get these rights. The lock screen and permission questions of Windows stay out of reach.
 - It needs a Windows account that is an administrator itself. Turning it off removes the part again, and so does uninstalling NodeDesk.
 
@@ -189,7 +211,7 @@ Please know this before you turn it on:
 
 - You use your own account at the AI service and pay for what the helper does. A task with 20 steps costs roughly 2 to 65 US cents, depending on the model. After each task the helper tells you about how much it was.
 - While it works, pictures of the whole screen go to the AI service. At any other time none do. [Privacy](https://berkkarabacak.github.io/nodedesk/privacy.html#helper)
-- It can make mistakes, and websites, mails or documents can try to trick it. It is told to ask before it sends, buys, deletes or installs something and never to type passwords, but that is not certain. Close what it must not see or touch, and watch it. [What to think of](https://github.com/berkkarabacak/nodedesk/blob/v2.0.0-preview.16/docs/security.md#the-ai-helper)
+- It can make mistakes, and websites, mails or documents can try to trick it. It is told to ask before it sends, buys, deletes or installs something and never to type passwords, but that is not certain. Close what it must not see or touch, and watch it. [What to think of](https://github.com/berkkarabacak/nodedesk/blob/v2.0.0-preview.17/docs/security.md#the-ai-helper)
 - It cannot use the lock screen, permission questions or programs that run as administrator.
 - Both devices need 2.0.0-preview.5 or later. With an older one everything else works as before, and the button for the helper is not there.
 
@@ -238,4 +260,4 @@ The first one needs 2.0.0-preview.4 or later on the PC that you control, the oth
 
 Signing in with Google, controlling a laptop from an Android phone and from another laptop, and sound work with real devices. The new things since 2.0.0-preview.11 were tried with automatic tests and a simulated phone, not yet with a real one. Files were tried between two copies of the real Windows app on one laptop, and from a simulated phone to a pretended PC. The tabs were tried in the real Windows app with two pretended PCs, and several devices on one PC with the real Windows app and three pretended devices. Between real devices none of this has been tried yet. The AI helper was tried on the real screen of a laptop, but with a program that pretends to be the AI service, not yet with a real AI. The part for programs that run as administrator was tried with the mouse and the keyboard in the real Task Manager of a laptop, but not yet from another device. So begin with something harmless, and [tell us](https://github.com/berkkarabacak/nodedesk/issues) if something is odd. Mobile data, Windows 10, older Android versions and several screens have not been tried yet.
 
-Please try it once before you rely on it far from home. [Connections](https://github.com/berkkarabacak/nodedesk/blob/v2.0.0-preview.16/docs/networking.md) helps if something does not work.
+Please try it once before you rely on it far from home. [Connections](https://github.com/berkkarabacak/nodedesk/blob/v2.0.0-preview.17/docs/networking.md) helps if something does not work.

@@ -523,7 +523,7 @@ sees "Connect to Office"
 adb shell locksettings set-pin $pin > /dev/null
 key KEYCODE_HOME
 start
-tap "Settings"
+tap "Settings. There is a new version."
 finds "More settings"
 tap "More settings"
 finds "Unlock before connecting"

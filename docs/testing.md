@@ -20,7 +20,7 @@
 [CI](../.github/workflows/ci.yml) runs them for every change. Two of its jobs are new and may fail for now without stopping a change:
 
 - **Real mouse and keyboard on Windows** clicks and types in small windows of the test on one of GitHub's PCs.
-- **Android app on a simulated phone** runs the 28 steps of [`try.sh`](../apps/android/try.sh) with a pretended PC. It looks for the saved PCs, opens one, taps in a text field, writes, turns the phone, taps and drags the shortcuts beside the round button, opens the settings, makes the shortcut Ctrl + Alt + F13 and uses it, leaves the app and comes back, breaks the connection, and goes back to the list. It also sends a file to a PC that is not open, and turns the phone meanwhile. A picture that is copied on the PC gets onto the phone's clipboard, from there back to the PC, and not at all while sharing is turned off. The list offers a newer version, nothing is loaded without a yes, and loading stops while a PC is open. The microphone has to be on only after the help, off in the background, and on again afterwards. It also taps twice quickly, taps on the picture while a finger rests on a button, moves a real mouse and turns its wheel, and looks whether a screen reader finds what is behind a card. A test keyboard in the debug app presses Shift in the middle of a word and marks text with Shift and an arrow. The letter must be large, and Shift must never stay down on the PC. It is not the keyboard of a real phone, so writing with that one is still for a person. The permission is given before. At the end it is taken away: NodeDesk's own question has to come, and after **Not now** never again. Android's question is not part of this. It fails if something is missing or if the app crashed.
+- **Android app on a simulated phone** runs the 29 steps of [`try.sh`](../apps/android/try.sh) with a pretended PC. It looks for the saved PCs, opens one, taps in a text field, writes, turns the phone, taps and drags the shortcuts beside the round button, opens the settings, makes the shortcut Ctrl + Alt + F13 and uses it, leaves the app and comes back, breaks the connection, and goes back to the list. It also sends a file to a PC that is not open, and turns the phone meanwhile. A picture that is copied on the PC gets onto the phone's clipboard, from there back to the PC, and not at all while sharing is turned off. The list offers a newer version, nothing is loaded without a yes, and loading stops while a PC is open. The microphone has to be on only after the help, off in the background, and on again afterwards. It also taps twice quickly, taps on the picture while a finger rests on a button, moves a real mouse and turns its wheel, and looks whether a screen reader finds what is behind a card. A test keyboard in the debug app presses Shift in the middle of a word and marks text with Shift and an arrow. The letter must be large, and Shift must never stay down on the PC. It is not the keyboard of a real phone, so writing with that one is still for a person. The permission is given before. At the end it is taken away: NodeDesk's own question has to come, and after **Not now** never again. With **Unlock before connecting**, a wrong PIN must not open a PC, and the right one has to. Android's question is not part of this. It fails if something is missing or if the app crashed.
 
 These need a person, and the list below has them:
 
@@ -77,6 +77,19 @@ For voice control, follow [its guide](voice.md) with a real headset: start, list
 Write each result into the table below with the date, version, devices, network and what you saw. Leave out names, addresses and pictures of private content.
 
 ## Results
+
+### 29 December 2026, version 2.0.0-preview.17
+
+New are copied pictures, a silent PC, the size of the picture, keys and saved pictures under **More**, past connections, and the lock of the phone before a connection.
+
+- **The real Windows app**, on a laptop with Windows 11 and out of sight in a window station of its own:
+    - Two devices connected. Both stood under **Past connections**, one left, and its line said for how long. **Clear** left the one that was still there. Signing out deleted the file.
+    - With a pretended PC in a tab, **200 %** made its picture three times as wide as **Whole picture**, and **Save a picture** put it into Downloads.
+- **A silent PC** on the same laptop: the loudspeakers were off for two seconds, and a tone that a program played meanwhile still arrived at the viewer. Afterwards everything was as before. This test runs only when somebody asks for it, because it can be heard.
+- **On a simulated phone** with Android 16 and a pretended PC, all 29 steps of `try.sh` worked: the first 28 in one run, the last four together in another one after a wrong name in the last step was corrected. New are a copied picture in both directions and the lock: a wrong PIN opened nothing.
+- **Every page of the Windows app** was walked through with the Tab key alone in up to five sizes. That found mistakes, and they are repaired: with two PCs open, a line that went away gave the keyboard to the PC behind.
+
+Not tried: two real devices, a real fingerprint, a real screen reader, a real touch screen. GitHub's own checks have not run for this version, because the account was locked on that day.
 
 ### 28 December 2026, version 2.0.0-preview.16
 
