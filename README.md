@@ -62,6 +62,8 @@ There is nothing to choose: the pointer goes straight to the place where yours i
 
 - **Several PCs at once.** Each PC that you open gets a tab next to the start page. Click a tab to go to that PC. The others stay connected, but only the one in front sends its picture and sound and gets your mouse, keyboard and clipboard.
 - **With the keyboard,** Ctrl + Alt + Page Up and Page Down change the tab, also in full screen. The cross on a tab ends that connection.
+- **Sound** in the bar is the check before a meeting. For both PCs it shows the speakers and the microphone in use, each with a bar for how loud it is now, and you can choose others. **Play a test sound** proves that you hear the other PC. **Use my microphone on** lets the programs there hear you, if that PC has a virtual microphone.
+- **Clipboard** in the bar shows what you can paste now, and on which of the two PCs it was copied.
 - **More** in the bar has the size of the picture, up to 200 %. If it is larger than the window, move the pointer to an edge to see the rest. It also has the Start menu, the last window and other keys that your own Windows would take, and **Save a picture** of the other screen.
 
 ## Several devices on one PC
@@ -102,7 +104,7 @@ The AI is Claude by Anthropic, GPT by OpenAI or Gemini by Google. You pay that c
 
 ## Reach your laptop while you are away
 
-- Leave it plugged in and signed in to Windows. NodeDesk starts with Windows and keeps running next to the clock.
+- Leave it plugged in and signed in to Windows. NodeDesk starts with Windows and keeps running next to the clock. If you minimize its window, only that icon stays, and a click on it brings the window back.
 - NodeDesk keeps the laptop awake while it is plugged in. If it would sleep when you close the lid, NodeDesk shows a button that changes this.
 - If the laptop sleeps, open it in NodeDesk all the same. Your device and your other PCs then try to wake it. This works if you were connected to it before, if one of them is in the same network, and if the laptop allows it. A laptop that was shut down stays off.
 - After a restart, somebody has to sign in to Windows once. NodeDesk cannot use the lock screen or answer permission questions of Windows.

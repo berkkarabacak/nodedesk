@@ -3,6 +3,7 @@
 use crate::remote::{Remote, Status};
 use crate::{post, window};
 use nodedesk_account::State;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use tauri::image::Image;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
@@ -15,6 +16,8 @@ pub struct Tray {
     allow: CheckMenuItem<Wry>,
     idle: Image<'static>,
     busy: Image<'static>,
+    /// Whether the taskbar took the icon the last time.
+    taken: AtomicBool,
 }
 
 pub fn build(app: &AppHandle) -> Result<()> {
@@ -43,7 +46,7 @@ pub fn build(app: &AppHandle) -> Result<()> {
         })
         .build(app)?;
     let busy = swapped(&idle);
-    app.manage(Tray { icon, allow, idle, busy });
+    app.manage(Tray { icon, allow, idle, busy, taken: AtomicBool::new(false) });
     Ok(())
 }
 
@@ -63,12 +66,19 @@ pub fn hide(app: &AppHandle) {
     }
 }
 
+/// Whether people can find the icon. Without it a hidden window would be lost.
+pub fn is_there(app: &AppHandle) -> bool {
+    // Copies for trying NodeDesk out may run where no taskbar is.
+    cfg!(feature = "pretend") || app.try_state::<Tray>().is_some_and(|tray| tray.taken.load(Relaxed))
+}
+
 /// False if the taskbar did not take it. It may be busy or just starting again.
 pub fn show(app: &AppHandle, status: &Status) -> bool {
     let Some(tray) = app.try_state::<Tray>() else { return true };
     tray.allow.set_checked(status.host.access).ok();
     let icon = if status.host.connected.is_empty() { &tray.idle } else { &tray.busy };
     let taken = tray.icon.set_icon(Some(icon.clone())).and_then(|()| tray.icon.set_tooltip(Some(tip(status)))).is_ok();
+    tray.taken.store(taken, Relaxed);
     if !taken {
         // The icon itself may be missing. Its own window adds it when it hears of a new taskbar.
         let added = tray.icon.with_inner_tray_icon(|inner| {

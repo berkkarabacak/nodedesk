@@ -5,6 +5,7 @@
 
 mod admin;
 mod autostart;
+mod board;
 mod choices;
 mod files;
 mod helper;
@@ -74,6 +75,9 @@ fn main() {
             remote::computer_send,
             remote::computer_shown,
             remote::computer_disconnect,
+            remote::computer_speak,
+            remote::computer_words,
+            remote::computer_board,
             files::computer_pick,
             files::computer_give,
             files::computer_save,

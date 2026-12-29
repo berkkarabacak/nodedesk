@@ -65,6 +65,13 @@ const pages = [
   ['pc', other(), [small, [1008, 700], [1280, 768], larger]],
   ['pc-long', other().replace('pc=two', 'pc=two&files=several&other=offer'), [small, [1280, 768], larger]],
   ['pc-more', other('', 'More'), [small, [1280, 768], larger]],
+  ['pc-sound', other('', 'Sound'), [[1008, 700], [1280, 768]]],
+  ['pc-sound-narrow', other('', 'More&press=Sound'), [small, larger]],
+  ['pc-sound-older', other('&other=older', 'Sound'), [[1280, 768]]],
+  ['pc-sound-deaf', other('&other=deaf', 'Sound'), [[1280, 768]]],
+  ['pc-clipboard', other('', 'Clipboard'), [[1280, 768], wide]],
+  ['pc-clipboard-files', other('&other=copied', 'Clipboard'), [[1280, 768]]],
+  ['pc-clipboard-narrow', other('&other=kept', 'More&press=Clipboard'), [small, larger]],
   ['pc-slow', other('&other=slow'), [small, [1280, 768], larger]],
   ['pc-large', other('', 'More&press=200 %'), [[1280, 768]]],
   ['pc-helper', other('&other=helper-works', 'AI helper'), [[1280, 768]]],
@@ -81,7 +88,7 @@ const server = await createServer({ root: join(dirname(fileURLToPath(import.meta
 await server.listen()
 const profile = mkdtempSync(join(tmpdir(), 'nodedesk-look-'))
 const edge = spawn(EDGE, [
-  '--headless=new', '--disable-gpu', '--mute-audio', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync',
+  '--headless=new', '--disable-gpu', '--mute-audio', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync',
   '--disable-background-networking', '--disable-component-update', `--user-data-dir=${profile}`, '--remote-debugging-port=0', 'about:blank',
 ], { stdio: 'ignore' })
 let bad = 0

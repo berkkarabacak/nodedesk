@@ -69,6 +69,8 @@ class WireTest {
             when {
                 // The engine answers these itself.
                 json.optJSONObject("message")?.optString("t") in listOf("file", "paste", "alive") -> assertNull("$json", read)
+                // Only who asks for the sound check gets these. The phone does not, and passes over them.
+                json.optJSONObject("message")?.optString("t") in listOf("devices", "levels") -> assertNull("$json", read)
                 !line.has("reads") -> assertNotNull("$json", read)
                 line.isNull("reads") -> assertNull("$json", read)
                 else -> assertEquals("$json", event("${passedOn(line.getString("to"), line.getJSONObject("reads"))}"), read)

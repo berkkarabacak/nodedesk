@@ -3,7 +3,7 @@
 use nodedesk_screen::{Encoded, Part, ScreenError, Still};
 use nodedesk_controls::clipboard::Copied;
 use nodedesk_wire::files::{Landing, Target};
-use nodedesk_wire::{Display, Entry, Input, SoundFormat, SoundPacket, ToViewer, MAX_CLIPBOARD};
+use nodedesk_wire::{Display, Entry, Input, SoundDevice, SoundFormat, SoundKind, SoundPacket, ToViewer, MAX_CLIPBOARD};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -43,6 +43,16 @@ pub trait Desk: Send + Sync + 'static {
     fn microphone(&self) -> bool;
     /// While this exists, they hear what is played into it in place of the PC's own microphone.
     fn voice(&self, rate: u32) -> Result<Box<dyn Voice>, String>;
+    /// Its loudspeakers and microphones, and how loud they are.
+    fn check(&self) -> Result<Box<dyn Check>, String> {
+        Err("This PC cannot look at its sound.".into())
+    }
+    /// All programs use this one of [`Check::devices`] from now on.
+    fn choose(&self, _kind: SoundKind, _id: &str) -> Result<(), String> {
+        Err("This PC cannot choose a device for sound.".into())
+    }
+    /// Plays two short tones. Returns at once.
+    fn chime(&self) {}
     /// The lock or permission screen is showing.
     fn locked(&self) -> bool;
     /// How long a screen stays open while the viewer is in the background. Opening it again takes a while, but as
@@ -141,6 +151,14 @@ pub trait Dark {
 pub trait Voice {
     /// Is called every few milliseconds, also without samples.
     fn play(&mut self, samples: &[i16]) -> Result<(), String>;
+}
+
+/// See [`nodedesk_controls::check::Check`].
+pub trait Check {
+    /// The loudspeakers and the microphones.
+    fn devices(&mut self) -> (Vec<SoundDevice>, Vec<SoundDevice>);
+    /// Of the used ones, from 0 to 100.
+    fn levels(&mut self) -> (u8, u8);
 }
 
 /// Tells the person at this PC about files that arrived: from which device, and their names.
@@ -261,6 +279,18 @@ impl Desk for ThisPc {
 
     fn voice(&self, rate: u32) -> Result<Box<dyn Voice>, String> {
         Ok(Box::new(nodedesk_controls::voice::Voice::open(rate, &self.own_microphone)?))
+    }
+
+    fn check(&self) -> Result<Box<dyn Check>, String> {
+        Ok(Box::new(nodedesk_controls::check::Check::begin()?))
+    }
+
+    fn choose(&self, kind: SoundKind, id: &str) -> Result<(), String> {
+        nodedesk_controls::check::choose(kind, id)
+    }
+
+    fn chime(&self) {
+        nodedesk_controls::check::chime();
     }
 
     fn locked(&self) -> bool {
@@ -450,6 +480,16 @@ impl Hands for PcHands {
 impl Voice for nodedesk_controls::voice::Voice {
     fn play(&mut self, samples: &[i16]) -> Result<(), String> {
         self.play(samples)
+    }
+}
+
+impl Check for nodedesk_controls::check::Check {
+    fn devices(&mut self) -> (Vec<SoundDevice>, Vec<SoundDevice>) {
+        self.devices()
+    }
+
+    fn levels(&mut self) -> (u8, u8) {
+        self.levels()
     }
 }
 

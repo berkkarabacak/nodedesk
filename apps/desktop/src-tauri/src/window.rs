@@ -1,17 +1,18 @@
 //! The window. It is made when somebody wants to see it and costs nothing while it is closed.
 
 use crate::remote::Remote;
-use crate::{log, toast, voice};
+use crate::{log, toast, tray, voice};
 use std::ptr::{null, null_mut};
 use std::sync::{LazyLock, Mutex, PoisonError};
 use tauri::webview::{NewWindowResponse, PageLoadEvent};
 use tauri::window::Color;
 use tauri::{AppHandle, Manager, Result, WebviewWindow, WebviewWindowBuilder, Window, WindowEvent};
 use webview2_com::Microsoft::Web::WebView2::Win32::{
+    COREWEBVIEW2_PERMISSION_KIND, COREWEBVIEW2_PERMISSION_KIND_MICROPHONE as MICROPHONE, COREWEBVIEW2_PERMISSION_STATE_ALLOW,
     COREWEBVIEW2_PROCESS_FAILED_KIND, COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED as BROWSER_ENDED,
     COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED as PAGE_ENDED,
 };
-use webview2_com::ProcessFailedEventHandler;
+use webview2_com::{PermissionRequestedEventHandler, ProcessFailedEventHandler};
 use windows_sys::core::w;
 use windows_sys::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_CAPTION_COLOR};
 use windows_sys::Win32::System::Com::{
@@ -89,6 +90,7 @@ fn show(app: &AppHandle) -> Result<()> {
     if let Some(ground) = config.background_color {
         paint_title_bar(&window, ground);
     }
+    may_hear(&window)?;
     close_after_a_crash(&window)
 }
 
@@ -136,6 +138,27 @@ fn close_after_a_crash(window: &WebviewWindow) -> Result<()> {
     })
 }
 
+/// The page may use the microphone without a question of the browser part, because it has a switch for it, and Windows
+/// has one too. There is no other page in this window. Everything else that it could ask for is refused as before.
+fn may_hear(window: &WebviewWindow) -> Result<()> {
+    window.with_webview(|view| {
+        let asked = PermissionRequestedEventHandler::create(Box::new(|_, what| {
+            let Some(what) = what else { return Ok(()) };
+            let mut kind = COREWEBVIEW2_PERMISSION_KIND::default();
+            // SAFETY: `kind` lives until the call is over.
+            unsafe {
+                what.PermissionKind(&mut kind)?;
+                if kind == MICROPHONE {
+                    what.SetState(COREWEBVIEW2_PERMISSION_STATE_ALLOW)?;
+                }
+            }
+            Ok(())
+        }));
+        // SAFETY: the page was made just now, and Windows only writes the number of the listener.
+        unsafe { view.controller().CoreWebView2().and_then(|page| page.add_PermissionRequested(&asked, &mut 0)).ok() };
+    })
+}
+
 /// Lets Windows open a page of the internet or of its settings. False if that did not work.
 pub fn browse(page: &str) -> bool {
     let page: Vec<u16> = page.encode_utf16().chain([0]).collect();
@@ -156,19 +179,32 @@ pub fn on_event(window: &Window, event: &WindowEvent) {
     let app = window.app_handle();
     let remote = app.state::<Remote>();
     match event {
-        WindowEvent::CloseRequested { .. } if !remote.home.settings().knows_the_icon => {
-            remote.home.change(|settings| settings.knows_the_icon = true).ok();
-            toast::show(
-                app,
-                "NodeDesk keeps running",
-                "Its icon is next to the clock, so your devices can still connect. Right-click it to quit.",
-            );
+        WindowEvent::CloseRequested { .. } => tell_about_the_icon(app),
+        // Then only the icon is left, not a button in the taskbar. Everything goes on, also connections to other PCs.
+        WindowEvent::Resized(_) if window.is_minimized().unwrap_or(false) && tray::is_there(app) => {
+            if window.hide().is_ok() {
+                tell_about_the_icon(app);
+            }
         }
         WindowEvent::Destroyed => leave(app),
         // The person may come back from the settings of Windows.
         WindowEvent::Focused(true) => remote.refresh(),
         _ => {}
     }
+}
+
+/// Once, when the window goes away for the first time.
+fn tell_about_the_icon(app: &AppHandle) {
+    let remote = app.state::<Remote>();
+    if remote.home.settings().knows_the_icon {
+        return;
+    }
+    remote.home.change(|settings| settings.knows_the_icon = true).ok();
+    toast::show(
+        app,
+        "NodeDesk keeps running",
+        "Its icon is next to the clock, so your devices can still connect. Right-click it to quit.",
+    );
 }
 
 /// The page is gone, and with it everything that needs somebody who looks at it.

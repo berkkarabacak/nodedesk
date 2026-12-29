@@ -4,7 +4,7 @@
 use iroh::address_lookup::memory::MemoryLookup;
 use nodedesk_account::pretend::{Fault, Server};
 use nodedesk_account::{Account, Me, State};
-use nodedesk_host::desk::{Dark, Desk, Hands, Quiet, Screen, Sound, Voice};
+use nodedesk_host::desk::{Check, Dark, Desk, Hands, Quiet, Screen, Sound, Voice};
 use nodedesk_host::helper::{pretend, Service, MODELS};
 use nodedesk_host::{Host, Log, Status};
 use nodedesk_link::{new_key, ConnectError, Link, Net, Reader, Session, Writer};
@@ -12,7 +12,7 @@ use nodedesk_screen::{Encoded, Part, ScreenError, Still};
 use nodedesk_viewer::{Fetch, Here, Job, Memory, Other, Stage, Viewer, Want};
 use nodedesk_wire::files::{Landing, Source, Target};
 use nodedesk_wire::{
-    frame, parse, Area, Button, Display, End, Entry, FileHead, FileInfo, Input, News, Paste, Picture, Quality, SoundFormat, SoundPacket,
+    frame, parse, Area, Button, Display, End, Entry, FileHead, FileInfo, Input, News, Paste, Picture, Quality, SoundDevice, SoundFormat, SoundKind, SoundPacket,
     Order as Task, ToHost, ToViewer, Trouble, FILES, VERSION,
     VOICE,
 };
@@ -98,6 +98,12 @@ struct Pretend {
     heard: Mutex<Vec<(u32, Vec<i16>)>>,
     /// So many voices are open at the moment.
     voices: AtomicU32,
+    /// The loudspeakers and microphones of the PC.
+    devices: Mutex<(Vec<SoundDevice>, Vec<SoundDevice>)>,
+    /// So many viewers look at them at the moment, and the microphone of the PC is open.
+    checks: AtomicU32,
+    /// So often the PC played the two tones.
+    chimes: AtomicU32,
     /// So many viewers want the loudspeakers to be silent at the moment, and they are.
     silent: AtomicU32,
     /// So many viewers want the screens to be black at the moment, and they are.
@@ -249,6 +255,25 @@ impl Desk for PretendDesk {
         Ok(Box::new(PretendVoice(self.0.clone())))
     }
 
+    fn check(&self) -> Result<Box<dyn Check>, String> {
+        self.0.checks.fetch_add(1, SeqCst);
+        Ok(Box::new(PretendCheck(self.0.clone())))
+    }
+
+    fn choose(&self, kind: SoundKind, id: &str) -> Result<(), String> {
+        let mut devices = self.0.devices.lock().unwrap();
+        let list = if kind == SoundKind::Speaker { &mut devices.0 } else { &mut devices.1 };
+        if !list.iter().any(|one| one.id == id) {
+            return Err("not there".into());
+        }
+        list.iter_mut().for_each(|one| one.used = one.id == id);
+        Ok(())
+    }
+
+    fn chime(&self) {
+        self.0.chimes.fetch_add(1, SeqCst);
+    }
+
     fn locked(&self) -> bool {
         self.0.locked.load(SeqCst)
     }
@@ -279,6 +304,24 @@ impl Desk for PretendDesk {
     fn arrived(&self, device: &str, names: &[String]) {
         self.0.senders.lock().unwrap().push(device.into());
         self.0.arrived.lock().unwrap().push(names.into());
+    }
+}
+
+struct PretendCheck(Arc<Pretend>);
+
+impl Check for PretendCheck {
+    fn devices(&mut self) -> (Vec<SoundDevice>, Vec<SoundDevice>) {
+        self.0.devices.lock().unwrap().clone()
+    }
+
+    fn levels(&mut self) -> (u8, u8) {
+        (40, 60)
+    }
+}
+
+impl Drop for PretendCheck {
+    fn drop(&mut self) {
+        self.0.checks.fetch_sub(1, SeqCst);
     }
 }
 
@@ -1615,7 +1658,7 @@ async fn the_phone_leaves_a_connection_that_went_deaf() {
     let (session, out, inn) = deaf.accept().await.unwrap().knock().await.unwrap().welcome().await.unwrap();
     let mut pc = Bare { session, out, inn };
     assert!(matches!(pc.hear().await, ToHost::Hello { again: false, .. }));
-    pc.out.send(&frame(&ToViewer::Welcome { version: VERSION, name: "PC".into(), displays: vec![], display: 1, files: false, microphone: false, door: false, copied: false, quiet: false, dark: false, wake: vec![] })).await.unwrap();
+    pc.out.send(&frame(&ToViewer::Welcome { version: VERSION, name: "PC".into(), displays: vec![], display: 1, files: false, microphone: false, door: false, copied: false, quiet: false, dark: false, check: false, wake: vec![] })).await.unwrap();
     phone.link("connected").await;
     let begun = Instant::now();
     phone.viewer.send(input(Input::Release));
@@ -2376,6 +2419,64 @@ async fn programs_on_the_pc_hear_the_microphone_of_the_phone() {
     hears(&pc, false).await;
 }
 
+/// The microphone of the PC is open only while somebody looks at the levels.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_viewer_sees_how_loud_the_pc_is_and_chooses_its_devices() {
+    let world = World::new().await;
+    let (pc, mut phone) = world.both().await;
+    let device = |id: &str, used| SoundDevice { id: id.into(), name: format!("The {id}"), used };
+    *pc.pretend.devices.lock().unwrap() = (vec![device("box", true), device("headphones", false)], vec![device("webcam", true)]);
+    phone.connect(&pc);
+    assert_eq!(phone.message("welcome").await["check"], true);
+    phone.picture().await;
+    let pretend = pc.pretend.clone();
+    let checks = |wanted: u32| {
+        let pretend = pretend.clone();
+        until("the microphone of the PC", move || (pretend.checks.load(SeqCst) == wanted).then_some(()))
+    };
+    let used = |list: &Value| {
+        let one = list.as_array().unwrap().iter().find(|one| one["used"] == true).unwrap();
+        one["id"].as_str().unwrap().to_string()
+    };
+
+    // Nothing comes before somebody asks.
+    let told = format!("{:?}", phone.listen(Duration::from_millis(400)).await);
+    assert!(!told.contains("levels") && !told.contains("devices"), "{told}");
+    phone.viewer.send(ToHost::Check { on: true });
+    let devices = phone.message("devices").await;
+    assert_eq!((used(&devices["speakers"]), used(&devices["microphones"])), ("box".into(), "webcam".into()));
+    let levels = phone.message("levels").await;
+    assert_eq!((&levels["speaker"], &levels["microphone"]), (&40.into(), &60.into()));
+    checks(1).await;
+
+    phone.viewer.send(ToHost::Choose { kind: SoundKind::Speaker, id: "headphones".into() });
+    assert_eq!(used(&phone.message("devices").await["speakers"]), "headphones");
+    // One that is gone. The answer says what counts.
+    phone.viewer.send(ToHost::Choose { kind: SoundKind::Microphone, id: "headset".into() });
+    let devices = phone.message("devices").await;
+    assert_eq!((used(&devices["speakers"]), used(&devices["microphones"])), ("headphones".into(), "webcam".into()));
+    // Somebody plugs one in.
+    pc.pretend.devices.lock().unwrap().1.push(device("headset", false));
+    assert_eq!(phone.message("devices").await["microphones"].as_array().unwrap().len(), 2);
+
+    phone.viewer.send(ToHost::Check { on: false });
+    checks(0).await;
+    // The tones do not need it.
+    phone.viewer.send(ToHost::Chime);
+    until("two tones", || (pc.pretend.chimes.load(SeqCst) == 1).then_some(())).await;
+
+    // Nobody looks at the viewer any more, and then it is gone.
+    phone.viewer.send(ToHost::Check { on: true });
+    checks(1).await;
+    phone.viewer.send(ToHost::Pause { on: true });
+    checks(0).await;
+    phone.viewer.send(ToHost::Pause { on: false });
+    phone.viewer.send(ToHost::Check { on: true });
+    checks(1).await;
+    pc.host.end_session(None).await;
+    checks(0).await;
+}
+
 /// A phone sends nothing while nobody speaks, where the network costs by the amount.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_voice_may_be_silent_for_a_long_time() {
@@ -2446,7 +2547,7 @@ async fn bare_pc(world: &World, phone: &mut Phone, files: bool) -> (Link, Bare) 
     let (session, out, inn) = link.accept().await.unwrap().knock().await.unwrap().welcome().await.unwrap();
     let mut pc = Bare { session, out, inn };
     assert!(matches!(pc.hear().await, ToHost::Hello { files: true, .. }));
-    let welcome = ToViewer::Welcome { version: VERSION, name: "PC".into(), displays: vec![], display: 1, files, microphone: false, door: false, copied: false, quiet: false, dark: false, wake: vec![] };
+    let welcome = ToViewer::Welcome { version: VERSION, name: "PC".into(), displays: vec![], display: 1, files, microphone: false, door: false, copied: false, quiet: false, dark: false, check: false, wake: vec![] };
     pc.out.send(&frame(&welcome)).await.unwrap();
     phone.message("welcome").await;
     (link, pc)

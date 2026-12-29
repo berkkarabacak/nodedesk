@@ -2,7 +2,7 @@
 
 import type { Channel } from '@tauri-apps/api/core'
 import { fit, type Size } from '../lib/geometry'
-import type { Display, Files, HelperLine, HelperState, Input, Job, Order, RemoteEvent, ScreenState, ToViewer, Trouble, Want, Why } from '../lib/remote'
+import type { Board, Display, Files, HelperLine, HelperState, Input, Job, Order, RemoteEvent, ScreenState, ToViewer, Trouble, Want, Why } from '../lib/remote'
 import type { Other } from './pretend'
 
 const displays: Display[] = [
@@ -57,6 +57,7 @@ const troubles: Trouble[] = ['full', 'gone', 'changed', 'lost', 'failed']
  * `state` is a screen state, a link state, a reason for the end (`ended-off`), `lost` for an end after
  * a while, something about files: `offer`,
  * `offers`, `folder`, `older` for a PC that takes files only through its screen, or why files fail half-way there,
+ * `deaf` for one without a virtual microphone, `copied`, `kept` or `nothing` for what is on the clipboard,
  * something about the helper: `helper-off`, `helper-works`, `slow` for a slow connection, or `single` for a PC with one screen: ?other=…
  */
 export function desktop(state: string, want: Want & { events: Channel<RemoteEvent>; media: Channel<ArrayBuffer> }): Other {
@@ -162,6 +163,23 @@ export function desktop(state: string, want: Want & { events: Channel<RemoteEven
     if (input.k === 'key' && input.down) scene.text += input.vk === 32 ? ' ' : input.vk === 13 ? '\n' : ` [${input.vk}] `
   }
 
+  const sound = {
+    speakers: [{ id: 'a', name: 'Speakers (Realtek Audio)', used: true }, { id: 'b', name: 'Headphones (Jabra Evolve2 65)', used: false }],
+    microphones: [{ id: 'c', name: 'Microphone Array (Realtek Audio)', used: true }, { id: 'd', name: 'Headset (Jabra Evolve2 65)', used: false }],
+  }
+  let checking: ReturnType<typeof setInterval> | undefined
+  let chimed = 0
+  function check(on: boolean) {
+    clearInterval(checking)
+    if (!on) return
+    tell({ t: 'devices', ...sound })
+    checking = setInterval(() => tell({ t: 'levels', speaker: Date.now() - chimed < 700 ? 80 : 12, microphone: 45 + Math.round(15 * Math.sin(Date.now() / 200)) }), 100)
+  }
+  const boards: Record<string, Board | null> = {
+    copied: { here: true, kind: 'files', names: copied.map(({ name }) => name), count: 25 },
+    kept: { here: true, kind: 'kept' }, nothing: null,
+  }
+
   events.onmessage({ e: 'link', state: 'connecting' })
   const why = ['unreachable', 'noInternet', 'removed', 'oldVersion', 'off', 'replaced', 'endedThere'].find(one => 'ended-' + one === state) as Why | undefined
   const timers = [
@@ -172,7 +190,7 @@ export function desktop(state: string, want: Want & { events: Channel<RemoteEven
       if (state === 'asleep') return events.onmessage({ e: 'link', state: 'ended', why: 'unreachable' })
       if (why) return events.onmessage({ e: 'link', state: 'ended', why })
       events.onmessage({ e: 'link', state: 'connected' })
-      tell({ t: 'welcome', displays: screens, display: 1, files: true, door: state !== 'older', quiet: state !== 'older', dark: state !== 'older' })
+      tell({ t: 'welcome', displays: screens, display: 1, files: true, door: state !== 'older', quiet: state !== 'older', dark: state !== 'older', check: state !== 'older', microphone: state !== 'older' && state !== 'deaf' })
       tell(arrow())
       tell({ t: 'cursor', ...scene.at, shown: true })
       now(state === 'helper-off' ? 'off' : 'ready')
@@ -194,6 +212,13 @@ export function desktop(state: string, want: Want & { events: Channel<RemoteEven
     take(message) {
       if (message.t === 'needKey') key = true
       if (message.t === 'dark') tell(message)
+      if (message.t === 'check') check(message.on)
+      if (message.t === 'chime') chimed = Date.now()
+      if (message.t === 'choose') {
+        const list = message.kind === 'speaker' ? 'speakers' : 'microphones'
+        sound[list] = sound[list].map(one => ({ ...one, used: one.id === message.id }))
+        tell({ t: 'devices', ...sound })
+      }
       if (message.t === 'pause') paused = message.on
       if (message.t === 'input') act(message.event)
       if (message.t === 'helper') order(message.order)
@@ -203,7 +228,8 @@ export function desktop(state: string, want: Want & { events: Channel<RemoteEven
       if (message.t === 'size' || message.t === 'display') begin()
     },
     shown: () => void waiting--,
-    stop: () => [...timers, doing, ...Object.values(moving)].forEach(clearInterval),
+    stop: () => [...timers, doing, checking, ...Object.values(moving)].forEach(clearInterval),
     files: move,
+    board: () => (state in boards ? boards[state] : { here: false, kind: 'text', text: 'Dear Ada,\n\nthe minutes of the meeting are in the folder “Spring”. Can you read them before Friday?', more: false }),
   }
 }

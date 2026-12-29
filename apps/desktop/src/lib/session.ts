@@ -1,4 +1,5 @@
 import type { View as Look } from './choices'
+import { chosen, onChoice, type Kind } from './devices'
 import { fit, place, type Size } from './geometry'
 import { hands, type Around } from './hands'
 import { read } from './media'
@@ -6,7 +7,7 @@ import { Pictures } from './pictures'
 import { Pointer } from './pointer'
 import {
   sentence, type Display, type Files, type HelperLine, type HelperState, type Job, type Link, type Offer, type OtherPc,
-  type RemoteEvent, type ScreenState, type ToHost,
+  type RemoteEvent, type ScreenState, type SoundDevice, type ToHost,
 } from './remote'
 import { Sound } from './sound'
 import { Pace, type Speed } from './speed'
@@ -36,6 +37,8 @@ export type News =
   | { e: 'taken' }
   /** The person wants the screens there to be black, or not any more. */
   | { e: 'dark'; on: boolean }
+  /** The person wants the programs there to hear the microphone here, or not any more. */
+  | { e: 'talk'; on: boolean }
   /** The person has read it. */
   | { e: 'dismissed'; what: 'offer' | Job }
 
@@ -64,6 +67,18 @@ export type View = {
   dark: 'off' | 'asked' | 'on'
   /** They are not black, although the person wants that, and `was` says whether they were. A new one each time. */
   lit: { was: boolean } | null
+  /** It says which loudspeakers and microphones it has and how loud they are. */
+  check: boolean
+  /** Null until it has said so. */
+  devices: Record<Kind, SoundDevice[]> | null
+  /** Its programs can hear the microphone here. */
+  hears: boolean
+  /** The person wants that. */
+  talks: boolean
+  /** They did not hear it, although the person wanted that. A new one each time. */
+  unheard: object | null
+  /** So often something was copied on one of the two PCs. */
+  boards: number
   offer: Offer | null
   /** The files of the offer are on their way, so there is nothing to ask. */
   taken: boolean
@@ -78,7 +93,8 @@ export type View = {
 
 export const beginning: View = {
   link: { state: 'connecting' }, waking: false, screen: 'shown', displays: [], display: 0, seen: false, speed: 'good', failed: null,
-  files: false, door: false, quiet: false, dims: false, dark: 'off', lit: null, offer: null, taken: false, jobs: {}, admin: null, shares: true, helper: null,
+  files: false, door: false, quiet: false, dims: false, dark: 'off', lit: null,
+  check: false, devices: null, hears: false, talks: false, unheard: null, boards: 0, offer: null, taken: false, jobs: {}, admin: null, shares: true, helper: null,
 }
 
 export function follow(view: View, news: News): View {
@@ -104,6 +120,10 @@ export function follow(view: View, news: News): View {
       const over = news.state === 'done' || news.why === 'gone' || news.why === 'changed'
       return { ...view, jobs, taken: false, offer: view.taken && over ? null : view.offer }
     }
+    case 'talk':
+      return { ...view, talks: news.on }
+    case 'board':
+      return { ...view, boards: view.boards + 1 }
     case 'dark':
       return { ...view, dark: news.on ? 'asked' : 'off' }
     case 'taken':
@@ -118,6 +138,8 @@ export function follow(view: View, news: News): View {
         if (view.dark === 'off') return view
         return message.on ? { ...view, dark: 'on' } : { ...view, dark: 'off', lit: { was: view.dark === 'on' } }
       }
+      if (message.t === 'devices') return { ...view, devices: { speaker: message.speakers, microphone: message.microphones } }
+      if (message.t === 'microphone') return message.on || !view.talks ? view : { ...view, talks: false, unheard: {} }
       if (message.t === 'admin') return { ...view, admin: message }
       if (message.t === 'share') return { ...view, shares: message.on }
       if (message.t === 'helper') return { ...view, helper: { lines: [], ...view.helper, state: message.state } }
@@ -128,8 +150,8 @@ export function follow(view: View, news: News): View {
       if (!('displays' in message)) return view
       const { displays, display } = message
       if (message.t !== 'welcome') return { ...view, displays, display }
-      const { files = false, door = false, quiet = false, dark: dims = false } = message
-      return { ...view, displays, display, files, door, quiet, dims }
+      const { files = false, door = false, quiet = false, dark: dims = false, check = false, microphone: hears = false } = message
+      return { ...view, displays, display, files, door, quiet, dims, check, hears }
     }
     default:
       return view
@@ -152,6 +174,11 @@ export function open(otherPc: OtherPc, id: string, parts: Parts, { whole, touchp
   const { room, frame, canvas, field, arrow } = parts
   const send = (message: ToHost) => void otherPc.send(message).catch(() => {})
   const sound = new Sound()
+  const speaker = () => sound.use(chosen('speaker'))
+  const deafen = onChoice(speaker)
+  speaker()
+  /** As the other PC said it last. */
+  let loud: Record<Kind, number> = { speaker: 0, microphone: 0 }
   const pointer = new Pointer(field, arrow)
   const pictures = new Pictures(canvas, {
     shown: picture => void otherPc.shown(picture).catch(() => {}),
@@ -260,6 +287,7 @@ export function open(otherPc: OtherPc, id: string, parts: Parts, { whole, touchp
     if (event.e !== 'message') return tell(event)
     const { message } = event
     if (message.t === 'cursor') return pointer.moved(message)
+    if (message.t === 'levels') return void (loud = message)
     if (message.t === 'cursorShape') return pointer.look(message, display ? frame.clientWidth * devicePixelRatio / display.width : 1)
     if ('displays' in message) {
       display = message.displays.find(one => one.id === message.display)
@@ -295,6 +323,8 @@ export function open(otherPc: OtherPc, id: string, parts: Parts, { whole, touchp
       }
       look = next
     },
+    /** How loud something is now, from 0 to 100. The microphone here is not a part of this. */
+    level: (place: 'here' | 'there', kind: Kind) => (place === 'there' ? loud[kind] : sound.level()),
     zoom(next: Zoom) {
       zoom = next
       layout()
@@ -304,6 +334,7 @@ export function open(otherPc: OtherPc, id: string, parts: Parts, { whole, touchp
     picture: () => new Promise<Blob | null>(done => (canvas.width ? canvas.toBlob(done, 'image/png') : done(null))),
     close() {
       over = true
+      deafen()
       hand.end()
       cancelAnimationFrame(going)
       field.removeEventListener('pointermove', near)

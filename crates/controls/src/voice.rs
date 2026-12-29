@@ -21,7 +21,7 @@ const LATE: usize = 200;
 /// How often to look for other programs that play into the cable.
 const LOOK: Duration = Duration::from_secs(1);
 
-const ROLES: [ERole; 3] = [eConsole, eMultimedia, eCommunications];
+pub(crate) const ROLES: [ERole; 3] = [eConsole, eMultimedia, eCommunications];
 
 /// How the driver of a device came to Windows, what it calls itself, and which one it is.
 const ORIGIN: PROPERTYKEY = PROPERTYKEY { fmtid: GUID::from_u128(0xa45c254e_df1c_4efd_8020_67d146a850e0), pid: 24 };
@@ -49,7 +49,7 @@ unsafe trait IChoice: windows_core::IUnknown {
 }
 
 /// Held by whoever changes microphones. There is only one usual microphone.
-static TURN: Mutex<()> = Mutex::new(());
+pub(crate) static TURN: Mutex<()> = Mutex::new(());
 
 /// This PC has a microphone that NodeDesk can speak into.
 pub fn available() -> bool {
@@ -91,7 +91,7 @@ impl Voice {
         kept.cable = cable.microphone.clone();
         for (role, before) in ROLES.into_iter().zip(&mut kept.before) {
             // If it is the cable, that is what the person wants, or an earlier try to undo it has failed.
-            if let Some(now) = windows.usual(role).filter(|now| *now != cable.microphone) {
+            if let Some(now) = windows.usual(eCapture, role).filter(|now| *now != cable.microphone) {
                 *before = Some(now);
             }
         }
@@ -104,7 +104,7 @@ impl Voice {
         };
         voice.hush();
         for role in ROLES {
-            if voice.windows.usual(role).as_ref() != Some(&voice.cable.microphone) {
+            if voice.windows.usual(eCapture, role).as_ref() != Some(&voice.cable.microphone) {
                 voice.windows.choose(&voice.cable.microphone, role).map_err(say)?;
             }
         }
@@ -157,7 +157,7 @@ fn undo(windows: &Windows, file: &Path) {
     for (role, before) in ROLES.into_iter().zip(&mut kept.before) {
         let Some(own) = before else { continue };
         // The person may have chosen another one meanwhile.
-        let cable = windows.usual(role).as_ref() == Some(&kept.cable);
+        let cable = windows.usual(eCapture, role).as_ref() == Some(&kept.cable);
         if !cable || windows.works(own) && windows.choose(own, role).is_ok() {
             *before = None;
         }
@@ -233,8 +233,8 @@ impl Kept {
 }
 
 /// Everything here needs these two parts of Windows, on this thread.
-struct Windows {
-    devices: IMMDeviceEnumerator,
+pub(crate) struct Windows {
+    pub(crate) devices: IMMDeviceEnumerator,
     _joined: Joined,
 }
 
@@ -258,26 +258,39 @@ impl Drop for Joined {
 }
 
 impl Windows {
-    fn start() -> Answer<Self> {
+    pub(crate) fn start() -> Answer<Self> {
         let joined = Joined::now();
         // SAFETY: this thread may use it now.
         Ok(Self { devices: unsafe { CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)? }, _joined: joined })
     }
 
-    /// The microphone that programs use for this if they have none of their own.
-    fn usual(&self, role: ERole) -> Option<String> {
+    /// The loudspeaker or microphone that programs use for this if they have none of their own.
+    pub(crate) fn usual(&self, flow: EDataFlow, role: ERole) -> Option<String> {
         // SAFETY: a plain call.
-        unsafe { self.devices.GetDefaultAudioEndpoint(eCapture, role) }.and_then(|device| name(&device)).ok()
+        unsafe { self.devices.GetDefaultAudioEndpoint(flow, role) }.and_then(|device| name(&device)).ok()
     }
 
     /// It is there and can be used.
     fn works(&self, device: &str) -> bool {
         // SAFETY: the name lives longer than the call.
-        let state = unsafe { self.devices.GetDevice(&HSTRING::from(device)).and_then(|device| device.GetState()) };
+        let state = unsafe { self.device(device).and_then(|device| device.GetState()) };
         state.is_ok_and(|state| state == DEVICE_STATE_ACTIVE)
     }
 
-    fn choose(&self, device: &str, role: ERole) -> Answer<()> {
+    pub(crate) fn device(&self, id: &str) -> Answer<IMMDevice> {
+        // SAFETY: the name lives longer than the call.
+        unsafe { self.devices.GetDevice(&HSTRING::from(id)) }
+    }
+
+    /// It works, and it is one of these.
+    pub(crate) fn has(&self, flow: EDataFlow, id: &str) -> bool {
+        let kind = |device: IMMDevice| device.cast::<IMMEndpoint>();
+        // SAFETY: a plain call.
+        let same = self.device(id).and_then(kind).and_then(|end| unsafe { end.GetDataFlow() }).is_ok_and(|its| its == flow);
+        same && self.works(id)
+    }
+
+    pub(crate) fn choose(&self, device: &str, role: ERole) -> Answer<()> {
         // SAFETY: the name lives longer than the call.
         unsafe {
             let choice: IChoice = CoCreateInstance(&CHOICE, None, CLSCTX_ALL)?;
@@ -309,6 +322,12 @@ struct Cable {
     ends: Vec<IMMDevice>,
     /// The microphone where it comes out.
     microphone: String,
+}
+
+/// Both ends of every virtual cable.
+pub(crate) fn cables(devices: &IMMDeviceEnumerator) -> Vec<String> {
+    let all = [eRender, eCapture].into_iter().flat_map(|flow| all(devices, flow).unwrap_or_default());
+    all.filter(|one| is_cable(&one.origin, &one.driver)).filter_map(|one| name(&one.device).ok()).collect()
 }
 
 /// What Windows knows about one device.

@@ -1,6 +1,7 @@
 //! Everything the window asks for: this PC with the devices of its account, and the
 //! connections to other PCs, one for each tab. All use one link with one permanent key.
 
+use crate::board::{Board, Shown, What};
 use crate::home::Home;
 use crate::signin::{sentence, Membership};
 use crate::vault::{Vault, KEY};
@@ -13,18 +14,19 @@ use nodedesk_files::Files;
 use nodedesk_host::desk::ThisPc;
 use nodedesk_host::{Host, Log};
 use nodedesk_link::{id_of, Link, Net};
-use nodedesk_viewer::{Fetch, Here, Other, Overview, Stage, Viewer, Want};
-use nodedesk_wire::files::{Landing, Target};
+use nodedesk_viewer::{Fetch, Here, Other, Overview, Stage, Viewer, Voice, Want};
+use nodedesk_wire::files::{clean, Landing, Target};
 use nodedesk_wire::{Entry, Picture, SoundFormat, SoundPacket, ToHost, MAX_CLIPBOARD};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::io::ErrorKind;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
-use tauri::ipc::{Channel, InvokeResponseBody};
+use tauri::async_runtime::spawn_blocking;
+use tauri::ipc::{Channel, InvokeBody, InvokeResponseBody, Request};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::time::{sleep, timeout};
 
@@ -100,6 +102,19 @@ struct Tab {
     copied: Mutex<Option<Sender<Copied>>>,
     /// Knows after a short break of the connection what was copied meanwhile.
     seen: Mutex<Option<clipboard::Watch>>,
+    /// What was copied last on one of the two PCs.
+    board: Mutex<Option<Board>>,
+    /// The microphone here, as long as that PC hears it.
+    voice: Mutex<Option<Voice>>,
+    events: ToPage,
+}
+
+impl Tab {
+    /// Something else was copied. The page asks for it if somebody wants to see it.
+    fn shows(&self, board: Option<Board>) {
+        *hold(&self.board) = board;
+        self.events.send(InvokeResponseBody::Json(r#"{"e":"board"}"#.into())).ok();
+    }
 }
 
 /// Something that was copied on the PC of a tab.
@@ -579,9 +594,22 @@ fn share(tab: &Tab, copied_there: Receiver<Copied>, turn: impl Fn() -> Turn) {
     loop {
         match copied_there.recv_timeout(Duration::from_millis(50)) {
             // The person sees at once whether it worked, and can simply copy again.
-            Ok(Copied::Text(text)) => _ = clipboard.set(&text),
-            Ok(Copied::Picture(png, there)) => clipboard.set_picture(png, move |good| _ = there.send(good)),
+            Ok(Copied::Text(text)) => {
+                clipboard.set(&text).ok();
+                tab.shows(Some(Board { here: false, what: What::Text(text) }));
+            }
+            Ok(Copied::Picture(png, there)) => {
+                tab.shows(Some(Board { here: false, what: What::Picture(png.clone().into()) }));
+                clipboard.set_picture(png, move |good| _ = there.send(good));
+            }
             Ok(Copied::Files(files, fetch)) => {
+                let old = matches!(&*hold(&tab.board), Some(Board { here: false, what: What::Files(_) }));
+                if !files.is_empty() {
+                    tab.shows(Some(Board { here: false, what: What::Files(top(&files)) }));
+                } else if old {
+                    // Something that stays there was copied since.
+                    tab.shows(None);
+                }
                 // The old one would take the new one off the clipboard.
                 drop(promise.take());
                 promise = Promise::make(files, fetch);
@@ -600,6 +628,7 @@ fn share(tab: &Tab, copied_there: Receiver<Copied>, turn: impl Fn() -> Turn) {
             Turn::Off => {
                 if std::mem::replace(&mut shared, false) {
                     tab.viewer.offer(None);
+                    tab.shows(None);
                     promise = None;
                 }
                 clipboard.skip();
@@ -608,6 +637,9 @@ fn share(tab: &Tab, copied_there: Receiver<Copied>, turn: impl Fn() -> Turn) {
         }
         let copied = clipboard.changed();
         if let Some(copied) = &copied {
+            if let Some(what) = goes(copied, clipboard.own()) {
+                tab.shows(Some(Board { here: true, what }));
+            }
             tab.viewer.offer(Some(if let clipboard::Copied::Files(paths) = copied { paths.clone() } else { vec![] }));
         }
         match copied {
@@ -624,6 +656,24 @@ fn share(tab: &Tab, copied_there: Receiver<Copied>, turn: impl Fn() -> Turn) {
             None => {}
         }
     }
+}
+
+/// What of it the other PC gets. `None` if NodeDesk itself put it on the clipboard.
+fn goes(copied: &clipboard::Copied, own: bool) -> Option<What> {
+    let name = |path: &PathBuf| path.file_name().map_or_else(|| path.to_string_lossy(), |name| name.to_string_lossy()).into_owned();
+    Some(match copied {
+        _ if own => return None,
+        clipboard::Copied::Text(text) if text.len() > MAX_CLIPBOARD => What::Long,
+        clipboard::Copied::Text(text) => What::Text(text.clone()),
+        clipboard::Copied::Files(paths) => What::Files(paths.iter().map(name).collect()),
+        clipboard::Copied::Picture(png) => What::Picture(Arc::from(&png[..])),
+        clipboard::Copied::Other => What::Kept,
+    })
+}
+
+/// The files and folders that somebody copied, without what is in the folders.
+fn top(files: &[Entry]) -> Vec<String> {
+    files.iter().filter(|file| !file.name.contains(['/', '\\'])).map(|file| clean(&file.name)).collect()
 }
 
 #[derive(Debug, PartialEq)]
@@ -841,10 +891,10 @@ pub async fn computer_connect(
         }
         sleep(Duration::from_millis(25)).await;
     }
-    let viewer = first.another(Arc::new(Screen { app, tab, page: Page { events, media } }));
+    let viewer = first.another(Arc::new(Screen { app, tab, page: Page { events: events.clone(), media } }));
     // People copy something, connect, and then want to paste it there.
     let seen = Mutex::new(Some(clipboard::Watch::fresh()));
-    let new = Tab { pc: id.clone(), viewer: viewer.clone(), copied: Mutex::default(), seen };
+    let new = Tab { pc: id.clone(), viewer: viewer.clone(), copied: Mutex::default(), seen, board: Mutex::default(), voice: Mutex::default(), events };
     // All at once, otherwise the next tab could take this one for one that is over.
     let mut tabs = hold(&remote.tabs);
     tabs.retain(|_, open| open.viewer.connected_or_trying());
@@ -878,6 +928,37 @@ pub fn computer_shown(remote: State<'_, Remote>, tab: u32, id: u32) -> Answer {
 pub fn computer_disconnect(remote: State<'_, Remote>, tab: u32) -> Answer {
     remote.viewer(tab)?.disconnect();
     Ok(())
+}
+
+/// The PC of this tab hears the microphone here, with so many samples per second, or not any more. A new connection
+/// begins without it.
+#[tauri::command]
+pub fn computer_speak(remote: State<'_, Remote>, tab: u32, rate: Option<u32>) -> Answer {
+    let tab = remote.tab(tab)?;
+    let mut voice = hold(&tab.voice);
+    // The one before ends first.
+    drop(voice.take());
+    *voice = rate.map(|rate| tab.viewer.speak(rate));
+    Ok(())
+}
+
+/// The next samples of the microphone. They are the body, with 16 bits each, and `tab` is a header. False if nobody
+/// hears them any more.
+#[tauri::command]
+pub fn computer_words(remote: State<'_, Remote>, request: Request<'_>) -> Answer<bool> {
+    let number = request.headers().get("tab").and_then(|tab| tab.to_str().ok()?.parse().ok());
+    let (Some(number), InvokeBody::Raw(bytes)) = (number, request.body()) else { return Ok(false) };
+    let samples: Vec<i16> = bytes.as_chunks::<2>().0.iter().map(|two| i16::from_le_bytes(*two)).collect();
+    let tab = remote.tab(number)?;
+    let heard = hold(&tab.voice).as_ref().is_some_and(|voice| voice.say(&samples));
+    Ok(heard)
+}
+
+/// What is on the clipboard that both PCs share. Null if nothing was copied while this tab was open.
+#[tauri::command]
+pub async fn computer_board(remote: State<'_, Remote>, tab: u32) -> Answer<Option<Shown>> {
+    let board = hold(&remote.tab(tab)?.board).clone();
+    spawn_blocking(|| board.map(Board::show)).await.map_err(|error| error.to_string())
 }
 
 #[cfg(test)]
@@ -1079,6 +1160,19 @@ pub mod tests {
         assert!(!front.takes(1, at(60_001)), "nothing has changed");
         front.turn(0, at(61_000));
         assert!(!front.takes(2, at(64_000)));
+    }
+
+    #[test]
+    fn what_goes_over_can_be_seen_and_a_password_cannot() {
+        use clipboard::Copied as Here;
+        assert_eq!(goes(&Here::Text("a".into()), false), Some(What::Text("a".into())));
+        assert_eq!(goes(&Here::Text("a".repeat(MAX_CLIPBOARD + 1)), false), Some(What::Long));
+        assert_eq!(goes(&Here::Files(vec![r"C:\Secret\a.txt".into()]), false), Some(What::Files(vec!["a.txt".into()])));
+        assert_eq!(goes(&Here::Other, false), Some(What::Kept));
+        // It came from the other PC a moment ago.
+        assert_eq!(goes(&Here::Other, true), None);
+        let entry = |name: &str, folder| Entry { name: name.into(), size: 0, folder };
+        assert_eq!(top(&[entry("Trip", true), entry("Trip/a.jpg", false), entry("b.txt", false)]), ["Trip", "b.txt"]);
     }
 
     #[test]

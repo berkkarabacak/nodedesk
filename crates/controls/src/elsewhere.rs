@@ -177,6 +177,34 @@ pub mod field {
     }
 }
 
+pub mod check {
+    use nodedesk_wire::{SoundDevice, SoundKind};
+
+    pub struct Check {
+        _here: std::marker::PhantomData<*const ()>,
+    }
+
+    impl Check {
+        pub fn begin() -> Result<Self, String> {
+            Err("not supported here".into())
+        }
+
+        pub fn devices(&mut self) -> (Vec<SoundDevice>, Vec<SoundDevice>) {
+            (vec![], vec![])
+        }
+
+        pub fn levels(&mut self) -> (u8, u8) {
+            (0, 0)
+        }
+    }
+
+    pub fn choose(_kind: SoundKind, _id: &str) -> Result<(), String> {
+        Err("not supported here".into())
+    }
+
+    pub fn chime() {}
+}
+
 pub mod sound {
     use nodedesk_wire::{SoundFormat, SoundPacket};
     use std::time::Duration;

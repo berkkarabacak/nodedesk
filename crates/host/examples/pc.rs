@@ -29,13 +29,14 @@
 
 mod shared;
 
-use nodedesk_host::desk::{only_waits, Dark, Desk, Hands, Screen, Sound, ThisPc, Voice};
+use nodedesk_host::desk::{only_waits, Check, Dark, Desk, Hands, Screen, Sound, ThisPc, Voice};
 use nodedesk_host::helper::{Service, MODELS};
 use nodedesk_host::{Host, Log};
 use nodedesk_screen::{Encoded, Part, ScreenError, Still};
 use nodedesk_wire::files::{Landing, Target};
-use nodedesk_wire::{fit, h264, Display, Input, SoundFormat, SoundPacket, ToViewer};
+use nodedesk_wire::{fit, h264, Display, Input, SoundDevice, SoundFormat, SoundKind, SoundPacket, ToViewer};
 use shared::{enter, take, Fallible};
+use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
@@ -63,6 +64,8 @@ struct Pretend {
     locked: bool,
     still: bool,
     unplugged: bool,
+    /// The chosen loudspeaker (`true`) and microphone.
+    used: HashMap<bool, String>,
     hidden: bool,
     slow: u64,
     inputs: Vec<String>,
@@ -165,6 +168,21 @@ impl Desk for PretendDesk {
         Some(Box::new(PretendDark(self.0.clone())))
     }
 
+    fn check(&self) -> Result<Box<dyn Check>, String> {
+        println!("somebody looks at the sound");
+        Ok(Box::new(PretendCheck(self.0.clone())))
+    }
+
+    fn choose(&self, kind: SoundKind, id: &str) -> Result<(), String> {
+        println!("{kind:?} {id} is chosen");
+        self.0.lock().unwrap().used.insert(kind == SoundKind::Speaker, id.into());
+        Ok(())
+    }
+
+    fn chime(&self) {
+        println!("two tones");
+    }
+
     fn microphone(&self) -> bool {
         true
     }
@@ -190,6 +208,23 @@ impl Desk for PretendDesk {
 
     fn arrived(&self, device: &str, names: &[String]) {
         println!("notice about files from {device}: {names:?}");
+    }
+}
+
+struct PretendCheck(Shared);
+
+impl Check for PretendCheck {
+    fn devices(&mut self) -> (Vec<SoundDevice>, Vec<SoundDevice>) {
+        let pc = self.0.lock().unwrap();
+        let list = |speaker: bool, names: [&str; 2]| {
+            let used = pc.used.get(&speaker).map_or(names[0], String::as_str);
+            names.map(|name| SoundDevice { id: name.into(), name: name.into(), used: name == used }).into()
+        };
+        (list(true, ["Speakers", "Headphones"]), list(false, ["Webcam", "Headset"]))
+    }
+
+    fn levels(&mut self) -> (u8, u8) {
+        (35, 65)
     }
 }
 

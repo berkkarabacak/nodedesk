@@ -93,6 +93,12 @@ export type ToHost =
   | { t: 'quiet'; on: boolean }
   /** The screens there are black as long as this one is connected. */
   | { t: 'dark'; on: boolean }
+  /** Until `on` is false, it says which loudspeakers and microphones it has and how loud they are. */
+  | { t: 'check'; on: boolean }
+  /** All programs there use this one from now on. */
+  | { t: 'choose'; kind: 'speaker' | 'microphone'; id: string }
+  /** It plays two short tones. */
+  | { t: 'chime' }
   | { t: 'quality'; level: Quality }
   | { t: 'input'; event: Input }
   | { t: 'helper'; order: Order }
@@ -113,12 +119,27 @@ export type Offer = {
   more?: boolean
 }
 
+/** A loudspeaker or a microphone of the other PC. `used`: by all programs that have none of their own. */
+export type SoundDevice = { id: string; name: string; used: boolean }
+
+/** What is on the clipboard that both PCs share. `here`: it was copied on this one. */
+export type Board = { here: boolean } & (
+  /** `more`: this is only the beginning. */
+  | { kind: 'text'; text: string; more: boolean }
+  /** A small one, as PNG in base64. */
+  | { kind: 'picture'; png: string | null }
+  | { kind: 'files'; names: string[]; count: number }
+  /** It does not go over: it is too long, or it is a password or something unknown. */
+  | { kind: 'long' | 'kept' }
+)
+
 export type ToViewer =
   /**
    * `files` is missing if the other PC cannot do anything with files. With `door` they need no open screen. With `quiet`
-   * it can turn its loudspeakers off, and with `dark` its screens.
+   * it can turn its loudspeakers off, and with `dark` its screens. With `check` it says how loud its sound is, and with
+   * `microphone` its programs can hear the microphone here.
    */
-  | { t: 'welcome'; displays: Display[]; display: number; files?: boolean; door?: boolean; quiet?: boolean; dark?: boolean }
+  | { t: 'welcome'; displays: Display[]; display: number; files?: boolean; door?: boolean; quiet?: boolean; dark?: boolean; check?: boolean; microphone?: boolean }
   | { t: 'displays'; displays: Display[]; display: number }
   | ({ t: 'files' } & Offer)
   | { t: 'screen'; state: ScreenState }
@@ -131,6 +152,11 @@ export type ToViewer =
   /** It never comes from a PC that has no helper, because its NodeDesk is older. */
   | { t: 'helper'; state: HelperState }
   | ({ t: 'helperLine' } & HelperLine)
+  /** Its programs hear the microphone here now. Or they do not any more, although somebody wanted that. */
+  | { t: 'microphone'; on: boolean }
+  | { t: 'devices'; speakers: SoundDevice[]; microphones: SoundDevice[] }
+  /** From 0 to 100. */
+  | { t: 'levels'; speaker: number; microphone: number }
   /** Whether the other PC shares its clipboard. It says so at the beginning only if it does not. */
   | { t: 'share'; on: boolean }
 
@@ -251,6 +277,8 @@ export type Stats = { fps: number; ms: number; direct: boolean; kbps: number }
 export type RemoteEvent =
   /** The other PC does not answer and may be asleep. Everybody near it is asked to wake it now. */
   | { e: 'waking' }
+  /** Something else was copied on one of the two PCs. */
+  | { e: 'board' }
   | ({ e: 'link' } & Link) | { e: 'message'; message: ToViewer } | ({ e: 'files' } & Files) | ({ e: 'stats' } & Stats)
 
 export type Want = { width: number; height: number; fps: number; sound: boolean }
@@ -381,6 +409,12 @@ export function pcIn(tab: number) {
     give: (paths: string[]) => invoke<void>('computer_give', { tab, paths }),
     save: (offer: number) => invoke<void>('computer_save', { tab, offer }),
     stop: (job: Job) => invoke<void>('computer_stop', { tab, job }),
+    /** Its programs hear the microphone here, with so many samples per second, or with null not any more. */
+    speak: (rate: number | null) => forOtherPc<void>('computer_speak', { tab, rate }),
+    /** What the microphone here hears. */
+    say: (samples: Int16Array) => invoke<boolean>('computer_words', new Uint8Array(samples.buffer, samples.byteOffset, samples.byteLength), { headers: { tab: String(tab) } }),
+    /** Null if nothing was copied while it was open. */
+    board: () => invoke<Board | null>('computer_board', { tab }),
     /** Saves a picture of the other screen, as PNG, where received files go. Returns the name of the file. */
     keep: (picture: ArrayBuffer, now: Date) => invoke<string>('computer_picture', picture, { headers: { tab: String(tab), at: stamp(now) } }),
   }

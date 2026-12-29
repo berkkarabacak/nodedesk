@@ -53,6 +53,8 @@ The microphone of the phone goes through the same connection as the picture, if 
 - **Who hears it.** Every program on the PC that listens to the usual microphone of Windows, because NodeDesk makes the virtual one the usual one for that time. So whatever can be heard near the phone can be heard there. NodeDesk itself records nothing. The log of the PC says when the microphone went on and off, and nothing about what was said.
 - **How you see it.** The phone shows a green dot as long as it is on. The PC shows it in its window and next to the clock, and with a message once in a visit.
 - **How you turn it off.** Tap the green dot and choose **Turn off**, or tap **Microphone**. It then stays off in later connections too, until somebody turns it on again. Putting all settings of the phone back does not do that. In the settings it can also wait for its button every time. If it should never work, take the permission away in the settings of Android, under Apps.
+- **The microphone of a PC** goes over in the same way, but only after somebody has turned it on under **Sound** in the window of the other PC. As long as it is on, a button in the bar says so and turns it off. It is closed while nobody sees that PC.
+- **The levels under Sound.** While somebody looks at them, NodeDesk opens the microphone of both PCs to measure how loud it is. The other PC sends only that number, not what it hears.
 - **Afterwards** the PC gets its own microphone back, also if NodeDesk crashes: a second small process of NodeDesk waits for that.
 
 ## Programs that run as administrator

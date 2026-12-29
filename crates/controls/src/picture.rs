@@ -122,6 +122,34 @@ impl Pixels {
         (whole && fits(frame.width, frame.height)).then_some(Self { width: frame.width, height: frame.height, rgba })
     }
 
+    /// The same picture, not larger than this and with the same form.
+    pub fn within(self, limit: (u32, u32)) -> Self {
+        let (wide, high) = nodedesk_wire::fit((self.width, self.height), limit);
+        let (wide, high) = (wide.clamp(1, self.width), high.clamp(1, self.height));
+        if (wide, high) == (self.width, self.height) {
+            return self;
+        }
+        // Which pixels become one. The next one begins where they end.
+        let part = |n: u32, small: u32, large: u32| {
+            let at = |n: u32| (u64::from(n) * u64::from(large) / u64::from(small)) as usize;
+            at(n)..at(n + 1)
+        };
+        let mut rgba = Vec::with_capacity(wide as usize * high as usize * 4);
+        for (y, x) in (0..high).flat_map(|y| (0..wide).map(move |x| (y, x))) {
+            let mut sum = [0u32; 4];
+            let mut count = 0;
+            for line in part(y, high, self.height) {
+                let line = &self.rgba[line * self.width as usize * 4..][..self.width as usize * 4];
+                for pixel in line.as_chunks::<4>().0[part(x, wide, self.width)].iter() {
+                    sum.iter_mut().zip(pixel).for_each(|(sum, colour)| *sum += u32::from(*colour));
+                    count += 1;
+                }
+            }
+            rgba.extend(sum.map(|sum| (sum / count.max(1)) as u8));
+        }
+        Self { width: wide, height: high, rgba }
+    }
+
     /// `None` if it gets too large.
     pub fn png(&self) -> Option<Vec<u8>> {
         // Without the fourth part a screenshot is smaller and quicker.
@@ -214,6 +242,19 @@ mod tests {
         let mut huge = png_bytes.clone();
         huge[16..24].copy_from_slice(&[0, 1, 0, 0, 0, 1, 0, 0]);
         assert_eq!(Pixels::from_png(&huge), None);
+    }
+
+    #[test]
+    fn a_small_one_has_the_same_form_and_colours() {
+        let half = |colour: [u8; 4]| colour.repeat(500);
+        let screen = Pixels { width: 1000, height: 400, rgba: [half([200, 0, 0, 255]), half([0, 0, 100, 255])].concat().repeat(400) };
+        let small = screen.within((100, 100));
+        assert_eq!((small.width, small.height), (100, 40));
+        assert_eq!((&small.rgba[..4], &small.rgba[396..400]), (&[200, 0, 0, 255][..], &[0, 0, 100, 255][..]));
+        // One that fits already stays as it is, and a very thin one does not vanish.
+        assert_eq!(picture(9, 4, |_| 255).within((100, 100)), picture(9, 4, |_| 255));
+        let thin = picture(3000, 1, |_| 255).within((300, 300));
+        assert_eq!((thin.width, thin.height, thin.rgba.len()), (300, 1, 1200));
     }
 
     #[test]

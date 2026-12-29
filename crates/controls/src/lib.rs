@@ -19,6 +19,8 @@ pub mod awake;
 #[cfg(windows)]
 pub mod cards;
 #[cfg(windows)]
+pub mod check;
+#[cfg(windows)]
 pub mod clipboard;
 #[cfg(windows)]
 pub mod controls;
@@ -54,4 +56,4 @@ mod win;
 #[cfg(not(windows))]
 mod elsewhere;
 #[cfg(not(windows))]
-pub use elsewhere::{awake, cards, clipboard, controls, cursor, dark, desk, field, keeper, pasted, quiet, sound, voice};
+pub use elsewhere::{awake, cards, check, clipboard, controls, cursor, dark, desk, field, keeper, pasted, quiet, sound, voice};

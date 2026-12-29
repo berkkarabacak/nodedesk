@@ -18,6 +18,9 @@ class Speaker {
   constructor(readonly options: AudioContextOptions) { Speaker.last = this }
   createBuffer(_: number, frames: number, rate: number) { return { duration: frames / rate, getChannelData: () => new Float32Array(frames) } }
   close = vi.fn(async () => {})
+  sinkId = ''
+  setSinkId = vi.fn(async (id: string) => void (this.sinkId = id))
+  createAnalyser() { return { fftSize: 4, connect() {}, getFloatTimeDomainData: (samples: Float32Array) => samples.set([0, -0.0316, 0.01, 0]) } }
 }
 const released = vi.fn()
 const started: number[] = []
@@ -42,6 +45,19 @@ describe('Sound', () => {
       codec: 'mp4a.40.2', sampleRate: 48000, numberOfChannels: 2, description: Uint8Array.from([0x11, 0x90]),
     })
     expect(Speaker.last.options.sampleRate).toBe(48000)
+  })
+
+  it('comes from the chosen loudspeaker, also after the other PC began anew, and says how loud it is', () => {
+    const sound = new Sound()
+    expect(sound.level()).toBe(0)
+    sound.use('headphones')
+    sound.format(format)
+    expect(Speaker.last.sinkId).toBe('headphones')
+    sound.format(format)
+    expect(Speaker.last.sinkId).toBe('headphones')
+    sound.use('')
+    expect(Speaker.last.sinkId).toBe('')
+    expect(sound.level()).toBe(50)
   })
 
   it('is played without gaps, a little later than it comes', () => {

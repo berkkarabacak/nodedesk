@@ -6,12 +6,13 @@ import type { FullScreen } from '../lib/fullscreen'
 import { choices, pcIn, type Choices, type Order, type OtherPc } from '../lib/remote'
 import { beginning, follow, open } from '../lib/session'
 import type { Going, Pc, Turn } from '../lib/tabs'
-import { apart, lit as unveiled, news, pictureSaved, refused } from '../lib/words'
+import { apart, lit as unveiled, news, pictureSaved, refused, unheard as silence } from '../lib/words'
 import type { Zoom } from '../lib/zoom'
 import { useFiles } from './Files'
 import { Helper, HelperBar } from './Helper'
 import { Bar, type Controls } from './viewer/Bar'
 import { Cover, Dropping, Hint, Lines } from './viewer/Over'
+import { useSound } from './viewer/useSound'
 
 type Props = {
   /** The number of its tab. */
@@ -59,7 +60,7 @@ export default function Viewer({ kept, ...props }: Props) {
     <div inert={!props.front} className={`absolute inset-0 bg-ground ${props.front ? '' : 'invisible'}`}>
       <Connection
         key={attempt} {...props} otherPc={otherPc} ready={known || late} look={{ ...viewOf(kept, props.pc.id), ...own }}
-        touchpad={kept?.touchpad === true} folder={kept?.folder ?? undefined}
+        touchpad={kept?.touchpad === true} shared={kept ? kept.clipboard : null} folder={kept?.folder ?? undefined}
         onLook={change => setOwn({ ...own, ...change })} onAgain={() => setAttempt(attempt + 1)}
       />
     </div>
@@ -72,6 +73,8 @@ type ConnectionProps = Omit<Props, 'kept'> & {
   ready: boolean
   look: Look
   touchpad: boolean
+  /** This PC shares its clipboard. Null if that is not known. */
+  shared: boolean | null
   folder?: string
   onLook: (change: Partial<Look>) => void
   onAgain: () => void
@@ -79,7 +82,7 @@ type ConnectionProps = Omit<Props, 'kept'> & {
 
 function Connection({
   tab, pc, front, showing, tabs, several, screen: { full, finger, whole, toggle }, barOpen, onBar, turn, otherPc,
-  ready, look, touchpad, folder, onLook, onAgain,
+  ready, look, touchpad, shared, folder, onLook, onAgain,
 }: ConnectionProps) {
   const bar = useRef<HTMLElement>(null)
   const room = useRef<HTMLDivElement>(null)
@@ -98,7 +101,7 @@ function Connection({
   const pad = useRef(touchpad)
   useLayoutEffect(() => { pad.current = touchpad }, [touchpad])
 
-  const { link, screen, displays, display, seen, speed, failed, admin, lit, shares } = view
+  const { link, screen, displays, display, seen, speed, failed, admin, lit, shares, unheard } = view
   const { quality, sound, silent } = look
   const text = failed ?? news(link, screen, seen, pc.name, view.waking)
   const ended = failed !== null || link.state === 'ended'
@@ -135,6 +138,9 @@ function Connection({
     return () => session.current?.send({ t: 'pause', on: false })
     // A connection that begins only now has to hear it too.
   }, [seeing, ready])
+
+  // After the pause is over, and before the next one begins.
+  const heard = useSound({ session, otherPc, view, tell, live: connected && seeing })
 
   // Without a picture, nothing may reach the other PC. At the end the keyboard goes to the message and not to a
   // button, because somebody who is still typing would press it.
@@ -189,6 +195,9 @@ function Connection({
     if (!shares) setHint(apart(pc.name))
   }, [shares])
   useEffect(() => {
+    if (unheard) setHint(silence(pc.name))
+  }, [unheard])
+  useEffect(() => {
     const timer = setTimeout(setHint, 6000, '')
     return () => clearTimeout(timer)
   }, [hint])
@@ -205,7 +214,11 @@ function Connection({
   const inBar = () => !!bar.current?.contains(document.activeElement)
   // Another screen may show something when this one does not.
   const controls: Controls | null = connected && displays.length && (seen || screen !== 'shown') ? {
-    pc: pc.name, displays, display, look, zoom, speed, silences: view.quiet,
+    pc: pc.name, displays, display, look, zoom, speed, silences: view.quiet, sound: heard,
+    clipboard: {
+      pc: pc.name, shared, there: shares, get: otherPc.board, nth: view.boards,
+      share: on => void files.attempt(() => choices.change({ clipboard: on })),
+    },
     dark: view.dims ? {
       on: view.dark !== 'off',
       turn(on) {

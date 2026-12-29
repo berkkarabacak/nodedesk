@@ -27,10 +27,13 @@ pub struct Watch {
     reading: Option<Receiver<Option<Content>>>,
     /// How often something was put there. A picture takes a while, and something newer may come before it.
     turn: Arc<AtomicU32>,
+    /// NodeDesk itself put the last content there.
+    own: bool,
 }
 
 struct Content {
     number: u32,
+    own: bool,
     what: Copied,
 }
 
@@ -42,7 +45,7 @@ impl Watch {
 
     /// What is on the clipboard now counts as new.
     pub fn fresh() -> Self {
-        Self { seen: None, told: None, reading: None, turn: Arc::default() }
+        Self { seen: None, told: None, reading: None, turn: Arc::default(), own: false }
     }
 
     /// The other side is gone. What was found `within` this time may not have reached it, so what is on the clipboard
@@ -63,8 +66,8 @@ impl Watch {
         let patience = if self.reading.is_none() { Duration::from_millis(20) } else { Duration::ZERO };
         let reading = self.reading.take().unwrap_or_else(|| aside(read));
         match reading.recv_timeout(patience) {
-            Ok(Some(Content { number, what })) => {
-                (self.seen, self.told) = (Some(number), Some(Instant::now()));
+            Ok(Some(Content { number, own, what })) => {
+                (self.seen, self.told, self.own) = (Some(number), Some(Instant::now()), own);
                 Some(what)
             }
             // Another program did not let go of the clipboard, so the next call starts again.
@@ -74,6 +77,12 @@ impl Watch {
                 None
             }
         }
+    }
+
+    /// Whether NodeDesk itself put there what [`Self::changed`] found last. Without this, a password of another program
+    /// would look the same.
+    pub fn own(&self) -> bool {
+        self.own
     }
 
     /// What was copied until now does not count as new, and nobody reads it.
@@ -101,6 +110,11 @@ impl Watch {
             done(written.is_some());
         });
     }
+}
+
+/// The same picture, not larger than this. Both are PNG. `None` if it is damaged.
+pub fn small(png: &[u8], limit: (u32, u32)) -> Option<Vec<u8>> {
+    Pixels::from_png(png)?.within(limit).png()
 }
 
 impl Default for Watch {
@@ -208,6 +222,8 @@ impl Drop for Clipboard {
 /// With this mark, Windows and others keep text out of their history and off other devices. It also tells our own
 /// text from that of other programs.
 const EXCLUDE: PCWSTR = w!("ExcludeClipboardContentFromMonitorProcessing");
+/// Says that it comes from NodeDesk.
+const OURS: PCWSTR = w!("NodeDesk");
 
 /// What browsers and drawing programs call a picture that may shine through.
 const PNG: PCWSTR = w!("PNG");
@@ -221,11 +237,14 @@ fn write(formats: &[(u32, Vec<u8>)], wanted: impl FnOnce() -> bool) -> Option<()
     // SAFETY: the clipboard is open.
     unsafe { EmptyClipboard() }.ok()?;
     clipboard.put(format(EXCLUDE), &[0; 4])?;
+    clipboard.put(format(OURS), &[0; 4])?;
     formats.iter().try_for_each(|(format, bytes)| clipboard.put(*format, bytes))
 }
 
 fn read() -> Option<Content> {
     let clipboard = Clipboard::open(Duration::from_secs(1))?;
+    // SAFETY: only asks whether it is there.
+    let own = unsafe { IsClipboardFormatAvailable(format(OURS)) }.is_ok();
     let (found, number) = (look(&clipboard), number());
     // Others can use the clipboard while a picture is packed.
     drop(clipboard);
@@ -233,7 +252,7 @@ fn read() -> Option<Content> {
         Found::Bitmap(bytes) => Pixels::from_dib(&bytes).and_then(|pixels| pixels.png()).map_or(Copied::Other, Copied::Picture),
         Found::Ready(copied) => copied,
     };
-    Some(Content { what, number })
+    Some(Content { what, own, number })
 }
 
 enum Found {

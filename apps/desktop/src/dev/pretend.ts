@@ -6,7 +6,7 @@
 import type { Channel } from '@tauri-apps/api/core'
 import { emit } from '@tauri-apps/api/event'
 import { mockIPC, mockWindows } from '@tauri-apps/api/mocks'
-import type {
+import type { Board,
   Account, Choices, Device, Helper, Here, Job, Maker, Post, PostJob, PostPast, PostWhy, Problem, Remote, RemoteEvent, ToHost, Update, Visit, Want,
 } from '../lib/remote'
 
@@ -183,7 +183,7 @@ export type Args = Want & {
   id: string; name: string; pc: string | null; on: boolean; keepAwake: boolean; startWithWindows: boolean
   key: string; model: string; maker: Maker; paths: string[]; offer: number; job: Job; message: ToHost; events: Channel<RemoteEvent>; media: Channel<ArrayBuffer>
 }
-export type Other = { take(message: ToHost): void; shown(id: number): void; stop(): void; files?(job: Job, cancel: boolean): void }
+export type Other = { take(message: ToHost): void; shown(id: number): void; stop(): void; files?(job: Job, cancel: boolean): void; board?(): Board | null }
 
 /** The person in the browser, who needs a moment. */
 let browser: ReturnType<typeof setTimeout> | undefined
@@ -323,6 +323,9 @@ export function pretend(remote = usual, connect?: (args: Args) => Other, signing
     computer_give: ({ tab }) => others.get(tab)?.files?.('send', false),
     computer_save: ({ tab }) => others.get(tab)?.files?.('save', false),
     computer_stop: ({ tab, job }) => others.get(tab)?.files?.(job, true),
+    computer_speak: () => {},
+    computer_words: () => true,
+    computer_board: ({ tab }) => others.get(tab)?.board?.() ?? null,
     computer_picture: () => 'Office 2026-12-29 03.10.00.png',
     files_open: () => {},
     files_hint: () => !hinted && (hinted = true),

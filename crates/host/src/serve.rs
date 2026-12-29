@@ -3,6 +3,7 @@
 use crate::delay::{counts, Delay};
 use crate::desk::Desk;
 use crate::files;
+use crate::check;
 use crate::hands::{hands, sound, Hearing, Noise, Touch};
 use crate::late::Late;
 use crate::place::Place;
@@ -89,6 +90,7 @@ pub async fn serve(
         copied: true,
         quiet: true,
         dark: true,
+        check: true,
         wake,
     };
     if out.send(&frame(&welcome)).await.is_err() {
@@ -101,6 +103,7 @@ pub async fn serve(
     let (orders, order_box) = threads::channel();
     let (touches, touch_box) = threads::channel();
     let (switch, switch_box) = threads::channel();
+    let (checks, check_box) = threads::channel();
     let (counter, counter_box) = mpsc::unbounded_channel();
     let (file, file_box) = mpsc::unbounded_channel();
     let (voices, voice_box) = mpsc::unbounded_channel();
@@ -151,6 +154,10 @@ pub async fn serve(
         thread("voice", {
             let (desk, log, say) = (desk.clone(), log.clone(), say.clone());
             move || voice::speak(desk, log, word_box, say, mouth)
+        }),
+        thread("check", {
+            let (desk, log, say) = (desk.clone(), log.clone(), say.clone());
+            move || check::check(desk, log, check_box, say)
         }),
     ];
     let writers = [
@@ -282,6 +289,10 @@ pub async fn serve(
                 // Nobody is there any more to let go of a key.
                 touch = on.then_some(Touch::Input(Input::Release));
                 orders.send(Order::Pause(on)).ok();
+                if on {
+                    // Nobody sees the levels, so the microphone here is closed too. The viewer asks again.
+                    checks.send(check::Order::On(false)).ok();
+                }
                 switch.send(Hearing { on: wants_sound && !paused, quiet }).ok();
             }
             ToHost::Sound { on } => {
@@ -292,6 +303,9 @@ pub async fn serve(
                 quiet = on;
                 switch.send(Hearing { on: wants_sound && !paused, quiet }).ok();
             }
+            ToHost::Check { on } => drop(checks.send(check::Order::On(on))),
+            ToHost::Choose { kind, id } => drop(checks.send(check::Order::Choose(kind, id))),
+            ToHost::Chime => drop(checks.send(check::Order::Chime)),
             ToHost::Dark { on } => touch = Some(Touch::Dark(on)),
             ToHost::Fields { on } => {
                 fields = on;
@@ -309,7 +323,7 @@ pub async fn serve(
 
     // Without the connection nothing blocks the threads, and without their senders they stop.
     session.end(End::Closed);
-    drop((orders, touches, switch, watching, place, pasting));
+    drop((orders, touches, switch, checks, watching, place, pasting));
     for writer in writers {
         writer.abort();
     }

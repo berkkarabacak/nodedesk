@@ -229,6 +229,33 @@ export const refused = (all = false) => all
 /** What is copied does not go over, because somebody wanted it so at the PC. */
 export const apart = (pc: string) => `${pc} does not share its clipboard. You can change that in NodeDesk on the PC, under Settings.`
 
+/** For the sound of both PCs. */
+export const sounds = (pc: string) => ({
+  hear: `Hear ${pc} here`,
+  speakerThere: `Speakers on ${pc}`,
+  test: `It plays on ${pc}. You should hear it here.`,
+  speak: `Use my microphone on ${pc}`,
+  microphoneThere: `Microphone on ${pc}`,
+  mine: `Programs on ${pc} hear your microphone now.`,
+  deaf: `${pc} has no virtual microphone, so its programs cannot hear you.`,
+  problems: {
+    refused: 'Windows does not let NodeDesk use the microphone. Allow it in the Windows settings, under Privacy & security.',
+    none: 'This PC has no microphone. Plug one in, and it is used at once.',
+    failed: 'The microphone does not work right now. Another program may be using it.',
+  },
+})
+export const OLD_SOUND = (pc: string) => `NodeDesk on ${pc} is older. Update it there to see and choose its devices.`
+/** Its programs do not hear the microphone here any more. */
+export const unheard = (pc: string) => `${pc} does not hear your microphone any more. Turn it on again under Sound.`
+
+/** For what is on the shared clipboard. `here`: it was copied on this PC. */
+export const boards = (pc: string, here: boolean) => ({
+  from: here ? 'Copied on this PC' : `Copied on ${pc}`,
+  none: 'Copy something on one of the two PCs, and you see it here.',
+  long: `This text is too long, so it cannot be pasted on ${pc}.`,
+  kept: `What you copied last stays on this PC. It is a password or something that NodeDesk does not know.`,
+})
+
 /** What the helper of the other PC is for, or what it is doing. */
 export function helping(state: HelperState, pc: string): string {
   switch (state) {

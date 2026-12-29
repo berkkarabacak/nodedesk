@@ -451,7 +451,7 @@ fn nobody_needs_it(app: &AppHandle) -> bool {
     !in_use(app) && (!seen(app) || idle() >= LEFT_ALONE)
 }
 
-/// The window is open and not only in the taskbar.
+/// The window is open and not hidden.
 fn seen(app: &AppHandle) -> bool {
     window::get(app).is_some_and(|w| w.is_visible().unwrap_or(true) && !w.is_minimized().unwrap_or(false))
 }
@@ -464,10 +464,10 @@ fn idle() -> Duration {
     if known == 0 { Duration::ZERO } else { Duration::from_millis(now.wrapping_sub(last.dwTime).into()) }
 }
 
-/// Somebody may have the window open while the setup closes NodeDesk. Then it has to come back.
+/// Somebody may look at the window while the setup closes NodeDesk. Then it has to come back.
 pub fn on_exit(app: &AppHandle) {
     let updater = app.state::<Updater>();
-    if hold(&updater.status).state == Stage::Installing && window::get(app).is_some() {
+    if hold(&updater.status).state == Stage::Installing && seen(app) {
         ask_for_window(&updater.folder);
     }
 }

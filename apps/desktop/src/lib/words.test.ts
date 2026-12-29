@@ -3,10 +3,10 @@ import { describe, expect, it } from 'vitest'
 import { job, past, usual } from '../dev/pretend'
 import type { Account, Device, Files, HelperLine, HelperState, Link, PostJob, PostPast, PostWhy, Problem, Trouble, Why } from './remote'
 import {
-  APPEARS, BESIDE, DROP, EXIT, FIND, HERE, KEYS, LAND, LID, LOOKS, MENU, NEWEST, NO_VISITS, NONE, PHONE, PICTURES, RECEIVED, SAVE_IN, SAVE_PICTURE, SHARE, SIZES, SPEEDS, STAYS_HERE,
+  APPEARS, BESIDE, DROP, EXIT, FIND, HERE, KEYS, LAND, LID, LOOKS, MENU, NEWEST, NO_VISITS, NONE, OLD_SOUND, PHONE, PICTURES, RECEIVED, SAVE_IN, SAVE_PICTURE, SHARE, SIZES, SPEEDS, STAYS_HERE,
   TELL, UPDATES, WELCOME, WHICH,
-  ago, amount, apart, asks, copied, dark, finished, first, grey, helping, lastUsed, letGo, lit, more, news, next, nobody, offered, openFolder, pictureSaved, progress, quitting,
-  reachable, received, refused, removing, second, sending, signingIn, silent, standing, timeLeft, told, underway, visited, whereabouts, type Notice,
+  ago, amount, apart, asks, boards, copied, dark, finished, first, grey, helping, lastUsed, letGo, lit, more, news, next, nobody, offered, openFolder, pictureSaved, progress, quitting,
+  reachable, received, refused, removing, second, sending, signingIn, silent, sounds, standing, timeLeft, told, underway, unheard, visited, whereabouts, type Notice,
 } from './words'
 
 /** The table of sentences in the contract, as this PC says them. */
@@ -88,6 +88,14 @@ describe('What the window says about a connection', () => {
     expect(refused(true)).toBe(agreed.get('admin: all'))
     expect(apart('Office')).toBe(agreed.get('share: off'))
     expect(whole(SHARE)).toBe(agreed.get('the shared clipboard, in the settings'))
+    expect(OLD_SOUND('Office')).toBe(agreed.get('sound: older PC, PC'))
+    expect(sounds('Office').deaf).toBe(agreed.get('sound: no virtual microphone, PC'))
+    expect(sounds('Office').mine).toBe(agreed.get('sound: the microphone is on, PC'))
+    expect(unheard('Office')).toBe(agreed.get('sound: the microphone went off, PC'))
+    expect(sounds('Office').problems.refused).toBe(agreed.get('sound: not allowed, PC'))
+    expect(boards('Office', true).none).toBe(agreed.get('clipboard: nothing yet, PC'))
+    expect(boards('Office', true).long).toBe(agreed.get('clipboard: too long, PC'))
+    expect(boards('Office', true).kept).toBe(agreed.get('clipboard: private, PC'))
     for (const speed of ['slow', 'verySlow'] as const) expect(SPEEDS[speed], speed).toBe(agreed.get('speed: ' + speed))
     expect(whole(silent('Office'))).toBe(agreed.get('silent: the switch'))
     expect(NO_VISITS).toBe(agreed.get('visits: nobody yet'))

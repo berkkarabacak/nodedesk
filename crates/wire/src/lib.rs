@@ -129,6 +129,14 @@ pub enum ToHost {
     Sound { on: bool },
     /// The loudspeakers of the PC stay silent as long as this viewer is connected. It hears the sound all the same.
     Quiet { on: bool },
+    /// The person wants to see which loudspeakers and microphones the PC has and how loud they are. Until `on` is false,
+    /// the PC answers with [`ToViewer::Devices`] and [`ToViewer::Levels`]. Its microphone is open that long, but nothing
+    /// of what it hears goes over.
+    Check { on: bool },
+    /// All programs on the PC use this one of [`ToViewer::Devices`] from now on.
+    Choose { kind: SoundKind, id: String },
+    /// The PC plays two short tones, so that the person hears whether its sound arrives.
+    Chime,
     /// The screens of the PC are black while this viewer is connected, and it sees the picture as always. The PC answers
     /// with [`ToViewer::Dark`].
     Dark { on: bool },
@@ -184,6 +192,9 @@ pub enum ToViewer {
         /// The PC knows [`ToHost::Dark`].
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         dark: bool,
+        /// The PC knows [`ToHost::Check`], [`ToHost::Choose`] and [`ToHost::Chime`].
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        check: bool,
         /// The network cards that can wake the PC when it sleeps, twelve hexadecimal digits each. The viewer keeps them.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         wake: Vec<String>,
@@ -237,6 +248,15 @@ pub enum ToViewer {
     /// The programs on the PC hear the microphone of the viewer now. Or they do not although the viewer did not
     /// turn it off, because something went wrong. Then the viewer turns it off too.
     Microphone { on: bool },
+    /// The loudspeakers and microphones of the PC, at the beginning of [`ToHost::Check`] and after every change.
+    Devices {
+        #[serde(default)]
+        speakers: Vec<SoundDevice>,
+        #[serde(default)]
+        microphones: Vec<SoundDevice>,
+    },
+    /// How loud the used ones are at the moment, from 0 to 100. About ten times a second during [`ToHost::Check`].
+    Levels { speaker: u8, microphone: u8 },
     /// The screens of the PC are black now, as this viewer wanted. Or they are not, or not any more, although it did not
     /// take its wish back: somebody pressed a key at the PC, or Windows shows its lock or permission screen. Then the wish
     /// is over.
@@ -544,6 +564,23 @@ pub struct Picture {
     /// Host clock in microseconds when the screen was read.
     pub at: u64,
     pub data: Vec<u8>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SoundKind {
+    Speaker,
+    Microphone,
+}
+
+/// A loudspeaker or a microphone of the PC. Headphones are both.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SoundDevice {
+    pub id: String,
+    /// As Windows shows it.
+    pub name: String,
+    /// The programs use this one, unless they have one of their own.
+    pub used: bool,
 }
 
 /// How to decode the [`SoundPacket`]s that follow.

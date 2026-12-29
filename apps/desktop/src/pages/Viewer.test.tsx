@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TabList } from '../components/TabList'
 import { job, past, pretend, usual, type Args } from '../dev/pretend'
 import { useFullScreen } from '../lib/fullscreen'
-import type { Choices, Files, HelperLine, HelperState, Link, ScreenState, ToHost, ToViewer, Why } from '../lib/remote'
+import type { Board, Choices, Files, HelperLine, HelperState, Link, ScreenState, ToHost, ToViewer, Why } from '../lib/remote'
 import type { Turn } from '../lib/tabs'
 import Viewer from './Viewer'
 
@@ -17,6 +17,20 @@ vi.mock('../lib/pictures', () => ({
     take() { Object.assign(this.canvas, { width: 640, height: 400 }); this.tell.resized() }
     restart() {}
     close() {}
+  },
+}))
+
+/** The microphone here. The browser of the tests has none. */
+const ears = vi.hoisted(() => ({ open: [] as { id: string; words: ((piece: Int16Array) => void) | null; lost: () => void; close(): void }[], problem: '' }))
+vi.mock('../lib/microphone', async original => ({
+  ...await original<typeof import('../lib/microphone')>(),
+  Microphone: {
+    async open(id: string, lost: () => void) {
+      if (ears.problem) throw new DOMException('', ears.problem)
+      const one = { id, lost, words: null, level: () => 70, close() { ears.open = ears.open.filter(other => other !== one) } }
+      ears.open = [...ears.open, one]
+      return one
+    },
   },
 }))
 
@@ -94,6 +108,8 @@ async function connect() {
 
 beforeEach(() => {
   turn.mockClear()
+  localStorage.clear()
+  Object.assign(ears, { open: [], problem: '' })
   connections = []
   sent = []
   native = pretend(usual, args => {
@@ -177,7 +193,9 @@ describe('Another PC', () => {
     await choose(user, 'Screen', 'Screen 2')
     expect(field()).toHaveFocus()
     await user.click(button('Sound'))
-    await user.click(button('Sound off'))
+    await user.click(screen.getByRole('switch', { name: 'Hear Office here' }))
+    await user.click(screen.getByRole('switch', { name: 'Hear Office here' }))
+    await user.keyboard('{Escape}')
     expect(field()).toHaveFocus()
     await waitFor(() => expect(orders()).toEqual([
       { t: 'display', id: 2 }, { t: 'sound', on: false }, { t: 'sound', on: true },
@@ -246,7 +264,7 @@ describe('Another PC', () => {
     await waitFor(() => expect(connections).toHaveLength(1))
     expect(names()).toEqual(['Close Office', 'Full screen'])
     await connect()
-    expect(names()).toEqual(['Close Office', 'Screen 1', 'Sound', 'Full screen', 'More'])
+    expect(names()).toEqual(['Close Office', 'Screen 1', 'Sound', 'Clipboard', 'Full screen', 'More'])
     for (const state of [{ state: 'reconnecting' }, { state: 'ended', why: 'off' }] as const) {
       await link(state)
       expect(names()).toEqual(['Close Office', 'Full screen'])
@@ -372,9 +390,20 @@ describe('Another PC', () => {
       await user.click(button('More'))
       expect(more().getByRole('radio', { name: 'Screen 1' })).toHaveFocus()
       await user.click(more().getByRole('radio', { name: 'Screen 2' }))
-      await user.click(more().getByRole('switch', { name: 'Sound' }))
+      await user.click(more().getByRole('button', { name: 'Sound' }))
+      const hear = within(screen.getByRole('dialog', { name: 'Sound' })).getByRole('switch', { name: 'Hear Office here' })
+      expect(hear).toHaveFocus()
+      await user.click(hear)
       await waitFor(() => expect(orders()).toEqual([{ t: 'display', id: 2 }, { t: 'sound', on: false }]))
-      expect(more().getByRole('switch', { name: 'Sound' })).not.toBeChecked()
+      expect(hear).not.toBeChecked()
+      await user.keyboard('{Escape}')
+      expect(screen.queryByRole('dialog')).toBeNull()
+      await user.click(button('More'))
+      expect(more().getByRole('button', { name: 'Sound off' })).toBeVisible()
+      await user.click(more().getByRole('button', { name: 'Clipboard' }))
+      expect(within(screen.getByRole('dialog', { name: 'Clipboard' })).getByRole('switch', { name: 'Share the clipboard' })).toHaveFocus()
+      await user.keyboard('{Escape}')
+      await user.click(button('More'))
       await user.click(more().getByRole('button', { name: 'AI helper' }))
       expect(screen.queryByRole('dialog')).toBeNull()
       expect(screen.getByRole('textbox', { name: 'What the helper should do' })).toHaveFocus()
@@ -388,11 +417,165 @@ describe('Another PC', () => {
       await user.tab()
       await user.tab()
       expect(button('More')).toHaveFocus()
-      await user.keyboard('{Enter}{ArrowRight}{Tab>7/} {Escape}')
+      await user.keyboard('{Enter}{ArrowRight}{Tab>7/}{Enter} {Escape}')
       expect(button('More')).toHaveFocus()
       await waitFor(() => expect(orders()).toEqual([{ t: 'size', width: 1920, height: 1200 }, { t: 'sound', on: false }]))
       await user.keyboard('{Escape}')
       expect(field()).toHaveFocus()
+    })
+  })
+
+  describe('under "Sound"', () => {
+    const there: ToViewer = { t: 'welcome', displays, display: 1, check: true, microphone: true }
+    const devices: ToViewer = {
+      t: 'devices', speakers: [{ id: 'a', name: 'Box', used: true }, { id: 'b', name: 'Headphones', used: false }],
+      microphones: [{ id: 'c', name: 'Webcam', used: true }, { id: 'd', name: 'Headset', used: false }],
+    }
+    const panel = () => within(screen.getByRole('dialog', { name: 'Sound' }))
+    const bar = (name: string) => Number(panel().getByRole('meter', { name: `${name}: level` }).ariaValueNow)
+    const talk = () => panel().getByRole('switch', { name: 'Use my microphone on Office' })
+    const spoke = () => asked('computer_speak').map(({ rate }) => rate)
+
+    it('shows which devices both PCs use and how loud they are, as long as somebody looks', async () => {
+      const { user } = show()
+      await connect()
+      await message(there)
+      expect(orders()).toEqual([])
+      expect(ears.open).toHaveLength(0)
+      await user.click(button('Sound'))
+      await waitFor(() => expect(orders()).toEqual([{ t: 'check', on: true }]))
+      await message(devices)
+      await message({ t: 'levels', speaker: 30, microphone: 50 })
+      expect(panel().getByLabelText('Speakers on Office')).toHaveDisplayValue('Box')
+      expect(panel().getByLabelText('Microphone on Office')).toHaveDisplayValue('Webcam')
+      await waitFor(() => expect([bar('Speakers on Office'), bar('Microphone on Office'), bar('Microphone here')]).toEqual([30, 50, 70]))
+      await user.selectOptions(panel().getByLabelText('Speakers on Office'), 'Headphones')
+      await user.selectOptions(panel().getByLabelText('Microphone on Office'), 'Headset')
+      await user.click(panel().getByRole('button', { name: 'Play a test sound' }))
+      // The other PC decides what counts.
+      expect(panel().getByLabelText('Speakers on Office')).toHaveDisplayValue('Box')
+      await user.keyboard('{Escape}')
+      await waitFor(() => expect(orders()).toEqual([
+        { t: 'check', on: true }, { t: 'choose', kind: 'speaker', id: 'b' }, { t: 'choose', kind: 'microphone', id: 'd' }, { t: 'chime' }, { t: 'check', on: false },
+      ]))
+      expect(ears.open).toHaveLength(0)
+      expect(spoke()).toEqual([])
+    })
+
+    it('lets the programs there hear the microphone here, until somebody turns it off', async () => {
+      const { user, showing } = show()
+      await connect()
+      await message(there)
+      await user.click(button('Sound'))
+      expect(talk()).not.toBeChecked()
+      await user.click(talk())
+      await waitFor(() => expect(spoke()).toEqual([16000]))
+      await message(devices)
+      expect(panel().getByLabelText('Microphone on Office')).toBeDisabled()
+      act(() => ears.open[0].words?.(Int16Array.from([1, -2])))
+      await waitFor(() => expect(native.calls.filter(([name]) => name === 'computer_words').map(([, words]) => words)).toEqual([Uint8Array.from([1, 0, 254, 255])]))
+      // It goes on when nobody looks at the levels any more, but not when nobody sees the PC.
+      await user.keyboard('{Escape}')
+      expect(ears.open).toHaveLength(1)
+      showing(false)
+      await waitFor(() => expect(spoke()).toEqual([16000, null]))
+      expect(ears.open).toHaveLength(0)
+      showing(true)
+      await waitFor(() => expect(spoke()).toEqual([16000, null, 16000]))
+      // The same after a break of the connection.
+      await link({ state: 'reconnecting' })
+      expect(ears.open).toHaveLength(0)
+      await link({ state: 'connected' })
+      await waitFor(() => expect(spoke()).toHaveLength(5))
+      await user.click(button('Microphone on'))
+      noButton('Microphone on')
+      await waitFor(() => expect(spoke().at(-1)).toBeNull())
+      expect(ears.open).toHaveLength(0)
+    })
+
+    it('says that the programs there do not hear it any more', async () => {
+      const { user } = show()
+      await connect()
+      await message(there)
+      await user.click(button('Sound'))
+      await user.click(talk())
+      await message({ t: 'microphone', on: true })
+      expect(talk()).toBeChecked()
+      await message({ t: 'microphone', on: false })
+      expect(talk()).not.toBeChecked()
+      expect(screen.getByText('Office does not hear your microphone any more. Turn it on again under Sound.')).toBeVisible()
+    })
+
+    it('says why something is missing', async () => {
+      ears.problem = 'NotAllowedError'
+      const { user } = show()
+      await connect()
+      await user.click(button('Sound'))
+      expect(panel().getByText('NodeDesk on Office is older. Update it there to see and choose its devices.')).toBeVisible()
+      expect(talk()).toBeDisabled()
+      expect(await panel().findByRole('alert')).toHaveTextContent('Windows does not let NodeDesk use the microphone.')
+      expect(orders()).toEqual([])
+    })
+
+    it('keeps what was chosen here', async () => {
+      const list = [['default', 'Default - Box'], ['x', 'Box'], ['y', 'Headset']].map(([deviceId, label]) => ({ kind: 'audioinput', deviceId, label }))
+      Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { enumerateDevices: async () => list, addEventListener() {}, removeEventListener() {} } })
+      try {
+        const { user } = show()
+        await connect()
+        await user.click(button('Sound'))
+        const here = () => panel().getByLabelText('Microphone here')
+        await waitFor(() => expect([...here().querySelectorAll('option')].map(one => one.textContent)).toEqual(['As in Windows: Box', 'Box', 'Headset']))
+        await user.selectOptions(here(), 'Headset')
+        await waitFor(() => expect(ears.open.map(({ id }) => id)).toEqual(['y']))
+        expect(localStorage.getItem('microphone')).toBe('y')
+      } finally {
+        Reflect.deleteProperty(navigator, 'mediaDevices')
+      }
+    })
+  })
+
+  describe('under "Clipboard"', () => {
+    const panel = () => within(screen.getByRole('dialog', { name: 'Clipboard' }))
+    const event = () => act(async () => last().events.onmessage({ e: 'board' }))
+
+    it('shows what can be pasted now, and only asks for it when somebody looks', async () => {
+      let board: Board | null = null
+      native.answers.computer_board = () => board
+      const { user } = show()
+      await connect()
+      await event()
+      expect(asked('computer_board')).toEqual([])
+      await user.click(button('Clipboard'))
+      expect(await panel().findByText('Copy something on one of the two PCs, and you see it here.')).toBeVisible()
+      board = { here: false, kind: 'text', text: 'Hello', more: true }
+      await event()
+      expect(await panel().findByText('Hello…')).toBeVisible()
+      expect(panel().getByText('Copied on Office')).toBeVisible()
+      board = { here: true, kind: 'files', names: ['a.txt', 'b.txt'], count: 5 }
+      await event()
+      expect(await panel().findByText('Copied on this PC')).toBeVisible()
+      expect(panel().getAllByRole('listitem').map(one => one.textContent)).toEqual(['a.txt', 'b.txt', 'and 3 more'])
+      board = { here: true, kind: 'picture', png: 'AAAA' }
+      await event()
+      expect(await panel().findByRole('img')).toHaveAttribute('src', 'data:image/png;base64,AAAA')
+      board = { here: true, kind: 'kept' }
+      await event()
+      expect(await panel().findByText(/^What you copied last stays on this PC/)).toBeVisible()
+    })
+
+    it('can be turned off, and says so if the other PC does not share', async () => {
+      const { user, choose } = show()
+      await connect()
+      await user.click(button('Clipboard'))
+      const shared = () => panel().getByRole('switch', { name: 'Share the clipboard' })
+      await user.click(shared())
+      expect(asked('choices_change')).toEqual([{ patch: { clipboard: false } }])
+      choose({ clipboard: false })
+      expect(shared()).not.toBeChecked()
+      expect(panel().queryByText(/^Copy something/)).toBeNull()
+      await message({ t: 'share', on: false })
+      expect(panel().getByText(/^Office does not share its clipboard/)).toBeVisible()
     })
   })
 
@@ -426,6 +609,7 @@ describe('Another PC', () => {
       const { user } = show({ quality: 'sharp' })
       await connect()
       await user.click(button('Sound'))
+      await user.click(screen.getByRole('switch', { name: 'Hear Office here' }))
       expect(asked('choices_change')).toEqual([{ patch: { pcs: { office: { quality: 'sharp', sound: false } } } }])
       await link({ state: 'ended', why: 'unreachable' })
       sent = []
@@ -440,6 +624,7 @@ describe('Another PC', () => {
       const { user } = show()
       await connect()
       await user.click(button('Sound'))
+      await user.click(screen.getByRole('switch', { name: 'Hear Office here' }))
       expect(await screen.findByText('NodeDesk could not save this.')).toBeVisible()
       expect(button('Sound off')).toBeVisible()
       await waitFor(() => expect(orders()).toEqual([{ t: 'sound', on: false }]))

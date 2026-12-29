@@ -12,6 +12,7 @@ mod place;
 mod serve;
 mod settings;
 mod show;
+mod check;
 mod voice;
 
 pub use nodedesk_helper as helper;

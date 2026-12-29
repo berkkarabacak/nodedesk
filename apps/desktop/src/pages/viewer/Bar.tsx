@@ -1,13 +1,16 @@
-import { ChevronDown, FileUp, Maximize, Minimize, Monitor, SignalLow, Sparkles, Volume2, VolumeX } from 'lucide-react'
+import { ChevronDown, Clipboard, FileUp, Maximize, Mic, Minimize, Monitor, SignalLow, Sparkles, Volume2, VolumeX } from 'lucide-react'
 import { useSyncExternalStore, type ComponentProps, type MouseEvent, type ReactNode } from 'react'
-import { useMenu } from '../../components/Menu'
+import { Popup, useMenu, usePopup } from '../../components/Menu'
 import { Button, Icon } from '../../components/parts'
 import type { View as Look } from '../../lib/choices'
 import type { Display } from '../../lib/remote'
 import type { Speed } from '../../lib/speed'
 import { EXIT, SPEEDS } from '../../lib/words'
 import type { Zoom } from '../../lib/zoom'
+import { ClipboardPanel, type ClipboardControls } from './Clipboard'
 import { More } from './More'
+import { SoundPanel } from './Sound'
+import type { SoundControls } from './useSound'
 
 /** What somebody can do with the picture of another PC. */
 export type Controls = {
@@ -18,6 +21,8 @@ export type Controls = {
   onDisplay: (id: number) => void
   look: Look
   onLook: (change: Partial<Look>) => void
+  sound: SoundControls
+  clipboard: ClipboardControls
   /** The other PC can turn its loudspeakers off. */
   silences: boolean
   /** Null if the other PC cannot make its screens black. */
@@ -67,7 +72,6 @@ export const stands = 'relative z-30 h-12 border-b border-line bg-low px-2'
 /** The tabs, and beside them the controls for the PC in front. */
 export function Bar({ tabs, controls, full, floats, shown, onFull, ...rest }: Props) {
   const wide = useWide()
-  const sound = controls?.look.sound
   return (
     <nav
       aria-label="Controls" inert={!shown}
@@ -92,10 +96,20 @@ export function Bar({ tabs, controls, full, floats, shown, onFull, ...rest }: Pr
           <FileUp aria-hidden="true" size={17} /><span className="max-two:hidden">Send files</span>
         </Button>
       )}
-      {controls && wide && <>
-        <Button look="text" title={sound ? 'Turn sound off' : 'Turn sound on'} onClick={() => controls.onLook({ sound: !sound })} className={tool}>
-          {sound ? <Volume2 aria-hidden="true" size={18} /> : <VolumeX aria-hidden="true" size={18} />}{sound ? 'Sound' : 'Sound off'}
+      {controls?.sound.talks && controls.sound.hears && (
+        <Button look="text" aria-label="Microphone on" title="Turn your microphone off" onClick={() => controls.sound.talk(false)} className={`${tool} !text-accent`}>
+          <Mic aria-hidden="true" size={17} /><span className="max-full:hidden">Microphone on</span>
         </Button>
+      )}
+      {controls && wide && <>
+        <Panel label="Sound" button={<>
+          {controls.look.sound ? <Volume2 aria-hidden="true" size={18} /> : <VolumeX aria-hidden="true" size={18} />}{controls.look.sound ? 'Sound' : 'Sound off'}
+        </>}>
+          <SoundPanel {...controls} />
+        </Panel>
+        <Panel label="Clipboard" named button={<><Clipboard aria-hidden="true" size={17} /><span className="max-full:hidden">Clipboard</span></>}>
+          <ClipboardPanel {...controls.clipboard} />
+        </Panel>
         {controls.helper && (
           <Button look="text" aria-pressed={controls.helper.open} onClick={controls.helper.toggle} className={`${tool} aria-pressed:bg-high aria-pressed:text-ink`}>
             <Sparkles aria-hidden="true" size={17} />AI helper
@@ -108,6 +122,17 @@ export function Bar({ tabs, controls, full, floats, shown, onFull, ...rest }: Pr
       {controls && <More {...controls} wide={wide} />}
     </nav>
   )
+}
+
+/** A button that opens something with more than a few lines. `named`: its words are not always there. */
+function Panel({ label, named = false, button, children }: { label: string; named?: boolean; button: ReactNode; children: ReactNode }) {
+  const { popup, opener } = usePopup('dialog')
+  return <>
+    <Button look="text" aria-label={named ? label : undefined} title={label} {...opener} className={`${tool} aria-expanded:bg-high aria-expanded:text-ink`}>
+      {button}<ChevronDown aria-hidden="true" size={15} className="text-quiet" />
+    </Button>
+    {popup && <Popup {...popup} label={label} className="w-[368px] !pt-3">{children}</Popup>}
+  </>
 }
 
 /** Says that the connection is slow, so that nobody looks for the fault in the other PC. */
