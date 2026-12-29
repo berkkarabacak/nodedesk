@@ -396,7 +396,7 @@ sees "Screen of Office"
 order copy '32 32'
 hears 'a picture on the phone: false'
 menu "Paste"
-sees "The shared clipboard is turned off on this phone."
+sees "The shared clipboard is turned off on this phone. You can turn it on under Settings."
 [ "$(count 'copied ')" = 0 ] || fail "the picture went to the PC"
 [ -z "$(pressed)" ] || fail "the PC got the keys \"$(pressed)\""
 settings

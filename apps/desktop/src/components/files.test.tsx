@@ -368,13 +368,14 @@ describe('How files ended', () => {
 })
 
 describe('Sent and received', () => {
-  const plan = past({ id: 'plan', out: false, with: laptop, name: 'Garden plan.pdf', files: 1, size: 2.1e6, open: true })
-  const film = past({ id: 'film', with: living, state: 'failed', why: 'full', name: 'Film.mp4', files: 1, again: true })
+  // Made when they are needed: on a slow machine these tests take more than a minute.
+  const plan = () => past({ id: 'plan', out: false, with: laptop, name: 'Garden plan.pdf', files: 1, size: 2.1e6, open: true })
+  const film = () => past({ id: 'film', with: living, state: 'failed', why: 'full', name: 'Film.mp4', files: 1, again: true })
 
   it('has a line for everything, with what can be done', async () => {
     const { user, asked, deliver } = await show()
     expect(screen.queryByRole('button', { name: 'Clear' })).toBeNull()
-    await act(() => deliver({ past: [plan, past(), film] }))
+    await act(() => deliver({ past: [plan(), past(), film()] }))
     expect(lines()).toEqual([
       'Garden plan.pdf from Travel laptopIn Downloads, just now · 2.1 MB', '12 files to Office PCIn Downloads on Office PC, just now · 2 GB',
       'Film.mp4 to Living roomLiving room does not have enough free space.Try again',
@@ -393,7 +394,7 @@ describe('Sent and received', () => {
 
   it('says there what could not be opened', async () => {
     const { user, deliver, answers } = await show()
-    await act(() => deliver({ past: [plan] }))
+    await act(() => deliver({ past: [plan()] }))
     answers.files_open = () => { throw 'It is not in Downloads any more.' }
     await user.click(button('Open the folder with Garden plan.pdf'))
     expect(await received().findByText('It is not in Downloads any more.')).toBeVisible()
@@ -414,7 +415,7 @@ describe('Sent and received', () => {
     await act(() => choose({ folder: 'Pictures' }))
     expect(received().getByText('Files you receive are in Pictures.')).toBeVisible()
     expect(button('Open Pictures')).toBeVisible()
-    await act(() => deliver({ past: [plan] }))
+    await act(() => deliver({ past: [plan()] }))
     expect(lines()[0]).toContain('In Pictures, just now')
     expect(strips()[0]).toContain('It is in your Pictures folder.')
   })
