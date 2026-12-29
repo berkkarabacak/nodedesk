@@ -6,10 +6,11 @@ import {
 import Devices from '../sections/Devices'
 
 const repo = 'https://github.com/berkkarabacak/nodedesk'
-const version = '2.1.0'
+const version = '2.1.1'
 const release = `${repo}/releases/download/v${version}/`
 const windows = release + 'NodeDesk-Setup-x64.exe'
-const android = release + 'NodeDesk-Android.apk'
+// There is no phone app of 2.1 yet.
+const android = repo + '/releases/download/v2.0.0-preview.14/NodeDesk-Android.apk'
 const docs = repo + '/blob/main/docs/'
 const links = [['Setup guide', '#setup'], ['Downloads', '#downloads'], ['FAQ', '#faq']]
 
