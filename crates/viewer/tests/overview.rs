@@ -336,7 +336,7 @@ async fn what_the_pcs_answered_is_known_after_a_restart_but_only_to_the_same_acc
     again.account.remove(&off.link.id()).await.unwrap();
     world.saved("one is gone", |file| file["pcs"].as_object().is_some_and(|pcs| pcs.len() == 1)).await;
     again.account.sign_out();
-    world.saved("nothing", |file| *file == json!({ "email": null, "pcs": {} })).await;
+    world.saved("nothing", |file| *file == json!({ "email": null, "pcs": {}, "wake": {} })).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
