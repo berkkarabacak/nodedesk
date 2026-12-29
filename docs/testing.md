@@ -88,6 +88,7 @@ New are copied pictures, a silent PC, the size of the picture, keys and saved pi
 - **A silent PC** on the same laptop: the loudspeakers were off for two seconds, and a tone that a program played meanwhile still arrived at the viewer. Afterwards everything was as before. This test runs only when somebody asks for it, because it can be heard.
 - **On a simulated phone** with Android 16 and a pretended PC, all 29 steps of `try.sh` worked: the first 28 in one run, the last four together in another one after a wrong name in the last step was corrected. New are a copied picture in both directions and the lock: a wrong PIN opened nothing.
 - **Every page of the Windows app** was walked through with the Tab key alone in up to five sizes. That found mistakes, and they are repaired: with two PCs open, a line that went away gave the keyboard to the PC behind.
+- **Copying and pasting between programs**, on the same laptop: all nine tests in [`crates/controls`](../crates/controls/tests/clipboard.rs) passed, on a desktop of their own with its own clipboard. They need an unlocked PC.
 
 Not tried: two real devices, a real fingerprint, a real screen reader, a real touch screen. GitHub's own checks have not run for this version, because the account was locked on that day.
 
