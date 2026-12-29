@@ -49,8 +49,12 @@ class RemoteView(context: Context, private val model: Model, private val remote:
     val keys = ExtraKeys(out)
     val writer = Writer(this, keys, real)
 
-    /** The phone's keyboard and the extra keys are open. */
+    /** A keyboard and the extra keys are open: that of the phone, or the see-through one. */
     var typing by mutableStateOf(false)
+        private set
+
+    /** The see-through keyboard is open. It belongs to the page, so Android has no part in it. */
+    var own by mutableStateOf(false)
         private set
 
     /** The keyboard opened by itself, and Android may have refused it. */
@@ -104,6 +108,9 @@ class RemoteView(context: Context, private val model: Model, private val remote:
 
     private var insets = Box(0f, 0f, 0f, 0f)
     private var covered = 0f
+
+    /** How much of the lower edge the see-through keyboard lies on. */
+    private var over = 0f
     private val buttons = MouseButtons()
     private var ticking = false
     private val tick = Runnable {
@@ -154,18 +161,23 @@ class RemoteView(context: Context, private val model: Model, private val remote:
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {}
     override fun surfaceDestroyed(holder: SurfaceHolder) = model.surface(null)
 
-    /** The camera takes `insets` from the edges, the keyboard covers the lowest `covered` pixels. */
-    fun room(insets: Box, covered: Float) {
+    /**
+     * The camera takes `insets` from the edges, the keyboard covers the lowest `covered` pixels. The see-through one lies
+     * `over` the picture, and only the bar makes room for it.
+     */
+    fun room(insets: Box, covered: Float, over: Float) {
         val smaller = covered > this.covered
         this.insets = insets
         this.covered = covered
+        this.over = over
         fit()
         // The keyboard rises in many steps. Nothing else that covers the picture may pull it away.
         if (smaller && typing && fields.follows) showField()
     }
 
-    /** The place that the person types into stays above the keyboard. */
+    /** The place that the person types into stays above the keyboard. Through the see-through one it can be seen anyway. */
     private fun showField() {
+        if (own) return arrange()
         val area = fields.area
         val (x, y) = gestures.clickX to gestures.clickY
         val moves = if (area == null) viewport.reveal(x, y, MARGIN * dp) else viewport.reveal(area, x, y, AROUND * dp, MARGIN * dp)
@@ -185,7 +197,7 @@ class RemoteView(context: Context, private val model: Model, private val remote:
 
     /** Decides about the bar and what stays free. Never while fingers are down: nothing may appear or disappear below them. */
     private fun arrange() {
-        bar = height > width && standing(bar, viewport.below / dp)
+        bar = height > width && standing(bar, (viewport.below - over) / dp)
         enlarged = viewport.enlarged
         mark()
     }
@@ -410,7 +422,7 @@ class RemoteView(context: Context, private val model: Model, private val remote:
         }
         if (real || !free || !hasWindowFocus() || !remote.usable || !model.choices.opens) return
         type(true)
-        byItself = true
+        byItself = !own
     }
 
     /** Something lies over the whole picture and gets the keys and the fingers. */
@@ -531,18 +543,18 @@ class RemoteView(context: Context, private val model: Model, private val remote:
         if (typing == on && !back) return
         if (on) fields.asked(SystemClock.uptimeMillis())
         typing = on
+        own = on && model.choices.keyboard == KeyboardKind.SeeThrough
         mark()
         writer.forget()
         requestFocus()
         val keyboard = context.getSystemService(InputMethodManager::class.java)
         keyboard.restartInput(this)
-        if (on) {
+        if (on && !own) {
             asks++
             ask()
-        } else {
-            keyboard.hideSoftInputFromWindow(windowToken, 0)
-            keys.drop()
-        }
+        } else keyboard.hideSoftInputFromWindow(windowToken, 0)
+        if (own) fields.opened(SystemClock.uptimeMillis()) // It is there at once.
+        if (!on) keys.drop()
     }
 
     fun turnKeyboard() = type(!typing || fields.closing)
@@ -568,7 +580,7 @@ class RemoteView(context: Context, private val model: Model, private val remote:
     fun keyboard(there: Boolean): Long {
         val now = SystemClock.uptimeMillis()
         if (there) fields.opened(now)?.let { Log.i("NodeDesk", "The keyboard came after $it ms.") }
-        return if (!there && typing) fields.closes(now) else 0
+        return if (!there && typing && !own) fields.closes(now) else 0
     }
 
     /** It did not come back. Whoever has asked for it since then still gets it, and so does whoever changes to another one. */
@@ -582,10 +594,10 @@ class RemoteView(context: Context, private val model: Model, private val remote:
         context.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(windowToken, 0)
     }
 
-    override fun onCheckIsTextEditor() = typing
+    override fun onCheckIsTextEditor() = typing && !own
     override fun onCreateInputConnection(info: EditorInfo): InputConnection? {
         writer.letGo()
-        return if (typing) writer.connect(info) else null
+        return if (typing && !own) writer.connect(info) else null
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {

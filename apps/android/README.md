@@ -108,6 +108,8 @@ adb shell "ime enable dev.nodedesk.app/.PretendKeyboard && ime set dev.nodedesk.
 send type "h i +SHIFT_LEFT -SHIFT_LEFT a l +SHIFT_LEFT DPAD_LEFT -SHIFT_LEFT"   # after the keyboard was opened in the app
 ```
 
+The see-through keyboard belongs to the page. It needs neither of these two, and its keys are buttons with names like all others.
+
 `bash try.sh` uses the debug app on a simulated phone in this way from the list to a connection and back, in 29 steps, and fails if something is missing or if the app crashed. It takes about 15 minutes, gives the phone a PIN for a moment, removes everything that NodeDesk keeps on that phone, and refuses a real one. The last page, a picture and the log are in `app/build/reports/phone` then.
 
 `bash try-update.sh` builds three copies with the numbers 9.9.8 to 9.9.10 and lets the first one update itself twice on a simulated phone, from a list on your computer. On the way it takes the internet away, takes a version back and hands out a damaged file. The copies know the key of this trial only (`-Pnews`, `-PnewsKey`, `-Pnewer`), and a build with the permanent key refuses all three.
@@ -126,6 +128,7 @@ send type "h i +SHIFT_LEFT -SHIFT_LEFT a l +SHIFT_LEFT DPAD_LEFT -SHIFT_LEFT"   
 | `Model` | What the pages show and what a person can do there |
 | `Pages`, `SignInPage`, `DevicesPage`, `SettingsPage`, `AboutPage` | The pages |
 | `RemotePage`, `Toolbar`, `KeyRow`, `Helper` | What is around the picture: signs, the bar or the round button with the menu, the extra keys, the helper |
+| `SeeThrough`, `Letters` | NodeDesk's own keyboard, which lies on the picture and can be chosen in place of the phone's: its look, and its keys, large letters and accents without Android |
 | `Mine`, `MinePage` | The shortcuts that people make themselves: their rules, and the pages for them |
 | `Shortcuts` | Where the round button and the shortcuts beside it stand, without covering the field, the key row or the microphone's sign |
 | `Microphone` | When the microphone is on, off, or worth a question: one function with a table of tests |
