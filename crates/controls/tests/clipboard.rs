@@ -240,6 +240,45 @@ fn copied_text_is_noticed_once() {
 }
 
 #[test]
+fn what_was_there_before_counts_for_a_fresh_one() {
+    apart("what_was_there_before_counts_for_a_fresh_one", || {
+        let mut watch = Watch::fresh();
+        assert_eq!(news(&mut watch, 200), None, "nothing was copied yet");
+        copy(&[("", text("there before"))]);
+        let mut watch = Watch::fresh();
+        assert_eq!(news(&mut watch, 5000).as_deref(), Some("there before"));
+        assert_eq!(news(&mut watch, 200), None, "only once");
+        copy(&[("CanIncludeInClipboardHistory", Some(vec![0, 0, 0, 0])), ("", text("secret"))]);
+        assert_eq!(news(&mut Watch::fresh(), 200), None, "private stays private");
+        // While sharing is turned off.
+        copy(&[("", text("before it was turned on"))]);
+        let mut watch = Watch::fresh();
+        watch.skip();
+        assert_eq!(news(&mut watch, 200), None);
+    });
+}
+
+#[test]
+fn what_may_not_have_arrived_counts_once_more() {
+    apart("what_may_not_have_arrived_counts_once_more", || {
+        let mut watch = Watch::new();
+        watch.lost(Duration::from_secs(60));
+        assert_eq!(news(&mut watch, 200), None, "nothing was found, so nothing is lost");
+        copy(&[("", text("into a dead line"))]);
+        assert_eq!(news(&mut watch, 5000).as_deref(), Some("into a dead line"));
+        watch.lost(Duration::ZERO);
+        assert_eq!(news(&mut watch, 200), None, "that was long ago");
+        watch.lost(Duration::from_secs(60));
+        assert_eq!(news(&mut watch, 5000).as_deref(), Some("into a dead line"));
+        // What came from the other side is newer, and does not go back.
+        put(&mut watch, "from there", "from there");
+        assert_eq!(news(&mut watch, 200), None);
+        watch.lost(Duration::from_secs(60));
+        assert_eq!(news(&mut watch, 200), None);
+    });
+}
+
+#[test]
 fn copied_files_are_noticed_unless_they_are_private() {
     apart("copied_files_are_noticed_unless_they_are_private", || {
         let mut watch = Watch::new();

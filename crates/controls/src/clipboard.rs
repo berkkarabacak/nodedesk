@@ -20,8 +20,10 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 /// Notices what was copied on the PC. Use it on one thread.
 pub struct Watch {
-    /// The number that Windows gave to the last content that was looked at.
-    seen: u32,
+    /// The number that Windows gave to the last content that was looked at. Without one, everything counts as new.
+    seen: Option<u32>,
+    /// When something new was found last.
+    told: Option<Instant>,
     reading: Option<Receiver<Option<Content>>>,
     /// How often something was put there. A picture takes a while, and something newer may come before it.
     turn: Arc<AtomicU32>,
@@ -35,13 +37,26 @@ struct Content {
 impl Watch {
     /// What is on the clipboard now does not count as new.
     pub fn new() -> Self {
-        Self { seen: number(), reading: None, turn: Arc::default() }
+        Self { seen: Some(number()), ..Self::fresh() }
+    }
+
+    /// What is on the clipboard now counts as new.
+    pub fn fresh() -> Self {
+        Self { seen: None, told: None, reading: None, turn: Arc::default() }
+    }
+
+    /// The other side is gone. What was found `within` this time may not have reached it, so what is on the clipboard
+    /// counts as new once more.
+    pub fn lost(&mut self, within: Duration) {
+        if self.told.is_some_and(|told| told.elapsed() < within) {
+            self.seen = None;
+        }
     }
 
     /// What was copied since the last call. [`Copied::Other`] for what a program marked as private and for what
     /// [`Watch::set`] and [`Watch::set_picture`] put there.
     pub fn changed(&mut self) -> Option<Copied> {
-        if self.reading.is_none() && number() == self.seen {
+        if self.reading.is_none() && self.seen == Some(number()) {
             return None;
         }
         // Usually the text is there at once. If the program that copied it hangs, a later call returns it.
@@ -49,7 +64,7 @@ impl Watch {
         let reading = self.reading.take().unwrap_or_else(|| aside(read));
         match reading.recv_timeout(patience) {
             Ok(Some(Content { number, what })) => {
-                self.seen = number;
+                (self.seen, self.told) = (Some(number), Some(Instant::now()));
                 Some(what)
             }
             // Another program did not let go of the clipboard, so the next call starts again.
@@ -63,7 +78,7 @@ impl Watch {
 
     /// What was copied until now does not count as new, and nobody reads it.
     pub fn skip(&mut self) {
-        (self.seen, self.reading) = (number(), None);
+        (self.seen, self.reading) = (Some(number()), None);
     }
 
     pub fn set(&mut self, text: &str) -> Result<(), String> {

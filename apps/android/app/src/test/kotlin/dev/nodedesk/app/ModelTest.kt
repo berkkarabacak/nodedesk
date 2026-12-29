@@ -562,6 +562,7 @@ class ModelTest {
         fun all(it: Choices) = listOf(
             it.touchpad, it.feel, it.pointerSize, it.actions(false), it.actions(true), it.vibration, it.quality, it.fills, it.turning, it.awake, it.opens,
             it.extras, it.sound, it.hears, it.microphone, it.tools, it.shortcuts, it.buttonSize, it.buttonRight, it.buttonDown, it.wallpaper,
+            it.keyboard, it.through, it.alphabet,
         )
         val choices = model.choices
         val first = all(choices)
@@ -585,6 +586,9 @@ class ModelTest {
             turning = Turning.Lying
             awake = false
             opens = false
+            keyboard = KeyboardKind.SeeThrough
+            through = 0.4f
+            alphabet = Alphabet.Turkish
             extra(Extra.F, false)
             sound = false
             hears = Hears.Held

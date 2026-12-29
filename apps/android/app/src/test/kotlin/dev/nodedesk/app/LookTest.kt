@@ -1,6 +1,7 @@
 package dev.nodedesk.app
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
@@ -53,6 +54,23 @@ class LookTest {
 
     @Test
     fun linesCanBeSeen() = assertTrue(contrast(Palette.outline, Palette.surfaceContainerHigh) >= 3)
+
+    /** Whatever the PC shows behind it. */
+    @Test
+    fun theLettersOfTheSeeThroughKeyboardCanAlwaysBeRead() {
+        val greys = (0..255 step 5).map { Color(it, it, it) }
+        for (percent in 0..100 step 5) for (picture in greys + Clear.sample) {
+            val through = percent / 100f
+            val behind = Clear.key(through).compositeOver(Clear.back(through).compositeOver(picture))
+            for (back in listOf(behind, Clear.pressed.compositeOver(behind))) {
+                val best = max(contrast(Clear.ink, back), contrast(Clear.edge, back))
+                assertTrue("$percent % on $picture: $best", best >= 4.5f)
+            }
+        }
+        assertTrue("the letter above a finger", contrast(Clear.ink, Clear.bubble) >= 4.5f)
+        assertTrue("at first one sees through it", Clear.back(0.8f).alpha < 0.3f)
+        assertTrue("and nearly nothing at 0", Clear.back(0f).alpha > 0.9f)
+    }
 
     @Test
     fun aGroupIsRoundOutsideOnly() {

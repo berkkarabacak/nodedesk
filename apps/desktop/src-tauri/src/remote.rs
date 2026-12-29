@@ -588,6 +588,8 @@ fn share(tab: &Tab, copied_there: Receiver<Copied>, turn: impl Fn() -> Turn) {
             }
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => {
+                // Until a dead line is noticed, it seems to take everything.
+                clipboard.lost(nodedesk_link::SILENCE + Duration::from_secs(3));
                 *hold(&tab.seen) = Some(clipboard);
                 return;
             }
@@ -840,8 +842,9 @@ pub async fn computer_connect(
         sleep(Duration::from_millis(25)).await;
     }
     let viewer = first.another(Arc::new(Screen { app, tab, page: Page { events, media } }));
-    // What was copied before the person connected stays here, so nothing was seen yet.
-    let new = Tab { pc: id.clone(), viewer: viewer.clone(), copied: Mutex::default(), seen: Mutex::default() };
+    // People copy something, connect, and then want to paste it there.
+    let seen = Mutex::new(Some(clipboard::Watch::fresh()));
+    let new = Tab { pc: id.clone(), viewer: viewer.clone(), copied: Mutex::default(), seen };
     // All at once, otherwise the next tab could take this one for one that is over.
     let mut tabs = hold(&remote.tabs);
     tabs.retain(|_, open| open.viewer.connected_or_trying());

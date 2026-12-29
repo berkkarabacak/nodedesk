@@ -37,7 +37,7 @@ const POST: &[u8] = b"nodedesk/files/1";
 const WAKE: &[u8] = b"nodedesk/wake/1";
 
 /// After this long without any answer the other side counts as gone.
-const SILENCE: Duration = Duration::from_secs(12);
+pub const SILENCE: Duration = Duration::from_secs(12);
 /// How often a quiet connection shows that it is alive. While the person is
 /// looking, the two sides also say something every second.
 const SIGN_OF_LIFE: Duration = Duration::from_secs(3);

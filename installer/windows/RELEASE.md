@@ -36,6 +36,7 @@ You need Windows 10 (64-bit, version 2004) or later and Android 9 or later. The 
 
 ### Also new since 2.0.0-preview.14: copied pictures, and more under More
 
+- **Fixed: a copied text did not arrive on the other PC.** That happened if you copied it before you connected, or in the seconds before a connection broke. Now Ctrl+V on the other PC pastes it. Only the PC that you sit at needs this version for that.
 - **Copy a picture on one device and paste it on the other**, for example a screenshot. Until now only text did that. Between two PCs it works by itself. On the phone, tap **Paste** to send a picture to the PC. What you copy on the PC can be pasted in the apps of the phone.
 - **You can turn sharing off.** **Share the clipboard** in the settings is a switch for each device. When it is off, nothing that is copied leaves that device or reaches it.
 - What a password manager copies always stays where it is, as before.
