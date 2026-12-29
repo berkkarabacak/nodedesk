@@ -17,6 +17,8 @@ Every device that is signed in to NodeDesk with the same Google account as the P
 
 **Allow connections to this PC** under **Settings** turns everything off for one PC without removing a device: nobody sees its screen, and no file comes in. What this PC itself sends to others still goes out. **Sign out** does the same and takes the PC off the list. Without internet it stays on the list for now. NodeDesk says so, keeps the permission of your account until it has taken the PC off the list, and does that as soon as there is internet again. Until then the PC lets nobody in. If you give the PC away before that, remove it on one of your other devices.
 
+**Past connections** under **Settings** shows which of your devices used this PC, when and for how long, up to 100 lines. The list is only on this PC. **Clear** empties it, and signing out deletes it. Each device also remembers when it was last connected to another one and when it last reached each PC. That stays on the device and is forgotten when it signs out.
+
 While a device is connected, the PC shows a notification and a different icon next to the clock. **End connection** is on the main page.
 
 ## What a connected device can do
@@ -109,7 +111,7 @@ This page of NodeDesk only starts the remote desktop program that belongs to Win
 - The setup file and the phone app are not signed with a public certificate yet. Windows and Android warn about that. Compare the checksum on the release page.
 - Nobody outside the project has reviewed the code for security.
 - The streaming service of version 1 stays on a PC after the update and keeps running. Devices that were connected with version 1 can still see and control the PC through it, and NodeDesk 2 neither shows nor stops them. Remove it under **Windows Settings → Apps → Installed apps**. The [notes of version 1.8](https://github.com/berkkarabacak/nodedesk/releases/tag/v1.8.0-preview.1) name it.
-- There is no list of past connections. Each device remembers when it was last connected to another one and when it last reached each PC. That stays on the device and is forgotten when it signs out.
+- The list of past connections is a help, not a proof. Whoever controls a PC can also open NodeDesk there and clear it.
 - A stolen phone that is unlocked can control your PC and send files to it. Removing it in NodeDesk is not enough, because whoever has it can sign in there again without a password. First [sign the phone out at Google](https://myaccount.google.com/device-activity), then remove it in NodeDesk. Until then, turn connections off on the PC.
 - Google could add a device to the list, because it keeps the list. Your PCs would show a notification. If you do not want to trust Google with this, do not use NodeDesk.
 

@@ -1,5 +1,5 @@
 import { getVersion } from '@tauri-apps/api/app'
-import { Files, Info, Mic, Monitor, MonitorSmartphone, Sparkles, User } from 'lucide-react'
+import { Files, History, Info, Mic, Monitor, MonitorSmartphone, Sparkles, User } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useAttempt } from '../components/attempt'
 import { useFocusKept } from '../components/focus'
@@ -18,7 +18,7 @@ const ABOUT = 'About NodeDesk'
 /** The button that opens and closes this group. */
 const headOf = (group: string) => `section[aria-label="${group}"] [aria-expanded]`
 
-type Props = { remote: Remote | null; onBack: () => void; onOpen: (page: 'helper' | 'voice' | 'desktop' | 'licences') => void }
+type Props = { remote: Remote | null; onBack: () => void; onOpen: (page: 'helper' | 'voice' | 'desktop' | 'visits' | 'licences') => void }
 
 export default function Settings({ remote, onBack, onOpen }: Props) {
   const kept = useChoices()
@@ -39,6 +39,7 @@ export default function Settings({ remote, onBack, onOpen }: Props) {
           />
           <Way icon={Mic} title="Voice control" text="Use this PC with spoken English commands." onClick={() => onOpen('voice')} />
           <Way icon={Monitor} title="Windows Remote Desktop" text="Open a connection with the program that is part of Windows." onClick={() => onOpen('desktop')} />
+          <Way icon={History} title="Past connections" text="Which of your devices used this PC, and when." onClick={() => onOpen('visits')} />
         </Group>
         <About onLicences={() => onOpen('licences')} />
       </div>

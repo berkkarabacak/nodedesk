@@ -177,6 +177,18 @@ export type PostJob = {
   direct: boolean | null
 }
 
+/** A device used this PC. */
+export type Visit = {
+  id: string
+  /** As it was called then. */
+  name: string
+  /** Seconds since 1970. */
+  from: number
+  /** Null as long as it is here, and also if nobody knows, for example after a sudden end of this PC. */
+  until: number | null
+  here: boolean
+}
+
 /** The same when it is over. */
 export type PostPast = Pick<PostJob, 'id' | 'out' | 'with' | 'name' | 'files' | 'size'> & {
   /** Seconds since 1970. */
@@ -285,6 +297,14 @@ export const files = {
   quit: () => invoke<void>('files_quit'),
   /** Whether to say that files can be dropped. Only the first question ever gets a yes. */
   hint: () => invoke<boolean>('files_hint'),
+}
+
+/** Who used this PC. The list never leaves it. */
+export const visits = {
+  status: () => invoke<Visit[]>('visits_status'),
+  onChange: (tell: (visits: Visit[]) => void) => listen<Visit[]>('visits-changed', event => tell(event.payload)),
+  /** Those that are here stay in it. */
+  clear: () => forThisPc<void>('visits_clear'),
 }
 
 export const choices = {

@@ -2,7 +2,7 @@
 
 import {
   WEBSITE, type Account, type Device, type Files, type HelperLine, type HelperState, type Link, type Offer, type PostJob, type PostPast,
-  type PostWhy, type Quality, type Remote, type ScreenState, type Why,
+  type PostWhy, type Quality, type Remote, type ScreenState, type Visit, type Why,
 } from './remote'
 import type { Speed } from './speed'
 import type { Going } from './tabs'
@@ -249,6 +249,24 @@ export function ago(seconds: number, now = Date.now()): string {
   if (days === 1) return 'yesterday'
   const year = new Date(then).getFullYear() === new Date(now).getFullYear() ? undefined : 'numeric'
   return `on ${new Date(then).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year })}`
+}
+
+export const NO_VISITS = 'No device has used this PC yet.'
+export const STAYS_HERE = 'These devices used this PC. The list stays on this PC and ends after 100 lines.'
+
+/** When a device used this PC, and for how long. */
+export function visited({ from, until, here }: Visit, now = Date.now()): string {
+  const begun = from * 1000
+  const days = Math.round((midnight(now) - midnight(begun)) / DAY)
+  const year = new Date(begun).getFullYear() === new Date(now).getFullYear() ? undefined : 'numeric'
+  const day = days <= 0 ? 'Today' : days === 1 ? 'Yesterday' : new Date(begun).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year })
+  const time = new Date(begun).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+  if (here) return `Connected now, since ${days <= 0 ? '' : `${days === 1 ? 'yesterday' : day}, `}${time}`
+  if (until === null) return `${day}, ${time}`
+  const minutes = Math.floor((until - from) / 60)
+  const hours = Math.round(minutes / 60)
+  const long = minutes < 1 ? 'less than a minute' : minutes === 1 ? 'a minute' : minutes < 60 ? `${minutes} minutes` : hours === 1 ? 'an hour' : `${hours} hours`
+  return `${day}, ${time}, for ${long}`
 }
 
 /** `seconds` since 1970, as the native half counts. */

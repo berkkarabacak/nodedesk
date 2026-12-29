@@ -4,6 +4,7 @@
 use crate::home::Home;
 use crate::signin::{sentence, Membership};
 use crate::vault::{Vault, KEY};
+use crate::visits::{self, Book};
 use crate::{autostart, files, helper, key, log, post, toast, tray, window};
 use nodedesk_account::{Device, Problem, Safe, State as Signed, Status as Account};
 use nodedesk_controls::{clipboard, desk};
@@ -35,7 +36,7 @@ const STARTUP: &str =
 const ON_ITS_WAY: Duration = Duration::from_secs(2);
 
 /// A device that comes back this soon does not need to be announced again.
-const SHORT_BREAK: Duration = Duration::from_secs(60);
+pub const SHORT_BREAK: Duration = Duration::from_secs(60);
 
 pub type Answer<T = ()> = Result<T, String>;
 type ToPage = Channel<InvokeResponseBody>;
@@ -148,6 +149,8 @@ pub struct Remote {
     helping: Mutex<()>,
     /// The one before NodeDesk ends.
     pub question: post::Question,
+    /// Who was connected to this PC.
+    pub visits: Book,
 }
 
 /// A panic in one place must not take the whole app down with it.
@@ -159,6 +162,7 @@ fn hold<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 pub fn start(app: &AppHandle, home: Home) {
     let (news, inbox) = channel();
     app.manage(Remote {
+        visits: Book::open(&home.data),
         home,
         app: app.clone(),
         member: OnceLock::new(),
@@ -194,6 +198,15 @@ fn tell(app: &AppHandle, inbox: Receiver<Option<nodedesk_host::Status>>) {
         for id in visits.begin(&status.host.connected, Instant::now()) {
             let title = format!("{} connected to this PC", status.guest(id));
             toast::show(app, &title, "It can see and control this PC until it leaves.");
+        }
+        // Before the account is read, this PC only seems to be signed out.
+        let changed = if status.account.state == Signed::Out && member.account.is_read() {
+            remote.visits.forget()
+        } else {
+            remote.visits.note(&status.host.connected, |id| status.guest(id).into(), visits::now())
+        };
+        if changed {
+            visits::show(app, &remote.visits);
         }
         if let Some(id) = status.host.microphone.as_deref().filter(|id| visits.speaks(id)) {
             let text = "Programs on this PC hear it in place of the PC's own microphone.";

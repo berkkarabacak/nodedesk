@@ -3,10 +3,10 @@ import { describe, expect, it } from 'vitest'
 import { job, past, usual } from '../dev/pretend'
 import type { Account, Device, Files, HelperLine, HelperState, Link, PostJob, PostPast, PostWhy, Problem, Trouble, Why } from './remote'
 import {
-  APPEARS, BESIDE, DROP, EXIT, FIND, HERE, KEYS, LAND, LID, NONE, PHONE, PICTURES, RECEIVED, SAVE_IN, SAVE_PICTURE, SHARE, SIZES, SPEEDS, TELL,
-  WELCOME, WHICH,
+  APPEARS, BESIDE, DROP, EXIT, FIND, HERE, KEYS, LAND, LID, NO_VISITS, NONE, PHONE, PICTURES, RECEIVED, SAVE_IN, SAVE_PICTURE, SHARE, SIZES, SPEEDS, STAYS_HERE,
+  TELL, WELCOME, WHICH,
   ago, amount, apart, asks, copied, finished, first, grey, helping, lastUsed, letGo, more, news, next, nobody, offered, openFolder, pictureSaved, progress, quitting,
-  reachable, received, refused, removing, second, sending, signingIn, silent, standing, timeLeft, told, underway, whereabouts, type Notice,
+  reachable, received, refused, removing, second, sending, signingIn, silent, standing, timeLeft, told, underway, visited, whereabouts, type Notice,
 } from './words'
 
 /** The table of sentences in the contract, as this PC says them. */
@@ -84,6 +84,8 @@ describe('What the window says about a connection', () => {
     expect(whole(SHARE)).toBe(agreed.get('the shared clipboard, in the settings'))
     for (const speed of ['slow', 'verySlow'] as const) expect(SPEEDS[speed], speed).toBe(agreed.get('speed: ' + speed))
     expect(whole(silent('Office'))).toBe(agreed.get('silent: the switch'))
+    expect(NO_VISITS).toBe(agreed.get('visits: nobody yet'))
+    expect(STAYS_HERE).toBe(agreed.get('visits: the list'))
     expect(SAVE_PICTURE).toBe(agreed.get('more: the button for a picture'))
     expect(pictureSaved('{name}')).toBe(agreed.get('more: a picture was saved')?.replace('My phone', '{name}'))
     for (const [, name] of SIZES) expect(agreed.get('more: size'), name).toContain(name)
@@ -130,6 +132,19 @@ describe('Times', () => {
     expect(lastUsed(at(2026, 11, 22, 23), now)).toBe('Used yesterday')
     expect(lastUsed(at(2026, 11, 13, 23), now)).toBe('Used 10 days ago')
     expect(lastUsed(at(2026, 8, 3, 12), now)).toMatch(/^Used on 3 Sept? 2026$/)
+  })
+
+  it('say when a device was here, and for how long', () => {
+    const now = new Date(2027, 0, 5, 12).getTime()
+    const at = (day: number, hour: number, minute = 0) => new Date(2027, 0, day, hour, minute).getTime() / 1000
+    const said = (from: number, until: number | null = null, here = false) => visited({ id: 'a', name: 'A', from, until, here }, now)
+    expect(said(at(5, 9, 5), null, true)).toBe('Connected now, since 09:05')
+    expect(said(at(4, 9, 5), null, true)).toBe('Connected now, since yesterday, 09:05')
+    expect(said(at(5, 9), at(5, 9) + 59)).toBe('Today, 09:00, for less than a minute')
+    expect(said(at(5, 9), at(5, 9, 1))).toBe('Today, 09:00, for a minute')
+    expect(said(at(4, 9), at(4, 9, 45))).toBe('Yesterday, 09:00, for 45 minutes')
+    expect(said(at(2, 9), at(2, 10, 10))).toBe('2 January, 09:00, for an hour')
+    expect(said(at(-10, 9))).toBe('21 December 2026, 09:00')
   })
 
   it('says how long ago something was', () => {

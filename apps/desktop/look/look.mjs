@@ -60,6 +60,7 @@ const pages = [
   ['quit', 'files=sending&then=quit', [small, larger]],
   ['settings', settings + open, all],
   ['settings-out', 'pc=out&press=Settings', [small, larger]],
+  ['visits', `${settings}&press=Past connections`, [small, larger]],
   ['licences', `${settings}&press=About NodeDeskVersion 2.0.0&press=Licences`, [small]],
   ['pc', other(), [small, [1008, 700], [1280, 768], larger]],
   ['pc-long', other().replace('pc=two', 'pc=two&files=several&other=offer'), [small, [1280, 768], larger]],

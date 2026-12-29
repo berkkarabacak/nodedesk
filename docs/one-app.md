@@ -468,6 +468,14 @@ files_open({ id })                                         // opens the folder a
 files_quit()                                               // the answer "Quit" to the question that the event "files-quit" asks for
 ```
 
+Who used this PC, since 2.0.0-preview.17. It is in `visits.json` and never leaves the PC. A device that comes back within a minute goes on with its line. Signing out deletes it.
+
+```ts
+type Visit = { id: string; name: string; from: number; until: number | null; here: boolean }   // unix seconds. until null: it is here, or nobody knows
+visits_status(): Visit[]                                   // the newest first, 100 at most. Also sent as the event "visits-changed"
+visits_clear()                                             // those that are here stay
+```
+
 What somebody chose on this PC. It is in `settings.json`, beside what the native half needs for itself.
 
 ```ts
@@ -742,13 +750,15 @@ Since 2.0.0-preview.14, with tabs:
 | `tabs: for a screen reader, over` | {pc}, not connected |
 | `tabs: the cross` | Close {pc} |
 
-Since 2.0.0-preview.17, in **More** and in the bar of another PC:
+Since 2.0.0-preview.17, in **More**, in the bar of another PC, and in the settings under **Past connections**:
 
 | When | Sentence |
 | --- | --- |
 | `speed: slow` | Slow connection |
 | `speed: verySlow` | Very slow connection |
 | `silent: the switch` | PC: Silent there. The loudspeakers of {pc} are off while you are connected. Phone: Keep the PC silent. Its loudspeakers are off while you are connected. |
+| `visits: nobody yet` | No device has used this PC yet. |
+| `visits: the list` | These devices used this PC. The list stays on this PC and ends after 100 lines. |
 | `more: size` | Whole picture, Original, 150 % or 200 % |
 | `more: keys` | Start menu, Last window, All windows, Show the desktop, Task manager |
 | `more: the button for a picture` | Save a picture |

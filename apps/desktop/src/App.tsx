@@ -15,13 +15,14 @@ import Licences from './pages/Licences'
 import RemoteDesktop from './pages/RemoteDesktop'
 import Settings from './pages/Settings'
 import Viewer from './pages/Viewer'
+import Visits from './pages/Visits'
 import Voice from './pages/Voice'
 import { stands } from './pages/viewer/Bar'
 
 /** Reaching the internet takes a moment after the start. Until then it is not missing. */
 const PATIENCE = 6000
 
-type Place = 'home' | 'settings' | 'helper' | 'voice' | 'desktop' | 'licences'
+type Place = 'home' | 'settings' | 'helper' | 'voice' | 'desktop' | 'visits' | 'licences'
 
 export default function App() {
   return <><Pages /><Quit /></>
@@ -81,6 +82,7 @@ function Pages() {
     helper: () => <HelperSettings onBack={settings} />,
     voice: () => <Voice onBack={settings} />,
     desktop: () => <RemoteDesktop onBack={settings} />,
+    visits: () => <Visits onBack={settings} />,
     licences: () => <Licences onBack={settings} />,
   }
   const list = <TabList tabs={named} turn={turn} />

@@ -22,6 +22,7 @@ mod tray;
 mod update;
 mod vault;
 mod voice;
+mod visits;
 mod window;
 
 use home::Home;
@@ -81,6 +82,8 @@ fn main() {
             post::files_clear,
             post::files_open,
             post::files_quit,
+            visits::visits_status,
+            visits::visits_clear,
             choices::choices_status,
             choices::choices_change,
             choices::choices_folder,

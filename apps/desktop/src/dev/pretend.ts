@@ -7,7 +7,7 @@ import type { Channel } from '@tauri-apps/api/core'
 import { emit } from '@tauri-apps/api/event'
 import { mockIPC, mockWindows } from '@tauri-apps/api/mocks'
 import type {
-  Account, Choices, Device, Helper, Here, Job, Maker, Post, PostJob, PostPast, PostWhy, Problem, Remote, RemoteEvent, ToHost, Update, Want,
+  Account, Choices, Device, Helper, Here, Job, Maker, Post, PostJob, PostPast, PostWhy, Problem, Remote, RemoteEvent, ToHost, Update, Visit, Want,
 } from '../lib/remote'
 
 const daysAgo = (days: number) => Math.round(Date.now() / 1000 - days * 86_400)
@@ -212,6 +212,12 @@ export function pretend(remote = usual, connect?: (args: Args) => Other, signing
     update = next
     return emit('update-changed', update)
   }
+  let visits: Visit[] = [
+    { id: 'phone', name: 'My phone', from: daysAgo(0) - 1500, until: null, here: true },
+    { id: 'office', name: 'Office PC', from: daysAgo(1), until: daysAgo(1) + 5400, here: false },
+    { id: 'phone', name: 'My phone', from: daysAgo(3), until: null, here: false },
+  ]
+  const visit = (next: Visit[]) => emit('visits-changed', visits = next)
   let choices: Choices = {
     folder: null, tell: true, lidRead: false, quality: 'auto', sound: true, keys: true, touchpad: false, clipboard: true, pcs: {},
   }
@@ -283,6 +289,8 @@ export function pretend(remote = usual, connect?: (args: Args) => Other, signing
     },
     files_clear: () => deliver({ past: [] }),
     files_quit: () => {},
+    visits_status: () => visits,
+    visits_clear: () => visit(visits.filter(({ here }) => here)),
     update_status: () => update,
     update_install: () => offer({ ...update, state: 'installing' }),
     remote_status: () => remote,
@@ -345,7 +353,7 @@ export function pretend(remote = usual, connect?: (args: Args) => Other, signing
     calls.push([command, args as Record<string, unknown>])
     return answers[command]?.(args as Args)
   }, { shouldMockEvents: true })
-  return { calls, change, offer, deliver, begin, choose, answers }
+  return { calls, change, offer, deliver, begin, choose, visit, answers }
 }
 
 /**

@@ -55,7 +55,7 @@ describe('Settings', () => {
     expect(screen.getByText('Version 2.0.0')).toBeVisible()
     expect(screen.getByRole('link', { name: 'source code' })).toHaveAttribute('href', 'https://github.com/berkkarabacak/nodedesk')
     expect(screen.getByRole('link', { name: 'privacy' })).toHaveAttribute('href', 'https://berkkarabacak.github.io/nodedesk/privacy.html')
-    for (const page of ['Licences', 'AI helper', 'Voice control', 'Windows Remote Desktop']) {
+    for (const page of ['Licences', 'AI helper', 'Voice control', 'Windows Remote Desktop', 'Past connections']) {
       await user.click(button(new RegExp('^' + page)))
       expect(screen.getByRole('heading', { level: 1, name: page })).toHaveFocus()
       await user.click(button('Back'))
