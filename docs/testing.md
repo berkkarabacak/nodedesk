@@ -84,6 +84,17 @@ Write each result into the table below with the date, version, devices, network 
 
 ## Results
 
+### 29 December 2026, version 2.1.0
+
+New are files that are pasted from PC to PC, sending with a right-click, waking a sleeping PC, a black screen on the other PC, and the see-through keyboard of the phone.
+
+- **The black screen** on a real laptop with Windows 11: Windows held it for ten seconds and gave it back. The picture that NodeDesk reads stayed the same meanwhile.
+- **The real Windows app**, in two copies on the same laptop, out of sight in a window station of their own:
+    - It was started three times at once with a file each, as Windows does it for the entry in its menu. The three starts were over after 0.2 seconds. After 1.8 seconds two files and a folder were in the Downloads folder of the other copy, as one delivery with one message.
+    - Files that were copied on a pretended PC could be pasted from the clipboard of the app.
+- **Pasting files** with a real folder of Windows as the place, on a desktop of its own: a folder with a file of 3 MB and an empty one arrived whole. When the connection broke off in the middle, Windows said so, and what was copied later stayed on the clipboard.
+- **Whole connections** between pretended devices: all 93 tests, among them pasting in both directions, the black screen and calling a PC that sleeps.
+
 ### 29 December 2026, version 2.0.0-preview.17
 
 New are copied pictures, a silent PC, the size of the picture, keys and saved pictures under **More**, past connections, and the lock of the phone before a connection.
