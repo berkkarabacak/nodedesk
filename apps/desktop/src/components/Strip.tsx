@@ -28,8 +28,11 @@ type StripProps = Omit<ComponentProps<'li'>, 'title' | 'part'> & {
 }
 
 const EDGE = 'min-h-16 border-t border-line px-6 py-2.5 wide:px-page low:min-h-14 low:py-1.5'
-/** With very large letters there is little height. Then the lines scroll, and the devices above keep some room. */
-const FLAT = '[@media(max-height:420px)]:max-h-[40vh] [@media(max-height:420px)]:overflow-y-auto'
+/**
+ * With very large letters there is little height. Then the lines scroll, and the devices above keep some room. What gets
+ * the focus keeps a little room above and below, for the line around it.
+ */
+const FLAT = 'scroll-py-2 [@media(max-height:420px)]:max-h-[40vh] [@media(max-height:420px)]:overflow-y-auto'
 const OVER = 'mt-2 w-[30rem] max-w-full overflow-hidden rounded-card border border-transparent py-3 pl-4 pr-3 shadow-over low:py-2'
 
 /** One line about files, or about something else that is on its way. */
@@ -89,7 +92,7 @@ export function Strips({ jobs, ends, folder, held, over = false, few = FEW, atte
       <Reader jobs={jobs} ends={ends} folder={folder} />
       {(held || count > 0) && (
         <section aria-label="Files on their way">
-          <ul ref={rows} className={`m-0 list-none p-0 ${over ? 'grid grid-cols-1 justify-items-center' : ''} ${all && !held ? `max-h-[50vh] overflow-y-auto ${over ? 'pointer-events-auto mx-auto w-[36rem] max-w-full pb-2 [scrollbar-gutter:stable_both-edges]' : '[@media(max-height:420px)]:max-h-none'}` : ''}`}>
+          <ul ref={rows} className={`m-0 list-none p-0 ${over ? 'grid grid-cols-1 justify-items-center' : ''} ${all && !held ? `max-h-[50vh] scroll-py-2 overflow-y-auto ${over ? 'pointer-events-auto mx-auto w-[36rem] max-w-full pb-2 [scrollbar-gutter:stable_both-edges]' : '[@media(max-height:420px)]:max-h-none'}` : ''}`}>
             {held
               ? <Strip sign={held.able ? 'up' : 'bad'} words={held.words} />
               : lines.map((line, n) => 'at' in line

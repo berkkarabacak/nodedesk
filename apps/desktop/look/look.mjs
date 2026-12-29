@@ -1,6 +1,6 @@
 // Opens the pages of the app in a hidden browser, with a pretended PC and in windows of many sizes, and looks for text
 // that is cut off, too small or hard to read, for buttons without a name, for lists without room, and for errors of
-// the page.
+// the page. Then it goes through each page with the Tab key alone and reads it the way a screen reader does.
 //
 //   npm run look                      everything
 //   npm run look -- settings          only pages with this in their name
@@ -13,6 +13,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createServer } from 'vite'
 import { probe } from './probe.mjs'
+import { walk } from './walk.mjs'
 
 const EDGE = process.env.EDGE ?? 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'
 const [only = '', pictures] = process.argv.slice(2)
@@ -62,7 +63,9 @@ const pages = [
   ['licences', `${settings}&press=About NodeDeskVersion 2.0.0&press=Licences`, [small]],
   ['pc', other(), [small, [1008, 700], [1280, 768], larger]],
   ['pc-long', other().replace('pc=two', 'pc=two&files=several&other=offer'), [small, [1280, 768], larger]],
-  ['pc-more', other('', 'More'), [small, larger]],
+  ['pc-more', other('', 'More'), [small, [1280, 768], larger]],
+  ['pc-slow', other('&other=slow'), [small, [1280, 768], larger]],
+  ['pc-large', other('', 'More&press=200 %25'), [[1280, 768]]],
   ['pc-helper', other('&other=helper-works', 'AI helper'), [[1280, 768]]],
   ['pc-locked', other('&other=locked'), [small, larger]],
   ['pc-lost', other('&other=lost'), [small, larger]],
@@ -112,7 +115,7 @@ try {
     return still >= 4
   }
 
-  await Promise.all([send('Page.enable'), send('Runtime.enable')])
+  await Promise.all([send('Page.enable'), send('Runtime.enable'), send('Accessibility.enable'), send('Emulation.setFocusEmulationEnabled', { enabled: true })])
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
   if (pictures) mkdirSync(pictures, { recursive: true })
   for (const [name, asked, sizes] of pages) {
@@ -121,12 +124,14 @@ try {
       errors = []
       await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: scale, mobile: false })
       await send('Page.navigate', { url: `http://localhost:${server.config.server.port}/?${encodeURI(asked)}` })
-      const problems = (await settled()) ? JSON.parse(await ask(`(${probe})()`)) : ['NEVER STANDS STILL']
+      const still = await settled()
+      const problems = still ? JSON.parse(await ask(`(${probe})()`)) : ['NEVER STANDS STILL']
+      if (pictures) writeFileSync(join(pictures, `${name}-${width}x${height}.png`), (await send('Page.captureScreenshot', { format: 'png' })).data, 'base64')
+      if (still) problems.push(...await walk(send, ask))
       problems.push(...errors)
       bad += problems.length
       const size = `${width}x${height}${scale > 1 ? ` at ${scale * 100} percent` : ''}`
       console.log(`${name} ${size}: ${problems.length ? '\n  ' + problems.join('\n  ') : 'good'}`)
-      if (pictures) writeFileSync(join(pictures, `${name}-${width}x${height}.png`), (await send('Page.captureScreenshot', { format: 'png' })).data, 'base64')
     }
   }
 } finally {
