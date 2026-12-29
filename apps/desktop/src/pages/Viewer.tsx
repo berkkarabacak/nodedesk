@@ -6,7 +6,7 @@ import type { FullScreen } from '../lib/fullscreen'
 import { choices, pcIn, type Choices, type Order, type OtherPc } from '../lib/remote'
 import { beginning, follow, open } from '../lib/session'
 import type { Going, Pc, Turn } from '../lib/tabs'
-import { apart, news, pictureSaved, refused } from '../lib/words'
+import { apart, lit as unveiled, news, pictureSaved, refused } from '../lib/words'
 import type { Zoom } from '../lib/zoom'
 import { useFiles } from './Files'
 import { Helper, HelperBar } from './Helper'
@@ -98,9 +98,9 @@ function Connection({
   const pad = useRef(touchpad)
   useLayoutEffect(() => { pad.current = touchpad }, [touchpad])
 
-  const { link, screen, displays, display, seen, speed, failed, admin, shares } = view
+  const { link, screen, displays, display, seen, speed, failed, admin, lit, shares } = view
   const { quality, sound, silent } = look
-  const text = failed ?? news(link, screen, seen, pc.name)
+  const text = failed ?? news(link, screen, seen, pc.name, view.waking)
   const ended = failed !== null || link.state === 'ended'
   const why = link.state === 'ended' ? link.why : null
   const connected = link.state === 'connected'
@@ -183,6 +183,9 @@ function Connection({
     if (admin) setHint(refused(admin.all))
   }, [admin])
   useEffect(() => {
+    if (lit) setHint(unveiled(pc.name, lit.was))
+  }, [lit])
+  useEffect(() => {
     if (!shares) setHint(apart(pc.name))
   }, [shares])
   useEffect(() => {
@@ -203,6 +206,13 @@ function Connection({
   // Another screen may show something when this one does not.
   const controls: Controls | null = connected && displays.length && (seen || screen !== 'shown') ? {
     pc: pc.name, displays, display, look, zoom, speed, silences: view.quiet,
+    dark: view.dims ? {
+      on: view.dark !== 'off',
+      turn(on) {
+        tell({ e: 'dark', on })
+        session.current?.send({ t: 'dark', on })
+      },
+    } : null,
     onDisplay: id => session.current?.send({ t: 'display', id }),
     onLook(change) {
       onLook(change)

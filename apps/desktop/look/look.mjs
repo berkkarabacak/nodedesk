@@ -70,6 +70,8 @@ const pages = [
   ['pc-helper', other('&other=helper-works', 'AI helper'), [[1280, 768]]],
   ['pc-locked', other('&other=locked'), [small, larger]],
   ['pc-lost', other('&other=lost'), [small, larger]],
+  ['pc-waking', other('&other=waking'), [small, larger]],
+  ['pc-asleep', other('&other=asleep'), [small]],
   ['tabs', tabs(), [small, usual, wide, large, larger]],
   ['tabs-start', tabs('Devices'), [small, usual, larger]],
   ['tabs-settings', tabs('Devices', 'Settings'), [small]],

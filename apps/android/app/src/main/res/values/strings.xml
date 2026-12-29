@@ -75,7 +75,9 @@
     <!-- The screen of the PC -->
     <string name="screen_of">Screen of %s</string>
     <string name="connecting">Connecting to %s…</string>
+    <string name="waking">%s seems to be asleep. Waking it up, which can take a minute…</string>
     <string name="reconnecting">The connection was lost. Trying again…</string>
+    <string name="not_woken">%s does not answer, and NodeDesk could not wake it up. Somebody has to turn it on there.</string>
     <string name="unreachable">%s does not answer. Check that it is on, connected to the internet and that NodeDesk is open there.</string>
     <string name="removed">%s does not know this phone. Check that both are signed in with the same Google account.</string>
     <string name="old_version">NodeDesk is older on one of the two devices. Update it on both.</string>
@@ -105,6 +107,9 @@
     <string name="notice_unplugged">The headphones are gone, so the sound is off. You can turn it on again in the toolbar.</string>
     <string name="notice_microphone_hold">Hold the microphone button while you speak.</string>
     <string name="notice_microphone_off">Microphone off. It stays off until you turn it on again.</string>
+    <string name="notice_dark">The screen of the PC is black now. Any key pressed there shows it again.</string>
+    <string name="notice_lit">The screen of the PC can be seen there again. Somebody pressed a key, or Windows shows its lock screen.</string>
+    <string name="notice_not_dark">The PC cannot make its screen black right now.</string>
     <string name="notice_microphone_failed">The microphone does not work at the moment. Try again.</string>
     <string name="notice_microphone_refused">NodeDesk may not use the microphone. You can allow it in the settings of Android, under Apps.</string>
     <string name="notice_microphone_missing">This PC cannot hear your phone. It needs a virtual microphone for that.</string>
@@ -250,6 +255,7 @@
     <string name="microphone_no">Not now</string>
     <string name="microphone_hold">Hold and speak</string>
     <string name="sound">Sound</string>
+    <string name="dark">Black screen there</string>
     <string name="paste">Paste</string>
     <string name="help">Help</string>
     <string name="leave">Leave</string>

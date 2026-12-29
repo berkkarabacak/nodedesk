@@ -15,6 +15,27 @@ pub mod awake {
     }
 }
 
+pub mod cards {
+    pub fn wakers() -> Vec<String> {
+        vec![]
+    }
+}
+
+pub mod pasted {
+    use nodedesk_wire::files::Target;
+    use nodedesk_wire::Entry;
+
+    pub type Fetch = Box<dyn Fn(u32, Box<dyn Target>) + Send + Sync>;
+
+    pub struct Promise {}
+
+    impl Promise {
+        pub fn make(_files: Vec<Entry>, _fetch: Fetch) -> Option<Self> {
+            None
+        }
+    }
+}
+
 pub mod clipboard {
     pub use crate::Copied;
 
@@ -92,6 +113,20 @@ pub mod cursor {
 
         pub fn look(&mut self) -> Vec<ToViewer> {
             vec![]
+        }
+    }
+}
+
+pub mod dark {
+    pub struct Dark(());
+
+    impl Dark {
+        pub fn begin() -> Option<Self> {
+            None
+        }
+
+        pub fn holds(&self) -> bool {
+            false
         }
     }
 }

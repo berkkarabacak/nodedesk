@@ -31,6 +31,9 @@ class Pasting(val press: () -> Unit) {
 }
 
 /** The connection to one PC. */
+/** Whether the screens of the PC are black. [Asked]: it has not answered yet. */
+enum class Dark { Off, Asked, On }
+
 class Remote(val id: String, val name: String) {
     var link by mutableStateOf(LinkState.Connecting)
     var why by mutableStateOf<Why?>(null)
@@ -46,6 +49,15 @@ class Remote(val id: String, val name: String) {
     /** Files get there also without the screen, so they do not end with it. */
     var door = false
     var offer by mutableStateOf<Event.Offer?>(null)
+
+    /** The PC is probably asleep, and somebody is asked to wake it. Afterwards: that did not help. */
+    var waking by mutableStateOf(false)
+
+    /** The PC can make its screens black. */
+    var dims by mutableStateOf(false)
+
+    /** The person asks for it each time, so nothing remembers it. */
+    var dark by mutableStateOf(Dark.Off)
 
     /** The PC shares its clipboard, and it takes pictures too. */
     var shares = true
@@ -385,6 +397,12 @@ class Model(
     fun silentPc(on: Boolean) {
         choices.silentPc = on
         if (remote != null) engine.send(Say.quiet(on))
+    }
+
+    /** Nobody near the PC sees what the person does. */
+    fun dark(on: Boolean) {
+        remote?.dark = if (on) Dark.Asked else Dark.Off
+        if (remote != null) engine.send(Say.dark(on))
     }
 
     /** The keyboard opens by itself for a field for text. Without that the PC does not look for any. */
@@ -810,6 +828,7 @@ class Model(
         when (event) {
             is Event.Link -> {
                 remote.link = event.state
+                remote.waking = remote.waking && event.state == LinkState.Ended
                 // A phone without a network cannot know whether the PC would answer.
                 remote.why = if (event.why == Why.Unreachable && !online) Why.NoInternet else event.why
                 remote.forgetTimes()
@@ -818,6 +837,8 @@ class Model(
                     remote.offer = null
                     remote.microphone = false
                     remote.shares = true
+                    // It is black again when the connection is back, or the PC says why not.
+                    if (remote.dark == Dark.On) remote.dark = Dark.Asked
                     pasted(remote, false)
                 } else {
                     remote.said = emptyList() // The helper tells again what was said.
@@ -829,6 +850,7 @@ class Model(
                 if (event.why == Why.Closed) leave()
                 if (event.why == Why.OldVersion) updates.sooner()
             }
+            is Event.Waking -> remote.waking = remote.link == LinkState.Connecting
             is Event.Stats -> remote.measured(event.ms)
             is Event.Displays -> {
                 remote.displays = event.displays
@@ -837,6 +859,7 @@ class Model(
                 event.microphone?.let { remote.microphone = it }
                 event.door?.let { remote.door = it }
                 event.copied?.let { remote.takesPictures = it }
+                event.dark?.let { remote.dims = it }
                 remote.changed()
                 settle()
             }
@@ -857,6 +880,10 @@ class Model(
                     if (remote.failures < TRIES) remote.rests = true else notice = R.string.notice_microphone_failed
                     settle()
                 }
+            is Event.Dark -> if (remote.dark != Dark.Off) {
+                notice = if (event.on) R.string.notice_dark else if (remote.dark == Dark.On) R.string.notice_lit else R.string.notice_not_dark
+                remote.dark = if (event.on) Dark.On else Dark.Off
+            }
             is Event.Admin -> notice = if (event.all) R.string.notice_admin_all else R.string.notice_admin
             is Event.Cursor -> {
                 remote.cursor = event

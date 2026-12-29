@@ -5,16 +5,17 @@ use crate::home::Home;
 use crate::signin::{sentence, Membership};
 use crate::vault::{Vault, KEY};
 use crate::visits::{self, Book};
-use crate::{autostart, files, helper, key, log, post, toast, tray, window};
+use crate::{autostart, files, helper, key, log, post, rightclick, toast, tray, window};
 use nodedesk_account::{Device, Problem, Safe, State as Signed, Status as Account};
+use nodedesk_controls::pasted::Promise;
 use nodedesk_controls::{clipboard, desk};
 use nodedesk_files::Files;
 use nodedesk_host::desk::ThisPc;
 use nodedesk_host::{Host, Log};
 use nodedesk_link::{id_of, Link, Net};
-use nodedesk_viewer::{Here, Other, Overview, Stage, Viewer, Want};
+use nodedesk_viewer::{Fetch, Here, Other, Overview, Stage, Viewer, Want};
 use nodedesk_wire::files::{Landing, Target};
-use nodedesk_wire::{Picture, SoundFormat, SoundPacket, ToHost, MAX_CLIPBOARD};
+use nodedesk_wire::{Entry, Picture, SoundFormat, SoundPacket, ToHost, MAX_CLIPBOARD};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
@@ -106,6 +107,8 @@ enum Copied {
     Text(String),
     /// As PNG. The answer says whether it can be pasted here now.
     Picture(Vec<u8>, Sender<bool>),
+    /// They come when somebody pastes them. Something else was copied if there are none.
+    Files(Vec<Entry>, Fetch),
 }
 
 /// Which tab the person looks at. Only that PC has the same clipboard as this one.
@@ -368,6 +371,7 @@ impl Remote {
         let looking = hold(&self.looking);
         viewer.watched(*looking);
         self.engine.set(Engine { link, host, viewer, files }).ok();
+        rightclick::start(&self.app);
         self.help();
         self.refresh();
     }
@@ -569,11 +573,19 @@ enum Turn {
 /// Keeps the clipboards of both PCs the same until the connection is gone.
 fn share(tab: &Tab, copied_there: Receiver<Copied>, turn: impl Fn() -> Turn) {
     let mut clipboard = hold(&tab.seen).take().unwrap_or_default();
+    let mut shared = true;
+    // What was copied there and can be pasted here, until the connection is gone.
+    let mut promise = None;
     loop {
         match copied_there.recv_timeout(Duration::from_millis(50)) {
             // The person sees at once whether it worked, and can simply copy again.
             Ok(Copied::Text(text)) => _ = clipboard.set(&text),
             Ok(Copied::Picture(png, there)) => clipboard.set_picture(png, move |good| _ = there.send(good)),
+            Ok(Copied::Files(files, fetch)) => {
+                // The old one would take the new one off the clipboard.
+                drop(promise.take());
+                promise = Promise::make(files, fetch);
+            }
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => {
                 *hold(&tab.seen) = Some(clipboard);
@@ -581,14 +593,22 @@ fn share(tab: &Tab, copied_there: Receiver<Copied>, turn: impl Fn() -> Turn) {
             }
         }
         match turn() {
-            Turn::Front => {}
+            Turn::Front => shared = true,
             Turn::Behind => continue,
             Turn::Off => {
+                if std::mem::replace(&mut shared, false) {
+                    tab.viewer.offer(None);
+                    promise = None;
+                }
                 clipboard.skip();
                 continue;
             }
         }
-        match clipboard.changed() {
+        let copied = clipboard.changed();
+        if let Some(copied) = &copied {
+            tab.viewer.offer(Some(if let clipboard::Copied::Files(paths) = copied { paths.clone() } else { vec![] }));
+        }
+        match copied {
             Some(clipboard::Copied::Picture(png)) => tab.viewer.copied(Some(png.into())),
             Some(copied) => {
                 // A picture that is still on its way would take the place of what is newer.
@@ -688,6 +708,14 @@ impl Stage for Screen {
 
     fn takes_copied(&self) -> bool {
         self.app.state::<Remote>().takes_copied(self.tab)
+    }
+
+    fn pastes(&self) -> bool {
+        true
+    }
+
+    fn offered(&self, files: Vec<Entry>, fetch: Fetch) {
+        self.app.state::<Remote>().copied(self.tab, Copied::Files(files, fetch));
     }
 
     fn copied(&self, png: Vec<u8>) -> bool {

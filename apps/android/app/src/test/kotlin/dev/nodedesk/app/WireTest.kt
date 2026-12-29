@@ -51,6 +51,7 @@ class WireTest {
         assertJson("""{"t":"pause","on":true}""", Say.pause(true))
         assertJson("""{"t":"sound","on":false}""", Say.sound(false))
         assertJson("""{"t":"quiet","on":true}""", Say.quiet(true))
+        assertJson("""{"t":"dark","on":true}""", Say.dark(true))
         assertJson("""{"t":"display","id":4294967295}""", Say.display(4294967295))
         assertJson("""{"t":"quality","level":"saver"}""", Say.quality(Quality.Saver))
         assertJson("""{"t":"fields","on":true}""", Say.fields(true))
@@ -88,7 +89,7 @@ class WireTest {
         val understood = EXAMPLES.filter { it.getString("to") == "host" && !it.has("reads") }.map { form("", it.getJSONObject("json")) }
         val inputs = Button.entries.map { Input.Press(it, true) } +
             listOf(Input.Move(1, 2), Input.Nudge(1, 2), Input.Press(Button.Left, false), Input.Wheel(1, 2), Input.Key(9, true), Input.Text("a"), Input.Release)
-        val said = inputs.map { it.json() } + Quality.entries.map(Say::quality) + listOf(true, false).flatMap { listOf(Say.pause(it), Say.sound(it), Say.quiet(it), Say.fields(it)) } +
+        val said = inputs.map { it.json() } + Quality.entries.map(Say::quality) + listOf(true, false).flatMap { listOf(Say.pause(it), Say.sound(it), Say.quiet(it), Say.dark(it), Say.fields(it)) } +
             listOf(Say.display(2), Say.clipboard("a"), Say.tell("a"), Say.goOn(), Say.stop())
         for (json in said) assertTrue("$json has no line in messages.json", form("", JSONObject(json)) in understood)
     }
@@ -99,12 +100,14 @@ class WireTest {
         assertEquals(Event.Changed("ab", Problem.NoInternet), event("""{"e":"changed","id":"ab","problem":"noInternet"}"""))
         assertEquals(Event.Link(LinkState.Reconnecting, null), event("""{"e":"link","state":"reconnecting"}"""))
         assertEquals(Event.Link(LinkState.Ended, Why.EndedThere), event("""{"e":"link","state":"ended","why":"endedThere"}"""))
+        assertEquals(Event.Waking, event("""{"e":"waking"}"""))
         assertEquals(Event.Stats(35), event("""{"e":"stats","fps":30,"ms":35,"direct":true,"kbps":4000}"""))
         val one = """[{"id":1,"name":"Built-in","width":2880,"height":1800,"primary":true}]"""
         val displays = Event.Displays(listOf(Display(1, "Built-in", 2880, 1800)), 1)
         fun said(message: String) = event("""{"e":"message","message":$message}""")
-        assertEquals(displays.copy(files = false, microphone = false, door = false, copied = false), said("""{"t":"welcome","version":1,"name":"PC","displays":$one,"display":1}"""))
-        assertEquals(displays.copy(files = true, microphone = true, door = true, copied = true), said("""{"t":"welcome","displays":$one,"display":1,"files":true,"microphone":true,"door":true,"copied":true}"""))
+        assertEquals(displays.copy(files = false, microphone = false, door = false, copied = false, dark = false), said("""{"t":"welcome","version":1,"name":"PC","displays":$one,"display":1}"""))
+        assertEquals(displays.copy(files = true, microphone = true, door = true, copied = true, dark = true), said("""{"t":"welcome","displays":$one,"display":1,"files":true,"microphone":true,"door":true,"copied":true,"dark":true}"""))
+        assertEquals(Event.Dark(false), said("""{"t":"dark","on":false}"""))
         assertEquals(Event.Microphone(true), said("""{"t":"microphone","on":true}"""))
         assertEquals(displays, said("""{"t":"displays","displays":$one,"display":1}"""))
         assertEquals(Event.Picture(1920, 1200), said("""{"t":"picture","width":1920,"height":1200}"""))

@@ -56,6 +56,10 @@ pub const VOICE: u8 = 4;
 pub const MARK: u8 = 5;
 /// First byte of the one-way stream of a picture that somebody copied. It goes like a file, in either direction.
 pub const COPIED: u8 = 6;
+/// First byte of the one-way stream of a file that somebody pastes, in either direction, see [`Paste`].
+pub const PASTED: u8 = 7;
+/// So many files and folders can be pasted at once. For more there is the other way, see [`post`].
+pub const MAX_PASTED: usize = 2000;
 /// The largest copied picture, in bytes of PNG.
 pub const MAX_COPIED: usize = 24 << 20;
 /// The largest copied picture, in pixels. Unpacked it needs four bytes for each.
@@ -99,6 +103,9 @@ pub enum ToHost {
         /// The viewer takes pictures that were copied on the PC, see [`COPIED`].
         #[serde(default, deserialize_with = "lenient", skip_serializing_if = "std::ops::Not::not")]
         copied: bool,
+        /// Files that were copied on the PC can be pasted here, see [`Paste`].
+        #[serde(default, deserialize_with = "lenient", skip_serializing_if = "std::ops::Not::not")]
+        pastes: bool,
     },
     /// This picture and every earlier one has been shown or dropped. The host
     /// waits for this, so a viewer answers every picture it receives. It also
@@ -122,6 +129,9 @@ pub enum ToHost {
     Sound { on: bool },
     /// The loudspeakers of the PC stay silent as long as this viewer is connected. It hears the sound all the same.
     Quiet { on: bool },
+    /// The screens of the PC are black while this viewer is connected, and it sees the picture as always. The PC answers
+    /// with [`ToViewer::Dark`].
+    Dark { on: bool },
     Quality { level: Quality },
     Input {
         event: Input,
@@ -139,6 +149,8 @@ pub enum ToHost {
     Helper { order: Order },
     /// The viewer wants to hear about fields for text, see [`ToViewer::Field`]. Off until it says so.
     Fields { on: bool },
+    /// About files that were copied on one side and are pasted on the other.
+    Paste { what: Paste },
     /// Sent by a newer version. Ignore it.
     #[serde(other)]
     Unknown,
@@ -169,6 +181,12 @@ pub enum ToViewer {
         /// The PC knows [`ToHost::Quiet`].
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         quiet: bool,
+        /// The PC knows [`ToHost::Dark`].
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        dark: bool,
+        /// The network cards that can wake the PC when it sleeps, twelve hexadecimal digits each. The viewer keeps them.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        wake: Vec<String>,
     },
     /// The size of every picture after this one, in pixels.
     Picture { width: u32, height: u32 },
@@ -203,6 +221,8 @@ pub enum ToViewer {
     },
     /// About a file that the viewer sends.
     File { id: u32, news: News },
+    /// About files that were copied on one side and are pasted on the other. Only for a viewer that said so.
+    Paste { what: Paste },
     /// The PC has a helper: an AI that uses the mouse and the keyboard there, as the person asks it to. Said at the
     /// beginning and after every change. The app is too old on a PC that never says this.
     Helper { state: HelperState },
@@ -217,6 +237,10 @@ pub enum ToViewer {
     /// The programs on the PC hear the microphone of the viewer now. Or they do not although the viewer did not
     /// turn it off, because something went wrong. Then the viewer turns it off too.
     Microphone { on: bool },
+    /// The screens of the PC are black now, as this viewer wanted. Or they are not, or not any more, although it did not
+    /// take its wish back: somebody pressed a key at the PC, or Windows shows its lock or permission screen. Then the wish
+    /// is over.
+    Dark { on: bool },
     /// The last click of the person went into a field for text. Nothing is said about any other click, and never
     /// what the field is called or what is written in it.
     Field {
@@ -270,6 +294,40 @@ pub struct FileHead {
     pub id: u32,
     pub name: String,
     pub size: u64,
+}
+
+/// Files that were copied on one side and are pasted on the other. Both sides say the same things. Only names go over
+/// before somebody pastes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "p", rename_all = "camelCase")]
+pub enum Paste {
+    /// This was copied here. Takes the place of the offer before, and is empty if something else was copied since.
+    Offer { offer: u32, files: Vec<Entry> },
+    /// Send this file of an offer. `id` is the number that it gets on its way.
+    Fetch { offer: u32, file: u32, id: u32 },
+    /// About a file that the other side sends.
+    File { id: u32, news: News },
+    /// A file that the other side wants does not come, or not all of it.
+    Not { id: u32, why: Trouble },
+    /// Sent by a newer version. Ignore it.
+    #[serde(other)]
+    Unknown,
+}
+
+/// One file or folder of a [`Paste::Offer`]. A folder comes before what is in it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Entry {
+    /// With the folders that were copied with it, and `/` between them.
+    pub name: String,
+    #[serde(default, skip_serializing_if = "none")]
+    pub size: u64,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub folder: bool,
+}
+
+fn none(size: &u64) -> bool {
+    *size == 0
 }
 
 /// What the two sides say about a file on its way.
@@ -604,7 +662,7 @@ mod tests {
             ToHost::Hello {
                 version: VERSION, name: "Phone".into(), platform: "android".into(),
                 width: 2712, height: 1220, fps: 60, sound: true, again: true, files: true,
-                quality: Quality::Sharp, display: Some(2), paused: true, copied: true,
+                quality: Quality::Sharp, display: Some(2), paused: true, copied: true, pastes: true,
             },
             ToHost::Fetch { offer: 3, file: 0, id: 9 },
             ToHost::File { id: 9, news: News::Got { bytes: 5_000_000_000, held: 12 } },

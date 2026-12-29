@@ -688,6 +688,64 @@ class ModelTest {
     }
 
     @Test
+    fun aPcThatSleepsIsWokenUntilThereIsAConnection() {
+        model.connect("a")
+        val remote = model.remote!!
+        model.on(Event.Link(LinkState.Connecting, null))
+        assertEquals(R.string.connecting, sentence(remote))
+        model.on(Event.Waking)
+        assertEquals(R.string.waking, sentence(remote))
+        model.on(Event.Link(LinkState.Ended, Why.Unreachable))
+        assertEquals(R.string.not_woken, sentence(remote))
+        model.connect("a")
+        val again = model.remote!!
+        model.on(Event.Link(LinkState.Connecting, null))
+        model.on(Event.Waking)
+        model.on(Event.Link(LinkState.Connected, null))
+        model.on(Event.Waking)
+        assertFalse(again.waking)
+        model.on(Event.Link(LinkState.Ended, Why.Off))
+        assertEquals(R.string.off, sentence(again))
+    }
+
+    @Test
+    fun theScreenOfThePcIsBlackUntilSomebodyThereWantsItBack() {
+        model.dark(true)
+        assertEquals("no PC is there", emptyList<String>(), engine.calls)
+        model.connect("a")
+        val remote = model.remote!!
+        model.on(Event.Link(LinkState.Connecting, null))
+        model.on(Event.Link(LinkState.Connected, null))
+        assertFalse(remote.dims)
+        model.on(Event.Displays(emptyList(), 1, dark = true))
+        assertTrue(remote.dims)
+        engine.calls.clear()
+        model.dark(true)
+        assertEquals(listOf(Say.dark(true)), engine.calls)
+        model.on(Event.Dark(false))
+        assertEquals(R.string.notice_not_dark, model.notice)
+        assertEquals(Dark.Off, remote.dark)
+        model.dark(true)
+        model.on(Event.Dark(true))
+        assertEquals(R.string.notice_dark, model.notice)
+        model.on(Event.Link(LinkState.Reconnecting, null))
+        model.on(Event.Link(LinkState.Connected, null))
+        assertEquals("the engine asks again", Dark.Asked, remote.dark)
+        model.on(Event.Dark(true))
+        model.on(Event.Dark(false))
+        assertEquals(R.string.notice_lit, model.notice)
+        assertEquals(Dark.Off, remote.dark)
+        model.dark(true)
+        model.dark(false)
+        model.notice = null
+        model.on(Event.Dark(false))
+        assertNull("the person knows that", model.notice)
+        model.leave()
+        model.connect("a")
+        assertEquals("nobody has asked for it again", Dark.Off, model.remote!!.dark)
+    }
+
+    @Test
     fun theLockOfThePhoneOpensBeforeAPcDoes() {
         var hasLock = true
         val model = Model(engine, google, Choices(saved), { Glass(100, 60) }, {}, true, hasLock = { hasLock }) { true }

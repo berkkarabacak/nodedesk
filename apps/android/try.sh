@@ -408,6 +408,13 @@ hears 'share true'
 key KEYCODE_BACK
 sees "Screen of Office"
 
+step "The screens of the PC are black until somebody presses a key there"
+menu "Black screen there"
+hears '"t":"dark","on":true'
+sees "The screen of the PC is black now. Any key pressed there shows it again."
+order event '{"e":"message","message":{"t":"dark","on":false}}'
+sees "The screen of the PC can be seen there again. Somebody pressed a key, or Windows shows its lock screen."
+
 step "Go to the background and back"
 key KEYCODE_HOME
 hears 'microphone false'

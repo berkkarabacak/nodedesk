@@ -3,9 +3,9 @@ import { describe, expect, it } from 'vitest'
 import { job, past, usual } from '../dev/pretend'
 import type { Account, Device, Files, HelperLine, HelperState, Link, PostJob, PostPast, PostWhy, Problem, Trouble, Why } from './remote'
 import {
-  APPEARS, BESIDE, DROP, EXIT, FIND, HERE, KEYS, LAND, LID, NO_VISITS, NONE, PHONE, PICTURES, RECEIVED, SAVE_IN, SAVE_PICTURE, SHARE, SIZES, SPEEDS, STAYS_HERE,
+  APPEARS, BESIDE, DROP, EXIT, FIND, HERE, KEYS, LAND, LID, MENU, NO_VISITS, NONE, PHONE, PICTURES, RECEIVED, SAVE_IN, SAVE_PICTURE, SHARE, SIZES, SPEEDS, STAYS_HERE,
   TELL, WELCOME, WHICH,
-  ago, amount, apart, asks, copied, finished, first, grey, helping, lastUsed, letGo, more, news, next, nobody, offered, openFolder, pictureSaved, progress, quitting,
+  ago, amount, apart, asks, copied, dark, finished, first, grey, helping, lastUsed, letGo, lit, more, news, next, nobody, offered, openFolder, pictureSaved, progress, quitting,
   reachable, received, refused, removing, second, sending, signingIn, silent, standing, timeLeft, told, underway, visited, whereabouts, type Notice,
 } from './words'
 
@@ -75,6 +75,12 @@ describe('What the window says about a connection', () => {
     const reasons: Why[] = ['unreachable', 'noInternet', 'removed', 'oldVersion', 'off', 'replaced', 'endedThere']
     for (const why of reasons) expect(news({ state: 'ended', why }, 'shown', true, 'Office'), why).toBe(agreed.get('ended: ' + why))
     expect(news({ state: 'connecting' }, 'shown', false, 'Office')).toBe(agreed.get('connecting'))
+    expect(news({ state: 'connecting' }, 'shown', false, 'Office', true)).toBe(agreed.get('waking'))
+    expect(news({ state: 'ended', why: 'unreachable' }, 'shown', false, 'Office', true)).toBe(agreed.get('ended: unreachable, after waking'))
+    expect(news({ state: 'ended', why: 'off' }, 'shown', false, 'Office', true)).toBe(agreed.get('ended: off'))
+    expect(whole(dark('Office'))).toBe(agreed.get('dark: the switch'))
+    expect(lit('Office', true)).toBe(agreed.get('dark: not any more'))
+    expect(lit('Office', false)).toBe(agreed.get('dark: not possible'))
     expect(news({ state: 'reconnecting' }, 'shown', true, 'Office')).toBe(agreed.get('reconnecting'))
     expect(news(connected, 'locked', true, 'Office')).toBe(agreed.get('screen: locked'))
     expect(news(connected, 'off', true, 'Office')).toBe(agreed.get('screen: off'))
@@ -379,6 +385,7 @@ describe('The words of the new look', () => {
     expect(`${install[0]}. ${sign[0]}. ${APPEARS}`).toBe(agreedOn('look: no other device'))
     expect(SAVE_IN).toBe(agreedOn('look: folder, setting'))
     expect(whole(TELL)).toBe(agreedOn('look: message, setting'))
+    expect(whole(MENU)).toBe(agreedOn('right-click: setting'))
     expect(whole(LID)).toBe(agreedOn('look: lid, setting'))
     expect(PICTURES.map(([, name]) => name).join(', ').replace(/, (\w+)$/, ' or $1')).toBe(agreedOn('look: picture, setting'))
   })

@@ -3,6 +3,7 @@
 use crate::files::{ask, Wish};
 use crate::home::{name_of, Settings, View};
 use crate::remote::{Answer, Remote};
+use crate::rightclick;
 use nodedesk_wire::Quality;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -26,15 +27,16 @@ pub struct Choices {
     keys: bool,
     touchpad: bool,
     clipboard: bool,
+    menu: bool,
     pcs: BTreeMap<String, View>,
 }
 
 impl From<Settings> for Choices {
     fn from(settings: Settings) -> Self {
-        let Settings { folder, quiet, lid_read, quality, silent, keeps_keys, touchpad, keeps_clipboard, pcs, .. } = settings;
+        let Settings { folder, quiet, lid_read, quality, silent, keeps_keys, touchpad, keeps_clipboard, no_menu, pcs, .. } = settings;
         let folder = folder.as_deref().map(name_of);
         let (sound, keys, clipboard) = (!silent, !keeps_keys, !keeps_clipboard);
-        Self { folder, tell: !quiet, lid_read, quality, sound, keys, touchpad, clipboard, pcs }
+        Self { folder, tell: !quiet, lid_read, quality, sound, keys, touchpad, clipboard, menu: !no_menu, pcs }
     }
 }
 
@@ -49,6 +51,7 @@ pub struct Patch {
     keys: Option<bool>,
     touchpad: Option<bool>,
     clipboard: Option<bool>,
+    menu: Option<bool>,
     pcs: BTreeMap<String, View>,
 }
 
@@ -62,6 +65,7 @@ impl Patch {
         settings.keeps_keys = self.keys.map_or(settings.keeps_keys, |keys| !keys);
         settings.touchpad = self.touchpad.unwrap_or(settings.touchpad);
         settings.keeps_clipboard = self.clipboard.map_or(settings.keeps_clipboard, |shared| !shared);
+        settings.no_menu = self.menu.map_or(settings.no_menu, |menu| !menu);
         settings.pcs.extend(self.pcs.into_iter().filter(|(id, _)| known(id)));
     }
 }
@@ -82,7 +86,9 @@ pub async fn choices_status(remote: State<'_, Remote>) -> Answer<Choices> {
 #[tauri::command]
 pub async fn choices_change(app: AppHandle, remote: State<'_, Remote>, patch: Patch) -> Answer {
     let devices = remote.devices();
-    change(&app, |settings| patch.apply(settings, |id| devices.iter().any(|device| device.id == id)))
+    let changed = change(&app, |settings| patch.apply(settings, |id| devices.iter().any(|device| device.id == id)));
+    rightclick::refresh(&app);
+    changed
 }
 
 #[tauri::command]
@@ -142,19 +148,19 @@ mod tests {
         let start = serde_json::to_value(Choices::from(Settings::default())).unwrap();
         assert_eq!(start, json!({
             "folder": null, "tell": true, "lidRead": false, "quality": "auto", "sound": true, "keys": true, "touchpad": false,
-            "clipboard": true, "pcs": {},
+            "clipboard": true, "menu": true, "pcs": {},
         }));
         let view = View { quality: Quality::Sharp, sound: false, silent: true };
         let mut settings = Settings::default();
         settings.folder = Some(r"C:\Users\somebody\Pictures".into());
-        (settings.quiet, settings.lid_read, settings.keeps_clipboard) = (true, true, true);
+        (settings.quiet, settings.lid_read, settings.keeps_clipboard, settings.no_menu) = (true, true, true, true);
         (settings.quality, settings.silent, settings.keeps_keys, settings.touchpad) = (Quality::Saver, true, true, true);
         settings.pcs.insert("a".into(), view);
         let chosen = serde_json::to_value(Choices::from(settings)).unwrap();
         let pcs = json!({ "a": { "quality": "sharp", "sound": false, "silent": true } });
         assert_eq!(chosen, json!({
             "folder": "Pictures", "tell": false, "lidRead": true, "quality": "saver", "sound": false, "keys": false, "touchpad": true,
-            "clipboard": false, "pcs": pcs,
+            "clipboard": false, "menu": false, "pcs": pcs,
         }));
     }
 
@@ -180,6 +186,10 @@ mod tests {
         assert!(now().keeps_clipboard);
         change(json!({ "clipboard": true, "lidRead": true }));
         assert!(!now().keeps_clipboard);
+        change(json!({ "menu": false }));
+        assert!(now().no_menu);
+        change(json!({ "menu": true }));
+        assert!(!now().no_menu);
         assert_eq!((now().quality, now().silent, now().keeps_keys, now().touchpad), (Quality::Sharp, false, true, true));
         change(json!({ "tell": true }));
         assert_eq!((now().quiet, now().lid_read, now().pcs.len()), (false, true, 2));

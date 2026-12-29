@@ -32,6 +32,8 @@ struct Kept {
     /// Another account must not see what this one knew.
     email: Option<String>,
     pcs: HashMap<String, Past>,
+    /// The network cards that wake a PC, as it said itself.
+    wake: HashMap<String, Vec<String>>,
 }
 
 /// Cheap to clone. There may be only one for each folder.
@@ -88,6 +90,27 @@ impl Memory {
         }
     }
 
+    /// What the PC said about waking it. Empty if it cannot be woken.
+    pub(crate) fn wakers(&self, account: &Status, pc: &str) -> Vec<String> {
+        let kept = hold(&self.0.kept);
+        let mine = account.state == State::In && kept.email == account.email;
+        kept.wake.get(pc).filter(|_| mine).cloned().unwrap_or_default()
+    }
+
+    /// Must come after [`Self::note`], which makes sure that everything here belongs to the account.
+    pub(crate) fn note_wakers(&self, pc: &str, cards: Vec<String>) {
+        let mut kept = hold(&self.0.kept);
+        if !kept.pcs.contains_key(pc) || kept.wake.get(pc).map_or(&[][..], Vec::as_slice) == cards {
+            return;
+        }
+        if cards.is_empty() {
+            kept.wake.remove(pc);
+        } else {
+            kept.wake.insert(pc.into(), cards);
+        }
+        self.save_soon();
+    }
+
     /// Forgets what does not belong to the account any more.
     pub(crate) fn tidy(&self, account: &Account) {
         if !account.is_read() {
@@ -106,6 +129,7 @@ impl Memory {
             *kept = Kept { email: status.email, ..Kept::default() };
         } else {
             kept.pcs.retain(|id, _| devices.iter().any(|device| device.id == *id));
+            kept.wake.retain(|id, _| devices.iter().any(|device| device.id == *id));
             if kept.pcs.len() == before {
                 return;
             }
@@ -171,6 +195,17 @@ mod tests {
         assert_eq!(memory.of(&ann)["c"].seen, None);
         memory.note(&bob, "b", Here::Yes);
         assert!(memory.of(&ann).is_empty() && memory.of(&bob).len() == 1);
+
+        // How to wake a PC goes with the PC.
+        memory.note_wakers("b", vec!["020304050607".into()]);
+        memory.note_wakers("z", vec!["020304050607".into()]);
+        assert_eq!(memory.wakers(&bob, "b"), ["020304050607"]);
+        assert!(memory.wakers(&ann, "b").is_empty() && memory.wakers(&bob, "z").is_empty());
+        memory.note_wakers("b", vec![]);
+        assert!(memory.wakers(&bob, "b").is_empty());
+        memory.note_wakers("b", vec!["020304050607".into()]);
+        memory.note(&ann, "b", Here::Yes);
+        assert!(memory.wakers(&ann, "b").is_empty() && memory.wakers(&bob, "b").is_empty(), "another account");
 
         for damaged in ["", "[broken", r#"{"pcs":{"a":{"last":{"here":"perhaps","at":1}}}}"#] {
             std::fs::write(folder.join("seen.json"), damaged).unwrap();

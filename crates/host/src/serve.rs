@@ -10,11 +10,12 @@ use crate::show::{Order, Pulse, Show};
 use crate::voice::{self, Mouth};
 use crate::Log;
 use nodedesk_helper::Helper;
-use nodedesk_link::{copied, Reader, Session, Writer};
+use nodedesk_link::{copied, pasted, Reader, Session, Writer};
 use nodedesk_wire::{
     frame, parse, Button, Display, End, Input, Pace, Quality, ToHost, ToViewer, COPIED, FILES, FIRST_COPIED,
-    MAX_CLIPBOARD, PICTURES, SOUND, VERSION, VOICE,
+    MAX_CLIPBOARD, PASTED, PICTURES, SOUND, VERSION, VOICE,
 };
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::sync::{mpsc as threads, Arc};
 use std::time::{Duration, Instant};
@@ -41,14 +42,16 @@ pub struct Greeting {
     paused: bool,
     /// It takes pictures that were copied here.
     copied: bool,
+    /// Files that were copied here can be pasted there.
+    pastes: bool,
 }
 
 pub async fn greeting(inn: &mut Reader) -> Result<Greeting, End> {
     let record = timeout(GREETING, inn.next()).await.ok().and_then(Result::ok);
     match record.and_then(|record| parse(&record)) {
         Some(ToHost::Hello {
-            version: VERSION, width, height, fps, sound, again, files, quality, display, paused, copied, ..
-        }) => Ok(Greeting { size: (width, height), fps, sound, again, files, quality, display, paused, copied }),
+            version: VERSION, width, height, fps, sound, again, files, quality, display, paused, copied, pastes, ..
+        }) => Ok(Greeting { size: (width, height), fps, sound, again, files, quality, display, paused, copied, pastes }),
         Some(ToHost::Hello { .. }) => Err(End::OldVersion),
         _ => Err(End::Closed),
     }
@@ -68,22 +71,25 @@ pub async fn serve(
     (mut out, mut inn): (Writer, Reader),
     mouth: Mouth,
 ) {
-    let Greeting { size, fps, sound: loud, files: with_files, quality, display: wanted, mut paused, copied: with_copied, .. } = hello;
+    let Greeting { size, fps, sound: loud, files: with_files, quality, display: wanted, mut paused, copied: with_copied, pastes, .. } = hello;
     let mut displays = desk.displays();
     // The one that the viewer had before can be gone.
     let wanted = wanted.filter(|id| displays.iter().any(|d| d.id == *id));
     let mut display = wanted.unwrap_or_else(|| main_display(&displays));
-    let microphone = tokio::task::spawn_blocking({ let desk = desk.clone(); move || desk.microphone() });
+    let microphone = tokio::task::spawn_blocking({ let desk = desk.clone(); move || (desk.microphone(), desk.wakers()) });
+    let (microphone, wake) = microphone.await.unwrap_or_default();
     let welcome = ToViewer::Welcome {
         version: VERSION,
         name: name.into(),
         displays: displays.clone(),
         display,
         files: true,
-        microphone: microphone.await.unwrap_or(false),
+        microphone,
         door,
         copied: true,
         quiet: true,
+        dark: true,
+        wake,
     };
     if out.send(&frame(&welcome)).await.is_err() {
         return;
@@ -103,6 +109,7 @@ pub async fn serve(
     let (heard_of, heard_box) = mpsc::unbounded_channel();
     let (copied_there, copied_box) = mpsc::unbounded_channel();
     let (words, word_box) = threads::channel();
+    let (pasting, paste_box) = mpsc::unbounded_channel();
     switch.send(Hearing { on: loud && !paused, quiet: false }).ok();
 
     let (pulse, delay) = (Pulse::default(), Delay::default());
@@ -126,10 +133,13 @@ pub async fn serve(
         thread("pictures", { let vital = vital("Pictures"); move || { let _vital = vital; show.run() } }),
         thread("hands", {
             let (desk, say, vital, counter) = (desk.clone(), say.clone(), vital("Input"), counter.clone());
-            let delay = delay.clone();
-            let copied = move |paths, picture: Option<Vec<u8>>| {
+            let (delay, pasting) = (delay.clone(), pasting.clone());
+            let copied = move |paths: Option<Vec<PathBuf>>, picture: Option<Vec<u8>>| {
+                if pastes {
+                    pasting.send(paths.clone().map_or(pasted::Order::Forget, pasted::Order::Copied)).ok();
+                }
                 if with_files {
-                    counter.send(files::Order::Copied(paths)).ok();
+                    counter.send(files::Order::Copied(paths.unwrap_or_default())).ok();
                 }
                 if with_copied {
                     copies.send(picture.map(Arc::from)).ok();
@@ -148,7 +158,16 @@ pub async fn serve(
         tokio::spawn(send_pictures(session.clone(), picture_records)),
         tokio::spawn(send_sound(session.clone(), noises)),
         tokio::spawn(files::offer(session.clone(), log.clone(), say.clone(), counter.clone(), counter_box)),
-        tokio::spawn(sort(session.clone(), file, voices, copied_there)),
+        tokio::spawn(sort(session.clone(), file, voices, copied_there, pasting.clone())),
+        tokio::spawn(pasted::share(
+            session.clone(),
+            paste_box,
+            { let say = say.clone(); move |what| drop(say.send(ToViewer::Paste { what })) },
+            {
+                let (touches, pasting) = (touches.clone(), pasting.clone());
+                move |offer, files| drop(touches.send(Touch::Files(files.clone(), pasted::fetch(pasting.clone(), offer, files))))
+            },
+        )),
         tokio::spawn(copied::send(session.clone(), copy_box, heard_box, |_| {})),
         tokio::spawn(copied::receive(
             copied_box,
@@ -237,6 +256,7 @@ pub async fn serve(
                 clicked = (wanted && click && fields && at != 0).then_some(Touch::Clicked(at));
                 touch = wanted.then_some(Touch::Input(event));
             }
+            ToHost::Paste { what } => drop(pasting.send(pasted::Order::Heard(what))),
             ToHost::Helper { order } => {
                 // The helper talks to one device, and that is the one that spoke to it last.
                 if watching.as_ref().is_some_and(|seat| !seat.counts()) {
@@ -272,6 +292,7 @@ pub async fn serve(
                 quiet = on;
                 switch.send(Hearing { on: wants_sound && !paused, quiet }).ok();
             }
+            ToHost::Dark { on } => touch = Some(Touch::Dark(on)),
             ToHost::Fields { on } => {
                 fields = on;
                 touch = Some(Touch::Fields(on));
@@ -288,7 +309,7 @@ pub async fn serve(
 
     // Without the connection nothing blocks the threads, and without their senders they stop.
     session.end(End::Closed);
-    drop((orders, touches, switch, watching, place));
+    drop((orders, touches, switch, watching, place, pasting));
     for writer in writers {
         writer.abort();
     }
@@ -346,12 +367,14 @@ async fn tell(mut out: Writer, mut news: UnboundedReceiver<ToViewer>) {
 /// Hands every stream of the viewer to whoever knows what to do with it. A voice must not wait for a file.
 async fn sort(
     session: Session, files: UnboundedSender<Reader>, voices: UnboundedSender<Reader>, copied: UnboundedSender<Reader>,
+    pasting: UnboundedSender<pasted::Order>,
 ) {
     while let Ok((kind, stream)) = session.next_stream().await {
         match kind {
             FILES => drop(files.send(stream)),
             VOICE => drop(voices.send(stream)),
             COPIED => drop(copied.send(stream)),
+            PASTED => drop(pasting.send(pasted::Order::Comes(stream))),
             _ => {}
         }
     }

@@ -3,9 +3,13 @@
 use nodedesk_screen::{Encoded, Part, ScreenError, Still};
 use nodedesk_controls::clipboard::Copied;
 use nodedesk_wire::files::{Landing, Target};
-use nodedesk_wire::{Display, Input, SoundFormat, SoundPacket, ToViewer, MAX_CLIPBOARD};
+use nodedesk_wire::{Display, Entry, Input, SoundFormat, SoundPacket, ToViewer, MAX_CLIPBOARD};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
+
+/// Brings what is in the file with this number into the place, as soon as somebody pastes it.
+pub type Fetch = Box<dyn Fn(u32, Box<dyn Target>) + Send + Sync>;
 
 /// Called from several threads. What it hands out stays on the thread that asked for it.
 pub trait Desk: Send + Sync + 'static {
@@ -26,6 +30,15 @@ pub trait Desk: Send + Sync + 'static {
     fn quiet(&self) -> Box<dyn Quiet> {
         Box::new(())
     }
+    /// While this exists, the screens of the PC are black, but not in what [`Desk::screen`] reads. `None` if that is not
+    /// possible now.
+    fn dark(&self) -> Option<Box<dyn Dark>> {
+        None
+    }
+    /// The network cards that may wake this PC, see [`nodedesk_controls::cards::wakers`].
+    fn wakers(&self) -> Vec<String> {
+        vec![]
+    }
     /// The programs here can hear the person at the viewer.
     fn microphone(&self) -> bool;
     /// While this exists, they hear what is played into it in place of the PC's own microphone.
@@ -43,6 +56,10 @@ pub trait Desk: Send + Sync + 'static {
     fn busy(&self, _on: bool) {}
     /// A place for a file that the viewer sends. Both the name and the size come from there.
     fn save(&self, name: &str, size: u64) -> std::io::Result<Box<dyn Target>>;
+    /// While this exists, these files of the viewer can be pasted here. `fetch` brings what is in one of them.
+    fn promise(&self, _files: Vec<Entry>, _fetch: Fetch) -> Option<Box<dyn Send>> {
+        None
+    }
     /// Whether viewers have the same clipboard as this PC. Asked all the time, so it has to be quick.
     fn shares(&self) -> bool {
         true
@@ -114,6 +131,12 @@ impl Quiet for () {
     }
 }
 
+/// See [`nodedesk_controls::dark::Dark`].
+pub trait Dark {
+    /// False once the screens are as always again, although nobody here has dropped this.
+    fn holds(&self) -> bool;
+}
+
 /// See [`nodedesk_controls::voice::Voice`].
 pub trait Voice {
     /// Is called every few milliseconds, also without samples.
@@ -133,6 +156,8 @@ pub struct ThisPc {
     silent: PathBuf,
     arrived: Notice,
     shares: Box<dyn Fn() -> bool + Send + Sync>,
+    /// What [`Desk::wakers`] says. Asking Windows takes seconds.
+    cards: Arc<Mutex<Vec<String>>>,
 }
 
 impl ThisPc {
@@ -148,9 +173,18 @@ impl ThisPc {
         let awake = nodedesk_controls::awake::Awake::new();
         let (own_microphone, silent) = (data.join("microphone"), data.join("loudspeakers"));
         let (downloads, shares, arrived) = (Box::new(downloads), Box::new(shares), Box::new(arrived));
-        let this = Self { awake, downloads, own_microphone, silent, arrived, shares };
+        let this = Self { awake, downloads, own_microphone, silent, arrived, shares, cards: Arc::default() };
         this.mend();
+        this.look_for_cards();
         this
+    }
+
+    fn look_for_cards(&self) {
+        let cards = self.cards.clone();
+        std::thread::spawn(move || {
+            let now = nodedesk_controls::cards::wakers();
+            *cards.lock().unwrap_or_else(PoisonError::into_inner) = now;
+        });
     }
 
     /// Usually there is nothing to do. After a crash or without a headset that was in use before there may be.
@@ -211,6 +245,16 @@ impl Desk for ThisPc {
         Box::new(nodedesk_controls::quiet::Quiet::begin(&self.silent))
     }
 
+    fn dark(&self) -> Option<Box<dyn Dark>> {
+        Some(Box::new(nodedesk_controls::dark::Dark::begin()?))
+    }
+
+    fn wakers(&self) -> Vec<String> {
+        // It may be in another network by the next time.
+        self.look_for_cards();
+        self.cards.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
     fn microphone(&self) -> bool {
         nodedesk_controls::voice::available()
     }
@@ -234,6 +278,10 @@ impl Desk for ThisPc {
 
     fn save(&self, name: &str, size: u64) -> std::io::Result<Box<dyn Target>> {
         Ok(Box::new(Landing::begin(&(self.downloads)(), name, size)?))
+    }
+
+    fn promise(&self, files: Vec<Entry>, fetch: Fetch) -> Option<Box<dyn Send>> {
+        Some(Box::new(nodedesk_controls::pasted::Promise::make(files, fetch)?))
     }
 
     fn shares(&self) -> bool {
@@ -408,6 +456,12 @@ impl Voice for nodedesk_controls::voice::Voice {
 impl Quiet for nodedesk_controls::quiet::Quiet {
     fn look(&self) -> Result<(), String> {
         self.look()
+    }
+}
+
+impl Dark for nodedesk_controls::dark::Dark {
+    fn holds(&self) -> bool {
+        self.holds()
     }
 }
 

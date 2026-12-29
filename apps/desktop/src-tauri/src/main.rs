@@ -15,6 +15,7 @@ mod microphone;
 mod post;
 mod rdp;
 mod remote;
+mod rightclick;
 mod signin;
 mod single;
 mod toast;
@@ -37,7 +38,13 @@ fn main() {
     if nodedesk_host::desk::only_waits() {
         return;
     }
-    let quiet = std::env::args().any(|word| word == autostart::QUIET);
+    let order = rightclick::order(std::env::args_os());
+    let left = order.as_ref().is_some_and(rightclick::leave);
+    if left && home::test_folder().is_some() {
+        return;
+    }
+    // If the files could not be passed on, the window at least shows that they are not on their way.
+    let quiet = left || std::env::args_os().any(|word| word == autostart::QUIET);
     let mut bell = None;
     if home::test_folder().is_none() {
         bell = single::first(NAME, !quiet);

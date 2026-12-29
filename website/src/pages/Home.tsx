@@ -6,7 +6,7 @@ import {
 import Devices from '../sections/Devices'
 
 const repo = 'https://github.com/berkkarabacak/nodedesk'
-const version = '2.0.0-preview.17'
+const version = '2.1.0'
 const release = `${repo}/releases/download/v${version}/`
 const windows = release + 'NodeDesk-Setup-x64.exe'
 const android = release + 'NodeDesk-Android.apk'
@@ -47,7 +47,7 @@ function ForAndroid() {
 function Hero() {
   return <section className="wrap hero" aria-labelledby="headline">
     <div className="intro">
-      <div className="kicker"><span className="dot"/> Free &amp; open source · Preview</div>
+      <div className="kicker"><span className="dot"/> Free &amp; open source</div>
       <h1 id="headline">Your desktop,<br/><em>wherever you are.</em></h1>
       <p>See and control your Windows PC from your phone or another PC. Install NodeDesk on both, sign in with the same Google account, and you are connected.</p>
       <div className="actions"><ForWindows/><ForAndroid/></div>
@@ -142,14 +142,14 @@ function Downloads() {
       </div>
       <div className="formats">
         <div className="win">
-          <div><h3>Windows <span>Preview</span></h3><p>Windows 10 or 11, 64-bit · {version}</p></div>
+          <div><h3>Windows</h3><p>Windows 10 or 11, 64-bit · {version}</p></div>
           <a className="primary" href={windows}><ArrowDownToLine size={18}/>Download .exe</a>
         </div>
         <div className="win">
-          <div><h3>Android <span>Preview</span></h3><p>Android 9 or later · {version}</p></div>
+          <div><h3>Android</h3><p>Android 9 or later · {version}</p></div>
           <a className="primary" href={android}><ArrowDownToLine size={18}/>Download .apk</a>
         </div>
-        <p className="check"><ShieldCheck size={17}/> Windows and Android warn about a preview that is not signed yet. <a href={release + 'SHA256SUMS.txt'}>Compare the checksum</a></p>
+        <p className="check"><ShieldCheck size={17}/> Windows and Android warn because the files are not signed with a public certificate yet. <a href={release + 'SHA256SUMS.txt'}>Compare the checksum</a></p>
         <p className="other">There is no app for iPhone, Mac or Linux yet.</p>
       </div>
     </div>
@@ -175,7 +175,7 @@ const questions = [
   ['Can I control the laptop with just a headset?', <>Yes, with fixed English commands: open programs, switch windows, read selected text, take short notes. It does not listen until you start it. <a href="?mode=voice#setup">See the voice guide</a>.</>],
   ['Can I use my microphone on the other PC?', <>From the phone, yes, if the PC has a virtual microphone. While your phone shows this PC, the programs there hear your phone in place of the PC’s own microphone. The first time, NodeDesk and Android ask you. After that it is on by itself, like the microphone of a laptop, and a green dot shows it. To turn it off, also for later connections, tap the dot and choose <strong>Turn off</strong>. <a href="privacy.html#microphone">More about this</a>. NodeDesk does not bring a virtual microphone itself yet. For two PCs in the same private network, NodeDesk can open Windows Remote Desktop with your microphone. You find it under <strong>Settings</strong>. The other PC needs Windows Pro, Enterprise, Education or Server.</>],
   ['How do I get new versions?', <>On the PC, NodeDesk installs them by itself while nobody uses it. On the phone, NodeDesk says when there is one, and you tap Update. If yours is older than 2.0.0-preview.13, download the new file from this page once and install it over the old app. You stay signed in.</>],
-  ['Why do Windows and Android warn me?', <>This is a preview, and the files are not signed with a public certificate yet. Download them only from this page or from GitHub, and compare the checksum. <a href={repo + '/issues'}>Report problems on GitHub</a>, but leave out personal information.</>],
+  ['Why do Windows and Android warn me?', <>The files are not signed with a public certificate yet. Download them only from this page or from GitHub, and compare the checksum. <a href={repo + '/issues'}>Report problems on GitHub</a>, but leave out personal information.</>],
 ] as const
 
 export default function Home() {

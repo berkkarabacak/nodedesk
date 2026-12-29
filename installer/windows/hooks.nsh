@@ -175,6 +175,10 @@ FunctionEnd
   ${If} $0 = 0
     SetDetailsPrint none
   ${EndIf}
+  ${If} $UpdateMode <> 1
+    ; The entry in the menu of files and folders
+    DeleteRegKey HKCU "Software\Classes\AllFilesystemObjects\shell\NodeDesk"
+  ${EndIf}
   ; The part for programs that run as administrator, if somebody has turned it on.
   ; Windows asks, because this folder belongs to the administrator.
   ${If} $UpdateMode <> 1

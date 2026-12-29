@@ -17,11 +17,15 @@ pub enum Copied {
 #[cfg(windows)]
 pub mod awake;
 #[cfg(windows)]
+pub mod cards;
+#[cfg(windows)]
 pub mod clipboard;
 #[cfg(windows)]
 pub mod controls;
 #[cfg(windows)]
 pub mod cursor;
+#[cfg(windows)]
+pub mod dark;
 #[cfg(windows)]
 pub mod desk;
 #[cfg(windows)]
@@ -34,6 +38,8 @@ mod hurry;
 pub mod keeper;
 #[cfg(windows)]
 mod out;
+#[cfg(windows)]
+pub mod pasted;
 #[cfg(windows)]
 mod picture;
 #[cfg(windows)]
@@ -48,4 +54,4 @@ mod win;
 #[cfg(not(windows))]
 mod elsewhere;
 #[cfg(not(windows))]
-pub use elsewhere::{awake, clipboard, controls, cursor, desk, field, keeper, quiet, sound, voice};
+pub use elsewhere::{awake, cards, clipboard, controls, cursor, dark, desk, field, keeper, pasted, quiet, sound, voice};

@@ -14,7 +14,7 @@ const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 const SWITCHES: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
 
 /// Tests and unfinished builds leave Windows alone.
-fn real(home: &Home) -> bool {
+pub fn real(home: &Home) -> bool {
     !home.test && !cfg!(debug_assertions)
 }
 

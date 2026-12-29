@@ -575,6 +575,10 @@ private fun Main(hands: Hands, turn: (Part) -> Unit) {
                 hands.microphone()
             }
         }
+        if (remote.dims) add {
+            val on = remote.dark != Dark.Off
+            Cell(R.drawable.ic_dark, R.string.dark, it, on, state(on)) { model.dark(!on) }
+        }
         add { Cell(R.drawable.ic_quality, R.string.quality, it, null, stringResource(choices.quality.title)) { turn(Part.Quality) } }
         if (remote.displays.size > 1) add {
             Cell(R.drawable.ic_screens, R.string.screens, it, null, remote.displays.find { one -> one.id == remote.display }?.name.orEmpty()) { turn(Part.Screens) }

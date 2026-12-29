@@ -260,7 +260,7 @@ object Pretend : Engine {
         after(1200) {
             connected = true
             say("link", "state" to "connected")
-            message("""{"t":"welcome","version":1,"name":"Office","displays":$DISPLAYS,"display":1,"files":true,"microphone":true,"door":true,"copied":true}""")
+            message("""{"t":"welcome","version":1,"name":"Office","displays":$DISPLAYS,"display":1,"files":true,"microphone":true,"door":true,"copied":true,"dark":true}""")
             message("""{"t":"picture","width":1920,"height":1200}""")
             message("""{"t":"screen","state":"shown"}""")
             message(pointer())
@@ -528,6 +528,7 @@ object Pretend : Engine {
                 "helper" -> order(said.getJSONObject("order"))
                 "input" -> input(said.getJSONObject("event"))
                 "fields" -> fields = said.getBoolean("on")
+                "dark" -> message("""{"t":"dark","on":${said.getBoolean("on")}}""")
             }
         }
     }

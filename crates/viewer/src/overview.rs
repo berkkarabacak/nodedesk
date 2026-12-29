@@ -231,7 +231,7 @@ impl Watch {
         round.until.filter(|_| round.is_loud() && !round.waiting.is_empty())
     }
 
-    fn here(&self, pc: &str) -> Option<Here> {
+    pub(crate) fn here(&self, pc: &str) -> Option<Here> {
         if hold(&self.connected).contains(pc) {
             return Some(Here::Yes);
         }
@@ -295,7 +295,7 @@ impl Viewer {
         watch.news.send_replace(());
     }
 
-    fn pcs(&self) -> Vec<String> {
+    pub(crate) fn pcs(&self) -> Vec<String> {
         self.0.account.devices().into_iter().filter(is_pc).map(|device| device.id).collect()
     }
 

@@ -4,16 +4,23 @@
 #![cfg(windows)]
 
 use nodedesk_controls::clipboard::{Copied, Watch};
+use nodedesk_controls::pasted::{Fetch, Promise};
+use nodedesk_wire::files::Target;
+use nodedesk_wire::Entry;
 use std::path::PathBuf;
 use std::sync::mpsc::channel;
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 use windows::core::{w, HSTRING, PWSTR};
-use windows::Win32::Foundation::{HANDLE, HWND};
+use windows::Win32::Foundation::{HANDLE, HWND, POINTL};
+use windows::Win32::System::Com::{DVASPECT_CONTENT, FORMATETC, TYMED_ISTREAM};
 use windows::Win32::System::DataExchange::*;
 use windows::Win32::System::Memory::*;
+use windows::Win32::System::Ole::{IDropTarget, OleGetClipboard, OleInitialize, ReleaseStgMedium, DROPEFFECT_COPY};
 use windows::Win32::System::StationsAndDesktops::*;
+use windows::Win32::System::SystemServices::MODIFIERKEYS_FLAGS;
 use windows::Win32::System::Threading::*;
+use windows::Win32::UI::Shell::{BHID_SFUIObject, IShellItem, SHCreateItemFromParsingName, CFSTR_FILECONTENTS};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 const TEXT: u32 = 13;
@@ -389,5 +396,100 @@ fn a_program_that_hangs_does_not_stop_anything() {
         std::thread::sleep(Duration::from_secs(3));
         assert_eq!(news(&mut watch, 200), None);
         put(&mut watch, "works again", "works again");
+    });
+}
+
+/// What another device has: a folder with a file in it that takes a while, an empty one, and one that breaks off.
+fn from_elsewhere() -> (Vec<Entry>, Fetch) {
+    let entry = |name: &str, size, folder| Entry { name: name.into(), size, folder };
+    let files = vec![entry("Trip", 0, true), entry("Trip/Ünal 1.bin", 3_000_000, false), entry("empty.txt", 0, false)];
+    let fetch = |file: u32, mut place: Box<dyn Target>| {
+        std::thread::spawn(move || {
+            assert_eq!(file, 1, "only this one has something in it");
+            for part in content().chunks(200_000) {
+                std::thread::sleep(Duration::from_millis(10));
+                if place.write(part).is_err() {
+                    return;
+                }
+            }
+            place.finish().unwrap();
+        });
+    };
+    (files, Box::new(fetch))
+}
+
+fn content() -> Vec<u8> {
+    (0..3_000_000u32).map(|n| (n / 7) as u8).collect()
+}
+
+/// Lets Windows talk to this thread meanwhile.
+fn pump(what: &str, is: impl Fn() -> bool) {
+    let begun = Instant::now();
+    while !is() {
+        assert!(begun.elapsed() < Duration::from_secs(30), "never: {what}");
+        unsafe {
+            let mut message = MSG::default();
+            while PeekMessageW(&mut message, None, 0, 0, PM_REMOVE).as_bool() {
+                _ = TranslateMessage(&message);
+                DispatchMessageW(&message);
+            }
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+#[test]
+fn windows_pastes_files_that_are_on_another_device() {
+    apart("windows_pastes_files_that_are_on_another_device", || unsafe {
+        OleInitialize(None).unwrap();
+        let mut watch = Watch::new();
+        let (files, fetch) = from_elsewhere();
+        let promise = Promise::make(files, fetch).unwrap();
+        assert_eq!(change(&mut watch, 5000), Some(Copied::Other), "it is not offered to anybody else");
+        let place = std::env::temp_dir().join(format!("nodedesk-paste-{}", std::process::id()));
+        std::fs::create_dir_all(&place).unwrap();
+        // The same part of Windows that the Explorer uses for Ctrl+V.
+        let folder: IShellItem = SHCreateItemFromParsingName(&HSTRING::from(place.as_path()), None).unwrap();
+        let door: IDropTarget = folder.BindToHandler(None, &BHID_SFUIObject).unwrap();
+        let data = OleGetClipboard().unwrap();
+        let (keys, at, mut effect) = (MODIFIERKEYS_FLAGS(0), POINTL::default(), DROPEFFECT_COPY);
+        door.DragEnter(&data, keys, at, &mut effect).unwrap();
+        assert_eq!(effect, DROPEFFECT_COPY, "the folder takes them");
+        door.Drop(&data, keys, at, &mut effect).unwrap();
+        let file = place.join("Trip/Ünal 1.bin");
+        pump("the file is there", || std::fs::metadata(&file).is_ok_and(|about| about.len() == 3_000_000));
+        pump("the empty file is there", || place.join("empty.txt").exists());
+        pump("the file can be read", || std::fs::read(&file).is_ok_and(|bytes| bytes == content()));
+        drop((data, door, folder));
+        drop(promise);
+        pump("the clipboard is empty again", || CountClipboardFormats() == 0);
+        std::fs::remove_dir_all(&place).unwrap();
+    });
+}
+
+#[test]
+fn a_file_that_breaks_off_is_an_error_and_what_was_copied_later_stays() {
+    apart("a_file_that_breaks_off_is_an_error_and_what_was_copied_later_stays", || unsafe {
+        OleInitialize(None).unwrap();
+        assert!(Promise::make(vec![], Box::new(|_, _| {})).is_none());
+        let file = Entry { name: "a.bin".into(), size: 1000, folder: false };
+        let half = |_, mut place: Box<dyn Target>| place.write(&[7; 600]).unwrap();
+        let promise = Promise::make(vec![file], Box::new(half)).unwrap();
+        let data = OleGetClipboard().unwrap();
+        let kind = RegisterClipboardFormatW(CFSTR_FILECONTENTS) as u16;
+        let asked = FORMATETC { cfFormat: kind, dwAspect: DVASPECT_CONTENT.0, tymed: TYMED_ISTREAM.0 as u32, ..Default::default() };
+        let mut found = data.GetData(&asked).unwrap();
+        let stream = (*found.u.pstm).clone().unwrap();
+        let (mut part, mut read) = ([0u8; 500], 0);
+        stream.Read(part.as_mut_ptr().cast(), 500, Some(&mut read)).unwrap();
+        assert_eq!((read, part), (500, [7; 500]));
+        assert!(stream.Read(part.as_mut_ptr().cast(), 500, Some(&mut read)).is_err(), "it would look complete");
+        drop(stream);
+        ReleaseStgMedium(&mut found);
+        drop(data);
+        copy(&[("", text("newer"))]);
+        drop(promise);
+        std::thread::sleep(Duration::from_millis(300));
+        assert_eq!(paste().as_deref(), Some("newer"));
     });
 }

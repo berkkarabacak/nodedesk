@@ -49,6 +49,10 @@ class WordsTest {
             put("before removing", says(R.string.remove_title, "{name}") + " " + says(R.string.remove_text, "{name}"))
             for (why in Why.entries) put("ended: ${why.wire}", if (why == Why.Closed) "(nothing, back to the list)" else says(words(why)))
             for (state in listOf(LinkState.Connecting, LinkState.Reconnecting)) put(state.wire, says(sentence(remote.apply { link = state })))
+            remote.waking = true
+            put("waking", says(sentence(remote.apply { link = LinkState.Connecting })))
+            put("ended: unreachable, after waking", says(sentence(remote.apply { link = LinkState.Ended; why = Why.Unreachable })))
+            remote.waking = false
             remote.link = LinkState.Connected
             for (state in listOf(ScreenState.Locked, ScreenState.Off)) put("screen: ${state.wire}", says(sentence(remote.apply { screen = state })))
             put("share: off", says(R.string.notice_apart))

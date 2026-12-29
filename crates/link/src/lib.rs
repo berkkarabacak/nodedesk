@@ -10,7 +10,9 @@
 
 pub mod copied;
 pub mod files;
+pub mod pasted;
 mod session;
+mod wake;
 #[cfg(any(test, feature = "pretend"))]
 pub mod slow;
 
@@ -31,6 +33,8 @@ const SESSION: &[u8] = b"nodedesk/session/1";
 const HERE: &[u8] = b"nodedesk/here/1";
 /// Brings or fetches files, without a screen.
 const POST: &[u8] = b"nodedesk/files/1";
+/// Asks this device to wake a PC next to it.
+const WAKE: &[u8] = b"nodedesk/wake/1";
 
 /// After this long without any answer the other side counts as gone.
 const SILENCE: Duration = Duration::from_secs(12);
@@ -76,6 +80,9 @@ struct Inner {
     endpoint: watch::Sender<Endpoint>,
     /// True after [`Link::close`]. Held while the endpoint is replaced or closed.
     closed: Mutex<bool>,
+    /// Every network card that was called.
+    #[cfg(any(test, feature = "pretend"))]
+    woken: std::sync::Mutex<Vec<[u8; 6]>>,
 }
 
 /// A fresh permanent key. Keep it secret and never change it.
@@ -93,7 +100,14 @@ impl Link {
     pub async fn open(key: &[u8; 32], net: Net) -> Result<Self, String> {
         let key = SecretKey::from_bytes(key);
         let endpoint = watch::Sender::new(bind(&key, &net).await?);
-        Ok(Self(Arc::new(Inner { key, net, endpoint, closed: Mutex::new(false) })))
+        Ok(Self(Arc::new(Inner {
+            key,
+            net,
+            endpoint,
+            closed: Mutex::new(false),
+            #[cfg(any(test, feature = "pretend"))]
+            woken: std::sync::Mutex::default(),
+        })))
     }
 
     pub fn id(&self) -> String {
@@ -170,7 +184,7 @@ async fn bind(key: &SecretKey, net: &Net) -> Result<Endpoint, String> {
     };
     let endpoint = builder
         .secret_key(key.clone())
-        .alpns(vec![SESSION.to_vec(), HERE.to_vec(), POST.to_vec()])
+        .alpns(vec![SESSION.to_vec(), HERE.to_vec(), POST.to_vec(), WAKE.to_vec()])
         .transport_config(transport.build())
         .bind()
         .await

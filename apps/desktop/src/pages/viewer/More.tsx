@@ -1,7 +1,7 @@
-import { Camera, Ellipsis, Sparkles, Speaker, Volume2, VolumeX } from 'lucide-react'
+import { Camera, Ellipsis, MonitorOff, Sparkles, Speaker, Volume2, VolumeX } from 'lucide-react'
 import { Popup, usePopup } from '../../components/Menu'
 import { Halves, Icon, Toggle } from '../../components/parts'
-import { KEYS, PICTURES, SAVE_PICTURE, silent, SIZES } from '../../lib/words'
+import { dark as darkness, KEYS, PICTURES, SAVE_PICTURE, silent, SIZES } from '../../lib/words'
 import type { Controls } from './Bar'
 
 const row = 'flex h-10 w-full items-center gap-3 rounded-key px-3 text-left hover:bg-top'
@@ -11,11 +11,12 @@ const wraps = 'space-y-1.5 px-3 pb-2.5 [&>[role=radiogroup]]:flex-wrap [&_[role=
 
 /** What is needed less often, and in a narrow window also what has no place in the bar. */
 export function More({
-  pc, displays, display, onDisplay, look, onLook, silences, zoom, onZoom, onKeys, onPicture, helper, wide,
+  pc, displays, display, onDisplay, look, onLook, silences, dark, zoom, onZoom, onKeys, onPicture, helper, wide,
 }: Controls & { wide: boolean }) {
   const { popup, opener } = usePopup('dialog')
   const Sound = look.sound ? Volume2 : VolumeX
   const [quiet, why] = silent(pc)
+  const [black, about] = darkness(pc)
   return <>
     <Icon icon={Ellipsis} label="More" {...opener} className="aria-expanded:bg-high aria-expanded:text-ink" />
     {popup && (
@@ -63,6 +64,13 @@ export function More({
             <Speaker aria-hidden="true" size={17} className="shrink-0" />
             <span className="flex-1">{quiet}<span className="block text-note text-soft">{why}</span></span>
             <Toggle aria-label={quiet} aria-description={why} on={!!look.silent} onChange={silent => onLook({ silent })} />
+          </label>
+        )}
+        {dark && (
+          <label className="flex w-full items-center gap-3 rounded-key px-3 py-2 text-left hover:bg-top">
+            <MonitorOff aria-hidden="true" size={17} className="shrink-0" />
+            <span className="flex-1">{black}<span className="block text-note text-soft">{about}</span></span>
+            <Toggle aria-label={black} aria-description={about} on={dark.on} onChange={dark.turn} />
           </label>
         )}
         {!wide && helper && (

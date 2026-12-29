@@ -8,6 +8,7 @@ mod files;
 mod memory;
 mod overview;
 mod voice;
+mod wake;
 
 pub use files::{Going, Job, Progress};
 pub use memory::{Last, Memory};
@@ -15,17 +16,19 @@ pub use overview::{Here, Other, Overview};
 pub use voice::Voice;
 
 use nodedesk_account::Account;
-use nodedesk_link::{copied, ConnectError, Link, Reader, Session, Writer};
+pub use nodedesk_link::pasted::Fetch;
+use nodedesk_link::{copied, pasted, ConnectError, Link, Reader, Session, Writer};
 use files::{Batch, Files};
 use nodedesk_wire::files::{clean, Source, Target};
 use nodedesk_wire::{
-    frame, parse, Button, End, FileInfo, Input, News, Pace, Picture, Quality, SoundFormat, SoundPacket, ToHost,
-    ToViewer, COPIED, FILES, FIRST_COPIED, MAX_FILES, PICTURES, SOUND, VERSION,
+    frame, parse, Button, End, Entry, FileInfo, Input, News, Pace, Picture, Quality, SoundFormat, SoundPacket, ToHost,
+    ToViewer, COPIED, FILES, FIRST_COPIED, MAX_FILES, PASTED, PICTURES, SOUND, VERSION,
 };
 use overview::Watch;
 use serde::Serialize;
 use std::collections::VecDeque;
 use std::future::Future;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::{Duration, Instant};
@@ -35,6 +38,8 @@ use tokio::time::{interval, sleep, timeout, MissedTickBehavior};
 
 /// How long to look for a PC that was never reached.
 const FIRST_TRY: Duration = Duration::from_secs(20);
+/// The same for one that has to be woken.
+const FIRST_WAKE: Duration = Duration::from_secs(55);
 /// How long to look for a PC after a lost connection.
 const COME_BACK: Duration = Duration::from_secs(60);
 /// A PC takes up to eight seconds to find out about a device that signed in just now.
@@ -65,6 +70,13 @@ pub trait Stage: Send + Sync + 'static {
     fn takes_copied(&self) -> bool {
         false
     }
+    /// Whether files that were copied on the PC can be pasted on this device, see [`Stage::offered`].
+    fn pastes(&self) -> bool {
+        false
+    }
+    /// These were copied on the PC and can be pasted here now, or something else was if there are none. `fetch` brings
+    /// what is in one of them.
+    fn offered(&self, _files: Vec<Entry>, _fetch: Fetch) {}
     /// Somebody copied this picture on the PC, as PNG. Returns whether it can be pasted here now. May take a while.
     fn copied(&self, _png: Vec<u8>) -> bool {
         false
@@ -115,6 +127,9 @@ pub enum Event {
         #[serde(skip_serializing_if = "Option::is_none")]
         why: Option<Why>,
     },
+    /// The PC does not answer, and it can be woken. Everybody near it is asked to do that from now on, until the next
+    /// [`Event::Link`].
+    Waking,
     Message { message: ToViewer },
     /// Several times a second while files move.
     Files(Progress),
@@ -132,6 +147,7 @@ enum Order {
     Stop(Job),
     Speak(voice::Words),
     Copied(Option<Arc<[u8]>>),
+    Offer(Option<Vec<PathBuf>>),
     Leave,
 }
 
@@ -225,8 +241,9 @@ impl Viewer {
         let run = Run {
             viewer: self.clone(),
             id: id.to_string(),
-            wish: Wish { want, quality: Quality::Auto, display: None, paused: false, quiet: false, fields: false },
+            wish: Wish { want, quality: Quality::Auto, display: None, paused: false, quiet: false, dark: false, fields: false },
             inbox,
+            waker: None,
         };
         let task = tokio::spawn(async move {
             // The old connection says its last word before the new one says its first.
@@ -278,6 +295,12 @@ impl Viewer {
     /// when it is there. `None` if something else was copied: a picture that is still on its way does not arrive then.
     pub fn copied(&self, png: Option<Arc<[u8]>>) {
         self.order(Order::Copied(png));
+    }
+
+    /// Somebody copied these files and folders here, or something else if there are none. They can be pasted on the PC now.
+    /// `None` if the person does not want to share what is copied here any more.
+    pub fn offer(&self, paths: Option<Vec<PathBuf>>) {
+        self.order(Order::Offer(paths));
     }
 
     /// Turns the microphone on, with so many samples per second. A new connection begins without one.
@@ -360,6 +383,8 @@ struct Wish {
     paused: bool,
     /// The loudspeakers of the PC stay silent.
     quiet: bool,
+    /// The screens of the PC are black.
+    dark: bool,
     /// It wants to hear when a click went into a field for text.
     fields: bool,
 }
@@ -373,12 +398,13 @@ impl Wish {
             ToHost::Display { id } => self.display = Some(*id),
             ToHost::Pause { on } => self.paused = *on,
             ToHost::Quiet { on } => self.quiet = *on,
+            ToHost::Dark { on } => self.dark = *on,
             ToHost::Fields { on } => self.fields = *on,
             _ => {}
         }
     }
 
-    fn hello(&self, account: &Account, again: bool) -> ToHost {
+    fn hello(&self, account: &Account, again: bool, pastes: bool) -> ToHost {
         ToHost::Hello {
             version: VERSION,
             name: account.name(),
@@ -393,6 +419,7 @@ impl Wish {
             display: self.display,
             paused: self.paused,
             copied: true,
+            pastes,
         }
     }
 
@@ -420,6 +447,9 @@ impl Wish {
         if self.quiet {
             out.push(ToHost::Quiet { on: true });
         }
+        if self.dark {
+            out.push(ToHost::Dark { on: true });
+        }
         if self.fields {
             out.push(ToHost::Fields { on: true });
         }
@@ -432,6 +462,8 @@ struct Run {
     id: String,
     wish: Wish,
     inbox: mpsc::UnboundedReceiver<Order>,
+    /// Wakes the PC, until there is a connection.
+    waker: Option<Helper>,
 }
 
 enum Outcome {
@@ -452,6 +484,8 @@ impl Drop for Helper {
 impl Run {
     async fn go(mut self) {
         self.state(State::Connecting, None);
+        let wakes = self.viewer.can_wake(&self.id);
+        self.waker = wakes.then(|| Helper(tokio::spawn(self.viewer.clone().wake(self.id.clone()))));
         let mut since = Instant::now();
         let mut again = false;
         let mut pause = Duration::from_millis(300);
@@ -466,7 +500,7 @@ impl Run {
                 again = true;
                 pause = Duration::from_millis(300);
             }
-            let patience = if again { COME_BACK } else { FIRST_TRY };
+            let patience = if again { COME_BACK } else if wakes { FIRST_WAKE } else { FIRST_TRY };
             match outcome {
                 Outcome::Final(why) => break why,
                 Outcome::Again(why) if since.elapsed() >= patience => break why,
@@ -480,6 +514,7 @@ impl Run {
             }
             pause = (pause * 2).min(Duration::from_secs(4));
         };
+        self.waker = None;
         self.state(State::Ended, Some(why));
         if why == Why::Removed {
             // Perhaps this device itself was removed.
@@ -506,7 +541,7 @@ impl Run {
                         Batch::new(&self.viewer, Job::Send).add(files.iter().map(|file| (file.name.as_str(), file.size)));
                     }
                     Some(Order::Copied(Some(_))) => self.viewer.tell(Event::Copied { there: false }),
-                    Some(Order::Save(_) | Order::Stop(_) | Order::Speak(_) | Order::Copied(None)) => {}
+                    Some(Order::Save(_) | Order::Stop(_) | Order::Speak(_) | Order::Copied(None) | Order::Offer(_)) => {}
                     Some(Order::Leave) | None => return None,
                 },
             }
@@ -525,7 +560,7 @@ impl Run {
             Some(Ok(Err(ConnectError::Unreachable)) | Err(_)) => return Outcome::Again(Why::Unreachable),
         };
         let told = self.wish.clone();
-        let hello = frame(&self.wish.hello(&self.viewer.0.account, again));
+        let hello = frame(&self.wish.hello(&self.viewer.0.account, again, self.viewer.0.stage.pastes()));
         let first = self
             .unless_left(async {
                 out.send(&hello).await.ok();
@@ -541,17 +576,21 @@ impl Run {
             Some(Ok(Err(_))) => return ended(&session).await,
             Some(Err(_)) => None,
         };
-        let Some(message @ ToViewer::Welcome { files: with_files, microphone, copied, .. }) = welcome else {
+        let Some(ToViewer::Welcome { version, name, displays, display, files, microphone, door, copied, quiet, dark, wake }) = welcome else {
             session.end(End::Closed);
             return Outcome::Again(Why::Unreachable);
         };
+        // The numbers of the network cards stay in here.
+        let message = ToViewer::Welcome { version, name, displays, display, files, microphone, door, copied, quiet, dark, wake: vec![] };
         *connected = true;
+        self.waker = None;
         *hold(&self.viewer.0.pictures) = Pictures::default();
         let (viewer, id) = (self.viewer.clone(), self.id.clone());
         // Saving takes a moment that the first picture should not wait for.
         tokio::task::spawn_blocking(move || viewer.0.account.used(&id));
         self.viewer.0.stage.restart();
         self.state(State::Connected, None);
+        self.viewer.0.memory.note_wakers(&self.id, wake);
         self.viewer.tell(Event::Message { message });
         for message in self.wish.rest(&told) {
             out.send(&frame(&message)).await.ok();
@@ -559,10 +598,16 @@ impl Run {
         let (say, said) = mpsc::unbounded_channel();
         let (coming, streams) = mpsc::unbounded_channel();
         let (arriving, pictures) = mpsc::unbounded_channel();
-        let _media = Helper(tokio::spawn(media(self.viewer.clone(), session.clone(), coming, arriving)));
-        let files = with_files.then(|| Files::start(&self.viewer, &session, say.clone(), streams));
+        let (pasting, pasted) = mpsc::unbounded_channel();
+        let _media = Helper(tokio::spawn(media(self.viewer.clone(), session.clone(), coming, arriving, pasting.clone())));
+        let _pasting = {
+            let (say, stage, orders) = (say.clone(), self.viewer.0.stage.clone(), pasting.clone());
+            let offered = move |offer, files: Vec<Entry>| stage.offered(files.clone(), pasted::fetch(orders.clone(), offer, files));
+            Helper(tokio::spawn(pasted::share(session.clone(), pasted, move |what| drop(say.send(ToHost::Paste { what })), offered)))
+        };
+        let files = files.then(|| Files::start(&self.viewer, &session, say.clone(), streams));
         let copies = copied.then(|| Copies::start(&self.viewer, &session, say, pictures));
-        self.talk(&session, &mut out, &mut inn, (files, copies), said, microphone).await
+        self.talk(&session, &mut out, &mut inn, (files, copies, pasting), said, microphone).await
     }
 
     async fn talk(
@@ -570,7 +615,7 @@ impl Run {
         session: &Session,
         out: &mut Writer,
         inn: &mut Reader,
-        (files, copies): (Option<Files>, Option<Copies>),
+        (files, copies, pasting): (Option<Files>, Option<Copies>, mpsc::UnboundedSender<pasted::Order>),
         mut said: mpsc::UnboundedReceiver<ToHost>,
         microphone: bool,
     ) -> Outcome {
@@ -623,6 +668,9 @@ impl Run {
                         None if picture.is_some() => self.viewer.tell(Event::Copied { there: false }),
                         None => {}
                     },
+                    Some(Order::Offer(paths)) => {
+                        pasting.send(paths.map_or(pasted::Order::Forget, pasted::Order::Copied)).ok();
+                    }
                     Some(Order::Speak(words)) => {
                         // The one before ends first.
                         drop(speaking.take());
@@ -653,6 +701,7 @@ impl Run {
                                 files.news(id, news);
                             }
                         }
+                        Some(ToViewer::Paste { what }) => drop(pasting.send(pasted::Order::Heard(what))),
                         Some(ToViewer::Files { offer: number, files: mut list, folders, more }) => {
                             // The person reads the names, and nobody knows what the PC sends.
                             list.truncate(MAX_FILES);
@@ -671,6 +720,10 @@ impl Run {
                         Some(message) => {
                             if message == (ToViewer::Microphone { on: false }) {
                                 speaking = None;
+                            }
+                            if message == (ToViewer::Dark { on: false }) {
+                                // Somebody at the PC wants to see it. That also counts after a break.
+                                self.wish.dark = false;
                             }
                             self.viewer.tell(Event::Message { message });
                         }
@@ -772,9 +825,16 @@ impl Copies {
 }
 
 /// Passes on pictures, sound and files until the connection ends.
-async fn media(viewer: Viewer, session: Session, files: mpsc::UnboundedSender<Reader>, copied: mpsc::UnboundedSender<Reader>) {
+async fn media(
+    viewer: Viewer, session: Session, files: mpsc::UnboundedSender<Reader>, copied: mpsc::UnboundedSender<Reader>,
+    pasting: mpsc::UnboundedSender<pasted::Order>,
+) {
     let mut readers: Vec<Helper> = vec![];
     while let Ok((kind, reader)) = session.next_stream().await {
+        if kind == PASTED {
+            pasting.send(pasted::Order::Comes(reader)).ok();
+            continue;
+        }
         if let Some(to) = match kind { FILES => Some(&files), COPIED => Some(&copied), _ => None } {
             to.send(reader).ok();
             continue;
@@ -849,6 +909,7 @@ mod tests {
             Event::Message { message: ToViewer::Picture { width: 1, height: 1 } },
             Event::Files(progress),
             Event::Copied { there: true },
+            Event::Waking,
             Event::Stats { fps: 1, ms: 1, direct: true, kbps: 1 },
         ];
         for event in events {

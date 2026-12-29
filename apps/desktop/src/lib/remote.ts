@@ -91,6 +91,8 @@ export type ToHost =
   | { t: 'sound'; on: boolean }
   /** The loudspeakers there are off as long as this one is connected. */
   | { t: 'quiet'; on: boolean }
+  /** The screens there are black as long as this one is connected. */
+  | { t: 'dark'; on: boolean }
   | { t: 'quality'; level: Quality }
   | { t: 'input'; event: Input }
   | { t: 'helper'; order: Order }
@@ -114,12 +116,14 @@ export type Offer = {
 export type ToViewer =
   /**
    * `files` is missing if the other PC cannot do anything with files. With `door` they need no open screen. With `quiet`
-   * it can turn its loudspeakers off.
+   * it can turn its loudspeakers off, and with `dark` its screens.
    */
-  | { t: 'welcome'; displays: Display[]; display: number; files?: boolean; door?: boolean; quiet?: boolean }
+  | { t: 'welcome'; displays: Display[]; display: number; files?: boolean; door?: boolean; quiet?: boolean; dark?: boolean }
   | { t: 'displays'; displays: Display[]; display: number }
   | ({ t: 'files' } & Offer)
   | { t: 'screen'; state: ScreenState }
+  /** Its screens are black now, or they are not, although somebody wanted that. */
+  | { t: 'dark'; on: boolean }
   /** A click or a key was kept away by a program that runs as administrator. `all`: nothing arrives, wherever it goes. */
   | { t: 'admin'; all?: boolean }
   | { t: 'cursor'; x: number; y: number; shown: boolean }
@@ -236,6 +240,8 @@ export type Choices = {
   touchpad: boolean
   /** What is copied here can be pasted on the other device, and the other way round. */
   clipboard: boolean
+  /** The menu of files and folders in Windows has an entry for sending them. */
+  menu: boolean
   /** Picture and sound of each PC for which somebody chose something, by its id. */
   pcs: Record<string, { quality: Quality; sound: boolean; silent?: boolean }>
 }
@@ -243,6 +249,8 @@ export type Choices = {
 /** Comes once a second. `ms`: to the other PC and back. */
 export type Stats = { fps: number; ms: number; direct: boolean; kbps: number }
 export type RemoteEvent =
+  /** The other PC does not answer and may be asleep. Everybody near it is asked to wake it now. */
+  | { e: 'waking' }
   | ({ e: 'link' } & Link) | { e: 'message'; message: ToViewer } | ({ e: 'files' } & Files) | ({ e: 'stats' } & Stats)
 
 export type Want = { width: number; height: number; fps: number; sound: boolean }

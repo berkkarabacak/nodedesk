@@ -4,15 +4,15 @@
 use iroh::address_lookup::memory::MemoryLookup;
 use nodedesk_account::pretend::{Fault, Server};
 use nodedesk_account::{Account, Me, State};
-use nodedesk_host::desk::{Desk, Hands, Quiet, Screen, Sound, Voice};
+use nodedesk_host::desk::{Dark, Desk, Hands, Quiet, Screen, Sound, Voice};
 use nodedesk_host::helper::{pretend, Service, MODELS};
 use nodedesk_host::{Host, Log, Status};
 use nodedesk_link::{new_key, ConnectError, Link, Net, Reader, Session, Writer};
 use nodedesk_screen::{Encoded, Part, ScreenError, Still};
-use nodedesk_viewer::{Here, Job, Memory, Other, Stage, Viewer, Want};
+use nodedesk_viewer::{Fetch, Here, Job, Memory, Other, Stage, Viewer, Want};
 use nodedesk_wire::files::{Landing, Source, Target};
 use nodedesk_wire::{
-    frame, parse, Area, Button, Display, End, FileHead, FileInfo, Input, News, Picture, Quality, SoundFormat, SoundPacket,
+    frame, parse, Area, Button, Display, End, Entry, FileHead, FileInfo, Input, News, Paste, Picture, Quality, SoundFormat, SoundPacket,
     Order as Task, ToHost, ToViewer, Trouble, FILES, VERSION,
     VOICE,
 };
@@ -30,6 +30,8 @@ mod door;
 mod copied;
 #[path = "whole/files.rs"]
 mod files;
+#[path = "whole/pasted.rs"]
+mod pasted;
 #[path = "whole/several.rs"]
 mod several;
 #[path = "whole/tabs.rs"]
@@ -98,6 +100,14 @@ struct Pretend {
     voices: AtomicU32,
     /// So many viewers want the loudspeakers to be silent at the moment, and they are.
     silent: AtomicU32,
+    /// So many viewers want the screens to be black at the moment, and they are.
+    dark: AtomicU32,
+    /// Files of a viewer that can be pasted here.
+    promised: Mutex<Option<(Vec<Entry>, Fetch)>>,
+    /// The network cards that may wake the PC.
+    cards: Mutex<Vec<String>>,
+    /// Somebody at the PC presses keys, so the screens cannot be black.
+    pressed: AtomicBool,
     /// Every picture for the helper.
     stills: Mutex<Vec<(u32, Option<Part>)>>,
     /// What viewers said about wanting to hear of fields for text.
@@ -207,6 +217,23 @@ impl Desk for PretendDesk {
 
     fn quiet(&self) -> Box<dyn Quiet> {
         Box::new(PretendQuiet(self.0.clone(), AtomicBool::new(false)))
+    }
+
+    fn dark(&self) -> Option<Box<dyn Dark>> {
+        if self.0.pressed.load(SeqCst) {
+            return None;
+        }
+        self.0.dark.fetch_add(1, SeqCst);
+        Some(Box::new(PretendDark(self.0.clone())))
+    }
+
+    fn promise(&self, files: Vec<Entry>, fetch: Fetch) -> Option<Box<dyn Send>> {
+        *self.0.promised.lock().unwrap() = Some((files, fetch));
+        Some(Box::new(PretendPromise(self.0.clone())))
+    }
+
+    fn wakers(&self) -> Vec<String> {
+        self.0.cards.lock().unwrap().clone()
     }
 
     fn microphone(&self) -> bool {
@@ -447,6 +474,28 @@ impl Drop for PretendQuiet {
     }
 }
 
+struct PretendPromise(Arc<Pretend>);
+
+impl Drop for PretendPromise {
+    fn drop(&mut self) {
+        *self.0.promised.lock().unwrap() = None;
+    }
+}
+
+struct PretendDark(Arc<Pretend>);
+
+impl Dark for PretendDark {
+    fn holds(&self) -> bool {
+        !self.0.pressed.load(SeqCst)
+    }
+}
+
+impl Drop for PretendDark {
+    fn drop(&mut self) {
+        self.0.dark.fetch_sub(1, SeqCst);
+    }
+}
+
 struct PretendSound;
 
 impl Sound for PretendSound {
@@ -468,6 +517,16 @@ enum Seen {
     Format(SoundFormat),
     Sound,
     Copied(Vec<u8>),
+    Offered(Vec<Entry>, Later),
+}
+
+/// Files that nobody has fetched yet.
+struct Later(Fetch);
+
+impl std::fmt::Debug for Later {
+    fn fmt(&self, to: &mut std::fmt::Formatter) -> std::fmt::Result {
+        to.write_str("Later")
+    }
 }
 
 struct Collect(UnboundedSender<Seen>, Disk);
@@ -499,6 +558,14 @@ impl Stage for Collect {
 
     fn takes_copied(&self) -> bool {
         true
+    }
+
+    fn pastes(&self) -> bool {
+        true
+    }
+
+    fn offered(&self, files: Vec<Entry>, fetch: Fetch) {
+        self.0.send(Seen::Offered(files, Later(fetch))).ok();
     }
 
     fn copied(&self, png: Vec<u8>) -> bool {
@@ -665,7 +732,7 @@ impl Phone {
         let (name, platform) = ("Phone".into(), "android".into());
         let hello = ToHost::Hello {
             version: VERSION, name, platform, width: 1280, height: 1280, fps: 30, sound: false, again, files,
-            quality: Quality::Auto, display: None, paused: false, copied: false,
+            quality: Quality::Auto, display: None, paused: false, copied: false, pastes: false,
         };
         out.send(&frame(&hello)).await.unwrap();
         Bare { session, out, inn }
@@ -1548,7 +1615,7 @@ async fn the_phone_leaves_a_connection_that_went_deaf() {
     let (session, out, inn) = deaf.accept().await.unwrap().knock().await.unwrap().welcome().await.unwrap();
     let mut pc = Bare { session, out, inn };
     assert!(matches!(pc.hear().await, ToHost::Hello { again: false, .. }));
-    pc.out.send(&frame(&ToViewer::Welcome { version: VERSION, name: "PC".into(), displays: vec![], display: 1, files: false, microphone: false, door: false, copied: false, quiet: false })).await.unwrap();
+    pc.out.send(&frame(&ToViewer::Welcome { version: VERSION, name: "PC".into(), displays: vec![], display: 1, files: false, microphone: false, door: false, copied: false, quiet: false, dark: false, wake: vec![] })).await.unwrap();
     phone.link("connected").await;
     let begun = Instant::now();
     phone.viewer.send(input(Input::Release));
@@ -2379,7 +2446,7 @@ async fn bare_pc(world: &World, phone: &mut Phone, files: bool) -> (Link, Bare) 
     let (session, out, inn) = link.accept().await.unwrap().knock().await.unwrap().welcome().await.unwrap();
     let mut pc = Bare { session, out, inn };
     assert!(matches!(pc.hear().await, ToHost::Hello { files: true, .. }));
-    let welcome = ToViewer::Welcome { version: VERSION, name: "PC".into(), displays: vec![], display: 1, files, microphone: false, door: false, copied: false, quiet: false };
+    let welcome = ToViewer::Welcome { version: VERSION, name: "PC".into(), displays: vec![], display: 1, files, microphone: false, door: false, copied: false, quiet: false, dark: false, wake: vec![] };
     pc.out.send(&frame(&welcome)).await.unwrap();
     phone.message("welcome").await;
     (link, pc)

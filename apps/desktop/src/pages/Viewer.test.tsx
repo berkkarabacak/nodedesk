@@ -32,7 +32,7 @@ let sent: ToHost[]
 let native: ReturnType<typeof pretend>
 
 const usualChoices: Choices = {
-  folder: null, tell: true, lidRead: false, quality: 'auto', sound: true, keys: true, touchpad: false, clipboard: true, pcs: {},
+  folder: null, tell: true, lidRead: false, quality: 'auto', sound: true, keys: true, touchpad: false, clipboard: true, menu: true, pcs: {},
 }
 
 const office = { id: 'office', name: 'Office' }
@@ -283,6 +283,31 @@ describe('Another PC', () => {
       await user.click(more().getByRole('switch', { name: 'Silent there', checked: true }))
       await waitFor(() => expect(orders()).toEqual([{ t: 'quiet', on: true }, { t: 'quiet', on: false }]))
       expect(asked('choices_change')).toEqual([{ patch: { pcs: { office: { quality: 'auto', sound: true, silent: false } } } }])
+    })
+
+    it('a switch for a black screen there, which goes back when somebody presses a key at that PC', async () => {
+      const { user } = show()
+      await connect()
+      const flip = () => more().getByRole('switch', { name: 'Black screen there' })
+      await user.click(button('More'))
+      expect(more().queryByRole('switch')).toBeNull()
+      await message({ t: 'welcome', displays, display: 1, dark: true })
+      await user.click(flip())
+      expect(orders()).toEqual([{ t: 'dark', on: true }])
+      expect(flip()).toBeChecked()
+      await message({ t: 'dark', on: false })
+      expect(flip()).not.toBeChecked()
+      expect(screen.getByText('Office cannot make its screen black right now.')).toBeVisible()
+      await user.click(flip())
+      await message({ t: 'dark', on: true })
+      expect(flip()).toBeChecked()
+      await message({ t: 'dark', on: false })
+      expect(flip()).not.toBeChecked()
+      expect(screen.getByText(/^The screen of Office can be seen there again\. Somebody pressed a key/)).toBeVisible()
+      await user.click(flip())
+      await user.click(flip())
+      expect(orders().at(-1)).toEqual({ t: 'dark', on: false })
+      expect(asked('choices_change')).toEqual([])
     })
 
     it('keys that Windows here would take for itself', async () => {

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import App from '../App'
 import { pretend, usual } from '../dev/pretend'
 import type { Remote } from '../lib/remote'
-import { LID, SAVE_IN, SHARE, TELL } from '../lib/words'
+import { LID, MENU, SAVE_IN, SHARE, TELL } from '../lib/words'
 import { button, show, title } from '../test/show'
 import { LID_DONE } from './home/Notice'
 
@@ -129,7 +129,9 @@ describe('Files from other devices', () => {
     expect(asked('choices_folder')).toHaveLength(1)
     await user.click(row(TELL[0]))
     await waitFor(() => expect(row(TELL[0])).not.toBeChecked())
-    expect(asked('choices_change')).toEqual([{ patch: { tell: false } }])
+    await user.click(row(MENU[0]))
+    await waitFor(() => expect(row(MENU[0])).not.toBeChecked())
+    expect(asked('choices_change')).toEqual([{ patch: { tell: false } }, { patch: { menu: false } }])
   })
 
   it('stay where they were if the other folder does not take any', async () => {

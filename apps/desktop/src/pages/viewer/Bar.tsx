@@ -20,6 +20,8 @@ export type Controls = {
   onLook: (change: Partial<Look>) => void
   /** The other PC can turn its loudspeakers off. */
   silences: boolean
+  /** Null if the other PC cannot make its screens black. */
+  dark: { on: boolean; turn: (on: boolean) => void } | null
   zoom: Zoom
   onZoom: (zoom: Zoom) => void
   /** Presses these keys together on the other PC. */

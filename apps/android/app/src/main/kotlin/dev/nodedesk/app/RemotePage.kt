@@ -108,6 +108,7 @@ import kotlinx.coroutines.delay
 private val longNotices = listOf(
     R.string.notice_admin, R.string.notice_admin_all, R.string.notice_microphone_failed, R.string.notice_microphone_missing, R.string.notice_microphone_refused,
     R.string.notice_apart, R.string.notice_apart_here, R.string.notice_picture, R.string.notice_picture_old,
+    R.string.notice_dark, R.string.notice_lit,
 )
 
 /** After so many milliseconds without the PC the person is asked whether to try again. */
@@ -448,9 +449,9 @@ private fun Cover(model: Model, remote: Remote) {
 /** What the page says while the PC cannot be used. */
 @StringRes
 fun sentence(remote: Remote): Int = when (remote.link) {
-    LinkState.Connecting -> R.string.connecting
+    LinkState.Connecting -> if (remote.waking) R.string.waking else R.string.connecting
     LinkState.Reconnecting -> R.string.reconnecting
-    LinkState.Ended -> words(remote.why ?: Why.Unreachable)
+    LinkState.Ended -> if (remote.waking && remote.why == Why.Unreachable) R.string.not_woken else words(remote.why ?: Why.Unreachable)
     LinkState.Connected -> when (remote.screen) {
         ScreenState.Shown -> R.string.connecting // Until the first picture is there.
         ScreenState.Locked -> R.string.locked

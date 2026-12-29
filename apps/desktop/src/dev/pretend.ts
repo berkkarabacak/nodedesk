@@ -219,7 +219,7 @@ export function pretend(remote = usual, connect?: (args: Args) => Other, signing
   ]
   const visit = (next: Visit[]) => emit('visits-changed', visits = next)
   let choices: Choices = {
-    folder: null, tell: true, lidRead: false, quality: 'auto', sound: true, keys: true, touchpad: false, clipboard: true, pcs: {},
+    folder: null, tell: true, lidRead: false, quality: 'auto', sound: true, keys: true, touchpad: false, clipboard: true, menu: true, pcs: {},
   }
   const choose = (patch: Partial<Choices>) => {
     choices = { ...choices, ...patch, pcs: { ...choices.pcs, ...patch.pcs } }

@@ -23,5 +23,6 @@ iroh = { version = "1.7", default-features = false }
 nodedesk-account = { path = "../account", features = ["pretend"] }
 nodedesk-files = { path = "../files" }
 nodedesk-helper = { path = "../helper", features = ["pretend"] }
+nodedesk-link = { path = "../link", features = ["pretend"] }
 nodedesk-viewer = { path = "../viewer" }
 tokio = { version = "1", features = ["rt-multi-thread", "test-util"] }

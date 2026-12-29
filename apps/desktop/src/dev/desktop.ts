@@ -167,9 +167,12 @@ export function desktop(state: string, want: Want & { events: Channel<RemoteEven
   const timers = [
     setTimeout(() => {
       if (state === 'connecting') return
+      if (state === 'waking' || state === 'asleep') events.onmessage({ e: 'waking' })
+      if (state === 'waking') return
+      if (state === 'asleep') return events.onmessage({ e: 'link', state: 'ended', why: 'unreachable' })
       if (why) return events.onmessage({ e: 'link', state: 'ended', why })
       events.onmessage({ e: 'link', state: 'connected' })
-      tell({ t: 'welcome', displays: screens, display: 1, files: true, door: state !== 'older', quiet: state !== 'older' })
+      tell({ t: 'welcome', displays: screens, display: 1, files: true, door: state !== 'older', quiet: state !== 'older', dark: state !== 'older' })
       tell(arrow())
       tell({ t: 'cursor', ...scene.at, shown: true })
       now(state === 'helper-off' ? 'off' : 'ready')
@@ -190,6 +193,7 @@ export function desktop(state: string, want: Want & { events: Channel<RemoteEven
   return {
     take(message) {
       if (message.t === 'needKey') key = true
+      if (message.t === 'dark') tell(message)
       if (message.t === 'pause') paused = message.on
       if (message.t === 'input') act(message.event)
       if (message.t === 'helper') order(message.order)

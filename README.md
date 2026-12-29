@@ -54,6 +54,8 @@ Text and pictures that you copy on one device can be pasted on the other. **Shar
 
 **Nobody at the PC has to hear it.** Its loudspeakers can be off while you are connected, and you still hear its sound. On the phone, choose **Keep the PC silent** in the settings, on a PC **More → Silent there**. The sound is back when you leave.
 
+**Nobody at the PC has to see it.** Its screen can be black while you are connected, and you still see everything. Choose **Black screen there** in the toolbar of the phone, or on a PC under **More**. Any key pressed at the PC shows its screen again, and it is back when you leave.
+
 ## From PC to PC
 
 There is nothing to choose: the pointer goes straight to the place where yours is.
@@ -75,7 +77,9 @@ Up to eight of your devices can use the same PC at the same time, for example yo
 | You want to | On the phone | On a PC |
 | --- | --- | --- |
 | Send files to a PC | **Send files** on the card of the PC, or in its menu. While you control it, **Send files** in the toolbar | Drop them on the name of the PC, or choose **Send files** there. While you control it, drop them on the picture |
-| Get files from the PC you control | Copy them on that PC, for example with Ctrl+C. Then tap **Save** in the bar that appears | The same |
+| Get files from the PC you control | Copy them on that PC, for example with Ctrl+C. Then tap **Save** in the bar that appears | The same, or paste them into a folder |
+| Send files without opening NodeDesk | | Right-click them in Windows and choose the other PC. Windows 11 shows this under **Show more options** |
+| Copy and paste between two PCs | | Ctrl+C on one of them, Ctrl+V in a folder of the other one, in both directions, while you control it. Up to 2,000 files and folders at a time |
 
 - **You do not have to connect first.** If the PC is off, the files wait and go on by themselves when it is there again. From a PC they wait up to 7 days. On the phone, keep NodeDesk open until they are sent.
 - **They survive a break.** If the connection is lost or a PC restarts, they go on where they stopped. Nothing is ever replaced.
@@ -100,6 +104,7 @@ The AI is Claude by Anthropic, GPT by OpenAI or Gemini by Google. You pay that c
 
 - Leave it plugged in and signed in to Windows. NodeDesk starts with Windows and keeps running next to the clock.
 - NodeDesk keeps the laptop awake while it is plugged in. If it would sleep when you close the lid, NodeDesk shows a button that changes this.
+- If the laptop sleeps, open it in NodeDesk all the same. Your device and your other PCs then try to wake it. This works if you were connected to it before, if one of them is in the same network, and if the laptop allows it. A laptop that was shut down stays off.
 - After a restart, somebody has to sign in to Windows once. NodeDesk cannot use the lock screen or answer permission questions of Windows.
 - Some laptops have no screen at all while the lid is closed. Then leave the lid open or connect a monitor.
 - Try it once before you leave: close the lid and connect over mobile data.

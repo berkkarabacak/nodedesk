@@ -245,3 +245,96 @@ async fn the_pc_is_silent_as_long_as_one_of_them_wants_that() {
     phone.viewer.disconnect();
     silent(0).await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_screen_is_black_until_somebody_at_the_pc_presses_a_key() {
+    let world = World::new().await;
+    let (pc, mut phone) = world.both().await;
+    let mut laptop = world.phone("Laptop").await;
+    let dark = |count| until("the right number of wishes for a black screen", { let pc = pc.pretend.clone(); move || (pc.dark.load(SeqCst) == count).then_some(()) });
+    phone.connect(&pc);
+    assert_eq!(phone.message("welcome").await["dark"], true);
+    phone.picture().await;
+    laptop.connect(&pc);
+    laptop.picture().await;
+    phone.viewer.send(ToHost::Dark { on: true });
+    laptop.viewer.send(ToHost::Dark { on: true });
+    assert_eq!(phone.message("dark").await["on"], true);
+    assert_eq!(laptop.message("dark").await["on"], true);
+    dark(2).await;
+    phone.picture().await;
+    laptop.viewer.send(ToHost::Dark { on: false });
+    assert_eq!(laptop.message("dark").await["on"], false);
+    dark(1).await;
+    laptop.viewer.disconnect();
+    here(&pc, &[&phone]).await;
+    // The wish stays when the connection comes back, but in between everybody there can see the screen.
+    pc.pretend.crash.store(true, SeqCst);
+    phone.link("reconnecting").await;
+    phone.link("connected").await;
+    assert_eq!(phone.message("dark").await["on"], true);
+    dark(1).await;
+    // Whoever is at the PC has the last word, also after a break.
+    pc.pretend.pressed.store(true, SeqCst);
+    assert_eq!(phone.message("dark").await["on"], false);
+    dark(0).await;
+    phone.viewer.send(ToHost::Dark { on: true });
+    assert_eq!(phone.message("dark").await["on"], false, "it cannot be black now");
+    pc.pretend.pressed.store(false, SeqCst);
+    pc.pretend.crash.store(true, SeqCst);
+    phone.link("reconnecting").await;
+    phone.link("connected").await;
+    phone.picture().await;
+    sleep(Duration::from_millis(300)).await;
+    assert_eq!(pc.pretend.dark.load(SeqCst), 0, "that wish is over");
+    phone.viewer.send(ToHost::Dark { on: true });
+    assert_eq!(phone.message("dark").await["on"], true);
+    phone.viewer.disconnect();
+    dark(0).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pc_that_sleeps_is_called_by_this_device_and_by_the_other_pcs() {
+    let world = World::new().await;
+    let mut phone = world.phone("Phone").await;
+    let (key, card) = (new_key(), [2, 3, 4, 5, 6, 7]);
+    let (sleeper, neighbour) = (world.pc(&key).await, world.pc(&new_key()).await);
+    sleeper.pretend.cards.lock().unwrap().push("020304050607".into());
+    for pc in [&sleeper, &neighbour] {
+        assert!(phone.account.finds(&pc.link.id()).await);
+    }
+    phone.connect(&sleeper);
+    assert_eq!(phone.message("welcome").await.get("wake"), None, "the app has no use for it");
+    phone.picture().await;
+    phone.viewer.disconnect();
+    phone.link("ended").await;
+    let account = sleeper.account.clone();
+    sleeper.host.stop().await;
+    sleeper.link.close().await;
+    assert!(phone.link.woken().is_empty() && neighbour.link.woken().is_empty());
+
+    phone.connect(&sleeper);
+    phone.wait("that it is asleep", |seen| matches!(seen, Seen::Event(e) if e["e"] == "waking").then_some(())).await;
+    let called = |link: &Link| { let link = link.clone(); move || link.woken().contains(&card).then_some(()) };
+    until("a call from the phone", called(&phone.link)).await;
+    until("a call from the other PC", called(&neighbour.link)).await;
+    let awake = world.start(Link::open(&key, world.net.clone()).await.unwrap(), account);
+    phone.link("connected").await;
+    phone.picture().await;
+    // It did not say anything about cards this time.
+    phone.viewer.disconnect();
+    phone.link("ended").await;
+    awake.link.close().await;
+
+    // Whoever has turned connections off is not at the service of others either, and neither is a stranger.
+    let cards = ["0a0b0c0d0e0f".to_string()];
+    let calls = |link: &Link| link.woken().contains(&[10, 11, 12, 13, 14, 15]);
+    neighbour.host.allow(false);
+    assert!(!phone.link.ask_to_wake(&neighbour.link.id(), &cards).await);
+    neighbour.host.allow(true);
+    let bob = world.phone_of(BOB, "Phone of Bob").await;
+    assert!(!bob.link.ask_to_wake(&neighbour.link.id(), &cards).await);
+    assert!(!calls(&neighbour.link));
+    assert!(phone.link.ask_to_wake(&neighbour.link.id(), &cards).await);
+    assert!(calls(&neighbour.link));
+}

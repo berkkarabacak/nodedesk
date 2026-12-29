@@ -34,12 +34,16 @@ export type News =
   | Exclude<RemoteEvent, { e: 'stats' }> | { e: 'speed'; speed: Speed } | { e: 'seen' } | { e: 'failed'; sentence: string }
   /** The person saves the files that the other PC offers. */
   | { e: 'taken' }
+  /** The person wants the screens there to be black, or not any more. */
+  | { e: 'dark'; on: boolean }
   /** The person has read it. */
   | { e: 'dismissed'; what: 'offer' | Job }
 
 /** What the page needs to know about the connection. */
 export type View = {
   link: Link
+  /** The other PC is probably asleep, and somebody is asked to wake it. Afterwards: that did not help. */
+  waking: boolean
   screen: ScreenState
   displays: Display[]
   display: number
@@ -54,6 +58,12 @@ export type View = {
   door: boolean
   /** It can turn its loudspeakers off. */
   quiet: boolean
+  /** It can make its screens black. */
+  dims: boolean
+  /** Whether they are black. `asked`: it has not answered yet. */
+  dark: 'off' | 'asked' | 'on'
+  /** They are not black, although the person wants that, and `was` says whether they were. A new one each time. */
+  lit: { was: boolean } | null
   offer: Offer | null
   /** The files of the offer are on their way, so there is nothing to ask. */
   taken: boolean
@@ -67,17 +77,19 @@ export type View = {
 }
 
 export const beginning: View = {
-  link: { state: 'connecting' }, screen: 'shown', displays: [], display: 0, seen: false, speed: 'good', failed: null,
-  files: false, door: false, quiet: false, offer: null, taken: false, jobs: {}, admin: null, shares: true, helper: null,
+  link: { state: 'connecting' }, waking: false, screen: 'shown', displays: [], display: 0, seen: false, speed: 'good', failed: null,
+  files: false, door: false, quiet: false, dims: false, dark: 'off', lit: null, offer: null, taken: false, jobs: {}, admin: null, shares: true, helper: null,
 }
 
 export function follow(view: View, news: News): View {
   switch (news.e) {
     case 'link':
       // What the other PC offered is over with the connection.
-      if (news.state !== 'connected') return { ...view, link: news, offer: null, shares: true }
+      if (news.state !== 'connected') return { ...view, link: news, waking: view.waking && news.state === 'ended', offer: null, shares: true, dark: view.dark === 'on' ? 'asked' : view.dark }
       // It tells again what was said.
-      return { ...view, link: news, helper: view.helper && { ...view.helper, lines: [] } }
+      return { ...view, link: news, waking: false, helper: view.helper && { ...view.helper, lines: [] } }
+    case 'waking':
+      return { ...view, waking: view.link.state === 'connecting' }
     case 'seen':
       return { ...view, seen: true }
     case 'speed':
@@ -92,6 +104,8 @@ export function follow(view: View, news: News): View {
       const over = news.state === 'done' || news.why === 'gone' || news.why === 'changed'
       return { ...view, jobs, taken: false, offer: view.taken && over ? null : view.offer }
     }
+    case 'dark':
+      return { ...view, dark: news.on ? 'asked' : 'off' }
     case 'taken':
       return { ...view, taken: true }
     case 'dismissed':
@@ -100,6 +114,10 @@ export function follow(view: View, news: News): View {
       const { message } = news
       if (message.t === 'files') return { ...view, taken: false, offer: message.files.length || message.folders ? message : null }
       if (message.t === 'screen') return { ...view, screen: message.state }
+      if (message.t === 'dark') {
+        if (view.dark === 'off') return view
+        return message.on ? { ...view, dark: 'on' } : { ...view, dark: 'off', lit: { was: view.dark === 'on' } }
+      }
       if (message.t === 'admin') return { ...view, admin: message }
       if (message.t === 'share') return { ...view, shares: message.on }
       if (message.t === 'helper') return { ...view, helper: { lines: [], ...view.helper, state: message.state } }
@@ -108,8 +126,10 @@ export function follow(view: View, news: News): View {
         return { ...view, helper: { state: 'ready', ...view.helper, lines } }
       }
       if (!('displays' in message)) return view
-      const { files, door, quiet } = message.t === 'welcome' ? message : view
-      return { ...view, displays: message.displays, display: message.display, files: files === true, door: door === true, quiet: quiet === true }
+      const { displays, display } = message
+      if (message.t !== 'welcome') return { ...view, displays, display }
+      const { files = false, door = false, quiet = false, dark: dims = false } = message
+      return { ...view, displays, display, files, door, quiet, dims }
     }
     default:
       return view

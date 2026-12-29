@@ -75,6 +75,29 @@ describe('What happened', () => {
     expect(follow(off, { e: 'link', state: 'reconnecting' }).shares).toBe(true)
   })
 
+  it('says that the other PC is asleep, until there is a connection', () => {
+    const waking = follow(beginning, { e: 'waking' })
+    expect([beginning.waking, waking.waking]).toEqual([false, true])
+    expect(follow(waking, { e: 'link', state: 'ended', why: 'unreachable' }).waking).toBe(true)
+    const there = follow(waking, { e: 'link', state: 'connected' })
+    expect(there.waking).toBe(false)
+    expect(follow(there, { e: 'waking' }).waking).toBe(false)
+  })
+
+  it('says whether the screens of the other PC are black, as long as the person wants that', () => {
+    const dark = (on: boolean): News => ({ e: 'message', message: { t: 'dark', on } })
+    const wish = follow(beginning, { e: 'dark', on: true })
+    expect(wish.dark).toBe('asked')
+    expect(follow(wish, dark(false))).toMatchObject({ dark: 'off', lit: { was: false } })
+    const black = follow(wish, dark(true))
+    // It asks again by itself when the connection is back.
+    const broken = follow(follow(black, { e: 'link', state: 'reconnecting' }), { e: 'link', state: 'connected' })
+    expect([black.dark, broken.dark, follow(broken, dark(true)).dark]).toEqual(['on', 'asked', 'on'])
+    expect(follow(black, dark(false))).toMatchObject({ dark: 'off', lit: { was: true } })
+    const over = follow(black, { e: 'dark', on: false })
+    expect(follow(over, dark(false))).toBe(over)
+  })
+
   it('may be something that a newer version knows', () => {
     expect(follow(beginning, { e: 'stats' } as never)).toBe(beginning)
     expect(follow(beginning, { e: 'message', message: { t: 'clipboard' } } as never)).toBe(beginning)

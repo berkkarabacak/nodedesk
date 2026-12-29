@@ -16,9 +16,9 @@ use tokio::time::{sleep, timeout};
 /// A device that does not finish connecting within this time is ignored.
 const PATIENCE: Duration = Duration::from_secs(10);
 /// A PC that says nothing for so long is not there.
-const LISTEN: Duration = Duration::from_secs(6);
+pub(crate) const LISTEN: Duration = Duration::from_secs(6);
 /// Goes with every answer, because a connection that just breaks off ends with the number that means yes.
-const ANSWER: &[u8] = b"answer";
+pub(crate) const ANSWER: &[u8] = b"answer";
 /// How urgent messages are, clicks and keys too. Everything else is below, see [`Session::open`].
 const FIRST: i32 = 2;
 /// Parts closer together than this came in together.
@@ -53,7 +53,7 @@ pub struct Arrival(Incoming);
 
 /// A device that proved its id and waits for an answer.
 pub struct Knock {
-    connection: Connection,
+    pub(crate) connection: Connection,
 }
 
 #[derive(Debug, Clone)]
@@ -142,7 +142,7 @@ impl Link {
         }
     }
 
-    async fn dial(&self, id: EndpointId, protocol: &[u8]) -> Result<Connection, Trouble> {
+    pub(crate) async fn dial(&self, id: EndpointId, protocol: &[u8]) -> Result<Connection, Trouble> {
         let mut endpoints = self.0.endpoint.subscribe();
         loop {
             let endpoint = endpoints.borrow_and_update().clone();

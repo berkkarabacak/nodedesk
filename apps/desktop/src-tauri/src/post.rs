@@ -3,9 +3,9 @@
 
 use crate::files::{ask, open_downloads, wide, Wish};
 use crate::remote::{Answer, Remote};
-use crate::{log, toast, tray, update, window};
+use crate::{log, rightclick, toast, tray, update, window};
 use nodedesk_account::{Account, Device};
-use nodedesk_files::{Files, Now, Outcome, Over, Past, Place, Reason, Refused, Stage, Thing};
+use nodedesk_files::{Files, Job, Now, Outcome, Over, Past, Place, Reason, Refused, Stage, Thing, Wait};
 use nodedesk_host::Host;
 use nodedesk_link::Link;
 use nodedesk_wire::post::Why;
@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 use tauri::async_runtime::spawn_blocking;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 use tokio::sync::Notify;
-use tokio::time::timeout;
+use tokio::time::{sleep, timeout};
 use windows_sys::Win32::Storage::FileSystem::{
     GetFileAttributesW, SetFileAttributesW, FILE_ATTRIBUTE_HIDDEN, INVALID_FILE_ATTRIBUTES,
 };
@@ -26,10 +26,13 @@ use windows_sys::Win32::UI::Shell::{ILCreateFromPathW, ILFindLastID, ILFree, SHO
 
 const STRANGE: &str = "This device is not on your list any more.";
 const PHONE: &str = "Files cannot go to a phone yet.";
+const UNSENT: &str = "Your files were not sent";
 const MANY: &str = "These are too many files at once. Send the folders one by one, or pack them into a zip file.";
 
 /// The window hears of moving files no more often than this.
 const PAUSE: Duration = Duration::from_millis(200);
+/// After this time somebody wants to know how files are doing that were sent without the window.
+const SOON: Duration = Duration::from_secs(3);
 /// While files should move, somebody has to notice that they stand still. Nobody tells.
 const LOOK: Duration = Duration::from_secs(1);
 /// Explorer marks no more than this. It would take long, and nobody could see them all.
@@ -50,11 +53,12 @@ pub fn start(app: &AppHandle, link: Link, account: Account, host: &Host) -> File
         // What waits for it can go now.
         taker.there(Some(&device));
     });
-    let named = news.clone();
+    let (named, menu) = (news.clone(), app.clone());
     tokio::spawn(async move {
         // A device may have another name now.
         while changes.changed().await.is_ok() {
             named.notify_one();
+            rightclick::refresh(&menu);
         }
     });
     let (teller, source) = (app.clone(), files.clone());
@@ -245,11 +249,51 @@ fn target(devices: Vec<Device>, id: &str) -> Answer<Device> {
 
 fn send(remote: &Remote, to: &Device, paths: Vec<PathBuf>) -> Answer {
     // The person closed the window for choosing.
-    if paths.is_empty() {
-        return Ok(());
-    }
+    if paths.is_empty() { Ok(()) } else { begin(remote, to, paths).map(drop) }
+}
+
+/// The answer is the id of the batch.
+fn begin(remote: &Remote, to: &Device, paths: Vec<PathBuf>) -> Answer<String> {
     let sent = remote.files()?.send(&to.id, paths.into_iter().map(Thing::At).collect());
-    sent.map(drop).map_err(|refused| refusal(refused, &to.name))
+    sent.map_err(|refused| refusal(refused, &to.name))
+}
+
+/// Sends what somebody chose in the menu of Windows. The window may be closed, so Windows says how it goes on.
+pub fn hand(app: &AppHandle, to: &str, paths: Vec<PathBuf>) {
+    let remote = app.state::<Remote>();
+    let sent = target(remote.devices(), to).and_then(|to| begin(&remote, &to, paths));
+    let app = app.clone();
+    match sent {
+        Err(why) => toast::show(&app, UNSENT, &why),
+        Ok(id) => drop(tauri::async_runtime::spawn(async move {
+            // Most are there by then, and that has its own message.
+            sleep(SOON).await;
+            let now = app.state::<Remote>().files().map(Files::now).unwrap_or_default();
+            let job = now.jobs.iter().find(|job| job.id == id).filter(|_| window::get(&app).is_none());
+            if let Some((title, text)) = job.map(under_way) {
+                toast::show(&app, &title, &text);
+            }
+        })),
+    }
+}
+
+/// The message about files that somebody sent from the menu of Windows and that are not there yet.
+fn under_way(job: &Job) -> (String, String) {
+    let pc = &job.with.name;
+    let what = match (&job.name, job.files) {
+        (Some(name), _) => name.clone(),
+        (None, 0 | 1) => "Your files".into(),
+        (None, count) => format!("{count} files"),
+    };
+    let text = match job.why.filter(|_| job.state == Stage::Waiting) {
+        None => "NodeDesk tells you when everything is there.".into(),
+        Some(Wait::NoInternet) => "This PC has no internet connection. It goes on by itself.".into(),
+        Some(Wait::Off) => format!("Connections are turned off on {pc}. It goes on when they are on again."),
+        Some(Wait::Older) => format!("NodeDesk on {pc} is older. It updates itself, and then it goes on."),
+        Some(Wait::Far) => format!("Waiting for a direct way to {pc}. Every other way is slow."),
+        Some(Wait::Away | Wait::Paused) => format!("Waiting for {pc}. It goes on by itself."),
+    };
+    (format!("{what} to {pc}"), text)
 }
 
 #[tauri::command]
@@ -441,7 +485,7 @@ pub async fn files_quit(app: AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nodedesk_files::{First, Job, With};
+    use nodedesk_files::{First, With};
     use windows_sys::Win32::Storage::FileSystem::{FILE_ATTRIBUTE_NORMAL, FILE_ATTRIBUTE_READONLY};
     use std::sync::atomic::{AtomicU64, Ordering::SeqCst};
     use tokio::sync::mpsc::unbounded_channel;
@@ -482,6 +526,22 @@ mod tests {
         for state in [Outcome::Failed, Outcome::Cancelled] {
             assert_eq!(message(&Past { state, ..past(false, 1) }, true, "Downloads"), None);
         }
+    }
+
+    #[test]
+    fn whoever_sends_from_the_menu_of_windows_reads_what_it_waits_for() {
+        let mut one = job(Stage::Moving, 1).jobs.remove(0);
+        one.name = Some("{what}".into());
+        assert!(CONTRACT.contains(UNSENT));
+        let mut said = vec![under_way(&one)];
+        for why in [Wait::Away, Wait::NoInternet, Wait::Off, Wait::Older, Wait::Far] {
+            said.push(under_way(&Job { state: Stage::Waiting, why: Some(why), ..one.clone() }));
+        }
+        for (title, text) in said {
+            assert_eq!(title, "{what} to {pc}");
+            assert!(CONTRACT.contains(&text), "{text}");
+        }
+        assert_eq!(under_way(&Job { name: None, files: 12, ..one }).0, "12 files to {pc}");
     }
 
     #[test]

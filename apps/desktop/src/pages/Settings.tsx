@@ -7,7 +7,7 @@ import { Fold, Group, Row, Way } from '../components/Group'
 import { Button, Halves, Page, Question, Switch } from '../components/parts'
 import { useChoices } from '../lib/choices'
 import { account, admin, choices, helper, PRIVACY, thisPc, type Choices, type Remote } from '../lib/remote'
-import { DOWNLOADS, LID, PICTURES, reachable, received, SAVE_IN, SHARE, TELL } from '../lib/words'
+import { DOWNLOADS, LID, MENU, PICTURES, reachable, received, SAVE_IN, SHARE, TELL } from '../lib/words'
 import { LID_DONE } from './home/Notice'
 import { useUpdate } from './home/Update'
 
@@ -126,6 +126,7 @@ function Received({ kept }: { kept: Choices }) {
         end={<Button busy={busy} aria-label="Change the folder for received files" onClick={() => attempt(choices.folder)}>Change</Button>}
       />
       <Setting label={TELL[0]} hint={TELL[1]} on={kept.tell} change={tell => choices.change({ tell })} />
+      <Setting label={MENU[0]} hint={MENU[1]} on={kept.menu} change={menu => choices.change({ menu })} />
     </Fold>
   )
 }

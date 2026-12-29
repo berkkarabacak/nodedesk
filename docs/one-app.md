@@ -69,6 +69,11 @@ Whoever gets into the Google account of the person can add a device and control 
   - **One microphone.** The programs hear the device that turned its microphone on last. The one before hears `microphone` with `on: false`. A phone tries again by itself after that, so for 15 seconds it does not get the microphone back from another device.
   - The helper talks to the device that spoke to it last. Text and pictures that one device brings into the clipboard are not passed on to the others.
   - All go through the same door to the program with more rights, because that lets in only one.
+- **Waking a PC.** Since 2.1.0. A sleeping PC listens for one packet only, sent to everybody in its own network. So a device next to it has to call it.
+  - The PC says in `welcome` with `wake` which of its network cards may wake it, as their numbers. Those are the cards that are in a network now and that Windows allows to wake the PC (`crates/controls/src/cards.rs`). Each device keeps them in `seen.json`, so it can wake a PC only after it was connected to it once. They never go to Google or into a log.
+  - Nobody has to ask for it. If a person connects to such a PC and there is no answer after 4 seconds, the viewer says `waking`, calls the PC itself, and asks every other PC of the account that may be on to do the same. It does all this four times and looks for the PC for 55 seconds instead of 20.
+  - `nodedesk/wake/1` is that question. The viewer connects, sends the numbers of up to 8 cards in one stream with a comma between them, and hears `closed` as an answer once the packets are sent. The PC judges it like one that wants to connect: only a device of the account is heard, and only if connections are turned on. All it ever does is to send this packet to its own network. An older PC does not know the question, and nothing happens.
+  - It does not work with every PC. A PC that was shut down usually stays off, some laptops do not listen in Wi-Fi, and a guest network keeps devices apart. If Windows asks for the password after sleep, the screen cannot be seen until somebody signs in there, but files arrive.
 - **Asking whether a PC is there.** `nodedesk/here/1`. The viewer connects, sends nothing and waits for the end of the connection. The reason is the answer: `closed` means that the PC can be controlled now, `off` that connections are turned off, `removed` that the PC does not know this device. No answer within six seconds means that the PC is not there. Viewers ask only while the list can be seen, every 30 seconds. A PC that is suddenly silent is asked once more at once, because perhaps only the way there was slow to open.
   - An answer also carries the text `answer`. A connection that merely breaks off ends with the code of `closed` too, and must not count as an answer.
   - `closing` is no answer either: the PC has too many unknown devices at its door or could not read its settings yet, and the viewer asks again after a second.
@@ -206,11 +211,13 @@ Files get a connection of their own, `nodedesk/files/1`. It needs no open screen
 
 **While files move,** both PCs stay awake until 60 seconds after the last byte. The display may go dark. Closing the window changes nothing. Before "Quit" the app asks. An update waits while bytes move, but not longer than 24 hours.
 
+**Sending with a right-click.** Since 2.1.0 the menu of files and folders in Windows has an entry for the other PCs of the account, with the name of the PC if there is only one, otherwise with a second menu of at most 16. It stands in `HKCU\Software\Classes\AllFilesystemObjects\shell\NodeDesk` and changes with the list of devices. It is gone when nobody is signed in, when somebody turns it off in the settings, and after NodeDesk was removed. Windows starts NodeDesk with `--send`, the id of the PC and one path, once for each thing that is marked, for up to 100 of them. Each start leaves its order in the folder `send` beside the other files of NodeDesk and rings. The NodeDesk that runs waits until none has come for 0.8 seconds, then sends everything for one PC in one batch. If none runs, this start becomes it, without its window. An order that lay there for 10 minutes does not count any more. Trials and unfinished builds leave the menu alone.
+
 **The log** has numbers and words like `off` for files, never a name, a path, the id of a device, the number of a batch or the text of an error of Windows.
 
 ## The shared clipboard
 
-What is copied on one side can be pasted on the other one while a device is connected: text up to 256 KB of UTF-8, and pictures. Files have [a way of their own](#files).
+What is copied on one side can be pasted on the other one while a device is connected: text up to 256 KB of UTF-8, and pictures. Files and folders can be [pasted between two PCs](#pasting-files), and there are [other ways for files](#files) too.
 
 - **When.** Two PCs keep both clipboards the same by themselves, as long as the tab is in front. A phone gets what is copied on the PC. It sends what is copied on the phone only when the person taps Paste, because Android lets an app look at the clipboard only then without a warning. What was on a clipboard before the connection stays where it is.
 - **What counts as copied.** The first of these that is there: private (then nothing goes over), files, text, a picture as PNG, a picture in the old kind of Windows (`CF_DIB`). So a cell of a table arrives as text and not as a picture of it.
@@ -222,6 +229,17 @@ What is copied on one side can be pasted on the other one while a device is conn
 - **Turning it off.** Each device has a switch for itself. A PC on which it is off says `share` with `on: false` to every viewer, takes nothing and gives nothing, also no offers of copied files. A phone or a PC as the viewer keeps to its own switch: it sends nothing, puts nothing onto its clipboard and refuses pictures before they are sent.
 - **A phone in the background** refuses pictures too, because they may be large. Text still arrives.
 - **Older versions** without `copied` only get text.
+
+### Pasting files
+
+Since 2.1.0, somebody copies files and folders on one PC and pastes them into a folder of the other one, in both directions.
+
+- **Who can.** A viewer says `pastes: true` in `hello`. Only a PC does. A PC as the host says nothing about it: an older one leaves `paste` unanswered, and then nothing can be pasted there. The strip that offers to save what was copied stays as it is, also for phones.
+- **Copying** sends only a list: `paste` with `p: "offer"`, a number, and of each file and folder its name with the folders above it, its size and whether it is a folder. An empty list takes the last one back. At most 2,000 files and folders with 1 MB of names. With more, nothing can be pasted, and somebody has to use Send files.
+- **Pasting** asks for one file after the other with `fetch`, by the number of the list and the number in it, never by a path. Windows shows its own window for copying with it, and answers questions about names that are there already. The other side sends the file in a one-way stream: first the byte `PASTED`, then a `FileHead`, then the bytes. The answers are those about other files (`p: "file"`), or `p: "not"` with the reason. Files that somebody pastes have the same low priority as other files.
+- **What still counts.** The last four lists, because pasting may take longer than copying something else. What was on the clipboard before the connection stays where it is. When the connection ends or somebody turns the clipboard off, nothing can be pasted any more, and NodeDesk takes its list off the clipboard if it is still there.
+- **Nothing is trusted.** Every part of a name is made safe like any other name of a file, so nothing lands outside of the folder where somebody pastes it. A file that is not as large as in the list, or was changed since, is an error and not half a file. Nobody can ask for something that is not in the list. Links are not followed.
+- **It is not offered again.** The list on the clipboard of the taker is marked as private, so it does not go on to another device.
 
 ## Helper
 
@@ -486,6 +504,7 @@ type Choices = {
   quality: 'auto' | 'saver' | 'sharp'; sound: boolean      // of every PC that is not in pcs
   keys: boolean                                            // the Windows key and Alt+Tab go to the other PC in full screen
   touchpad: boolean                                        // fingers on this screen move the pointer. false: they press what is under them
+  menu: boolean                                            // the menu of files and folders in Windows has an entry for sending them
   clipboard: boolean                                       // shared with devices that are connected and with the PC in front. See "The shared clipboard"
   pcs: { [id: string]: { quality: 'auto' | 'saver' | 'sharp'; sound: boolean; silent?: true } }   // of each PC for which somebody chose something
 }
@@ -535,9 +554,11 @@ Both apps use these sentences, so that phone and PC say the same. `{pc}` is the 
 | before removing | Remove {name}? NodeDesk is signed out there. {name} cannot connect until somebody signs in there again. |
 | a new device, message of Windows | {name} was added to your devices. It can control this PC now. If this was not you, remove it in NodeDesk and secure your Google account. |
 | `connecting` | Connecting to {pc}… |
+| `waking` | {pc} seems to be asleep. Waking it up, which can take a minute… |
 | `reconnecting` | The connection was lost. Trying again… |
 | `ended: closed` | (nothing, back to the list) |
 | `ended: unreachable` | {pc} does not answer. Check that it is on, connected to the internet and that NodeDesk is open there. |
+| `ended: unreachable, after waking` | {pc} does not answer, and NodeDesk could not wake it up. Somebody has to turn it on there. |
 | `ended: noInternet` | This phone has no internet connection. |
 | `ended: removed` | {pc} does not know this phone. Check that both are signed in with the same Google account. |
 | `ended: oldVersion` | NodeDesk is older on one of the two devices. Update it on both. |
@@ -549,7 +570,7 @@ Both apps use these sentences, so that phone and PC say the same. `{pc}` is the 
 | `admin` | Windows does not let NodeDesk click or type in this window, because its program runs as administrator. You can change that in NodeDesk on the PC, under Settings. |
 | `admin: all` | Windows does not let NodeDesk click or type while a program that runs as administrator is in front. Someone at the PC has to close it. |
 | `share: off` | PC: {pc} does not share its clipboard. You can change that in NodeDesk on the PC, under Settings. Phone: This PC does not share its clipboard. You can change that in NodeDesk on the PC, under Settings. |
-| the shared clipboard, in the settings | PC: Share the clipboard. Text and pictures that you copy can be pasted on the other device while it is connected. What a password manager copies always stays where it is. Phone: Share the clipboard. Text and pictures that you copy on the PC can be pasted on this phone, and the other way round. |
+| the shared clipboard, in the settings | PC: Share the clipboard. Text and pictures that you copy can be pasted on the other device while it is connected, and files on another PC. What a password manager copies always stays where it is. Phone: Share the clipboard. Text and pictures that you copy on the PC can be pasted on this phone, and the other way round. |
 | `paste: nothing is copied`, phone | There is no copied text or picture on this phone. |
 | `paste: turned off on the phone`, phone | The shared clipboard is turned off on this phone. You can turn it on under Settings. |
 | `paste: a picture`, phone | Sending the picture to the PC… |
@@ -737,6 +758,11 @@ Since 2.0.0-preview.12. These words are new there, all others stayed.
 | `look: no other device` | Install NodeDesk on your phone or on another PC. Sign in there with the same account. The other device appears here by itself. |
 | `look: folder`, setting | Save received files in |
 | `look: message`, setting | Tell me when files arrive. A message of Windows says who sent them. A click on it opens the folder. |
+| `right-click: setting` | Send files with a right-click. The menu of files and folders gets an entry for your other PCs. Windows 11 shows it under Show more options. |
+| `right-click: one other PC`, in Windows | Send to {pc} with NodeDesk |
+| `right-click: several PCs`, in Windows | Send with NodeDesk, and behind it To {pc} for each |
+| `right-click: refused` | Your files were not sent. The text says why, for example: Files cannot go to a phone yet. |
+| `right-click: not there after 3 seconds` | {what} to {pc}. NodeDesk tells you when everything is there. Or what it waits for, as in `post: waiting` |
 | `look: lid`, setting | Stay on with the lid closed. Now this PC sleeps when you close the lid, and your devices cannot reach it. |
 | `look: picture`, setting | Automatic, Less data or Sharpest |
 
@@ -750,13 +776,17 @@ Since 2.0.0-preview.14, with tabs:
 | `tabs: for a screen reader, over` | {pc}, not connected |
 | `tabs: the cross` | Close {pc} |
 
-Since 2.0.0-preview.17, in **More**, in the bar of another PC, and in the settings under **Past connections**:
+Since 2.0.0-preview.17, in **More**, in the bar of another PC, and in the settings under **Past connections**. The ones about a black screen came with 2.1.0:
 
 | When | Sentence |
 | --- | --- |
 | `speed: slow` | Slow connection |
 | `speed: verySlow` | Very slow connection |
 | `silent: the switch` | PC: Silent there. The loudspeakers of {pc} are off while you are connected. Phone: Keep the PC silent. Its loudspeakers are off while you are connected. |
+| `dark: the switch` | PC: Black screen there. Nobody near {pc} can see what you do. Any key on its keyboard shows its screen again. Phone: Black screen there |
+| `dark: it is, on the phone` | The screen of the PC is black now. Any key pressed there shows it again. |
+| `dark: not any more` | The screen of {pc} can be seen there again. Somebody pressed a key, or Windows shows its lock screen. |
+| `dark: not possible` | {pc} cannot make its screen black right now. |
 | `visits: nobody yet` | No device has used this PC yet. |
 | `visits: the list` | These devices used this PC. The list stays on this PC and ends after 100 lines. |
 | `more: size` | Whole picture, Original, 150 % or 200 % |
@@ -788,6 +818,8 @@ Both ways to a right-click work in both modes: holding, and a tap with two finge
 **The keyboard of the phone** opens by itself after a tap on a field for text, see "Fields for text" above. `Fields.kt` decides when: at least 300 ms after the finger was lifted, because a second tap may follow, and never later than 2.5 seconds after it. It stays closed if anything was touched since, if a real keyboard is connected, and while the helper, the toolbar, the help or the settings are open. It never closes by itself. If the person closed it, only their next tap on a field opens it again. If Android does not show it, the phone asks once more after 1.5 seconds and takes the key row away after 4.5. The log of the phone says when it was asked for and when it came. If it is open already, the picture only moves so far that the field can be seen above it. It does that until the person moves or zooms the picture, and nothing else that covers the lower edge moves it. One touch closes it: the key at the right end of the key row, which never scrolls away, or pulling that row down. Holding the round button opens and closes it, and so does one touch on **Keyboard**, in the bar or beside the round button. None of this sends anything to the PC.
 
 **A silent PC.** Since 2.0.0-preview.17 a viewer can ask with `quiet` that the PC plays nothing aloud while it is connected, whether it hears the sound itself or not. The PC says `quiet: true` in `welcome` if it can. It mutes the device that Windows plays on, also when that becomes another one, and switches back on only what it muted itself. Somebody at the PC can turn the sound on again at any time, and then it stays on. A small program of NodeDesk waits beside it and puts everything back if NodeDesk ends without doing so. On the PC the choice is kept for each PC, on the phone for all of them.
+
+**A black screen.** Since 2.1.0 a viewer can ask with `dark` that all screens of the PC are black while it is connected, so nobody near it sees what happens. The PC says `dark: true` in `welcome` if it knows that, and answers every wish with `dark` and whether the screens are black now. Windows changes the colours behind the place where NodeDesk reads the picture, so the viewer sees everything as always, no driver is needed, and nothing can come in front of it (`crates/controls/src/dark.rs`). If NodeDesk ends, for whatever reason, Windows takes the change back. Whoever is at the PC has the last word: any key pressed there shows the screen again, and so do the lock screen, a permission question of Windows, and a program that runs as administrator once somebody uses it at the PC. The viewer hears `dark` with `on: false` then, and nothing makes the screen black again by itself. Mouse and keyboard at the PC go on working. The wish lasts for one connection and its short breaks, and no device remembers it. As long as one viewer wants it, it stays.
 
 **The microphone of the phone.** There is a button for it only if the PC says in `welcome` that it can use it, and that needs a virtual sound cable: a playing end and a microphone of the same virtual device. NodeDesk plays the voice into the playing end, makes that microphone the usual one of Windows, and makes other programs silent that play into the cable. What was changed is in the file `microphone` in NodeDesk's folder until it is undone. If the person at the PC chooses another microphone meanwhile, it stays. The code is in `crates/controls/src/voice.rs`.
 

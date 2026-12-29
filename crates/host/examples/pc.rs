@@ -21,14 +21,14 @@
 //! - only when pretending: `inputs` (what the viewer did since the last call),
 //!   `lock`, `unlock`, `still`, `busy`, `unplug`, `plug`, `copy/<text>`, `hide`,
 //!   `show` (the pointer), `slow/<milliseconds>` (each picture takes this long),
-//!   `files/<path>|<path>` (somebody copies these files)
+//!   `files/<path>|<path>` (somebody copies these files), `press` (a key there), `dark` (whether its screens are black)
 //!
 //! Files from a viewer go to `<folder>/downloads`, never to the real Downloads folder. What the person at the
 //! viewer says goes to `<folder>/voice.wav`, a new file each time, or with `--real` to the programs of this PC.
 
 mod shared;
 
-use nodedesk_host::desk::{only_waits, Desk, Hands, Screen, Sound, ThisPc, Voice};
+use nodedesk_host::desk::{only_waits, Dark, Desk, Hands, Screen, Sound, ThisPc, Voice};
 use nodedesk_host::helper::{Service, MODELS};
 use nodedesk_host::{Host, Log};
 use nodedesk_screen::{Encoded, Part, ScreenError, Still};
@@ -42,6 +42,20 @@ use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+struct PretendDark(Shared);
+
+impl Dark for PretendDark {
+    fn holds(&self) -> bool {
+        self.0.lock().unwrap().dark
+    }
+}
+
+impl Drop for PretendDark {
+    fn drop(&mut self) {
+        self.0.lock().unwrap().dark = false;
+    }
+}
+
 #[derive(Default)]
 struct Pretend {
     folder: PathBuf,
@@ -53,6 +67,7 @@ struct Pretend {
     inputs: Vec<String>,
     copied: Option<String>,
     files: Option<Vec<PathBuf>>,
+    dark: bool,
 }
 
 type Shared = Arc<Mutex<Pretend>>;
@@ -141,6 +156,11 @@ impl Desk for PretendDesk {
             rest = after;
         }
         Ok(Box::new(PretendSound { frames, sent: 0, begun: Instant::now() }))
+    }
+
+    fn dark(&self) -> Option<Box<dyn Dark>> {
+        self.0.lock().unwrap().dark = true;
+        Some(Box::new(PretendDark(self.0.clone())))
     }
 
     fn microphone(&self) -> bool {
@@ -471,6 +491,8 @@ async fn main() -> Fallible<()> {
             "hide" => shared.lock().unwrap().hidden = true,
             "show" => shared.lock().unwrap().hidden = false,
             "slow" => shared.lock().unwrap().slow = text.parse().unwrap_or(0),
+            "press" => shared.lock().unwrap().dark = false,
+            "dark" => answer = shared.lock().unwrap().dark.to_string(),
             "copy" => shared.lock().unwrap().copied = Some(text.replace("%20", " ")),
             "files" => {
                 let paths = text.replace("%20", " ");

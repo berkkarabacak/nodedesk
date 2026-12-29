@@ -53,6 +53,8 @@ pub struct Settings {
     pub touchpad: bool,
     /// What is copied here stays here, and nothing that was copied on another device comes.
     pub keeps_clipboard: bool,
+    /// The menu of files and folders in Windows has no entry for sending them.
+    pub no_menu: bool,
     /// Picture and sound of each PC, by its id.
     #[serde(deserialize_with = "views")]
     pub pcs: BTreeMap<String, View>,

@@ -150,10 +150,12 @@ export const APPEARS = 'The other device appears here by itself.'
 export const SAVE_IN = 'Save received files in'
 export const TELL: Notice = ['Tell me when files arrive', 'A message of Windows says who sent them. A click on it opens the folder.']
 export const LID: Notice = ['Stay on with the lid closed', 'Now this PC sleeps when you close the lid, and your devices cannot reach it.']
+/** On files and folders in Windows. */
+export const MENU: Notice = ['Send files with a right-click', 'The menu of files and folders gets an entry for your other PCs. Windows 11 shows it under Show more options.']
 /** Also for what comes from there, in both directions. */
 export const SHARE: Notice = [
   'Share the clipboard',
-  'Text and pictures that you copy can be pasted on the other device while it is connected. What a password manager copies always stays where it is.',
+  'Text and pictures that you copy can be pasted on the other device while it is connected, and files on another PC. What a password manager copies always stays where it is.',
 ]
 /** What somebody can choose for the picture of another PC. */
 export const PICTURES: [Quality, string][] = [['auto', 'Automatic'], ['saver', 'Less data'], ['sharp', 'Sharpest']]
@@ -170,6 +172,11 @@ export const KEYS: [name: string, keys: string, vks: readonly number[]][] = [
 export const SPEEDS: Record<Exclude<Speed, 'good'>, string> = { slow: 'Slow connection', verySlow: 'Very slow connection' }
 export const SAVE_PICTURE = 'Save a picture'
 export const silent = (pc: string): Notice => ['Silent there', `The loudspeakers of ${pc} are off while you are connected.`]
+export const dark = (pc: string): Notice => ['Black screen there', `Nobody near ${pc} can see what you do. Any key on its keyboard shows its screen again.`]
+/** Its screen can be seen there, although the person here wants it black. */
+export const lit = (pc: string, was: boolean) => was
+  ? `The screen of ${pc} can be seen there again. Somebody pressed a key, or Windows shows its lock screen.`
+  : `${pc} cannot make its screen black right now.`
 /** `folder` is where this PC saves files. */
 export const pictureSaved = (name: string, folder = DOWNLOADS) => `${name} is in your ${folder} folder.`
 
@@ -196,7 +203,10 @@ function ended(why: Why, pc: string): string | null {
 }
 
 /** What to say over the picture of another PC. Null while there is nothing to say. */
-export function news(link: Link, screen: ScreenState, seen: boolean, pc: string): string | null {
+export function news(link: Link, screen: ScreenState, seen: boolean, pc: string, waking = false): string | null {
+  if (link.state === 'ended' && link.why === 'unreachable' && waking) {
+    return `${pc} does not answer, and NodeDesk could not wake it up. Somebody has to turn it on there.`
+  }
   if (link.state === 'ended') return ended(link.why, pc)
   if (link.state === 'reconnecting') return 'The connection was lost. Trying again…'
   if (link.state === 'connected') {
@@ -204,6 +214,7 @@ export function news(link: Link, screen: ScreenState, seen: boolean, pc: string)
     if (screen === 'off') return `${pc} has no screen to show right now. If it is a laptop with a closed lid, open the lid or connect a monitor. Trying again…`
     if (seen) return null
   }
+  if (waking) return `${pc} seems to be asleep. Waking it up, which can take a minute…`
   return `Connecting to ${pc}…`
 }
 

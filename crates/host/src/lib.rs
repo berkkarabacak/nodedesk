@@ -407,6 +407,13 @@ impl Host {
         if knock.only_asks() {
             return knock.end(objection.unwrap_or(End::Closed));
         }
+        if knock.asks_to_wake() {
+            if let (None, Some(cards)) = (objection, knock.cards().await) {
+                self.0.log.say("Calls a PC that is asleep, because another device wants to connect to it");
+                self.0.link.wake(&cards).await;
+            }
+            return knock.end(objection.unwrap_or(End::Closed));
+        }
         if knock.brings_files() {
             return self.take_in(knock, objection).await;
         }

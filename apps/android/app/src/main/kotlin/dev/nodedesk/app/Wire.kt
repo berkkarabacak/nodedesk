@@ -54,6 +54,9 @@ object Say {
 
     /** The loudspeakers of the PC are off while this phone is connected. */
     fun quiet(on: Boolean) = message("quiet", "on", on)
+
+    /** The screens of the PC are black while this phone is connected. */
+    fun dark(on: Boolean) = message("dark", "on", on)
     fun display(id: Long) = message("display", "id", id)
     fun quality(level: Quality) = message("quality", "level", level.wire)
     fun clipboard(text: String) = message("clipboard", "text", text)
@@ -192,16 +195,22 @@ sealed interface Event {
     data class Stats(val ms: Int) : Event
     /**
      * `files`: the PC knows what to do with files. `microphone`: its programs can hear the one of this phone. `door`:
-     * files can also come without the screen. `copied`: it takes pictures onto its clipboard. `null` if that is not
-     * said here.
+     * files can also come without the screen. `copied`: it takes pictures onto its clipboard. `dark`: it can make its
+     * screens black. `null` if that is not said here.
      */
     data class Displays(
         val displays: List<Display>, val display: Long, val files: Boolean? = null, val microphone: Boolean? = null,
-        val door: Boolean? = null, val copied: Boolean? = null,
+        val door: Boolean? = null, val copied: Boolean? = null, val dark: Boolean? = null,
     ) : Event
 
     /** The programs on the PC hear this phone now, or they do not although nobody here turned the microphone off. */
     data class Microphone(val on: Boolean) : Event
+
+    /** The PC does not answer and may be asleep. Everybody near it is asked to wake it now. */
+    data object Waking : Event
+
+    /** The screens of the PC are black now, or they are not, although somebody wanted that. */
+    data class Dark(val on: Boolean) : Event
     data class Picture(val width: Int, val height: Int) : Event
     data class Screen(val state: ScreenState) : Event
 
@@ -275,6 +284,7 @@ private fun event(it: JSONObject): Event? = when (it.getString("e")) {
         // A reason that only a newer version knows still ends the connection.
         Event.Link(state, if (state == LinkState.Ended) named<Why>(it.optString("why")) ?: Why.Unreachable else null)
     }
+    "waking" -> Event.Waking
     "stats" -> Event.Stats(it.getInt("ms"))
     "message" -> message(it.getJSONObject("message"))
     "files" -> files(it)
@@ -345,8 +355,9 @@ private const val LAST_TIME = 0xFFFF_FFFFL
 private fun JSONObject.time(name: String) = if (isNull(name)) null else optLong(name, -1).takeIf { it in 0..LAST_TIME }
 
 private fun message(it: JSONObject): Event? = when (it.getString("t")) {
-    "welcome" -> Event.Displays(displays(it.getJSONArray("displays")), it.getLong("display"), it.optBoolean("files"), it.optBoolean("microphone"), it.optBoolean("door"), it.optBoolean("copied"))
+    "welcome" -> Event.Displays(displays(it.getJSONArray("displays")), it.getLong("display"), it.optBoolean("files"), it.optBoolean("microphone"), it.optBoolean("door"), it.optBoolean("copied"), it.optBoolean("dark"))
     "microphone" -> Event.Microphone(it.getBoolean("on"))
+    "dark" -> Event.Dark(it.getBoolean("on"))
     "displays" -> Event.Displays(displays(it.getJSONArray("displays")), it.getLong("display"))
     "files" -> {
         val list = it.getJSONArray("files")

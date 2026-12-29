@@ -3,12 +3,21 @@
 use crate::awake::wake;
 use crate::desk::{input_desktop, SCREEN_SAVER};
 use nodedesk_admin::Door;
+use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::sync::mpsc::{channel, Receiver};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
+use windows::Win32::System::SystemInformation::GetTickCount;
 use windows::Win32::UI::Input::KeyboardAndMouse::{SendInput, INPUT};
 
 /// All devices that are connected go through the same door, because the program behind it lets in only one.
 type Shared = Arc<Mutex<Door>>;
+
+/// When NodeDesk last sent something, in milliseconds since Windows started.
+static SENT: AtomicU32 = AtomicU32::new(0);
+
+pub(crate) fn last_sent() -> u32 {
+    SENT.load(Relaxed)
+}
 
 #[derive(Default)]
 pub struct Out {
@@ -54,6 +63,8 @@ impl Out {
             return true;
         }
         let taken = if self.through { self.pass(events) } else { None }.unwrap_or_else(|| straight(events));
+        // SAFETY: only asks for a number.
+        SENT.store(unsafe { GetTickCount() }, Relaxed);
         if !taken && input_desktop().as_deref() == Some(SCREEN_SAVER) {
             wake();
         }

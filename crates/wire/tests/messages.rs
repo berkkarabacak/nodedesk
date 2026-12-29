@@ -60,7 +60,7 @@ fn known(message: &ToHost) -> bool {
     match message {
         Hello { .. } | Ack { .. } | NeedKey | Size { .. } | Display { .. } | Pause { .. } | Sound { .. } => true,
         Quality { .. } | Input { .. } | Clipboard { .. } | Fetch { .. } | File { .. } | Helper { .. } => true,
-        Fields { .. } | Quiet { .. } => true,
+        Fields { .. } | Quiet { .. } | Dark { .. } | Paste { .. } => true,
         Unknown => false,
     }
 }
@@ -70,7 +70,7 @@ fn known_to_viewer(message: &ToViewer) -> bool {
     match message {
         Welcome { .. } | Picture { .. } | Displays { .. } | Screen { .. } | Admin { .. } | Cursor { .. } => true,
         CursorShape { .. } | Clipboard { .. } | Files { .. } | File { .. } | Helper { .. } | HelperLine { .. } => true,
-        Microphone { .. } | Field { .. } | Share { .. } | Alive => true,
+        Microphone { .. } | Dark { .. } | Field { .. } | Share { .. } | Paste { .. } | Alive => true,
         Unknown => false,
     }
 }
@@ -92,11 +92,11 @@ fn there_is_an_example_for_every_message() {
         mine.filter(|json| known(json)).map(|json| json["t"].as_str().unwrap().to_string()).collect()
     };
     let host = names("host", &|json| known(&parse(json.to_string().as_bytes()).unwrap()));
-    let all = "ack clipboard display fetch fields file hello helper input needKey pause quality quiet size sound";
+    let all = "ack clipboard dark display fetch fields file hello helper input needKey paste pause quality quiet size sound";
     assert_eq!(host.into_iter().collect::<Vec<_>>().join(" "), all);
     let viewer = names("viewer", &|json| known_to_viewer(&parse(json.to_string().as_bytes()).unwrap()));
-    let all = "admin alive clipboard cursor cursorShape displays field file files helper helperLine microphone picture \
-               screen share welcome";
+    let all = "admin alive clipboard cursor cursorShape dark displays field file files helper helperLine microphone paste \
+               picture screen share welcome";
     assert_eq!(viewer.into_iter().collect::<Vec<_>>().join(" "), all);
     let files = names("files", &|json| known_to_files(&parse(json.to_string().as_bytes()).unwrap()));
     let all = "failed fetch got hello offer over reads stop take welcome";

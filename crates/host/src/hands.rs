@@ -1,9 +1,9 @@
 //! The threads for pointer, keyboard, clipboard and sound.
 
 use crate::delay::Delay;
-use crate::desk::{Desk, Quiet, Sound};
+use crate::desk::{Dark, Desk, Fetch, Quiet, Sound};
 use crate::Log;
-use nodedesk_wire::{Input, SoundFormat, SoundPacket, ToViewer};
+use nodedesk_wire::{Entry, Input, SoundFormat, SoundPacket, ToViewer};
 use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
@@ -12,7 +12,6 @@ use std::time::{Duration, Instant};
 use tokio::sync::mpsc::{Sender, UnboundedSender};
 use tokio::sync::oneshot;
 
-#[derive(Debug)]
 pub enum Touch {
     /// The next input of the person arrived at this time, and they wait for what it does.
     Came(Instant),
@@ -24,6 +23,10 @@ pub enum Touch {
     Paste(String),
     /// A picture that was copied at the viewer, as PNG. The answer says whether it can be pasted now.
     Picture(Vec<u8>, oneshot::Sender<bool>),
+    /// These were copied at the viewer and can be pasted now, or something else was if there are none.
+    Files(Vec<Entry>, Fetch),
+    /// Whether the screens of the PC should be black.
+    Dark(bool),
     /// Whether [`Touch::Clicked`] is going to come.
     Fields(bool),
     /// The input just before was a click of the person, at this time of their viewer. They want to hear if it went
@@ -45,7 +48,8 @@ impl Touch {
 
 /// Runs until the session is `over`, then lets go of every key. What still
 /// waits at that moment is dropped: a device that was just removed must not
-/// go on typing.
+/// go on typing. `copied` hears which files and which picture were copied, and nothing at all when the person does not
+/// share that any more.
 #[allow(clippy::too_many_arguments)]
 pub fn hands(
     desk: Arc<dyn Desk>,
@@ -54,7 +58,7 @@ pub fn hands(
     say: UnboundedSender<ToViewer>,
     log: &Log,
     delay: &Delay,
-    copied: impl Fn(Vec<PathBuf>, Option<Vec<u8>>),
+    copied: impl Fn(Option<Vec<PathBuf>>, Option<Vec<u8>>),
     over: impl Fn() -> bool,
 ) {
     let mut hands = desk.hands(display);
@@ -62,6 +66,8 @@ pub fn hands(
     let mut waiting = VecDeque::new();
     let mut came = None;
     let mut shared = true;
+    let mut dark: Option<Box<dyn Dark>> = None;
+    let mut promise: Option<Box<dyn Send>> = None;
     while !over() {
         waiting.extend(touches.try_iter());
         let next = match waiting.pop_front() {
@@ -80,7 +86,16 @@ pub fn hands(
             Ok(Touch::Picture(png, done)) if desk.shares() => {
                 hands.paste_picture(png, Box::new(|there| _ = done.send(there)));
             }
-            Ok(Touch::Paste(_) | Touch::Picture(..)) => {}
+            Ok(Touch::Files(files, fetch)) if desk.shares() => {
+                // The old one would take the new one off the clipboard.
+                drop(promise.take());
+                promise = if files.is_empty() { None } else { desk.promise(files, fetch) };
+            }
+            Ok(Touch::Paste(_) | Touch::Picture(..) | Touch::Files(..)) => {}
+            Ok(Touch::Dark(on)) => {
+                dark = if on { dark.or_else(|| desk.dark()) } else { None };
+                say.send(ToViewer::Dark { on: dark.is_some() }).ok();
+            }
             Ok(Touch::Fields(on)) => hands.fields(on),
             Ok(Touch::Clicked(at)) => hands.clicked(at),
             Ok(Touch::Done(done)) => drop(done.send(())),
@@ -92,11 +107,15 @@ pub fn hands(
         }
         if looked.elapsed() >= Duration::from_millis(10) {
             looked = Instant::now();
+            if dark.take_if(|dark| !dark.holds()).is_some() {
+                say.send(ToViewer::Dark { on: false }).ok();
+            }
             let shares = desk.shares();
             if shares != std::mem::replace(&mut shared, shares) {
                 say.send(ToViewer::Share { on: shares }).ok();
                 // Takes back what was offered before.
-                copied(vec![], None);
+                copied(None, None);
+                promise = None;
             }
             for news in hands.look() {
                 if shares || !matches!(news, ToViewer::Clipboard { .. }) {
@@ -106,7 +125,7 @@ pub fn hands(
             if let Some(paths) = hands.copied() {
                 let picture = hands.picture();
                 if shares {
-                    copied(paths, picture);
+                    copied(Some(paths), picture);
                 }
             }
             for line in hands.lines() {
