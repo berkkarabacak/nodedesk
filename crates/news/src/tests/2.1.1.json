@@ -1,0 +1,10 @@
+{
+  "version": "2.1.1",
+  "pub_date": "2026-12-29T14:40:20Z",
+  "platforms": {
+    "windows-x86_64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRaHY3SlkxVDhhWExnU0NDVURONjlWV0U5NStQS0c2Y0RBUmM2Nkg5eWI3ZkpqTmZiV1pWQmZtN1RsTS83anJVbVRvWVN3OXRoZkh5eUVkUnR4aHRTakNUYmZhK3RCVndrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NTU1MjE1CWZpbGU6Tm9kZURlc2stMi4xLjEuZXhlCkgwcndSUVdBMWhlSGdvb2FYWFJmcDlHbGd6MUNJb3o2M29ndktPRWJYalUwT1Z6N0ZHY1pEQVRJSHYweGlreEYxOFc2NWhMejQ2eU9NWUNOSU1yeEF3PT0K",
+      "url": "https://github.com/berkkarabacak/nodedesk/releases/download/v2.1.1/NodeDesk-Setup-x64.exe"
+    }
+  }
+}

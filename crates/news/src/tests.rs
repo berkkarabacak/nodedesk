@@ -18,7 +18,7 @@ const SETUP: &[u8] = b"test installer";
 const SETUP_KEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDI1OEUzMkI4NzBEMDFCOTYKUldTV0c5Qnd1REtPSlVLb0Q4UVErbmpoSjBXNGlJWjkrN25wNTY3MmREN28rQjZBelZJVTdLWEcK";
 const SETUP_SIGNATURE: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTV0c5Qnd1REtPSmF0a2U5T0lha2tzbnphY2h2ZGRZMEZpRUt2UWlJMEluTVU1cmUrK1JTN1RvR2s5MzRMM0dVdGQ5UmFtYlFyY0dTeTRwVFBsOE14VXp0UG9iTG1jWXdNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MDQ5NzY1CWZpbGU6Tm9kZURlc2stOS45LjkuZXhlCkVZdmhYVU1IUTJEbHhFcTZOMUF4MHRHRUxpK1pUejZNQXVZbldOZGl3SzdqNXFEangzUUYxa3lQVlhpVXExUDlRSERnbm5vRzl4OHJWTzdUU21WRkR3PT0K";
 /// The published list, as it was on 28 December 2026.
-const PUBLISHED: &[u8] = include_bytes!("tests/preview-10.json");
+const PUBLISHED: &[u8] = include_bytes!("tests/2.1.1.json");
 
 const PLATFORM: &str = "android";
 const KIND: &str = ".apk";
@@ -278,18 +278,31 @@ fn the_installed_pcs_can_still_read_the_list() {
 
 #[test]
 fn the_published_signature_proves_its_version_without_the_file() {
-    let offer = newer(PUBLISHED, "windows-x86_64", &version("2.0.0-preview.9")).unwrap().unwrap();
-    assert_eq!(offer.version, version("2.0.0-preview.10"));
+    let offer = newer(PUBLISHED, "windows-x86_64", &version("2.1.0")).unwrap().unwrap();
+    assert_eq!(offer.version, version("2.1.1"));
     // This also holds the key: with another one in `update.pub`, no installed NodeDesk gets a new version any more.
     assert!(named(&offer, ".exe", KEY));
     assert!(!named(&offer, ".apk", KEY), "the one for the PC is none for a phone");
     assert!(!named(&offer, "", KEY));
-    for number in ["2.0.0-preview.1", "2.0.0-preview.11", "2.0.0", "2.0.0-preview.10+1"] {
+    for number in ["2.1.0", "2.1.2", "2.1.1-preview.1", "2.1.1+1"] {
         assert!(!named(&Offer { version: version(number), ..offer.clone() }, ".exe", KEY), "{number}");
     }
     for key in [SETUP_KEY, &Signer::new(7).key()] {
         assert!(!named(&offer, ".exe", key), "somebody else's key");
     }
+}
+
+/// `installer/windows/sign-update.sh` runs this with the file `NodeDesk-<version>.exe` or `.apk` and its `.sig` beside it.
+#[test]
+#[ignore = "needs a file that was signed"]
+fn what_was_just_signed_is_accepted() {
+    let file = std::path::PathBuf::from(std::env::var("NODEDESK_SIGNED").unwrap());
+    let key = std::env::var("NODEDESK_SIGNED_KEY").unwrap();
+    let name = file.file_name().unwrap().to_str().unwrap();
+    let (number, kind) = name.strip_prefix("NodeDesk-").unwrap().split_at(name.len() - "NodeDesk-".len() - 4);
+    let signature = fs::read_to_string(file.with_file_name(format!("{name}.sig"))).unwrap();
+    assert!(check(&file, &version(number), kind, &signature, &key).is_some());
+    assert!(check(&file, &version("99.0.0"), kind, &signature, &key).is_none(), "only as its own version");
 }
 
 #[test]
@@ -463,7 +476,7 @@ fn only_the_key_of_this_project_counts() {
     assert!(matches!(offer, Err(Trouble::Damaged)), "signed by somebody else");
     // And whoever builds NodeDesk with a key of their own gets nothing from the published list.
     let other = Source { key: Signer::new(7).key(), ..Source::real() };
-    let ask = |source: &Source| source.choose(PUBLISHED, "windows-x86_64", ".exe", &version("2.0.0-preview.9"));
+    let ask = |source: &Source| source.choose(PUBLISHED, "windows-x86_64", ".exe", &version("2.1.0"));
     assert!(ask(&source).unwrap().is_some());
     assert!(matches!(ask(&other), Err(Trouble::Damaged)));
 }

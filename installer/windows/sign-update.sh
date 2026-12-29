@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Signs a setup file and writes latest.json, from which every installed NodeDesk
 # learns about the new version. With the phone app, it writes latest-phone.json too,
-# which has both, see docs/releases.md. Needs minisign, jq and npm ci in apps/desktop.
+# which has both, see docs/releases.md. Needs jq, npm ci in apps/desktop, and minisign or Rust.
 # TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD are the key.
 #
 # Usage: sign-update.sh <folder with NodeDesk-Setup-x64.exe and VERSION.txt>
@@ -23,7 +23,13 @@ sign() {
   (cd "$root/apps/desktop" && npx --no-install tauri signer sign "$work/$2" > /dev/null)
   # Every NodeDesk accepts only this key. Signed with another one, they would all stay without updates.
   base64 -d "$work/$2.sig" > "$work/minisig"
-  minisign -V -p "$work/key.pub" -x "$work/minisig" -m "$work/$2"
+  if command -v minisign > /dev/null; then
+    minisign -V -p "$work/key.pub" -x "$work/minisig" -m "$work/$2"
+  else
+    # The way NodeDesk itself looks at it.
+    (cd "$root/crates/news" && NODEDESK_SIGNED="$(cygpath -m "$work/$2" 2> /dev/null || echo "$work/$2")" NODEDESK_SIGNED_KEY="$(cat "$public")" \
+      cargo test --locked -- --ignored --exact tests::what_was_just_signed_is_accepted)
+  fi
   grep -q $'\t'"file:$2\$" "$work/minisig"
 }
 
