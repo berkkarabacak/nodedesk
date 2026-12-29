@@ -69,6 +69,7 @@ fn main() {
             files::computer_give,
             files::computer_save,
             files::computer_stop,
+            files::computer_picture,
             files::files_hint,
             post::files_status,
             post::files_pick,

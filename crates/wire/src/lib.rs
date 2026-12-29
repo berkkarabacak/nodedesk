@@ -120,6 +120,8 @@ pub enum ToHost {
     /// The app is in the background: keep the connection, stop the pictures.
     Pause { on: bool },
     Sound { on: bool },
+    /// The loudspeakers of the PC stay silent as long as this viewer is connected. It hears the sound all the same.
+    Quiet { on: bool },
     Quality { level: Quality },
     Input {
         event: Input,
@@ -164,6 +166,9 @@ pub enum ToViewer {
         /// The PC takes pictures that were copied at the viewer, see [`COPIED`].
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         copied: bool,
+        /// The PC knows [`ToHost::Quiet`].
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        quiet: bool,
     },
     /// The size of every picture after this one, in pixels.
     Picture { width: u32, height: u32 },
@@ -673,7 +678,7 @@ mod tests {
         let old = br#"{"t":"hello","version":1,"name":"P","platform":"android","width":9,"height":9,"fps":60,"sound":true}"#;
         assert!(matches!(parse(old), Some(ToHost::Hello { files: false, copied: false, .. })));
         let old = br#"{"t":"welcome","version":1,"name":"PC","displays":[],"display":1}"#;
-        assert!(matches!(parse(old), Some(ToViewer::Welcome { files: false, microphone: false, door: false, copied: false, .. })));
+        assert!(matches!(parse(old), Some(ToViewer::Welcome { files: false, microphone: false, door: false, copied: false, quiet: false, .. })));
         // A newer one may know more reasons and more to say.
         assert_eq!(parse(br#"{"n":"failed","why":"rain"}"#), Some(News::Failed { why: Trouble::Failed }));
         assert_eq!(parse(br#"{"n":"halfway"}"#), Some(News::Unknown));

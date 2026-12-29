@@ -1,7 +1,7 @@
 //! The threads for pointer, keyboard, clipboard and sound.
 
 use crate::delay::Delay;
-use crate::desk::{Desk, Sound};
+use crate::desk::{Desk, Quiet, Sound};
 use crate::Log;
 use nodedesk_wire::{Input, SoundFormat, SoundPacket, ToViewer};
 use std::collections::VecDeque;
@@ -126,27 +126,53 @@ pub enum Noise {
 
 const AWHILE: Duration = Duration::from_secs(2);
 
+/// How the viewer wants to hear the PC.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Hearing {
+    pub on: bool,
+    /// The PC itself plays nothing aloud, whether the viewer hears it or not. Somebody may be in the room.
+    pub quiet: bool,
+}
+
 /// Runs until the sender of `switch` is dropped. Sound starts and stops with its values.
-pub fn sound(desk: Arc<dyn Desk>, log: Log, switch: Receiver<bool>, out: Sender<Noise>) {
+pub fn sound(desk: Arc<dyn Desk>, log: Log, switch: Receiver<Hearing>, out: Sender<Noise>) {
     let mut on = false;
+    let mut silence: Option<Box<dyn Quiet>> = None;
     let mut source: Option<Box<dyn Sound>> = None;
     let mut opened = Instant::now();
     let mut pause = Duration::ZERO;
-    let mut complained = false;
+    let (mut complained, mut loud) = (false, false);
     loop {
         // Without a source there is nothing to do but wait for the next try.
         let wait = match (&source, on) {
+            // Somebody may plug in headphones or take them off.
+            (_, false) if silence.is_some() => AWHILE,
             (_, false) => Duration::from_secs(3600),
             (None, true) => pause,
             (Some(_), true) => Duration::ZERO,
         };
+        let mut fresh = false;
         match switch.recv_timeout(wait) {
-            Ok(wanted) => on = wanted,
+            Ok(wanted) => {
+                on = wanted.on;
+                if silence.is_some() != wanted.quiet {
+                    silence = wanted.quiet.then(|| desk.quiet());
+                    fresh = true;
+                }
+            }
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => return,
         }
         if !on {
             source = None;
+        }
+        // A source that works says so when the PC plays on another device.
+        if let Some(Err(error)) = silence.as_ref().filter(|_| fresh || source.is_none()).map(|silence| silence.look()) {
+            if !std::mem::replace(&mut loud, true) {
+                log.say(&error);
+            }
+        }
+        if !on {
             continue;
         }
         let playing = match source.take() {

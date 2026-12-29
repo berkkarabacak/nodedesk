@@ -3,13 +3,14 @@
 use crate::remote::{Answer, Remote};
 use crate::{log, window};
 use nodedesk_viewer::Job;
-use nodedesk_wire::files::{clean, Source};
+use nodedesk_wire::files::{clean, Landing, Source, Target};
 use nodedesk_wire::MAX_FILES;
 use std::io::ErrorKind;
 use std::ffi::OsString;
 use std::os::windows::ffi::{OsStrExt, OsStringExt};
 use std::path::{Path, PathBuf};
 use tauri::async_runtime::spawn_blocking;
+use tauri::ipc::{InvokeBody, Request};
 use tauri::{AppHandle, Manager, State, WebviewWindow};
 use windows::core::HSTRING;
 use windows::Win32::Foundation::{ERROR_CANCELLED, HWND};
@@ -27,6 +28,9 @@ use windows_sys::Win32::UI::Controls::Dialogs::{
 const FOLDERS: &str = "Folders do not work yet. Pack them into a zip file first.";
 const MANY: &str = "Only the first 500 files.";
 const FAILED: &str = "That did not work. Try again in a moment.";
+const NOT_SAVED: &str = "The picture was not saved. The disk may be full.";
+/// How every PNG begins.
+const PNG: &[u8] = b"\x89PNG\r\n\x1a\n";
 /// Room for the names of all files that somebody can choose at once.
 const ROOM: usize = 1 << 19;
 
@@ -123,6 +127,32 @@ pub fn computer_save(remote: State<'_, Remote>, tab: u32, offer: u32) -> Answer 
 pub fn computer_stop(remote: State<'_, Remote>, tab: u32, job: Job) -> Answer {
     remote.viewer(tab)?.stop(job);
     Ok(())
+}
+
+/// Saves a picture of the other screen where received files go. The picture is the body, as PNG. `tab` and `at`, the
+/// time as it stands in the name of the file, are headers. Returns that name.
+#[tauri::command]
+pub async fn computer_picture(app: AppHandle, remote: State<'_, Remote>, request: Request<'_>) -> Answer<String> {
+    let header = |name| request.headers().get(name).and_then(|value| value.to_str().ok()).ok_or(FAILED);
+    let tab = header("tab")?.parse().map_err(|_| FAILED)?;
+    let name = format!("{} {}.png", remote.name(tab)?, header("at")?);
+    let InvokeBody::Raw(picture) = request.body() else { return Err(FAILED.into()) };
+    let (folder, picture) = (remote.home.downloads(&app), picture.clone());
+    let kept = spawn_blocking(move || keep(&folder, &name, &picture)).await;
+    kept.map_err(|error| error.to_string())?.map_err(|error| {
+        log::say(&format!("A picture of the other screen was not saved: {:?}", error.kind()));
+        NOT_SAVED.into()
+    })
+}
+
+/// Never takes the place of another file. Returns the name that it got.
+fn keep(folder: &Path, name: &str, picture: &[u8]) -> std::io::Result<String> {
+    if !picture.starts_with(PNG) {
+        return Err(ErrorKind::InvalidData.into());
+    }
+    let mut landing = Landing::begin(folder, name, picture.len() as u64)?;
+    landing.write(picture)?;
+    Box::new(landing).finish()
 }
 
 #[tauri::command]
@@ -282,6 +312,20 @@ mod tests {
         let (files, result) = choose(&many);
         assert_eq!((files.len(), result), (MAX_FILES, Err(MANY.into())));
         assert_eq!(choose(&many[1..]).1, Ok(()));
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn a_picture_never_takes_the_place_of_another_and_is_a_picture() {
+        let folder = std::env::temp_dir().join(format!("nodedesk-picture-{}", std::process::id()));
+        let picture = [PNG, b"rest"].concat();
+        assert_eq!(keep(&folder, "Işık 2026-12-29 03.10.00.png", &picture).unwrap(), "Işık 2026-12-29 03.10.00.png");
+        assert_eq!(keep(&folder, "Işık 2026-12-29 03.10.00.png", &picture).unwrap(), "Işık 2026-12-29 03.10.00 (2).png");
+        assert_eq!(std::fs::read(folder.join("Işık 2026-12-29 03.10.00 (2).png")).unwrap(), picture);
+        // The name of a PC may be anything.
+        assert_eq!(keep(&folder, "..\\a: b?.png", &picture).unwrap(), "a_ b_.png");
+        assert!(keep(&folder, "a.exe", b"MZ").is_err());
+        assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 3, "nothing is left of what did not work");
         std::fs::remove_dir_all(&folder).unwrap();
     }
 

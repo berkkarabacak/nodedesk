@@ -1,19 +1,32 @@
-import { ChevronDown, FileUp, Maximize, Minimize, Monitor, Sparkles, Volume2, VolumeX } from 'lucide-react'
+import { ChevronDown, FileUp, Maximize, Minimize, Monitor, SignalLow, Sparkles, Volume2, VolumeX } from 'lucide-react'
 import { useSyncExternalStore, type ComponentProps, type MouseEvent, type ReactNode } from 'react'
 import { useMenu } from '../../components/Menu'
 import { Button, Icon } from '../../components/parts'
 import type { View as Look } from '../../lib/choices'
 import type { Display } from '../../lib/remote'
-import { EXIT, PICTURES } from '../../lib/words'
+import type { Speed } from '../../lib/speed'
+import { EXIT, PICTURES, SPEEDS } from '../../lib/words'
+import type { Zoom } from '../../lib/zoom'
 import { More } from './More'
 
 /** What somebody can do with the picture of another PC. */
 export type Controls = {
+  /** Its name. */
+  pc: string
   displays: Display[]
   display: number
   onDisplay: (id: number) => void
   look: Look
   onLook: (change: Partial<Look>) => void
+  /** The other PC can turn its loudspeakers off. */
+  silences: boolean
+  zoom: Zoom
+  onZoom: (zoom: Zoom) => void
+  /** Presses these keys together on the other PC. */
+  onKeys: (keys: readonly number[]) => void
+  /** Saves what is seen now. */
+  onPicture: () => void
+  speed: Speed
   /** Null if that PC has none. */
   helper: { open: boolean; toggle: () => void } | null
   /** Null if that PC does not know what to do with files. */
@@ -61,6 +74,7 @@ export function Bar({ tabs, controls, full, floats, shown, onFull, ...rest }: Pr
       className={`peer flex shrink-0 items-center gap-1 ${floats ? lies : stands} ${shown ? '' : 'invisible -translate-y-full'}`} {...rest}
     >
       {tabs}
+      <Slow speed={controls?.speed ?? 'good'} short={!wide} />
       {controls && wide && <>
         {controls.displays.length > 1 && (
           <Choice
@@ -90,10 +104,17 @@ export function Bar({ tabs, controls, full, floats, shown, onFull, ...rest }: Pr
       {wide
         ? <Button look="text" onClick={onFull} className={tool}>{full ? <Minimize aria-hidden="true" size={17} /> : <Maximize aria-hidden="true" size={17} />}{full ? EXIT : 'Full screen'}</Button>
         : <Icon icon={full ? Minimize : Maximize} label={full ? EXIT : 'Full screen'} onClick={onFull} />}
-      {controls && !wide && <More {...controls} />}
+      {controls && <More {...controls} wide={wide} />}
     </nav>
   )
 }
+
+/** Says that the connection is slow, so that nobody looks for the fault in the other PC. */
+const Slow = ({ speed, short }: { speed: Speed; short: boolean }) => (
+  <p role="status" title={speed === 'good' ? undefined : SPEEDS[speed]} className={`flex shrink-0 items-center gap-1.5 text-note empty:hidden ${speed === 'verySlow' ? 'text-fail' : 'text-warn'}`}>
+    {speed !== 'good' && <><SignalLow aria-hidden="true" size={17} /><span className={short ? 'sr-only' : 'mr-1'}>{SPEEDS[speed]}</span></>}
+  </p>
+)
 
 type ChoiceProps<T> = {
   label: string

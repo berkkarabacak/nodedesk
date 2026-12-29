@@ -57,7 +57,7 @@ const troubles: Trouble[] = ['full', 'gone', 'changed', 'lost', 'failed']
  * `state` is a screen state, a link state, a reason for the end (`ended-off`), `lost` for an end after
  * a while, something about files: `offer`,
  * `offers`, `folder`, `older` for a PC that takes files only through its screen, or why files fail half-way there,
- * something about the helper: `helper-off`, `helper-works`, or `single` for a PC with one screen: ?other=…
+ * something about the helper: `helper-off`, `helper-works`, `slow` for a slow connection, or `single` for a PC with one screen: ?other=…
  */
 export function desktop(state: string, want: Want & { events: Channel<RemoteEvent>; media: Channel<ArrayBuffer> }): Other {
   const { events, media } = want
@@ -169,13 +169,14 @@ export function desktop(state: string, want: Want & { events: Channel<RemoteEven
       if (state === 'connecting') return
       if (why) return events.onmessage({ e: 'link', state: 'ended', why })
       events.onmessage({ e: 'link', state: 'connected' })
-      tell({ t: 'welcome', displays: screens, display: 1, files: true, door: state !== 'older' })
+      tell({ t: 'welcome', displays: screens, display: 1, files: true, door: state !== 'older', quiet: state !== 'older' })
       tell(arrow())
       tell({ t: 'cursor', ...scene.at, shown: true })
       now(state === 'helper-off' ? 'off' : 'ready')
       begin()
     }, 500),
     setInterval(picture, 33),
+    setInterval(() => events.onmessage({ e: 'stats', fps: 30, ms: state === 'slow' ? 250 : 20, direct: state !== 'slow', kbps: 4000 }), 1000),
     setTimeout(() => {
       if (state === 'reconnecting') events.onmessage({ e: 'link', state })
       if (state === 'lost') events.onmessage({ e: 'link', state: 'ended', why: 'unreachable' })

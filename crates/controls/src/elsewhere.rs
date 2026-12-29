@@ -187,8 +187,28 @@ pub mod voice {
     }
 
     pub fn mend(_file: &Path) {}
+}
 
+pub mod keeper {
     pub fn keeper() -> bool {
         false
     }
+}
+
+pub mod quiet {
+    use std::path::Path;
+
+    pub struct Quiet(());
+
+    impl Quiet {
+        pub fn begin(_file: &Path) -> Self {
+            Self(())
+        }
+
+        pub fn look(&self) -> Result<(), String> {
+            Ok(())
+        }
+    }
+
+    pub fn mend(_file: &Path) {}
 }

@@ -22,6 +22,10 @@ pub trait Desk: Send + Sync + 'static {
     fn still(&self, display: u32, part: Option<Part>) -> Result<Still, ScreenError>;
     fn hands(&self, display: u32) -> Box<dyn Hands>;
     fn sound(&self) -> Result<Box<dyn Sound>, String>;
+    /// While this exists, the PC plays nothing aloud. What it plays can be heard with [`Desk::sound`] all the same.
+    fn quiet(&self) -> Box<dyn Quiet> {
+        Box::new(())
+    }
     /// The programs here can hear the person at the viewer.
     fn microphone(&self) -> bool;
     /// While this exists, they hear what is played into it in place of the PC's own microphone.
@@ -97,6 +101,19 @@ pub trait Sound {
     fn next(&mut self, wait: Duration) -> Result<Option<SoundPacket>, String>;
 }
 
+/// See [`nodedesk_controls::quiet::Quiet`].
+pub trait Quiet {
+    /// Is called at first, and whenever the PC may play on another device.
+    fn look(&self) -> Result<(), String>;
+}
+
+/// For a PC that has no loudspeakers.
+impl Quiet for () {
+    fn look(&self) -> Result<(), String> {
+        Ok(())
+    }
+}
+
 /// See [`nodedesk_controls::voice::Voice`].
 pub trait Voice {
     /// Is called every few milliseconds, also without samples.
@@ -112,6 +129,8 @@ pub struct ThisPc {
     downloads: Box<dyn Fn() -> PathBuf + Send + Sync>,
     /// Remembers this PC's own microphone while the one of a viewer is on.
     own_microphone: PathBuf,
+    /// Remembers which loudspeakers have to play aloud again.
+    silent: PathBuf,
     arrived: Notice,
     shares: Box<dyn Fn() -> bool + Send + Sync>,
 }
@@ -127,23 +146,26 @@ impl ThisPc {
         arrived: impl Fn(&str, &[String]) + Send + Sync + 'static,
     ) -> Self {
         let awake = nodedesk_controls::awake::Awake::new();
-        let own_microphone = data.join("microphone");
+        let (own_microphone, silent) = (data.join("microphone"), data.join("loudspeakers"));
         let (downloads, shares, arrived) = (Box::new(downloads), Box::new(shares), Box::new(arrived));
-        let this = Self { awake, downloads, own_microphone, arrived, shares };
+        let this = Self { awake, downloads, own_microphone, silent, arrived, shares };
         this.mend();
         this
     }
 
     /// Usually there is nothing to do. After a crash or without a headset that was in use before there may be.
     fn mend(&self) {
-        let file = self.own_microphone.clone();
-        std::thread::spawn(move || nodedesk_controls::voice::mend(&file));
+        let (microphone, loudspeakers) = (self.own_microphone.clone(), self.silent.clone());
+        std::thread::spawn(move || {
+            nodedesk_controls::voice::mend(&microphone);
+            nodedesk_controls::quiet::mend(&loudspeakers);
+        });
     }
 }
 
 /// True if this process was only there to wait for the end of another one. That is over, and it has to end too.
 pub fn only_waits() -> bool {
-    nodedesk_controls::voice::keeper()
+    nodedesk_controls::keeper::keeper()
 }
 
 impl Desk for ThisPc {
@@ -183,6 +205,10 @@ impl Desk for ThisPc {
 
     fn sound(&self) -> Result<Box<dyn Sound>, String> {
         Ok(Box::new(nodedesk_controls::sound::Sound::open()?))
+    }
+
+    fn quiet(&self) -> Box<dyn Quiet> {
+        Box::new(nodedesk_controls::quiet::Quiet::begin(&self.silent))
     }
 
     fn microphone(&self) -> bool {
@@ -376,6 +402,12 @@ impl Hands for PcHands {
 impl Voice for nodedesk_controls::voice::Voice {
     fn play(&mut self, samples: &[i16]) -> Result<(), String> {
         self.play(samples)
+    }
+}
+
+impl Quiet for nodedesk_controls::quiet::Quiet {
+    fn look(&self) -> Result<(), String> {
+        self.look()
     }
 }
 

@@ -3,9 +3,10 @@ import { describe, expect, it } from 'vitest'
 import { job, past, usual } from '../dev/pretend'
 import type { Account, Device, Files, HelperLine, HelperState, Link, PostJob, PostPast, PostWhy, Problem, Trouble, Why } from './remote'
 import {
-  APPEARS, BESIDE, DROP, EXIT, FIND, HERE, LAND, LID, NONE, PHONE, PICTURES, RECEIVED, SAVE_IN, SHARE, TELL, WELCOME, WHICH,
-  ago, amount, apart, asks, copied, finished, first, grey, helping, lastUsed, letGo, more, news, next, nobody, offered, openFolder, progress, quitting,
-  reachable, received, refused, removing, second, sending, signingIn, standing, timeLeft, told, underway, whereabouts, type Notice,
+  APPEARS, BESIDE, DROP, EXIT, FIND, HERE, KEYS, LAND, LID, NONE, PHONE, PICTURES, RECEIVED, SAVE_IN, SAVE_PICTURE, SHARE, SIZES, SPEEDS, TELL,
+  WELCOME, WHICH,
+  ago, amount, apart, asks, copied, finished, first, grey, helping, lastUsed, letGo, more, news, next, nobody, offered, openFolder, pictureSaved, progress, quitting,
+  reachable, received, refused, removing, second, sending, signingIn, silent, standing, timeLeft, told, underway, whereabouts, type Notice,
 } from './words'
 
 /** The table of sentences in the contract, as this PC says them. */
@@ -81,6 +82,12 @@ describe('What the window says about a connection', () => {
     expect(refused(true)).toBe(agreed.get('admin: all'))
     expect(apart('Office')).toBe(agreed.get('share: off'))
     expect(whole(SHARE)).toBe(agreed.get('the shared clipboard, in the settings'))
+    for (const speed of ['slow', 'verySlow'] as const) expect(SPEEDS[speed], speed).toBe(agreed.get('speed: ' + speed))
+    expect(whole(silent('Office'))).toBe(agreed.get('silent: the switch'))
+    expect(SAVE_PICTURE).toBe(agreed.get('more: the button for a picture'))
+    expect(pictureSaved('{name}')).toBe(agreed.get('more: a picture was saved')?.replace('My phone', '{name}'))
+    for (const [, name] of SIZES) expect(agreed.get('more: size'), name).toContain(name)
+    expect(KEYS.map(([name]) => name).join(', ')).toBe(agreed.get('more: keys'))
   })
 
   it('says nothing while there is a picture or after the person left', () => {

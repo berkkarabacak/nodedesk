@@ -167,6 +167,9 @@ class Choices(private val saved: SharedPreferences, usualHold: Float = 0.4f) {
     private val plays = flag("sound", true)
     var sound by plays
 
+    /** Nobody at the PC hears what it plays while the phone is connected. */
+    var silentPc by flag("silentPc", false)
+
     /** Until the person turns it on again or starts the app again. */
     fun silence() {
         plays.now = false

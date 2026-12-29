@@ -9,9 +9,13 @@ import {
   type RemoteEvent, type ScreenState, type ToHost,
 } from './remote'
 import { Sound } from './sound'
+import { Pace, type Speed } from './speed'
+import { lay, moved, pull, sees, type Zoom } from './zoom'
 
 /** The window must keep its size for so long before the other PC is asked for pictures of that size. */
 const SETTLE = 400
+/** A pointer that a finger moves keeps so far away from the edge of an enlarged picture. */
+const MARGIN = 60
 
 /** The parts of the page that a connection works with. */
 export type Parts = {
@@ -27,7 +31,7 @@ export type Parts = {
 }
 
 export type News =
-  | RemoteEvent | { e: 'seen' } | { e: 'failed'; sentence: string }
+  | Exclude<RemoteEvent, { e: 'stats' }> | { e: 'speed'; speed: Speed } | { e: 'seen' } | { e: 'failed'; sentence: string }
   /** The person saves the files that the other PC offers. */
   | { e: 'taken' }
   /** The person has read it. */
@@ -41,12 +45,15 @@ export type View = {
   display: number
   /** There is a picture. */
   seen: boolean
+  speed: Speed
   /** The connection could not even begin. */
   failed: string | null
   /** The other PC knows what to do with files. */
   files: boolean
   /** It also takes them without an open screen. */
   door: boolean
+  /** It can turn its loudspeakers off. */
+  quiet: boolean
   offer: Offer | null
   /** The files of the offer are on their way, so there is nothing to ask. */
   taken: boolean
@@ -60,8 +67,8 @@ export type View = {
 }
 
 export const beginning: View = {
-  link: { state: 'connecting' }, screen: 'shown', displays: [], display: 0, seen: false, failed: null,
-  files: false, door: false, offer: null, taken: false, jobs: {}, admin: null, shares: true, helper: null,
+  link: { state: 'connecting' }, screen: 'shown', displays: [], display: 0, seen: false, speed: 'good', failed: null,
+  files: false, door: false, quiet: false, offer: null, taken: false, jobs: {}, admin: null, shares: true, helper: null,
 }
 
 export function follow(view: View, news: News): View {
@@ -73,6 +80,8 @@ export function follow(view: View, news: News): View {
       return { ...view, link: news, helper: view.helper && { ...view.helper, lines: [] } }
     case 'seen':
       return { ...view, seen: true }
+    case 'speed':
+      return { ...view, speed: news.speed }
     case 'failed':
       return { ...view, failed: news.sentence }
     case 'files': {
@@ -99,8 +108,8 @@ export function follow(view: View, news: News): View {
         return { ...view, helper: { state: 'ready', ...view.helper, lines } }
       }
       if (!('displays' in message)) return view
-      const { files, door } = message.t === 'welcome' ? message : view
-      return { ...view, displays: message.displays, display: message.display, files: files === true, door: door === true }
+      const { files, door, quiet } = message.t === 'welcome' ? message : view
+      return { ...view, displays: message.displays, display: message.display, files: files === true, door: door === true, quiet: quiet === true }
     }
     default:
       return view
@@ -138,10 +147,19 @@ export function open(otherPc: OtherPc, id: string, parts: Parts, { whole, touchp
   let over = false
   let area = pixels(room)
   let asked = area
+  let zoom: Zoom = 'fit'
+  let eye = { x: 0.5, y: 0.5 }
+
+  /** As large as the picture is shown. Null if it is as large as it fits. */
+  function enlarged(): Size | null {
+    if (zoom === 'fit' || !display) return null
+    return { width: Math.round(display.width * Number(zoom)), height: Math.round(display.height * Number(zoom)) }
+  }
 
   function layout() {
     if (!canvas.width) return
-    const at = place(canvas, area)
+    const large = enlarged()
+    const at = large ? lay(large, area, eye) : place(canvas, area)
     for (const side of ['left', 'top', 'width', 'height'] as const) frame.style[side] = `${at[side] / devicePixelRatio}px`
     if (display) pointer.look(null, at.width / display.width)
   }
@@ -149,10 +167,41 @@ export function open(otherPc: OtherPc, id: string, parts: Parts, { whole, touchp
   /** Asks for another size, but only if the pictures would really change. */
   function ask() {
     const wanted = (size: Size) => JSON.stringify(display ? fit(display, size) : size)
-    if (wanted(area) === wanted(asked)) return
-    asked = area
-    send({ t: 'size', ...area })
+    const size = enlarged() ?? area
+    if (wanted(size) === wanted(asked)) return
+    asked = size
+    send({ t: 'size', ...size })
   }
+
+  /** Looks somewhere else in a picture that is larger than its room. */
+  function turn(next: typeof eye) {
+    if (next.x === eye.x && next.y === eye.y) return
+    eye = next
+    layout()
+    hand.again()
+  }
+
+  /** The mouse is near an edge of the room, and the picture moves until it is not or until there is nothing more. */
+  let going = 0
+  let way = { x: 0, y: 0 }
+  let last = 0
+  function go(now: number) {
+    const large = enlarged()
+    going = large && (way.x || way.y) ? requestAnimationFrame(go) : 0
+    if (!large || !going) return
+    // After a pause of the window it does not jump.
+    const part = (Math.min(now - last, 50) / 1000) * devicePixelRatio
+    last = now
+    turn(moved(eye, { x: way.x * part, y: way.y * part }, large, area))
+  }
+  function near(event: PointerEvent) {
+    way = event.type === 'pointermove' && enlarged() ? pull(event.clientX, event.clientY, room.getBoundingClientRect()) : { x: 0, y: 0 }
+    if (going || !(way.x || way.y)) return
+    last = performance.now()
+    going = requestAnimationFrame(go)
+  }
+  field.addEventListener('pointermove', near)
+  field.addEventListener('pointerleave', near)
 
   let settling = 0
   const observer = new ResizeObserver(() => {
@@ -164,23 +213,37 @@ export function open(otherPc: OtherPc, id: string, parts: Parts, { whole, touchp
   // This box also changes when the window moves to a screen with another scaling.
   observer.observe(room, { box: 'device-pixel-content-box' })
 
-  const { letGo, end } = hands(field, () => frame.getBoundingClientRect(), (input, afar) => {
+  const hand = hands(field, () => frame.getBoundingClientRect(), (input, afar) => {
     if (input.k === 'move') pointer.sent({ x: input.x, y: input.y }, afar)
+    const large = afar && input.k === 'move' && enlarged()
+    if (large) turn(sees(eye, { x: input.x / 65535, y: input.y / 65535 }, large, area, MARGIN * devicePixelRatio))
     send({ t: 'input', event: input })
   }, { whole, touchpad, pointer: () => pointer.place, density: () => (display && frame.clientWidth ? display.width / frame.clientWidth : 1) })
+
+  const pace = new Pace()
+  let speed: Speed = 'good'
+  function quick(now: Speed) {
+    if (now !== speed) tell({ e: 'speed', speed: speed = now })
+  }
 
   function onEvent(event: RemoteEvent) {
     // The last word of an earlier connection can still arrive here.
     begun ||= event.e === 'link' && event.state === 'connecting'
     if (over || !begun) return
     // Without a connection, nobody there would hear that something was lifted.
-    if (event.e === 'link' && (event.state === 'reconnecting' || event.state === 'ended')) letGo()
+    if (event.e === 'link' && (event.state === 'reconnecting' || event.state === 'ended')) hand.letGo()
+    if (event.e === 'stats') return quick(pace.add(event.ms))
+    if (event.e === 'link') {
+      pace.forget()
+      quick('good')
+    }
     if (event.e !== 'message') return tell(event)
     const { message } = event
     if (message.t === 'cursor') return pointer.moved(message)
     if (message.t === 'cursorShape') return pointer.look(message, display ? frame.clientWidth * devicePixelRatio / display.width : 1)
     if ('displays' in message) {
       display = message.displays.find(one => one.id === message.display)
+      layout()
       ask()
     }
     tell(event)
@@ -198,21 +261,33 @@ export function open(otherPc: OtherPc, id: string, parts: Parts, { whole, touchp
     .catch(error => over || tell({ e: 'failed', sentence: sentence(error) }))
   // The native half keeps this for the connection that it is making.
   if (look.quality !== 'auto') send({ t: 'quality', level: look.quality })
+  if (look.silent) send({ t: 'quiet', on: true })
 
   return {
     send,
     /** The person wants to see or hear it in another way. */
     look(next: Look) {
       if (next.quality !== look.quality) send({ t: 'quality', level: next.quality })
+      if (!next.silent !== !look.silent) send({ t: 'quiet', on: !!next.silent })
       if (next.sound !== look.sound) {
         if (!next.sound) sound.close()
         send({ t: 'sound', on: next.sound })
       }
       look = next
     },
+    zoom(next: Zoom) {
+      zoom = next
+      layout()
+      ask()
+    },
+    /** What is seen now, as PNG. Null if there is nothing. */
+    picture: () => new Promise<Blob | null>(done => (canvas.width ? canvas.toBlob(done, 'image/png') : done(null))),
     close() {
       over = true
-      end()
+      hand.end()
+      cancelAnimationFrame(going)
+      field.removeEventListener('pointermove', near)
+      field.removeEventListener('pointerleave', near)
       observer.disconnect()
       clearTimeout(settling)
       pictures.close()

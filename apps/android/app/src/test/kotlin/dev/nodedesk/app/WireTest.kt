@@ -50,6 +50,7 @@ class WireTest {
     fun settingsAreWrittenAsThePcReadsThem() {
         assertJson("""{"t":"pause","on":true}""", Say.pause(true))
         assertJson("""{"t":"sound","on":false}""", Say.sound(false))
+        assertJson("""{"t":"quiet","on":true}""", Say.quiet(true))
         assertJson("""{"t":"display","id":4294967295}""", Say.display(4294967295))
         assertJson("""{"t":"quality","level":"saver"}""", Say.quality(Quality.Saver))
         assertJson("""{"t":"fields","on":true}""", Say.fields(true))
@@ -87,7 +88,7 @@ class WireTest {
         val understood = EXAMPLES.filter { it.getString("to") == "host" && !it.has("reads") }.map { form("", it.getJSONObject("json")) }
         val inputs = Button.entries.map { Input.Press(it, true) } +
             listOf(Input.Move(1, 2), Input.Nudge(1, 2), Input.Press(Button.Left, false), Input.Wheel(1, 2), Input.Key(9, true), Input.Text("a"), Input.Release)
-        val said = inputs.map { it.json() } + Quality.entries.map(Say::quality) + listOf(true, false).flatMap { listOf(Say.pause(it), Say.sound(it), Say.fields(it)) } +
+        val said = inputs.map { it.json() } + Quality.entries.map(Say::quality) + listOf(true, false).flatMap { listOf(Say.pause(it), Say.sound(it), Say.quiet(it), Say.fields(it)) } +
             listOf(Say.display(2), Say.clipboard("a"), Say.tell("a"), Say.goOn(), Say.stop())
         for (json in said) assertTrue("$json has no line in messages.json", form("", JSONObject(json)) in understood)
     }

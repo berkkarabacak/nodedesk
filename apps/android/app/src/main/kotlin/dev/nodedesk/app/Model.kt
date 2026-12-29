@@ -298,6 +298,7 @@ class Model(
         engine.connect(id, glass.edge, glass.edge, glass.fps, choices.sound)
         if (choices.quality != Quality.Auto) engine.send(Say.quality(choices.quality))
         if (choices.opens) engine.send(Say.fields(true))
+        if (choices.silentPc) engine.send(Say.quiet(true))
         if (before != null) engine.send(Say.display(before.display))
     }
 
@@ -337,6 +338,12 @@ class Model(
         if (remote != null) engine.send(Say.sound(on))
     }
 
+    /** The PC itself plays nothing aloud. An older one does not know that and goes on. */
+    fun silentPc(on: Boolean) {
+        choices.silentPc = on
+        if (remote != null) engine.send(Say.quiet(on))
+    }
+
     /** The keyboard opens by itself for a field for text. Without that the PC does not look for any. */
     fun opens(on: Boolean) {
         choices.opens = on
@@ -365,6 +372,7 @@ class Model(
         if (remote == null) return
         engine.send(Say.quality(choices.quality))
         engine.send(Say.sound(choices.sound))
+        engine.send(Say.quiet(choices.silentPc))
         engine.send(Say.fields(choices.opens))
     }
 

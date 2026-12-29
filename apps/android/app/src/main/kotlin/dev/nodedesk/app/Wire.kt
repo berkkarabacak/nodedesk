@@ -51,6 +51,9 @@ object Say {
 
     fun pause(on: Boolean) = message("pause", "on", on)
     fun sound(on: Boolean) = message("sound", "on", on)
+
+    /** The loudspeakers of the PC are off while this phone is connected. */
+    fun quiet(on: Boolean) = message("quiet", "on", on)
     fun display(id: Long) = message("display", "id", id)
     fun quality(level: Quality) = message("quality", "level", level.wire)
     fun clipboard(text: String) = message("clipboard", "text", text)

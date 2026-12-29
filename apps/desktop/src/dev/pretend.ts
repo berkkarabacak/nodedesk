@@ -314,6 +314,7 @@ export function pretend(remote = usual, connect?: (args: Args) => Other, signing
     computer_give: ({ tab }) => others.get(tab)?.files?.('send', false),
     computer_save: ({ tab }) => others.get(tab)?.files?.('save', false),
     computer_stop: ({ tab, job }) => others.get(tab)?.files?.(job, true),
+    computer_picture: () => 'Office 2026-12-29 03.10.00.png',
     files_open: () => {},
     files_hint: () => !hinted && (hinted = true),
     helper_status: () => helper,

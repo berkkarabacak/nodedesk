@@ -144,14 +144,14 @@ mod tests {
             "folder": null, "tell": true, "lidRead": false, "quality": "auto", "sound": true, "keys": true, "touchpad": false,
             "clipboard": true, "pcs": {},
         }));
-        let view = View { quality: Quality::Sharp, sound: false };
+        let view = View { quality: Quality::Sharp, sound: false, silent: true };
         let mut settings = Settings::default();
         settings.folder = Some(r"C:\Users\somebody\Pictures".into());
         (settings.quiet, settings.lid_read, settings.keeps_clipboard) = (true, true, true);
         (settings.quality, settings.silent, settings.keeps_keys, settings.touchpad) = (Quality::Saver, true, true, true);
         settings.pcs.insert("a".into(), view);
         let chosen = serde_json::to_value(Choices::from(settings)).unwrap();
-        let pcs = json!({ "a": { "quality": "sharp", "sound": false } });
+        let pcs = json!({ "a": { "quality": "sharp", "sound": false, "silent": true } });
         assert_eq!(chosen, json!({
             "folder": "Pictures", "tell": false, "lidRead": true, "quality": "saver", "sound": false, "keys": false, "touchpad": true,
             "clipboard": false, "pcs": pcs,
@@ -170,7 +170,7 @@ mod tests {
         assert_eq!((now().quiet, now().lid_read), (true, true));
         change(json!({ "pcs": { "a": { "quality": "saver", "sound": false }, "b": { "quality": "sharp", "sound": true } } }));
         change(json!({ "pcs": { "a": { "quality": "auto", "sound": true }, "stranger": { "quality": "auto", "sound": true } } }));
-        let view = |quality, sound| View { quality, sound };
+        let view = |quality, sound| View { quality, sound, silent: false };
         let both = [("a".into(), view(Quality::Auto, true)), ("b".into(), view(Quality::Sharp, true))];
         assert_eq!(now().pcs, both.into());
         change(json!({ "quality": "sharp", "sound": false }));

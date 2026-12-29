@@ -669,7 +669,22 @@ class ModelTest {
         assertEquals(listOf(Say.fields(true)), engine.calls)
         engine.calls.clear()
         model.putBack()
-        assertEquals(listOf(Say.quality(Quality.Auto), Say.sound(true), Say.fields(true)), engine.calls)
+        assertEquals(listOf(Say.quality(Quality.Auto), Say.sound(true), Say.quiet(false), Say.fields(true)), engine.calls)
+    }
+
+    @Test
+    fun thePcIsSilentFromTheStartIfThePersonWantsThat() {
+        model.connect("a")
+        assertFalse("nobody has asked for that", Say.quiet(true) in engine.calls)
+        engine.calls.clear()
+        model.silentPc(true)
+        assertEquals(listOf(Say.quiet(true)), engine.calls)
+        model.leave()
+        engine.calls.clear()
+        model.silentPc(true)
+        assertEquals("no PC is there", emptyList<String>(), engine.calls)
+        model.connect("a")
+        assertTrue(Say.quiet(true) in engine.calls)
     }
 
     @Test

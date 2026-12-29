@@ -3,22 +3,16 @@
 //! In Windows only a driver can be a microphone. Where there is a virtual cable already, what is played into
 //! one end of it comes out of a microphone at the other end. While a [`Voice`] exists, that microphone is the
 //! usual one of Windows. What was changed is in a file until it is undone, so that a crash does not leave the
-//! PC without its own microphone: another NodeDesk process waits for the end of this one and tidies up.
+//! PC without its own microphone, see [`crate::keeper`].
 
-use std::io::{Read, Write};
-use std::os::windows::process::CommandExt;
+use crate::keeper::{Keeper, MICROPHONE};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 use windows::core::{Error, Interface, Result as Answer, GUID, HRESULT, HSTRING, PCWSTR, PWSTR};
 use windows::Win32::Foundation::{E_FAIL, PROPERTYKEY};
 use windows::Win32::Media::Audio::*;
 use windows::Win32::System::Com::*;
-
-/// How NodeDesk starts itself to wait for its own end.
-const KEEPER: &str = "--microphone-back";
-const NO_WINDOW: u32 = 0x0800_0000;
 
 /// Sound waits this long before it is played, so that packets may come unevenly. In milliseconds.
 const EARLY: usize = 60;
@@ -71,49 +65,6 @@ pub fn mend(file: &Path) {
     }
 }
 
-/// Must be the first thing that a program does which uses [`Voice`]. True if this process only waits for the end
-/// of another one. That is over now, and so this one has to end too.
-pub fn keeper() -> bool {
-    let mut words = std::env::args_os().skip(1);
-    let (Some(first), Some(file)) = (words.next(), words.next()) else { return false };
-    if first != KEEPER {
-        return false;
-    }
-    // Windows closes the line when the other one ends, however that happens. If all is well it says so first.
-    let mut word = vec![];
-    std::io::stdin().read_to_end(&mut word).ok();
-    if word.is_empty() {
-        mend(Path::new(&file));
-    }
-    true
-}
-
-/// Waits next to a [`Voice`].
-struct Keeper(Option<Child>);
-
-impl Keeper {
-    fn start(file: &Path) -> Self {
-        let program = std::env::current_exe();
-        Self(program.ok().and_then(|program| {
-            let mut command = Command::new(program);
-            command.arg(KEEPER).arg(file).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null());
-            command.creation_flags(NO_WINDOW).spawn().ok()
-        }))
-    }
-}
-
-impl Drop for Keeper {
-    fn drop(&mut self) {
-        if let Some(mut child) = self.0.take() {
-            // Nobody needs it any more. It must not touch what the next voice may have begun.
-            if let Some(mut line) = child.stdin.take() {
-                line.write_all(b"done").ok();
-            }
-            std::thread::spawn(move || child.wait());
-        }
-    }
-}
-
 /// Stays on the thread that opened it. The PC has its own microphone back when this is dropped.
 pub struct Voice {
     line: Line,
@@ -147,7 +98,7 @@ impl Voice {
         // Without this nobody could undo it after a crash.
         kept.write(file).map_err(|error| format!("The own microphone cannot be remembered: {:?}", error.kind()))?;
         let buffer = Buffer::new(rate);
-        let keeper = Keeper::start(file);
+        let keeper = Keeper::start(MICROPHONE, file);
         let mut voice = Self {
             line, buffer, cable, looked: Instant::now(), file: file.into(), kept, _keeper: keeper, windows, _turn: turn,
         };
@@ -287,12 +238,20 @@ struct Windows {
     _joined: Joined,
 }
 
-struct Joined(bool);
+/// This thread may use the parts of Windows until this is dropped.
+pub(crate) struct Joined(bool);
+
+impl Joined {
+    pub(crate) fn now() -> Self {
+        // SAFETY: `drop` undoes it. If the thread was set up in another way before, that is fine too.
+        Self(unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.is_ok())
+    }
+}
 
 impl Drop for Joined {
     fn drop(&mut self) {
         if self.0 {
-            // SAFETY: `start` ran on this thread.
+            // SAFETY: `now` ran on this thread.
             unsafe { CoUninitialize() };
         }
     }
@@ -300,11 +259,9 @@ impl Drop for Joined {
 
 impl Windows {
     fn start() -> Answer<Self> {
-        // SAFETY: `Joined` undoes it. If the thread was set up in another way before, that is fine too.
-        unsafe {
-            let joined = Joined(CoInitializeEx(None, COINIT_MULTITHREADED).is_ok());
-            Ok(Self { devices: CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?, _joined: joined })
-        }
+        let joined = Joined::now();
+        // SAFETY: this thread may use it now.
+        Ok(Self { devices: unsafe { CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)? }, _joined: joined })
     }
 
     /// The microphone that programs use for this if they have none of their own.
@@ -339,7 +296,7 @@ fn text(text: PWSTR) -> String {
     }
 }
 
-fn name(device: &IMMDevice) -> Answer<String> {
+pub(crate) fn name(device: &IMMDevice) -> Answer<String> {
     // SAFETY: a plain call.
     unsafe { device.GetId() }.map(text)
 }
@@ -431,14 +388,14 @@ fn others(end: &IMMDevice) -> Answer<Vec<(String, ISimpleAudioVolume)>> {
 }
 
 /// Plays into the cable.
-struct Line {
+pub(crate) struct Line {
     client: IAudioClient,
     out: IAudioRenderClient,
     room: u32,
 }
 
 impl Line {
-    fn open(end: &IMMDevice, rate: u32) -> Answer<Self> {
+    pub(crate) fn open(end: &IMMDevice, rate: u32) -> Answer<Self> {
         let format = WAVEFORMATEX {
             wFormatTag: WAVE_FORMAT_PCM as u16,
             nChannels: 1,
@@ -466,7 +423,7 @@ impl Line {
         unsafe { self.client.GetCurrentPadding() }.map(|count| count as usize)
     }
 
-    fn write(&self, samples: Vec<i16>) -> Answer<()> {
+    pub(crate) fn write(&self, samples: Vec<i16>) -> Answer<()> {
         let count = samples.len().min((self.room as usize).saturating_sub(self.playing()?));
         if count == 0 {
             return Ok(());

@@ -211,3 +211,37 @@ async fn the_programs_hear_the_microphone_that_was_turned_on_last() {
     phone.viewer.disconnect();
     hears(&pc, None).await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_pc_is_silent_as_long_as_one_of_them_wants_that() {
+    let world = World::new().await;
+    let (pc, mut phone) = world.both().await;
+    let mut laptop = world.phone("Laptop").await;
+    let silent = |count| until("the right number of wishes for silence", { let pc = pc.pretend.clone(); move || (pc.silent.load(SeqCst) == count).then_some(()) });
+    phone.connect(&pc);
+    phone.picture().await;
+    laptop.connect(&pc);
+    laptop.picture().await;
+    assert_eq!(pc.pretend.silent.load(SeqCst), 0, "nobody wanted that");
+    phone.viewer.send(ToHost::Quiet { on: true });
+    laptop.viewer.send(ToHost::Quiet { on: true });
+    silent(2).await;
+    assert!(phone.listen(Duration::from_millis(500)).await.iter().any(|s| matches!(s, Seen::Sound)), "it is heard all the same");
+    // Whoever hears nothing for a while does not want everybody in the room to hear it.
+    phone.viewer.send(ToHost::Sound { on: false });
+    phone.viewer.send(ToHost::Pause { on: true });
+    sleep(Duration::from_millis(300)).await;
+    silent(2).await;
+    laptop.viewer.send(ToHost::Quiet { on: false });
+    silent(1).await;
+    // The wish stays when the connection comes back.
+    laptop.viewer.disconnect();
+    phone.viewer.send(ToHost::Pause { on: false });
+    phone.picture().await;
+    pc.pretend.crash.store(true, SeqCst);
+    phone.link("reconnecting").await;
+    phone.link("connected").await;
+    silent(1).await;
+    phone.viewer.disconnect();
+    silent(0).await;
+}

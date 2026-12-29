@@ -442,6 +442,8 @@
     <string name="set_button_size">Size of the round button</string>
     <string name="set_button_size_text">Hold it to open or close the keyboard.</string>
     <string name="set_sound">Play the sound of the PC</string>
+    <string name="set_silent">Keep the PC silent</string>
+    <string name="set_silent_text">Its loudspeakers are off while you are connected.</string>
     <string name="set_more">More settings</string>
     <string name="set_more_text">Pointer, scrolling, phone and more</string>
     <string name="set_pointer">Pointer and touch</string>

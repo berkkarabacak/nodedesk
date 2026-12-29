@@ -89,6 +89,8 @@ export type ToHost =
   | { t: 'display'; id: number }
   | { t: 'pause'; on: boolean }
   | { t: 'sound'; on: boolean }
+  /** The loudspeakers there are off as long as this one is connected. */
+  | { t: 'quiet'; on: boolean }
   | { t: 'quality'; level: Quality }
   | { t: 'input'; event: Input }
   | { t: 'helper'; order: Order }
@@ -110,8 +112,11 @@ export type Offer = {
 }
 
 export type ToViewer =
-  /** `files` is missing if the other PC cannot do anything with files. With `door` they need no open screen. */
-  | { t: 'welcome'; displays: Display[]; display: number; files?: boolean; door?: boolean }
+  /**
+   * `files` is missing if the other PC cannot do anything with files. With `door` they need no open screen. With `quiet`
+   * it can turn its loudspeakers off.
+   */
+  | { t: 'welcome'; displays: Display[]; display: number; files?: boolean; door?: boolean; quiet?: boolean }
   | { t: 'displays'; displays: Display[]; display: number }
   | ({ t: 'files' } & Offer)
   | { t: 'screen'; state: ScreenState }
@@ -220,10 +225,13 @@ export type Choices = {
   /** What is copied here can be pasted on the other device, and the other way round. */
   clipboard: boolean
   /** Picture and sound of each PC for which somebody chose something, by its id. */
-  pcs: Record<string, { quality: Quality; sound: boolean }>
+  pcs: Record<string, { quality: Quality; sound: boolean; silent?: boolean }>
 }
 
-export type RemoteEvent = ({ e: 'link' } & Link) | { e: 'message'; message: ToViewer } | ({ e: 'files' } & Files)
+/** Comes once a second. `ms`: to the other PC and back. */
+export type Stats = { fps: number; ms: number; direct: boolean; kbps: number }
+export type RemoteEvent =
+  | ({ e: 'link' } & Link) | { e: 'message'; message: ToViewer } | ({ e: 'files' } & Files) | ({ e: 'stats' } & Stats)
 
 export type Want = { width: number; height: number; fps: number; sound: boolean }
 
@@ -343,6 +351,8 @@ export function pcIn(tab: number) {
     give: (paths: string[]) => invoke<void>('computer_give', { tab, paths }),
     save: (offer: number) => invoke<void>('computer_save', { tab, offer }),
     stop: (job: Job) => invoke<void>('computer_stop', { tab, job }),
+    /** Saves a picture of the other screen, as PNG, where received files go. Returns the name of the file. */
+    keep: (picture: ArrayBuffer, now: Date) => invoke<string>('computer_picture', picture, { headers: { tab: String(tab), at: stamp(now) } }),
   }
 }
 
@@ -350,6 +360,13 @@ export type OtherPc = ReturnType<typeof pcIn>
 
 /** The person looks at this tab now, or with zero at none that shows a PC. Only that PC shares the clipboard. */
 export const inFront = (tab: number) => invoke<void>('computer_front', { tab })
+
+/** For the name of a file, so that names stand in the order of time. */
+function stamp(now: Date): string {
+  const two = (value: number) => String(value).padStart(2, '0')
+  const day = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(two).join('-')
+  return `${day} ${[now.getHours(), now.getMinutes(), now.getSeconds()].map(two).join('.')}`
+}
 
 /** Errors of the native half are finished sentences. */
 export const sentence = (error: unknown) =>

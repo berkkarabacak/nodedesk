@@ -397,6 +397,11 @@ impl Remote {
         Ok(self.tab(tab)?.viewer.clone())
     }
 
+    /// How the PC of this tab is called.
+    pub fn name(&self, tab: u32) -> Answer<String> {
+        Ok(sender(&self.devices(), &self.tab(tab)?.pc))
+    }
+
     pub fn files(&self) -> Answer<&Files> {
         Ok(&self.engine()?.files)
     }

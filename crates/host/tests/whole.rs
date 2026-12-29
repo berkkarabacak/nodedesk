@@ -4,7 +4,7 @@
 use iroh::address_lookup::memory::MemoryLookup;
 use nodedesk_account::pretend::{Fault, Server};
 use nodedesk_account::{Account, Me, State};
-use nodedesk_host::desk::{Desk, Hands, Screen, Sound, Voice};
+use nodedesk_host::desk::{Desk, Hands, Quiet, Screen, Sound, Voice};
 use nodedesk_host::helper::{pretend, Service, MODELS};
 use nodedesk_host::{Host, Log, Status};
 use nodedesk_link::{new_key, ConnectError, Link, Net, Reader, Session, Writer};
@@ -96,6 +96,8 @@ struct Pretend {
     heard: Mutex<Vec<(u32, Vec<i16>)>>,
     /// So many voices are open at the moment.
     voices: AtomicU32,
+    /// So many viewers want the loudspeakers to be silent at the moment, and they are.
+    silent: AtomicU32,
     /// Every picture for the helper.
     stills: Mutex<Vec<(u32, Option<Part>)>>,
     /// What viewers said about wanting to hear of fields for text.
@@ -201,6 +203,10 @@ impl Desk for PretendDesk {
 
     fn sound(&self) -> Result<Box<dyn Sound>, String> {
         Ok(Box::new(PretendSound))
+    }
+
+    fn quiet(&self) -> Box<dyn Quiet> {
+        Box::new(PretendQuiet(self.0.clone(), AtomicBool::new(false)))
     }
 
     fn microphone(&self) -> bool {
@@ -418,6 +424,26 @@ impl Voice for PretendVoice {
 impl Drop for PretendVoice {
     fn drop(&mut self) {
         self.0.voices.fetch_sub(1, SeqCst);
+    }
+}
+
+/// Silent from the first look on.
+struct PretendQuiet(Arc<Pretend>, AtomicBool);
+
+impl Quiet for PretendQuiet {
+    fn look(&self) -> Result<(), String> {
+        if !self.1.swap(true, SeqCst) {
+            self.0.silent.fetch_add(1, SeqCst);
+        }
+        Ok(())
+    }
+}
+
+impl Drop for PretendQuiet {
+    fn drop(&mut self) {
+        if self.1.load(SeqCst) {
+            self.0.silent.fetch_sub(1, SeqCst);
+        }
     }
 }
 
@@ -1522,7 +1548,7 @@ async fn the_phone_leaves_a_connection_that_went_deaf() {
     let (session, out, inn) = deaf.accept().await.unwrap().knock().await.unwrap().welcome().await.unwrap();
     let mut pc = Bare { session, out, inn };
     assert!(matches!(pc.hear().await, ToHost::Hello { again: false, .. }));
-    pc.out.send(&frame(&ToViewer::Welcome { version: VERSION, name: "PC".into(), displays: vec![], display: 1, files: false, microphone: false, door: false, copied: false })).await.unwrap();
+    pc.out.send(&frame(&ToViewer::Welcome { version: VERSION, name: "PC".into(), displays: vec![], display: 1, files: false, microphone: false, door: false, copied: false, quiet: false })).await.unwrap();
     phone.link("connected").await;
     let begun = Instant::now();
     phone.viewer.send(input(Input::Release));
@@ -2353,7 +2379,7 @@ async fn bare_pc(world: &World, phone: &mut Phone, files: bool) -> (Link, Bare) 
     let (session, out, inn) = link.accept().await.unwrap().knock().await.unwrap().welcome().await.unwrap();
     let mut pc = Bare { session, out, inn };
     assert!(matches!(pc.hear().await, ToHost::Hello { files: true, .. }));
-    let welcome = ToViewer::Welcome { version: VERSION, name: "PC".into(), displays: vec![], display: 1, files, microphone: false, door: false, copied: false };
+    let welcome = ToViewer::Welcome { version: VERSION, name: "PC".into(), displays: vec![], display: 1, files, microphone: false, door: false, copied: false, quiet: false };
     pc.out.send(&frame(&welcome)).await.unwrap();
     phone.message("welcome").await;
     (link, pc)

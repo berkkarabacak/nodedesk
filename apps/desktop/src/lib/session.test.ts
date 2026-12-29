@@ -49,8 +49,8 @@ describe('What happened', () => {
   })
 
   it('leads to what the helper said, once', () => {
-    const say = (text: string, first?: boolean): RemoteEvent => ({ e: 'message', message: { t: 'helperLine', who: 'helper', text, first } })
-    const now = (state: 'off' | 'ready' | 'working'): RemoteEvent => ({ e: 'message', message: { t: 'helper', state } })
+    const say = (text: string, first?: boolean): News => ({ e: 'message', message: { t: 'helperLine', who: 'helper', text, first } })
+    const now = (state: 'off' | 'ready' | 'working'): News => ({ e: 'message', message: { t: 'helper', state } })
     const texts = ({ helper }: typeof beginning) => helper?.lines.map(({ text }) => text)
     let view = follow(beginning, welcome)
     expect(view.helper).toBeNull()

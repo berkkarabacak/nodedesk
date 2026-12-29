@@ -159,7 +159,7 @@ impl Visit {
     async fn welcome(&mut self) {
         let displays = vec![Display { id: 1, name: "One".into(), width: 1000, height: 1000, primary: true }];
         let name = "Laptop".into();
-        let welcome = ToViewer::Welcome { version: VERSION, name, displays, display: 1, files: false, microphone: false, door: false, copied: false };
+        let welcome = ToViewer::Welcome { version: VERSION, name, displays, display: 1, files: false, microphone: false, door: false, copied: false, quiet: false };
         self.out.send(&frame(&welcome)).await.unwrap();
     }
 }
@@ -439,6 +439,7 @@ async fn what_the_person_changes_before_the_welcome_is_told_after_it() {
         ToHost::Sound { on: false },
         ToHost::Quality { level: Quality::Auto },
         ToHost::Pause { on: false },
+        ToHost::Quiet { on: true },
     ];
     for change in &changes {
         viewer.send(change.clone());
@@ -450,7 +451,7 @@ async fn what_the_person_changes_before_the_welcome_is_told_after_it() {
         assert_eq!(second.hears().await, change);
     }
 
-    // The next greeting has all of it, so nothing is left to say.
+    // The next greeting has all of it but one, so only this is left to say.
     second.session.end(End::Closing);
     let mut third = pc.visit().await;
     let greeting = third.hears().await;
@@ -458,6 +459,7 @@ async fn what_the_person_changes_before_the_welcome_is_told_after_it() {
     assert!(right, "{greeting:?}");
     third.welcome().await;
     until(&mut events, "connected", |e| e["state"] == "connected").await;
+    assert_eq!(third.hears().await, ToHost::Quiet { on: true });
     viewer.send(ToHost::Fields { on: true });
     assert_eq!(third.hears().await, ToHost::Fields { on: true });
 }

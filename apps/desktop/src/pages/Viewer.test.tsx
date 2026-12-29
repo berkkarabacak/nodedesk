@@ -73,8 +73,8 @@ const link = (state: Link) => act(async () => last().events.onmessage({ e: 'link
 const message = (message: ToViewer) => act(async () => last().events.onmessage({ e: 'message', message }))
 const picture = () => act(async () => last().media.onmessage(new Uint8Array(20).fill(1).buffer))
 const field = () => screen.getByLabelText(/^Screen of Office/)
-/** The sentence that covers the picture. Before it is what reads out how files are. */
-const card = () => screen.getAllByRole('status')[1]
+/** The sentence that covers the picture. Before it are how quick the connection is and how files are. */
+const card = () => screen.getAllByRole('status')[2]
 /** Chooses from a list in the bar. */
 async function choose(user: UserEvent, list: string, name: string) {
   await user.click(button(new RegExp(`^${list}:`)))
@@ -252,12 +252,88 @@ describe('Another PC', () => {
     await waitFor(() => expect(connections).toHaveLength(1))
     expect(names()).toEqual(['Close Office', 'Full screen'])
     await connect()
-    expect(names()).toEqual(['Close Office', 'Screen 1', 'Picture', 'Sound', 'Full screen'])
+    expect(names()).toEqual(['Close Office', 'Screen 1', 'Picture', 'Sound', 'Full screen', 'More'])
     for (const state of [{ state: 'reconnecting' }, { state: 'ended', why: 'off' }] as const) {
       await link(state)
       expect(names()).toEqual(['Close Office', 'Full screen'])
       expect(bar().getByText('Office')).toBeVisible()
     }
+  })
+
+  describe('has in "More"', () => {
+    const more = () => within(screen.getByRole('dialog', { name: 'More' }))
+    const keys = () => sent.flatMap(message => (message.t === 'input' && message.event.k === 'key' ? [[message.event.vk, message.event.down]] : []))
+
+    it('only what has no place in the bar', async () => {
+      const { user } = show()
+      await connect()
+      await user.click(button('More'))
+      expect(more().getAllByRole('radio').map(one => one.textContent)).toEqual(['Whole picture', 'Original', '150 %', '200 %'])
+      expect(more().queryByRole('switch')).toBeNull()
+    })
+
+    it('a switch for the loudspeakers there, if that PC can do that, and it is kept', async () => {
+      const { user } = show({ pcs: { office: { quality: 'auto', sound: true, silent: true } } })
+      await connect()
+      await waitFor(() => expect(orders()).toEqual([{ t: 'quiet', on: true }]))
+      await user.click(button('More'))
+      expect(more().queryByRole('switch')).toBeNull()
+      await message({ t: 'welcome', displays, display: 1, quiet: true })
+      expect(more().getByText('The loudspeakers of Office are off while you are connected.')).toBeVisible()
+      await user.click(more().getByRole('switch', { name: 'Silent there', checked: true }))
+      await waitFor(() => expect(orders()).toEqual([{ t: 'quiet', on: true }, { t: 'quiet', on: false }]))
+      expect(asked('choices_change')).toEqual([{ patch: { pcs: { office: { quality: 'auto', sound: true, silent: false } } } }])
+    })
+
+    it('keys that Windows here would take for itself', async () => {
+      const { user } = show()
+      await connect()
+      await user.click(button('More'))
+      await user.click(more().getByRole('button', { name: 'Last window' }))
+      expect(screen.queryByRole('dialog')).toBeNull()
+      expect(field()).toHaveFocus()
+      await waitFor(() => expect(keys()).toEqual([[0x12, true], [0x09, true], [0x09, false], [0x12, false]]))
+    })
+
+    it('the size of the picture, and the other PC sends as many pixels as are shown', async () => {
+      const { user } = show()
+      await connect()
+      const frame = document.querySelector('canvas')!.parentElement!
+      const whole = frame.style.width
+      await user.click(button('More'))
+      await user.click(more().getByRole('radio', { name: '150 %' }))
+      expect(frame.style.width).toBe('2880px')
+      await waitFor(() => expect(orders()).toContainEqual({ t: 'size', width: 2880, height: 1800 }))
+      await user.click(more().getByRole('radio', { name: 'Whole picture' }))
+      expect(frame.style.width).toBe(whole)
+    })
+
+    it('a button that saves what is seen, and says where', async () => {
+      const png = new Blob([new Uint8Array([1, 2, 3])])
+      vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation(done => done(png))
+      const { user } = show({ folder: 'Films' })
+      await connect()
+      await user.click(button('More'))
+      await user.click(more().getByRole('button', { name: 'Save a picture' }))
+      expect(await screen.findByText('Office 2026-12-29 03.10.00.png is in your Films folder.')).toBeVisible()
+      expect(asked('computer_picture')).toHaveLength(1)
+      expect(field()).toHaveFocus()
+    })
+  })
+
+  it('says that the connection is slow, and not after one slow moment', async () => {
+    show()
+    await connect()
+    const measured = (...times: number[]) => act(async () => times.forEach(ms => last().events.onmessage({ e: 'stats', fps: 30, ms, direct: true, kbps: 1 })))
+    await measured(20, 30, 25, 900)
+    expect(screen.queryByText(/low connection/)).toBeNull()
+    await measured(200, 250, 220)
+    expect(screen.getByText('Slow connection')).toBeVisible()
+    await measured(700, 700, 700)
+    expect(screen.getByText('Very slow connection')).toBeVisible()
+    await link({ state: 'reconnecting' })
+    await link({ state: 'connected' })
+    expect(screen.queryByText(/low connection/)).toBeNull()
   })
 
   describe('in a narrow window', () => {
@@ -295,7 +371,7 @@ describe('Another PC', () => {
       await user.tab()
       await user.tab()
       expect(button('More')).toHaveFocus()
-      await user.keyboard('{Enter}{ArrowRight}{Tab} {Escape}')
+      await user.keyboard('{Enter}{ArrowRight}{Tab>8/} {Escape}')
       expect(button('More')).toHaveFocus()
       await waitFor(() => expect(orders()).toEqual([{ t: 'quality', level: 'saver' }, { t: 'sound', on: false }]))
       await user.keyboard('{Escape}')

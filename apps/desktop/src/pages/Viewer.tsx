@@ -6,7 +6,8 @@ import type { FullScreen } from '../lib/fullscreen'
 import { choices, pcIn, type Choices, type Order, type OtherPc } from '../lib/remote'
 import { beginning, follow, open } from '../lib/session'
 import type { Going, Pc, Turn } from '../lib/tabs'
-import { apart, news, refused } from '../lib/words'
+import { apart, news, pictureSaved, refused } from '../lib/words'
+import type { Zoom } from '../lib/zoom'
 import { useFiles } from './Files'
 import { Helper, HelperBar } from './Helper'
 import { Bar, type Controls } from './viewer/Bar'
@@ -93,11 +94,12 @@ function Connection({
   const [helperOpen, setHelperOpen] = useState(false)
   const [hint, setHint] = useState('')
   const hinted = useRef(false)
+  const [zoom, setZoom] = useState<Zoom>('fit')
   const pad = useRef(touchpad)
   useLayoutEffect(() => { pad.current = touchpad }, [touchpad])
 
-  const { link, screen, displays, display, seen, failed, admin, shares } = view
-  const { quality, sound } = look
+  const { link, screen, displays, display, seen, speed, failed, admin, shares } = view
+  const { quality, sound, silent } = look
   const text = failed ?? news(link, screen, seen, pc.name)
   const ended = failed !== null || link.state === 'ended'
   const why = link.state === 'ended' ? link.why : null
@@ -110,14 +112,15 @@ function Connection({
     if (!ready) return
     session.current = open(otherPc, pc.id, {
       room: room.current!, frame: frame.current!, canvas: canvas.current!, field: field.current!, arrow: arrow.current!,
-    }, { whole, touchpad: () => pad.current, look: { quality, sound } }, tell)
+    }, { whole, touchpad: () => pad.current, look: { quality, sound, silent } }, tell)
     return () => {
       session.current?.close()
       session.current = null
     }
     // What is chosen later goes to the same connection, below.
   }, [otherPc, pc.id, whole, ready])
-  useEffect(() => session.current?.look({ quality, sound }), [quality, sound])
+  useEffect(() => session.current?.look({ quality, sound, silent }), [quality, sound, silent])
+  useEffect(() => session.current?.zoom(zoom), [zoom])
 
   const going: Going = ended ? 'over' : connected ? 'on' : 'busy'
   useEffect(() => turn({ t: 'going', tab, going }), [turn, tab, going])
@@ -199,12 +202,25 @@ function Connection({
   const inBar = () => !!bar.current?.contains(document.activeElement)
   // Another screen may show something when this one does not.
   const controls: Controls | null = connected && displays.length && (seen || screen !== 'shown') ? {
-    displays, display, look,
+    pc: pc.name, displays, display, look, zoom, speed, silences: view.quiet,
     onDisplay: id => session.current?.send({ t: 'display', id }),
     onLook(change) {
       onLook(change)
       void files.attempt(() => choices.change({ pcs: { [pc.id]: { ...look, ...change } } }))
     },
+    onZoom: setZoom,
+    onKeys(keys) {
+      const press = (down: boolean) => (vk: number) => session.current?.send({ t: 'input', event: { k: 'key', vk, down } })
+      keys.forEach(press(true))
+      ;[...keys].reverse().forEach(press(false))
+      // What is typed next is for the other PC as well.
+      back()
+    },
+    onPicture: () => void files.attempt(async () => {
+      const picture = await session.current?.picture()
+      if (picture) setHint(pictureSaved(await otherPc.keep(await picture.arrayBuffer(), new Date()), folder))
+      back()
+    }),
     helper: helper && { open: helperOpen, toggle: () => { setHelperOpen(!helperOpen); if (helperOpen) back() } },
     onSend: files.can ? files.pick : null,
   } : null
@@ -225,7 +241,7 @@ function Connection({
       {/* A press beside an open list only closes it. */}
       <div className="flex min-h-0 flex-1 peer-has-[.raised]:pointer-events-none">
         <main
-          ref={room} className="relative min-w-0 flex-1 bg-black"
+          ref={room} className="relative min-w-0 flex-1 overflow-hidden bg-black"
           onMouseDown={event => { event.preventDefault(); back() }}
         >
           {/* Before the picture, because the Tab key goes to the other PC from there on. */}

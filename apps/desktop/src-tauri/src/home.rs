@@ -66,6 +66,9 @@ pub struct Settings {
 pub struct View {
     pub quality: Quality,
     pub sound: bool,
+    /// The loudspeakers of that PC are off meanwhile.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub silent: bool,
 }
 
 /// A newer version may have written something that this one does not know. That must not cost all other settings.
@@ -281,7 +284,7 @@ mod tests {
             settings.pcs
         };
         let pcs = read(r#"{"a":{"quality":"cinema","sound":true},"b":{"quality":"saver","sound":false,"more":1},"c":7}"#);
-        assert_eq!(pcs, [("b".into(), View { quality: Quality::Saver, sound: false })].into());
+        assert_eq!(pcs, [("b".into(), View { quality: Quality::Saver, sound: false, silent: false })].into());
         assert!(read("[]").is_empty() && read("null").is_empty());
         std::fs::remove_dir_all(&folder).unwrap();
     }

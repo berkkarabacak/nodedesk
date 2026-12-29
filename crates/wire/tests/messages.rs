@@ -60,7 +60,7 @@ fn known(message: &ToHost) -> bool {
     match message {
         Hello { .. } | Ack { .. } | NeedKey | Size { .. } | Display { .. } | Pause { .. } | Sound { .. } => true,
         Quality { .. } | Input { .. } | Clipboard { .. } | Fetch { .. } | File { .. } | Helper { .. } => true,
-        Fields { .. } => true,
+        Fields { .. } | Quiet { .. } => true,
         Unknown => false,
     }
 }
@@ -92,7 +92,7 @@ fn there_is_an_example_for_every_message() {
         mine.filter(|json| known(json)).map(|json| json["t"].as_str().unwrap().to_string()).collect()
     };
     let host = names("host", &|json| known(&parse(json.to_string().as_bytes()).unwrap()));
-    let all = "ack clipboard display fetch fields file hello helper input needKey pause quality size sound";
+    let all = "ack clipboard display fetch fields file hello helper input needKey pause quality quiet size sound";
     assert_eq!(host.into_iter().collect::<Vec<_>>().join(" "), all);
     let viewer = names("viewer", &|json| known_to_viewer(&parse(json.to_string().as_bytes()).unwrap()));
     let all = "admin alive clipboard cursor cursorShape displays field file files helper helperLine microphone picture \

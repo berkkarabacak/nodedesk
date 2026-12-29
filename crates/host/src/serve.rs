@@ -3,7 +3,7 @@
 use crate::delay::{counts, Delay};
 use crate::desk::Desk;
 use crate::files;
-use crate::hands::{hands, sound, Noise, Touch};
+use crate::hands::{hands, sound, Hearing, Noise, Touch};
 use crate::late::Late;
 use crate::place::Place;
 use crate::show::{Order, Pulse, Show};
@@ -83,6 +83,7 @@ pub async fn serve(
         microphone: microphone.await.unwrap_or(false),
         door,
         copied: true,
+        quiet: true,
     };
     if out.send(&frame(&welcome)).await.is_err() {
         return;
@@ -102,7 +103,7 @@ pub async fn serve(
     let (heard_of, heard_box) = mpsc::unbounded_channel();
     let (copied_there, copied_box) = mpsc::unbounded_channel();
     let (words, word_box) = threads::channel();
-    switch.send(loud && !paused).ok();
+    switch.send(Hearing { on: loud && !paused, quiet: false }).ok();
 
     let (pulse, delay) = (Pulse::default(), Delay::default());
     let show = Show {
@@ -175,7 +176,7 @@ pub async fn serve(
     // The helper works only while somebody watches.
     let mut watching = (!paused).then(|| helper.sit(place.clone()));
 
-    let (mut wants_sound, mut fields) = (loud, false);
+    let (mut wants_sound, mut quiet, mut fields) = (loud, false, false);
     let mut look = interval(Duration::from_secs(2));
     let mut second = interval(Duration::from_secs(1));
     let mut heard = session.heard();
@@ -261,11 +262,15 @@ pub async fn serve(
                 // Nobody is there any more to let go of a key.
                 touch = on.then_some(Touch::Input(Input::Release));
                 orders.send(Order::Pause(on)).ok();
-                switch.send(wants_sound && !paused).ok();
+                switch.send(Hearing { on: wants_sound && !paused, quiet }).ok();
             }
             ToHost::Sound { on } => {
                 wants_sound = on;
-                switch.send(wants_sound && !paused).ok();
+                switch.send(Hearing { on: wants_sound && !paused, quiet }).ok();
+            }
+            ToHost::Quiet { on } => {
+                quiet = on;
+                switch.send(Hearing { on: wants_sound && !paused, quiet }).ok();
             }
             ToHost::Fields { on } => {
                 fields = on;

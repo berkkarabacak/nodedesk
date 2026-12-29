@@ -225,7 +225,7 @@ impl Viewer {
         let run = Run {
             viewer: self.clone(),
             id: id.to_string(),
-            wish: Wish { want, quality: Quality::Auto, display: None, paused: false, fields: false },
+            wish: Wish { want, quality: Quality::Auto, display: None, paused: false, quiet: false, fields: false },
             inbox,
         };
         let task = tokio::spawn(async move {
@@ -358,6 +358,8 @@ struct Wish {
     quality: Quality,
     display: Option<u32>,
     paused: bool,
+    /// The loudspeakers of the PC stay silent.
+    quiet: bool,
     /// It wants to hear when a click went into a field for text.
     fields: bool,
 }
@@ -370,6 +372,7 @@ impl Wish {
             ToHost::Quality { level } => self.quality = *level,
             ToHost::Display { id } => self.display = Some(*id),
             ToHost::Pause { on } => self.paused = *on,
+            ToHost::Quiet { on } => self.quiet = *on,
             ToHost::Fields { on } => self.fields = *on,
             _ => {}
         }
@@ -413,6 +416,9 @@ impl Wish {
         }
         if self.paused || told.paused {
             out.push(ToHost::Pause { on: self.paused });
+        }
+        if self.quiet {
+            out.push(ToHost::Quiet { on: true });
         }
         if self.fields {
             out.push(ToHost::Fields { on: true });

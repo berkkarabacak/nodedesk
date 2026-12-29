@@ -223,7 +223,10 @@ private fun everyday(model: Model, text: Texts, hears: (Hears) -> Unit, allow: (
             ) { choices.fills = it }
             link(text(R.string.set_toolbar), text(R.string.set_toolbar_text)) { turn(Behind.Toolbar) }
         },
-        R.string.sound to { switch(text(R.string.set_sound), on = choices.sound, change = model::sound) },
+        R.string.sound to {
+            switch(text(R.string.set_sound), on = choices.sound, change = model::sound)
+            switch(text(R.string.set_silent), text(R.string.set_silent_text), choices.silentPc, model::silentPc)
+        },
         R.string.microphone to {
             choice(
                 text(R.string.set_microphone), text(R.string.set_microphone_text),

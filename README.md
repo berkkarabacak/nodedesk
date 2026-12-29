@@ -52,12 +52,15 @@ The menu of a right-click opens when you lift your finger. In the settings you c
 
 Text and pictures that you copy on one device can be pasted on the other. **Share the clipboard** in the settings turns that off.
 
+**Nobody at the PC has to hear it.** Its loudspeakers can be off while you are connected, and you still hear its sound. On the phone, choose **Keep the PC silent** in the settings, on a PC **More → Silent there**. The sound is back when you leave.
+
 ## From PC to PC
 
 There is nothing to choose: the pointer goes straight to the place where yours is.
 
 - **Several PCs at once.** Each PC that you open gets a tab next to the start page. Click a tab to go to that PC. The others stay connected, but only the one in front sends its picture and sound and gets your mouse, keyboard and clipboard.
 - **With the keyboard,** Ctrl + Alt + Page Up and Page Down change the tab, also in full screen. The cross on a tab ends that connection.
+- **More** in the bar has the size of the picture, up to 200 %. If it is larger than the window, move the pointer to an edge to see the rest. It also has the Start menu, the last window and other keys that your own Windows would take, and **Save a picture** of the other screen.
 
 ## Several devices on one PC
 

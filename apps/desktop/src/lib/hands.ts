@@ -32,15 +32,18 @@ const within = (value: number) => Math.min(Math.max(value, 0), EDGE)
  * Passes on what the person does with pointer, fingers and keyboard. `field` lies over
  * the picture and has the focus, so that Windows writes accents, emoji and
  * other languages into it. `afar`: a finger moves the pointer without being where it is.
- * `letGo` lifts everything that is down, and `end` does that for the last time.
+ * `letGo` lifts everything that is down, and `end` does that for the last time. `again` is for a picture that has moved
+ * below a mouse that has not.
  */
 export function hands(
   field: HTMLTextAreaElement,
   picture: () => DOMRect,
   send: (input: Input, afar?: boolean) => void,
   { whole, touchpad, pointer, density }: Around,
-): { letGo: () => void; end: () => void } {
+): { letGo: () => void; again: () => void; end: () => void } {
   let move: { x: number; y: number } | null = null
+  /** Where the mouse is in this window, as long as it is over the picture. */
+  let mouse: { x: number; y: number } | null = null
   /** Where a finger on the touchpad has brought the pointer, also between two pixels. */
   let steered: { x: number; y: number } | null = null
   let turned = { dx: 0, dy: 0 }
@@ -92,7 +95,8 @@ export function hands(
   const point = (event: PointerEvent) => {
     steered = null
     const at = spot(event.clientX, event.clientY, picture())
-    if (!at.inside && !pressed) return
+    mouse = at.inside || pressed ? place(event) : null
+    if (!mouse) return
     move = at
     soon()
     // A button that went down somewhere else, such as on the bar above, was not meant for the other PC.
@@ -145,6 +149,7 @@ export function hands(
     },
     pointermove: event => (touches(event) ? fingers.move(event.pointerId, place(event), event.timeStamp) : point(event)),
     pointerup: event => (touches(event) ? fingers.up(event.pointerId, event.timeStamp) : point(event)),
+    pointerleave: () => { mouse = null },
     pointercancel: event => (touches(event) ? fingers.gone(event.pointerId) : point(event)),
     // This also comes after a finger or a button was lifted, and then nothing is down any more.
     lostpointercapture: event => (touches(event) ? fingers.gone(event.pointerId) : pressed && letGo()),
@@ -181,6 +186,11 @@ export function hands(
   for (const [name, listener] of entries) field.addEventListener(name, listener, { passive: false })
   return {
     letGo,
+    again() {
+      if (!mouse) return
+      move = spot(mouse.x, mouse.y, picture())
+      soon()
+    },
     end() {
       for (const [name, listener] of entries) field.removeEventListener(name, listener)
       letGo()

@@ -4,7 +4,9 @@ import {
   WEBSITE, type Account, type Device, type Files, type HelperLine, type HelperState, type Link, type Offer, type PostJob, type PostPast,
   type PostWhy, type Quality, type Remote, type ScreenState, type Why,
 } from './remote'
+import type { Speed } from './speed'
 import type { Going } from './tabs'
+import type { Zoom } from './zoom'
 
 const DAY = 86_400_000
 export const DOWNLOADS = 'Downloads'
@@ -155,6 +157,21 @@ export const SHARE: Notice = [
 ]
 /** What somebody can choose for the picture of another PC. */
 export const PICTURES: [Quality, string][] = [['auto', 'Automatic'], ['saver', 'Less data'], ['sharp', 'Sharpest']]
+/** The numbers are for each pixel of the other screen. */
+export const SIZES: [Zoom, string][] = [['fit', 'Whole picture'], ['1', 'Original'], ['1.5', '150 %'], ['2', '200 %']]
+/** Keys that Windows here would take for itself: what they do, how they are called, and their numbers. */
+export const KEYS: [name: string, keys: string, vks: readonly number[]][] = [
+  ['Start menu', 'Windows key', [0x5b]],
+  ['Last window', 'Alt + Tab', [0x12, 0x09]],
+  ['All windows', 'Windows + Tab', [0x5b, 0x09]],
+  ['Show the desktop', 'Windows + D', [0x5b, 0x44]],
+  ['Task manager', 'Ctrl + Shift + Esc', [0x11, 0x10, 0x1b]],
+]
+export const SPEEDS: Record<Exclude<Speed, 'good'>, string> = { slow: 'Slow connection', verySlow: 'Very slow connection' }
+export const SAVE_PICTURE = 'Save a picture'
+export const silent = (pc: string): Notice => ['Silent there', `The loudspeakers of ${pc} are off while you are connected.`]
+/** `folder` is where this PC saves files. */
+export const pictureSaved = (name: string, folder = DOWNLOADS) => `${name} is in your ${folder} folder.`
 
 /** What went wrong. Null if the person left. */
 function ended(why: Why, pc: string): string | null {
