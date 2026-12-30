@@ -81,6 +81,10 @@ Use your own PC and phone. Use an empty document and harmless text.
     - Zoom in on one PC, go to the other one and back: the same place is there.
     - Speak while you go from one to the other. Only the PC that you see hears you.
     - Put the PC that you do not see to sleep. Nothing happens until you go there.
+19. **The new bar and the clipboard,** with two PCs and 2.7.0 on both.
+    - Open one PC and press the plus. The other one is there if it is online, and one click opens it.
+    - Copy a screenshot, a photo in the Explorer and a text on one PC, then do the same on the other. Look at the clipboard after each and paste it.
+    - Turn the microphone on under **Sound**. The button shows it, and people in a call hear you.
 
 **Sleep while files move.** Both PCs stay awake until 60 seconds after the last byte, and the display may go dark. Windows sets limits that NodeDesk cannot change: on battery, newer laptops end this wish 5 minutes after their usual time to sleep, and a closed lid or the power button ends it always. The file then waits and goes on when the PC wakes. Nobody has tried this on a real laptop yet, so do it once on battery.
 
@@ -89,6 +93,16 @@ For voice control, follow [its guide](voice.md) with a real headset: start, list
 Write each result into the table below with the date, version, devices, network and what you saw. Leave out names, addresses and pictures of private content.
 
 ## Results
+
+### 30 December 2026, version 2.7.0
+
+New are a slimmer bar over the picture of another PC, a list for opening one more PC, and a view of the clipboard with previews and sizes.
+
+- **Automatic tests:** 396 of the window, 103 of its native half and 65 of `crates/controls`, all good. The check with the real clipboard of Windows ran on a desktop of its own.
+- **Every page with the new bar** was opened with a pretended PC in windows from 720 × 520 to 1600 × 1000, also with letters twice as large. Nothing was cut off, every button had a name, and the Tab key reached everything.
+- This showed that the list behind the plus closed by itself when the picture of a new PC came. That is corrected and has a test.
+
+Not tried: two real PCs, and copied pictures between them.
 
 ### 30 December 2026, version 2.6.0
 

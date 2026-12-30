@@ -123,13 +123,21 @@ export type Offer = {
 /** A loudspeaker or a microphone of the other PC. `used`: by all programs that have none of their own. */
 export type SoundDevice = { id: string; name: string; used: boolean }
 
+/** `size`: null for a folder, and if nobody knows. `png`: what is in it, in base64, only for files of this PC. */
+export type BoardFile = { name: string; size: number | null; folder: boolean; png: string | null }
+
 /** What is on the clipboard that both PCs share. `here`: it was copied on this one. */
-export type Board = { here: boolean } & (
-  /** `more`: this is only the beginning. */
-  | { kind: 'text'; text: string; more: boolean }
-  /** A small one, as PNG in base64. */
-  | { kind: 'picture'; png: string | null }
-  | { kind: 'files'; names: string[]; count: number }
+export type Board = {
+  here: boolean
+  /** Seconds since 1970. */
+  at: number
+} & (
+  /** Only the beginning if there are more `letters`. */
+  | { kind: 'text'; text: string; letters: number }
+  /** A small one, as PNG in base64. The size is that of the large one. */
+  | { kind: 'picture'; png: string | null; width: number; height: number }
+  /** The first ones, and how many there are. */
+  | { kind: 'files'; files: BoardFile[]; count: number }
   /** It does not go over: it is too long, or it is a password or something unknown. */
   | { kind: 'long' | 'kept' }
 )

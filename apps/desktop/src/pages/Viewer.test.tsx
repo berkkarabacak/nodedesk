@@ -60,7 +60,7 @@ function Window({ showing, kept }: { showing: boolean; kept: Choices | null | un
     <div ref={page}>
       <Viewer
         tab={1} pc={office} front showing={showing} several={false} kept={kept} screen={screen} barOpen={barOpen} onBar={setBarOpen} turn={turn}
-        tabs={<TabList tabs={{ open: [{ tab: 1, pc: office, going: 'on' }], front: 1, last: 1 }} turn={turn} />}
+        tabs={<TabList tabs={{ open: [{ tab: 1, pc: office, going: 'on' }], front: 1, last: 1 }} turn={turn} others={{ devices: [], connected: [], asking: false, offline: false }} />}
       />
     </div>
   )
@@ -93,6 +93,11 @@ const card = () => screen.getAllByRole('status')[2]
 async function choose(user: UserEvent, list: string, name: string) {
   await user.click(button(new RegExp(`^${list}:`)))
   await user.click(screen.getByRole('menuitemradio', { name }))
+}
+/** It is behind the three dots. */
+async function openHelper(user: UserEvent) {
+  await user.click(button('More'))
+  await user.click(button('AI helper'))
 }
 /** What the other PC heard, but not what pointer and keyboard did. */
 const orders = () => sent.filter(message => message.t !== 'input')
@@ -180,6 +185,17 @@ describe('Another PC', () => {
     expect(left()).toBe(true)
   })
 
+  it('does not close the list of other PCs when the picture comes, and gets the keyboard after it', async () => {
+    const { user } = show()
+    await waitFor(() => expect(connections).toHaveLength(1))
+    await user.click(button('Open another PC'))
+    await connect()
+    expect(screen.getByRole('menu', { name: 'Open another PC' })).toBeVisible()
+    fireEvent.pointerDown(document.body)
+    await waitFor(() => expect(field()).toHaveFocus())
+    expect(screen.queryByRole('menu')).toBeNull()
+  })
+
   it('is left without a word when the person wanted that', async () => {
     show()
     await connect()
@@ -203,7 +219,7 @@ describe('Another PC', () => {
     // The PC decides which screen it shows.
     expect(button('Screen: Screen 1')).toBeVisible()
     await message({ t: 'displays', displays, display: 2 })
-    expect(button('Screen: Screen 2')).toHaveTextContent('Screen 2')
+    expect(button('Screen: Screen 2')).toBeVisible()
     await user.click(button('Close Office'))
     expect(left()).toBe(true)
   })
@@ -260,14 +276,14 @@ describe('Another PC', () => {
   it('has only the ways out while there is no picture', async () => {
     show()
     const bar = () => within(screen.getByRole('navigation', { name: 'Controls' }))
-    const names = () => bar().getAllByRole('button').map(one => one.textContent || one.ariaLabel)
+    const names = () => bar().getAllByRole('button').map(one => one.ariaLabel || one.textContent)
     await waitFor(() => expect(connections).toHaveLength(1))
-    expect(names()).toEqual(['Close Office', 'Full screen'])
+    expect(names()).toEqual(['Close Office', 'Open another PC', 'Full screen'])
     await connect()
-    expect(names()).toEqual(['Close Office', 'Screen 1', 'Sound', 'Clipboard', 'Full screen', 'More'])
+    expect(names()).toEqual(['Close Office', 'Open another PC', 'Screen: Screen 1', 'Sound', 'Clipboard', 'Full screen', 'More'])
     for (const state of [{ state: 'reconnecting' }, { state: 'ended', why: 'off' }] as const) {
       await link(state)
-      expect(names()).toEqual(['Close Office', 'Full screen'])
+      expect(names()).toEqual(['Close Office', 'Open another PC', 'Full screen'])
       expect(bar().getByText('Office')).toBeVisible()
     }
   })
@@ -288,11 +304,12 @@ describe('Another PC', () => {
       const { user } = show({ pcs: { office: { quality: 'auto', sound: true, silent: true } } })
       await connect()
       await waitFor(() => expect(orders()).toEqual([{ t: 'quiet', on: true }]))
-      await user.click(button('More'))
-      expect(more().queryByRole('switch')).toBeNull()
+      await user.click(button('Sound'))
+      const panel = () => within(screen.getByRole('dialog', { name: 'Sound' }))
+      expect(panel().queryByRole('switch', { name: 'Silent there' })).toBeNull()
       await message({ t: 'welcome', displays, display: 1, quiet: true })
-      expect(more().getByText('The loudspeakers of Office are off while you are connected.')).toBeVisible()
-      await user.click(more().getByRole('switch', { name: 'Silent there', checked: true }))
+      expect(panel().getByText('The loudspeakers of Office are off while you are connected.')).toBeVisible()
+      await user.click(panel().getByRole('switch', { name: 'Silent there', checked: true }))
       await waitFor(() => expect(orders()).toEqual([{ t: 'quiet', on: true }, { t: 'quiet', on: false }]))
       expect(asked('choices_change')).toEqual([{ patch: { pcs: { office: { quality: 'auto', sound: true, silent: false } } } }])
     })
@@ -385,7 +402,7 @@ describe('Another PC', () => {
       await message({ t: 'welcome', displays, display: 1, files: true })
       await message({ t: 'helper', state: 'ready' })
       expect(within(screen.getByRole('navigation')).getAllByRole('button').map(one => one.ariaLabel ?? one.textContent)).toEqual([
-        'Close Office', 'Send files', 'Full screen', 'More',
+        'Close Office', 'Open another PC', 'Send files', 'Full screen', 'More',
       ])
       await user.click(button('More'))
       expect(more().getByRole('radio', { name: 'Screen 1' })).toHaveFocus()
@@ -414,6 +431,7 @@ describe('Another PC', () => {
       await connect()
       await message({ t: 'displays', displays: displays.slice(0, 1), display: 1 })
       fireEvent.keyDown(field(), { key: 'Home', code: 'Home', keyCode: 36, ctrlKey: true, altKey: true })
+      await user.tab()
       await user.tab()
       await user.tab()
       expect(button('More')).toHaveFocus()
@@ -487,8 +505,11 @@ describe('Another PC', () => {
       expect(ears.open).toHaveLength(0)
       await link({ state: 'connected' })
       await waitFor(() => expect(spoke()).toHaveLength(5))
-      await user.click(button('Microphone on'))
-      noButton('Microphone on')
+      noButton('Sound')
+      await user.click(button('Sound, microphone on'))
+      await user.click(talk())
+      expect(button('Sound')).toBeVisible()
+      await user.keyboard('{Escape}')
       await waitFor(() => expect(spoke().at(-1)).toBeNull())
       expect(ears.open).toHaveLength(0)
     })
@@ -547,19 +568,25 @@ describe('Another PC', () => {
       await event()
       expect(asked('computer_board')).toEqual([])
       await user.click(button('Clipboard'))
-      expect(await panel().findByText('Copy something on one of the two PCs, and you see it here.')).toBeVisible()
-      board = { here: false, kind: 'text', text: 'Hello', more: true }
+      expect(await panel().findByText('Copy something on one of the two PCs')).toBeVisible()
+      const at = Date.now() / 1000 - 130
+      board = { here: false, at, kind: 'text', text: 'Hello', letters: 1234 }
       await event()
       expect(await panel().findByText('Hello…')).toBeVisible()
       expect(panel().getByText('Copied on Office')).toBeVisible()
-      board = { here: true, kind: 'files', names: ['a.txt', 'b.txt'], count: 5 }
+      expect(panel().getByText('Text · 1,234 characters · 2 minutes ago')).toBeVisible()
+      const file = { size: 1000, folder: false, png: null }
+      board = { here: true, at, kind: 'files', files: [{ ...file, name: 'a.txt' }, { ...file, name: 'b.png', png: 'BBBB' }], count: 5 }
       await event()
       expect(await panel().findByText('Copied on this PC')).toBeVisible()
-      expect(panel().getAllByRole('listitem').map(one => one.textContent)).toEqual(['a.txt', 'b.txt', 'and 3 more'])
-      board = { here: true, kind: 'picture', png: 'AAAA' }
+      expect(panel().getAllByRole('listitem').map(one => one.textContent)).toEqual(['a.txt1 KB', 'b.png1 KB', 'and 3 more'])
+      expect(panel().getByText('5 files · 2 minutes ago')).toBeVisible()
+      expect(panel().getAllByRole('listitem')[1].querySelector('img')).toHaveAttribute('src', 'data:image/png;base64,BBBB')
+      board = { here: true, at, kind: 'picture', png: 'AAAA', width: 1920, height: 1080 }
       await event()
       expect(await panel().findByRole('img')).toHaveAttribute('src', 'data:image/png;base64,AAAA')
-      board = { here: true, kind: 'kept' }
+      expect(panel().getByText('Picture · 1920 × 1080 · 2 minutes ago')).toBeVisible()
+      board = { here: true, at, kind: 'kept' }
       await event()
       expect(await panel().findByText(/^What you copied last stays on this PC/)).toBeVisible()
     })
@@ -703,7 +730,7 @@ describe('Another PC', () => {
     show()
     await connect()
     const press = (name: string, pointerType: string) =>
-      fireEvent(screen.getByText(name), Object.assign(new MouseEvent('click', { bubbles: true, cancelable: true }), { pointerType }))
+      fireEvent(button(name), Object.assign(new MouseEvent('click', { bubbles: true, cancelable: true }), { pointerType }))
     press('Full screen', 'mouse')
     const bar = screen.getByLabelText('Controls')
     expect(bar).toHaveAttribute('inert')
@@ -784,7 +811,7 @@ describe('Another PC', () => {
       await connect()
       noButton('AI helper')
       await now('off')
-      await user.click(button('AI helper'))
+      await openHelper(user)
       expect(screen.getByText('The helper is turned off on Office. Turn it on in NodeDesk there, under Settings.')).toBeVisible()
       expect(screen.queryByRole('textbox', { name: 'What the helper should do' })).toBeNull()
     })
@@ -793,7 +820,7 @@ describe('Another PC', () => {
       const { user } = show()
       await connect()
       await now('ready')
-      await user.click(button('AI helper'))
+      await openHelper(user)
       expect(screen.getByText(/^Say what you want done on Office\./)).toBeVisible()
       expect(input()).toHaveFocus()
       await user.type(input(), 'Open the letter{Shift>}{Enter}{/Shift}and send it{Enter}')
@@ -842,7 +869,7 @@ describe('Another PC', () => {
       const { user } = show()
       await connect()
       await now('ready')
-      await user.click(button('AI helper'))
+      await openHelper(user)
       await user.type(input(), 'Open')
       await link({ state: 'reconnecting' })
       await user.type(input(), ' it{Enter}')
@@ -993,6 +1020,7 @@ describe('Another PC', () => {
       expect(lines()).toHaveLength(3)
       // The picture is narrow beside the helper.
       await message({ t: 'helper', state: 'ready' })
+      fireEvent.click(button('More'))
       fireEvent.click(button('AI helper'))
       expect(lines()).toHaveLength(1)
     })

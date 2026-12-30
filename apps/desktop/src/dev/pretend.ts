@@ -64,6 +64,7 @@ const states: Record<string, Partial<Remote>> = {
   one: { devices: [phone] },
   two: { devices: [office, phone] },
   many: { devices: [...usual.devices, tablet, ...['Workshop', 'Studio', 'Server in the basement'].map((name): Device => ({ ...living, id: name, name }))] },
+  online: { devices: [...usual.devices, ...['Workshop', 'Studio with a rather long name'].map((name): Device => ({ ...office, id: name, name }))] },
   long: {
     name: 'WORKSTATION-IN-THE-BASEMENT-NEXT-TO-THE-PRINTER',
     account: { ...signedIn, email: 'ann.catherine.montgomery-featherstone@mail.a-rather-long-company-name.example.com' },

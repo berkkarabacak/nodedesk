@@ -45,6 +45,8 @@ pub mod pasted;
 #[cfg(windows)]
 mod picture;
 #[cfg(windows)]
+pub mod preview;
+#[cfg(windows)]
 pub mod quiet;
 #[cfg(windows)]
 pub mod sound;

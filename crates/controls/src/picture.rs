@@ -33,6 +33,12 @@ pub fn png(bytes: &[u8]) -> Option<&[u8]> {
     }
 }
 
+/// How wide and how high it is. `None` if it is damaged or too large.
+pub fn size(bytes: &[u8]) -> Option<(u32, u32)> {
+    let number = |at: usize| Some(u32::from_be_bytes(bytes.get(at..at + 4)?.try_into().ok()?));
+    png(bytes).and(number(16).zip(number(20)))
+}
+
 /// How one colour lies in the number of a pixel.
 struct Part {
     mask: u32,

@@ -53,11 +53,29 @@ function arrow(): ToViewer {
 const copied = [{ name: 'report.pdf', size: 2_100_000 }, { name: 'The minutes of the meeting about the new offices in spring.docx', size: 88_000 }]
 const troubles: Trouble[] = ['full', 'gone', 'changed', 'lost', 'failed']
 
+/** A picture that somebody copied: sky, sun and sea, as PNG in base64. */
+function scenery(width: number, height: number): string {
+  const canvas = Object.assign(document.createElement('canvas'), { width, height })
+  const pen = canvas.getContext('2d')
+  if (!pen) return ''
+  const sky = pen.createLinearGradient(0, 0, 0, height)
+  sky.addColorStop(0, '#3b6fb5')
+  sky.addColorStop(1, '#f7c987')
+  pen.fillStyle = sky
+  pen.fillRect(0, 0, width, height)
+  pen.fillStyle = '#fff3d0'
+  pen.arc(width * 0.7, height * 0.5, height * 0.12, 0, 7)
+  pen.fill()
+  pen.fillStyle = '#1f5673'
+  pen.fillRect(0, height * 0.7, width, height)
+  return canvas.toDataURL().split(',')[1]
+}
+
 /**
  * `state` is a screen state, a link state, a reason for the end (`ended-off`), `lost` for an end after
  * a while, something about files: `offer`,
  * `offers`, `folder`, `older` for a PC that takes files only through its screen, or why files fail half-way there,
- * `deaf` for one without a virtual microphone, `copied`, `kept` or `nothing` for what is on the clipboard,
+ * `deaf` for one without a virtual microphone, `copied`, `picture`, `kept` or `nothing` for what is on the clipboard,
  * something about the helper: `helper-off`, `helper-works`, `slow` for a slow connection, or `single` for a PC with one screen: ?other=…
  */
 export function desktop(state: string, want: Want & { events: Channel<RemoteEvent>; media: Channel<ArrayBuffer> }): Other {
@@ -175,9 +193,14 @@ export function desktop(state: string, want: Want & { events: Channel<RemoteEven
     tell({ t: 'devices', ...sound })
     checking = setInterval(() => tell({ t: 'levels', speaker: Date.now() - chimed < 700 ? 80 : 12, microphone: 45 + Math.round(15 * Math.sin(Date.now() / 200)) }), 100)
   }
-  const boards: Record<string, Board | null> = {
-    copied: { here: true, kind: 'files', names: copied.map(({ name }) => name), count: 25 },
-    kept: { here: true, kind: 'kept' }, nothing: null,
+  const at = Math.floor(Date.now() / 1000) - 70
+  const boards: Record<string, () => Board | null> = {
+    copied: () => ({
+      here: true, at, kind: 'files', count: 25,
+      files: [{ name: 'Beach.jpg', size: 3_400_000, folder: false, png: scenery(240, 180) }, { name: 'Spring', size: null, folder: true, png: null }, ...copied.map(file => ({ ...file, folder: false, png: null }))],
+    }),
+    picture: () => ({ here: false, at, kind: 'picture', png: scenery(760, 428), width: 1920, height: 1080 }),
+    kept: () => ({ here: true, at, kind: 'kept' }), nothing: () => null,
   }
 
   events.onmessage({ e: 'link', state: 'connecting' })
@@ -230,6 +253,6 @@ export function desktop(state: string, want: Want & { events: Channel<RemoteEven
     shown: () => void waiting--,
     stop: () => [...timers, doing, checking, ...Object.values(moving)].forEach(clearInterval),
     files: move,
-    board: () => (state in boards ? boards[state] : { here: false, kind: 'text', text: 'Dear Ada,\n\nthe minutes of the meeting are in the folder “Spring”. Can you read them before Friday?', more: false }),
+    board: () => (state in boards ? boards[state]() : { here: false, at, kind: 'text', text: 'Dear Ada,\n\nthe minutes of the meeting are in the folder “Spring”. Can you read them before Friday?', letters: 98 }),
   }
 }

@@ -33,7 +33,7 @@ const open = '&press=Using another PCAutomatic picture, sound on, touch&press=Ab
 const other = (more = '', then = '') => `pc=two&press=Connect to Office PC${more}${then && `&press=${then}`}`
 
 /** Three PCs are open. `then` is what gets pressed after that. */
-const tabs = (...then) => ['Connect to Office PC', 'Devices', 'Connect to Living room', 'Devices', 'Connect to Travel laptop', ...then]
+const tabs = (...then) => ['Connect to Office PC', 'Home', 'Connect to Living room', 'Home', 'Connect to Travel laptop', ...then]
   .map(name => `press=${name}`).join('&') + '&other=single'
 
 /** Name, what the page is asked for, and sizes. What there is to ask for stands in src/dev/pretend.ts. */
@@ -65,23 +65,27 @@ const pages = [
   ['pc', other(), [small, [1008, 700], [1280, 768], larger]],
   ['pc-long', other().replace('pc=two', 'pc=two&files=several&other=offer'), [small, [1280, 768], larger]],
   ['pc-more', other('', 'More'), [small, [1280, 768], larger]],
-  ['pc-sound', other('', 'Sound'), [[1008, 700], [1280, 768]]],
-  ['pc-sound-narrow', other('', 'More&press=Sound'), [small, larger]],
+  ['pc-sound', other('', 'Sound'), [small, [1008, 700], [1280, 768]]],
+  ['pc-sound-narrow', other('', 'More&press=Sound'), [large, larger]],
   ['pc-sound-older', other('&other=older', 'Sound'), [[1280, 768]]],
   ['pc-sound-deaf', other('&other=deaf', 'Sound'), [[1280, 768]]],
-  ['pc-clipboard', other('', 'Clipboard'), [[1280, 768], wide]],
-  ['pc-clipboard-files', other('&other=copied', 'Clipboard'), [[1280, 768]]],
-  ['pc-clipboard-narrow', other('&other=kept', 'More&press=Clipboard'), [small, larger]],
+  ['pc-clipboard', other('', 'Clipboard'), [small, [1280, 768], wide]],
+  ['pc-clipboard-files', other('&other=copied', 'Clipboard'), [small, [1280, 768]]],
+  ['pc-clipboard-picture', other('&other=picture', 'Clipboard'), [small, [1280, 768]]],
+  ['pc-clipboard-nothing', other('&other=nothing', 'Clipboard'), [[1280, 768]]],
+  ['pc-clipboard-narrow', other('&other=kept', 'More&press=Clipboard'), [large, larger]],
   ['pc-slow', other('&other=slow'), [small, [1280, 768], larger]],
   ['pc-large', other('', 'More&press=200 %'), [[1280, 768]]],
-  ['pc-helper', other('&other=helper-works', 'AI helper'), [[1280, 768]]],
+  ['pc-helper', other('&other=helper-works', 'More&press=AI helper'), [[1280, 768]]],
   ['pc-locked', other('&other=locked'), [small, larger]],
   ['pc-lost', other('&other=lost'), [small, larger]],
   ['pc-waking', other('&other=waking'), [small, larger]],
   ['pc-asleep', other('&other=asleep'), [small]],
   ['tabs', tabs(), [small, usual, wide, large, larger]],
-  ['tabs-start', tabs('Devices'), [small, usual, larger]],
-  ['tabs-settings', tabs('Devices', 'Settings'), [small]],
+  ['tabs-plus', other('', 'Open another PC').replace('pc=two', 'pc=online'), [small, [1280, 768], larger]],
+  ['tabs-plus-nobody', other('', 'Open another PC'), [[1280, 768], large]],
+  ['tabs-start', tabs('Home'), [small, usual, larger]],
+  ['tabs-settings', tabs('Home', 'Settings'), [small]],
 ]
 
 const server = await createServer({ root: join(dirname(fileURLToPath(import.meta.url)), '..'), logLevel: 'error', server: { port: 14700, strictPort: false } })

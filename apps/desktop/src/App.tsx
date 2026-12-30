@@ -85,7 +85,8 @@ function Pages() {
     visits: () => <Visits onBack={settings} />,
     licences: () => <Licences onBack={settings} />,
   }
-  const list = <TabList tabs={named} turn={turn} />
+  const others = { devices: remote?.devices ?? [], connected: remote?.connected ?? [], asking: remote?.asking ?? false, offline }
+  const list = <TabList tabs={named} turn={turn} others={others} />
   return (
     <div ref={whole} className="relative h-screen overflow-hidden bg-ground">
       {!front && (

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { job, past, usual } from '../dev/pretend'
 import type { Account, Device, Files, HelperLine, HelperState, Link, PostJob, PostPast, PostWhy, Problem, Trouble, Why } from './remote'
 import {
-  APPEARS, BESIDE, DROP, EXIT, FIND, HERE, KEYS, LAND, LID, LOOKS, MENU, NEWEST, NO_VISITS, NONE, OLD_SOUND, PICTURES, RECEIVED, SAVE_IN, SAVE_PICTURE, SHARE, SIZES, SPEEDS, STAYS_HERE,
+  ALL_DEVICES, APPEARS, BESIDE, DROP, EXIT, FIND, HERE, HOME, KEYS, LAND, LID, LOOKING, LOOKS, MENU, MORE_PCS, NEWEST, NO_MORE_PCS, NO_VISITS, NONE, OLD_SOUND, PICTURES, RECEIVED, SAVE_IN, SAVE_PICTURE, SHARE, SIZES, SPEEDS, STAYS_HERE,
   TELL, UPDATES, WELCOME, WHICH,
   ago, amount, apart, asks, boards, copied, dark, finished, first, grey, helping, lastUsed, letGo, lit, more, news, next, nobody, offered, openFolder, pictureSaved, progress, quitting,
   reachable, received, refused, removing, second, sending, signingIn, silent, sounds, standing, timeLeft, told, underway, unheard, visited, whereabouts, type Notice,
@@ -93,7 +93,12 @@ describe('What the window says about a connection', () => {
     expect(sounds('Office').mine).toBe(agreed.get('sound: the microphone is on, PC'))
     expect(unheard('Office')).toBe(agreed.get('sound: the microphone went off, PC'))
     expect(sounds('Office').problems.refused).toBe(agreed.get('sound: not allowed, PC'))
-    expect(boards('Office', true).none).toBe(agreed.get('clipboard: nothing yet, PC'))
+    expect(HOME).toBe(agreed.get('tabs: the start page'))
+    expect(MORE_PCS).toBe(agreed.get('tabs: the plus'))
+    expect(LOOKING).toBe(agreed.get('tabs: the plus, looking'))
+    expect(NO_MORE_PCS).toBe(agreed.get('tabs: the plus, nobody'))
+    expect(ALL_DEVICES).toBe(agreed.get('tabs: the plus, the start page'))
+    expect(whole([boards('Office', true).none, boards('Office', true).kinds])).toBe(agreed.get('clipboard: nothing yet, PC'))
     expect(boards('Office', true).long).toBe(agreed.get('clipboard: too long, PC'))
     expect(boards('Office', true).kept).toBe(agreed.get('clipboard: private, PC'))
     for (const speed of ['slow', 'verySlow'] as const) expect(SPEEDS[speed], speed).toBe(agreed.get('speed: ' + speed))

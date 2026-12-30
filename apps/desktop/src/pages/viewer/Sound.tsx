@@ -1,8 +1,8 @@
-import { ChevronDown, Mic, Volume2 } from 'lucide-react'
+import { ChevronDown, Mic, Speaker, Volume2, type LucideIcon } from 'lucide-react'
 import { useEffect, useId, useRef, type ReactNode } from 'react'
 import { Button, Toggle } from '../../components/parts'
 import type { Kind } from '../../lib/devices'
-import { OLD_SOUND, sounds } from '../../lib/words'
+import { OLD_SOUND, silent, sounds } from '../../lib/words'
 import type { Controls } from './Bar'
 import type { Place } from './useSound'
 
@@ -63,14 +63,25 @@ function Line({ name, options, value, onChange, read, fixed }: LineProps) {
   )
 }
 
-const Part = ({ title, children }: { title: string; children: ReactNode }) => (
-  <section aria-label={title} className="space-y-3 border-t border-top px-3 pb-3 pt-3">{children}</section>
+type PartProps = { title: string; icon: LucideIcon; on: boolean; onChange: (on: boolean) => void; off?: boolean; children: ReactNode }
+
+/** One direction. `off`: that PC cannot do it. */
+const Part = ({ title, icon: Symbol, on, onChange, off, children }: PartProps) => (
+  <section aria-label={title} className="space-y-3 border-top p-4 [&+&]:border-t">
+    <label className="flex items-center gap-3">
+      <span aria-hidden="true" className={`grid h-9 w-9 shrink-0 place-items-center rounded-key transition-colors duration-150 ${on ? 'bg-accent-deep text-accent' : 'bg-top text-soft'}`}><Symbol size={18} /></span>
+      <span className="flex-1 font-semibold">{title}</span>
+      <Toggle aria-label={title} on={on} disabled={off} onChange={onChange} className="disabled:opacity-50" />
+    </label>
+    {children}
+  </section>
 )
 
 /** Which loudspeakers and microphones both PCs use, and whether something arrives. */
-export function SoundPanel({ pc, look, onLook, sound }: Pick<Controls, 'pc' | 'look' | 'onLook' | 'sound'>) {
+export function SoundPanel({ pc, look, onLook, sound, silences }: Pick<Controls, 'pc' | 'look' | 'onLook' | 'sound' | 'silences'>) {
   const { checks, hears, there, here, chosen, choose, level, talks, talk, problem, chime, watch } = sound
   const words = sounds(pc)
+  const [quiet, why] = silent(pc)
   useEffect(() => {
     watch(true)
     return () => watch(false)
@@ -86,29 +97,27 @@ export function SoundPanel({ pc, look, onLook, sound }: Pick<Controls, 'pc' | 'l
     return <Line name={name} options={options} value={value} onChange={id => choose(place, kind, id)} read={read(place, kind)} fixed={fixed} />
   }
   return <>
-    <label className="flex min-h-10 items-center gap-3 px-3 pb-2 font-semibold">
-      <Volume2 aria-hidden="true" size={17} className="shrink-0" /><span className="flex-1">{words.hear}</span>
-      <Toggle on={look.sound} onChange={sound => onLook({ sound })} />
-    </label>
-    <Part title={words.hear}>
+    <Part title={words.hear} icon={Volume2} on={look.sound} onChange={sound => onLook({ sound })}>
       {checks && line('there', 'speaker', words.speakerThere)}
       {line('here', 'speaker', 'Speakers here')}
       {checks && <div className="flex items-center gap-3">
         <Button onClick={chime} className="!h-9 !px-3">Play a test sound</Button>
         <p className="text-note text-soft">{words.test}</p>
       </div>}
+      {silences && (
+        <label className="flex items-center gap-3">
+          <Speaker aria-hidden="true" size={17} className="mx-2.5 shrink-0" />
+          <span className="flex-1">{quiet}<span className="block text-note text-soft">{why}</span></span>
+          <Toggle aria-label={quiet} aria-description={why} on={!!look.silent} onChange={silent => onLook({ silent })} />
+        </label>
+      )}
     </Part>
-    <Part title={words.speak}>
-      <label className="flex items-center gap-3">
-        <Mic aria-hidden="true" size={17} className="shrink-0" />
-        <span className="flex-1 font-semibold">{words.speak}</span>
-        <Toggle aria-label={words.speak} on={talks && hears} disabled={!hears} onChange={talk} className="disabled:opacity-50" />
-      </label>
+    <Part title={words.speak} icon={Mic} on={talks && hears} off={!hears} onChange={talk}>
       {!hears && <p className="text-note text-soft">{words.deaf}</p>}
       {problem ? <p role="alert" className="text-note text-warn">{words.problems[problem]}</p> : line('here', 'microphone', 'Microphone here')}
       {checks && line('there', 'microphone', words.microphoneThere, talks && hears ? words.mine : undefined)}
       {checks && talks && hears && <p className="text-note text-soft">{words.mine}</p>}
     </Part>
-    {!checks && <p className="border-t border-top px-3 py-3 text-note text-soft">{OLD_SOUND(pc)}</p>}
+    {!checks && <p className="border-t border-top p-4 text-note text-soft">{OLD_SOUND(pc)}</p>}
   </>
 }

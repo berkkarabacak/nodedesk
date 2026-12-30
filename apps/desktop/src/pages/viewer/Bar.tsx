@@ -1,4 +1,4 @@
-import { ChevronDown, Clipboard, FileUp, Maximize, Mic, Minimize, Monitor, SignalLow, Sparkles, Volume2, VolumeX } from 'lucide-react'
+import { Clipboard, FileUp, Maximize, Mic, Minimize, Monitor, SignalLow, Volume2, VolumeX, type LucideIcon } from 'lucide-react'
 import { useSyncExternalStore, type ComponentProps, type MouseEvent, type ReactNode } from 'react'
 import { Popup, useMenu, usePopup } from '../../components/Menu'
 import { Button, Icon } from '../../components/parts'
@@ -52,8 +52,8 @@ type Props = Omit<ComponentProps<'nav'>, 'children'> & {
   onFull: (event: MouseEvent) => void
 }
 
-/** From this width on, everything has room in the bar. The same as `wide` in tailwind.config.js. */
-const WIDE = '(min-width: 1008px)'
+/** From this width on, everything has room in the bar. The same as `two` in tailwind.config.js. */
+const WIDE = '(min-width: 600px)'
 
 function useWide(): boolean {
   return useSyncExternalStore(tell => {
@@ -63,7 +63,8 @@ function useWide(): boolean {
   }, () => window.matchMedia?.(WIDE).matches ?? true)
 }
 
-const tool = '!px-3'
+/** Its list is open. */
+const opens = 'aria-expanded:bg-high aria-expanded:text-ink'
 
 // Nothing here may have a lasting `transform`: the menus count their place from the window.
 const lies = 'absolute inset-x-0 top-0 z-30 mx-auto h-14 w-fit max-w-full rounded-b-card bg-card px-3 shadow-over transition-[transform,visibility] duration-150 [[inert]_&]:transition-none'
@@ -81,57 +82,51 @@ export function Bar({ tabs, controls, full, floats, shown, onFull, ...rest }: Pr
     >
       {tabs}
       <Slow speed={controls?.speed ?? 'good'} short={!wide} />
-      {controls && wide && <>
-        {controls.displays.length > 1 && (
-          <Choice
-            label="Screen" value={controls.display} options={controls.displays.map(({ id, name }) => [id, name] as const)} onChange={controls.onDisplay}
-          >
-            {name => <><Monitor aria-hidden="true" size={17} /><span className="max-w-44 truncate">{name}</span></>}
-          </Choice>
-        )}
-        <span aria-hidden="true" className="mx-1 h-6 w-px shrink-0 bg-top" />
-      </>}
-      {controls?.onSend && (
-        <Button onClick={controls.onSend} aria-label="Send files" title="Send files" className={`${tool} !h-9`}>
-          <FileUp aria-hidden="true" size={17} /><span className="max-two:hidden">Send files</span>
-        </Button>
+      {controls && wide && controls.displays.length > 1 && (
+        <Choice icon={Monitor} label="Screen" value={controls.display} options={controls.displays.map(({ id, name }) => [id, name] as const)} onChange={controls.onDisplay} />
       )}
-      {controls?.sound.talks && controls.sound.hears && (
-        <Button look="text" aria-label="Microphone on" title="Turn your microphone off" onClick={() => controls.sound.talk(false)} className={`${tool} !text-accent`}>
-          <Mic aria-hidden="true" size={17} /><span className="max-full:hidden">Microphone on</span>
-        </Button>
+      {controls?.onSend && <Icon icon={FileUp} label="Send files" onClick={controls.onSend} />}
+      {controls && (wide || speaks(controls.sound)) && (
+        <Panel label="Sound" name={sounding(controls)} button={<Sounding {...controls} />}><SoundPanel {...controls} /></Panel>
       )}
-      {controls && wide && <>
-        <Panel label="Sound" button={<>
-          {controls.look.sound ? <Volume2 aria-hidden="true" size={18} /> : <VolumeX aria-hidden="true" size={18} />}{controls.look.sound ? 'Sound' : 'Sound off'}
-        </>}>
-          <SoundPanel {...controls} />
-        </Panel>
-        <Panel label="Clipboard" named button={<><Clipboard aria-hidden="true" size={17} /><span className="max-full:hidden">Clipboard</span></>}>
+      {controls && wide && (
+        <Panel label="Clipboard" button={<><Clipboard aria-hidden="true" size={18} /><New nth={controls.clipboard.nth} /></>}>
           <ClipboardPanel {...controls.clipboard} />
         </Panel>
-        {controls.helper && (
-          <Button look="text" aria-pressed={controls.helper.open} onClick={controls.helper.toggle} className={`${tool} aria-pressed:bg-high aria-pressed:text-ink`}>
-            <Sparkles aria-hidden="true" size={17} />AI helper
-          </Button>
-        )}
-      </>}
-      {wide
-        ? <Button look="text" onClick={onFull} className={tool}>{full ? <Minimize aria-hidden="true" size={17} /> : <Maximize aria-hidden="true" size={17} />}{full ? EXIT : 'Full screen'}</Button>
-        : <Icon icon={full ? Minimize : Maximize} label={full ? EXIT : 'Full screen'} onClick={onFull} />}
+      )}
+      <Icon icon={full ? Minimize : Maximize} label={full ? EXIT : 'Full screen'} onClick={onFull} />
       {controls && <More {...controls} wide={wide} />}
     </nav>
   )
 }
 
-/** A button that opens something with more than a few lines. `named`: its words are not always there. */
-function Panel({ label, named = false, button, children }: { label: string; named?: boolean; button: ReactNode; children: ReactNode }) {
+/** The programs there hear the microphone here. */
+const speaks = ({ talks, hears }: SoundControls) => talks && hears
+
+/** What the button for the sound says, because its symbol alone is not read out. */
+export const sounding = ({ look, sound }: Pick<Controls, 'look' | 'sound'>) =>
+  `${look.sound ? 'Sound' : 'Sound off'}${speaks(sound) ? ', microphone on' : ''}`
+
+/** While the microphone is on, that can be seen without opening anything. */
+function Sounding({ look, sound }: Controls) {
+  const Sign = look.sound ? Volume2 : VolumeX
+  return <>
+    <Sign aria-hidden="true" size={18} className={speaks(sound) ? 'text-accent' : ''} />
+    {speaks(sound) && <Mic aria-hidden="true" size={16} className="text-accent" />}
+  </>
+}
+
+/** Lights up for a moment when something else was copied. */
+const New = ({ nth }: { nth: number }) => nth > 0 && (
+  <span key={nth} aria-hidden="true" data-new={nth} className="absolute right-1.5 top-1.5 h-2 w-2 animate-new rounded-full bg-accent opacity-0" />
+)
+
+/** A button that opens something with more than a few lines. `name`: what the button says if that is not only its label. */
+function Panel({ label, name = label, button, children }: { label: string; name?: string; button: ReactNode; children: ReactNode }) {
   const { popup, opener } = usePopup('dialog')
   return <>
-    <Button look="text" aria-label={named ? label : undefined} title={label} {...opener} className={`${tool} aria-expanded:bg-high aria-expanded:text-ink`}>
-      {button}<ChevronDown aria-hidden="true" size={15} className="text-quiet" />
-    </Button>
-    {popup && <Popup {...popup} label={label} className="w-[368px] !pt-3">{children}</Popup>}
+    <Button look="text" aria-label={name} title={name} {...opener} className={`relative min-w-10 !gap-1 !px-2.5 ${opens}`}>{button}</Button>
+    {popup && <Popup {...popup} label={label} className="w-[400px] !p-0">{children}</Popup>}
   </>
 }
 
@@ -147,18 +142,15 @@ type ChoiceProps<T> = {
   value: T
   options: readonly (readonly [T, string])[]
   onChange: (value: T) => void
-  /** What stands on the button. */
-  children: (chosen: string) => ReactNode
+  icon: LucideIcon
 }
 
 /** A button that opens a list with one chosen line. */
-function Choice<T extends string | number>({ label, value, options, onChange, children }: ChoiceProps<T>) {
+function Choice<T extends string | number>({ label, value, options, onChange, icon }: ChoiceProps<T>) {
   const chosen = options.find(([id]) => id === value)?.[1] ?? ''
   const { menu, opener } = useMenu(label, options.map(([id, name]) => ({ label: name, chosen: id === value, onSelect: () => onChange(id) })))
   return <>
-    <Button look="text" aria-label={`${label}: ${chosen}`} title={`${label}: ${chosen}`} {...opener} className={`${tool} aria-expanded:bg-high aria-expanded:text-ink`}>
-      {children(chosen)}<ChevronDown aria-hidden="true" size={15} className="text-quiet" />
-    </Button>
+    <Icon icon={icon} label={`${label}: ${chosen}`} {...opener} className={opens} />
     {menu}
   </>
 }

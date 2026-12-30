@@ -147,10 +147,22 @@ function Connection({
   useEffect(() => {
     if (!front) return field.current?.blur()
     if (inTabs()) return chosenTab(bar.current)?.focus()
-    // Whoever is writing to the helper goes on with that.
-    if (!text) beside.current?.contains(document.activeElement) || field.current?.focus()
-    else if (ended) message.current?.focus()
-    else field.current?.blur()
+    const take = () => {
+      // Whoever is writing to the helper goes on with that.
+      if (!text) beside.current?.contains(document.activeElement) || field.current?.focus()
+      else if (ended) message.current?.focus()
+      else field.current?.blur()
+    }
+    // Somebody is choosing another PC meanwhile, and that list would close.
+    const list = bar.current?.querySelector('[role=menu]')
+    if (!list) return take()
+    const gone = new MutationObserver(() => {
+      if (list.isConnected) return
+      gone.disconnect()
+      if (document.activeElement === document.body) take()
+    })
+    gone.observe(bar.current!, { childList: true, subtree: true })
+    return () => gone.disconnect()
   }, [text, ended, front])
 
   /** The keys go to the other PC again, unless a sentence covers it. */

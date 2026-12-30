@@ -1,9 +1,9 @@
-import { Camera, ChevronRight, Clipboard, Ellipsis, MonitorOff, Sparkles, Speaker, Volume2, VolumeX } from 'lucide-react'
+import { Camera, ChevronRight, Clipboard, Ellipsis, MonitorOff, Sparkles, Volume2, VolumeX } from 'lucide-react'
 import { Popup, usePopup } from '../../components/Menu'
 import { Halves, Icon, Toggle } from '../../components/parts'
-import { dark as darkness, KEYS, SAVE_PICTURE, silent, SIZES } from '../../lib/words'
+import { dark as darkness, KEYS, SAVE_PICTURE, SIZES } from '../../lib/words'
 import { useState } from 'react'
-import type { Controls } from './Bar'
+import { sounding, type Controls } from './Bar'
 import { ClipboardPanel } from './Clipboard'
 import { SoundPanel } from './Sound'
 
@@ -14,17 +14,16 @@ const wraps = 'space-y-1.5 px-3 pb-2.5 [&>[role=radiogroup]]:flex-wrap [&_[role=
 
 /** What is needed less often, and in a narrow window also what has no place in the bar. */
 export function More({ wide, ...controls }: Controls & { wide: boolean }) {
-  const { pc, displays, display, onDisplay, look, onLook, silences, dark, zoom, onZoom, onKeys, onPicture, helper } = controls
+  const { pc, displays, display, onDisplay, look, dark, zoom, onZoom, onKeys, onPicture, helper } = controls
   const { popup, opener } = usePopup('dialog')
   const [page, setPage] = useState<'More' | 'Sound' | 'Clipboard'>('More')
   const Sound = look.sound ? Volume2 : VolumeX
-  const [quiet, why] = silent(pc)
   const [black, about] = darkness(pc)
   return <>
     <Icon icon={Ellipsis} label="More" {...opener} onClick={() => { setPage('More'); opener.onClick() }} className="aria-expanded:bg-high aria-expanded:text-ink" />
     {/* Another one opens in the same place, so that it has the right height and gets the focus. */}
     {popup && page !== 'More' && (
-      <Popup key={page} {...popup} label={page} className="w-[368px] !pt-3">
+      <Popup key={page} {...popup} label={page} className="w-[400px] !p-0">
         {page === 'Sound' ? <SoundPanel {...controls} /> : <ClipboardPanel {...controls.clipboard} />}
       </Popup>
     )}
@@ -58,7 +57,7 @@ export function More({ wide, ...controls }: Controls & { wide: boolean }) {
         </button>
         {!wide && <>
           <button type="button" onClick={() => setPage('Sound')} className={row}>
-            <Sound aria-hidden="true" size={17} /><span className="flex-1">{look.sound ? 'Sound' : 'Sound off'}</span>
+            <Sound aria-hidden="true" size={17} /><span className="flex-1">{sounding(controls)}</span>
             <ChevronRight aria-hidden="true" size={16} className="text-quiet" />
           </button>
           <button type="button" onClick={() => setPage('Clipboard')} className={row}>
@@ -66,13 +65,6 @@ export function More({ wide, ...controls }: Controls & { wide: boolean }) {
             <ChevronRight aria-hidden="true" size={16} className="text-quiet" />
           </button>
         </>}
-        {silences && (
-          <label className="flex w-full items-center gap-3 rounded-key px-3 py-2 text-left hover:bg-top">
-            <Speaker aria-hidden="true" size={17} className="shrink-0" />
-            <span className="flex-1">{quiet}<span className="block text-note text-soft">{why}</span></span>
-            <Toggle aria-label={quiet} aria-description={why} on={!!look.silent} onChange={silent => onLook({ silent })} />
-          </label>
-        )}
         {dark && (
           <label className="flex w-full items-center gap-3 rounded-key px-3 py-2 text-left hover:bg-top">
             <MonitorOff aria-hidden="true" size={17} className="shrink-0" />
@@ -80,7 +72,7 @@ export function More({ wide, ...controls }: Controls & { wide: boolean }) {
             <Toggle aria-label={black} aria-description={about} on={dark.on} onChange={dark.turn} />
           </label>
         )}
-        {!wide && helper && (
+        {helper && (
           <button type="button" aria-pressed={helper.open} onClick={() => { popup.onClose(); helper.toggle() }} className={row}>
             <Sparkles aria-hidden="true" size={17} />AI helper
           </button>

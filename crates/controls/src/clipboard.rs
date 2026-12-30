@@ -112,6 +112,11 @@ impl Watch {
     }
 }
 
+/// How wide and how high a picture is that was copied. `None` if it is damaged.
+pub fn size(png: &[u8]) -> Option<(u32, u32)> {
+    picture::size(png)
+}
+
 /// The same picture, not larger than this. Both are PNG. `None` if it is damaged.
 pub fn small(png: &[u8], limit: (u32, u32)) -> Option<Vec<u8>> {
     Pixels::from_png(png)?.within(limit).png()

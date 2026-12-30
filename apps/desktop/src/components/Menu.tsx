@@ -4,8 +4,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Keyboar
 /** So far it stays away from the edge of the window. */
 const EDGE = 8
 
-/** Where it opens: at the pointer, or below a button with the same right edge. */
-type Spot = { left: number; top: number } | { right: number; top: number; above: number }
+/** Where it opens: at the pointer, or below a button with the same left or right edge. */
+type Spot = ({ left: number } | { right: number }) & { top: number; above?: number }
 
 type PopupProps = {
   label: string
@@ -35,7 +35,7 @@ export function Popup({ label, at, from, role = 'dialog', onClose, onKeyDown, cl
     const { width, height } = popup.getBoundingClientRect()
     const left = 'left' in at ? at.left : at.right - width
     const low = innerHeight - EDGE - height
-    const top = at.top <= low ? at.top : 'above' in at ? at.above - height : low
+    const top = at.top <= low ? at.top : at.above === undefined ? low : at.above - height
     popup.style.left = `${Math.max(EDGE, Math.min(left, innerWidth - EDGE - width))}px`
     popup.style.top = `${Math.max(EDGE, top)}px`
   }, [at])
@@ -91,7 +91,7 @@ export function Popup({ label, at, from, role = 'dialog', onClose, onKeyDown, cl
 /** `chosen`: whether this is the one of several that counts now. */
 export type Item = { icon?: LucideIcon; label: string; bad?: boolean; chosen?: boolean; onSelect: () => void }
 
-function Items({ items, onClose }: { items: Item[]; onClose: () => void }) {
+export function Items({ items, onClose }: { items: Item[]; onClose: () => void }) {
   return items.map(({ icon: Symbol = Check, label, bad, chosen, onSelect }, n) => (
     <button
       key={n} type="button" role={chosen === undefined ? 'menuitem' : 'menuitemradio'} aria-checked={chosen}
@@ -107,7 +107,7 @@ function Items({ items, onClose }: { items: Item[]; onClose: () => void }) {
 }
 
 /** The arrows go from line to line, and from the last one to the first. */
-function walk(event: KeyboardEvent) {
+export function walk(event: KeyboardEvent) {
   const lines = [...event.currentTarget.querySelectorAll<HTMLElement>('[role^="menuitem"]')]
   const here = lines.indexOf(document.activeElement as HTMLElement)
   const next = {
@@ -119,15 +119,15 @@ function walk(event: KeyboardEvent) {
 }
 
 /** Opens something below a button, or at the pointer after a right-click. `popup` goes into a `Popup`. */
-export function usePopup(role: 'dialog' | 'menu') {
+export function usePopup(role: 'dialog' | 'menu', edge: 'left' | 'right' = 'right') {
   const [at, setAt] = useState<Spot | null>(null)
   const button = useRef<HTMLButtonElement>(null)
   const onClose = useCallback(() => setAt(null), [])
   function below() {
     const place = button.current?.getBoundingClientRect()
     if (!place) return
-    const { right, top, bottom } = place
-    setAt({ right, top: bottom + 4, above: top - 4 })
+    const { left, right, top, bottom } = place
+    setAt({ ...(edge === 'left' ? { left } : { right }), top: bottom + 4, above: top - 4 })
   }
   return {
     popup: at && { at, from: button, onClose },

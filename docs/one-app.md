@@ -611,7 +611,7 @@ Both apps use these sentences, so that phone and PC say the same. `{pc}` is the 
 | `sound: the microphone is on`, PC | Programs on {pc} hear your microphone now. |
 | `sound: the microphone went off`, PC | {pc} does not hear your microphone any more. Turn it on again under Sound. |
 | `sound: not allowed`, PC | Windows does not let NodeDesk use the microphone. Allow it in the Windows settings, under Privacy & security. |
-| `clipboard: nothing yet`, PC | Copy something on one of the two PCs, and you see it here. |
+| `clipboard: nothing yet`, PC | Copy something on one of the two PCs. Text, pictures and files can be pasted on the other one. |
 | `clipboard: too long`, PC | This text is too long, so it cannot be pasted on {pc}. |
 | `clipboard: private`, PC | What you copied last stays on this PC. It is a password or something that NodeDesk does not know. |
 | `microphone: missing on the PC`, phone | This PC cannot hear your phone. It needs a virtual microphone for that. |
@@ -823,13 +823,17 @@ Since 2.0.0-preview.14, with tabs:
 
 | When | Sentence |
 | --- | --- |
-| `tabs: the start page` | Devices |
+| `tabs: the start page` | Home |
+| `tabs: the plus` | Open another PC |
+| `tabs: the plus, looking` | Looking for your PCs… |
+| `tabs: the plus, nobody` | No other PC is online. |
+| `tabs: the plus, the start page` | All devices |
 | `tabs: a PC that has a tab, its button` | Show |
 | `tabs: for a screen reader, waiting` | {pc}, connecting |
 | `tabs: for a screen reader, over` | {pc}, not connected |
 | `tabs: the cross` | Close {pc} |
 
-Since 2.0.0-preview.17, in **More**, in the bar of another PC, and in the settings under **Past connections**. The ones about a black screen came with 2.1.0:
+Since 2.0.0-preview.17, in **More**, in the bar of another PC, and in the settings under **Past connections**. Since 2.7.0 the one about the loudspeakers is under **Sound**. The ones about a black screen came with 2.1.0:
 
 | When | Sentence |
 | --- | --- |
@@ -889,9 +893,9 @@ Both ways to a right-click work in both modes: holding, and a tap with two finge
 - **On the other PC.** `check` with `on: true` asks for `devices` and then about ten `levels` a second, until `on: false`, `pause` or the end of the connection. The PC says `check: true` in `welcome` if it knows that. Its own microphone is open for that time, because Windows measures it only then. What it hears is thrown away at once, and only a number from 0 to 100 goes over. `choose` changes the device for all programs of that PC, as the settings of Windows do, and it stays so afterwards. The ends of a virtual cable are left out unless one is used. While programs hear a device through the cable, another microphone cannot be chosen (`crates/controls/src/check.rs`, `crates/host/src/check.rs`).
 - **The test sound.** `chime` plays two short tones on the other PC. They come back with its sound, so hearing them proves the whole way.
 - **On this PC.** The page itself plays the sound and opens the microphone (`src/lib/sound.ts`, `microphone.ts`, `devices.ts`). A choice counts only for NodeDesk and is kept by the browser part of the window, because only that knows these ids. If the chosen device is gone, the one of Windows is used.
-- **The microphone of this PC.** Programs on the other PC hear it as they hear a phone, with the same messages and the same virtual microphone. It is off until the person turns it on in that list, and off again in the next connection after the tab was closed. As long as it is on, the bar has a button **Microphone on** that turns it off. While the tab is not in front, the window is minimised or the connection is broken, it is closed and comes back afterwards. The window may use only the microphone, and Windows has its own switch for that.
+- **The microphone of this PC.** Programs on the other PC hear it as they hear a phone, with the same messages and the same virtual microphone. It is off until the person turns it on in that list, and off again in the next connection after the tab was closed. As long as it is on, the button **Sound** has a microphone in the colour of the app, also in a bar that is too narrow for the button otherwise. Until 2.6.0 there was a button of its own. While the tab is not in front, the window is minimised or the connection is broken, it is closed and comes back afterwards. The window may use only the microphone, and Windows has its own switch for that.
 
-**The clipboard over the picture of another PC.** Since 2.2.0 the button **Clipboard** shows what can be pasted on both PCs now, and which of them it comes from: the first 2,000 characters of a text, a small picture, or the names of the first 20 files. There is no list of older things. It is only in memory, until something newer is copied, sharing is turned off or the tab is closed. The page hears `board` when it changes and gets the content only when somebody opens the list. What is private is never read, so only a sentence says that it stays (`src-tauri/src/board.rs`).
+**The clipboard over the picture of another PC.** Since 2.2.0 the button **Clipboard** shows what can be pasted on both PCs now, and which of them it comes from: the first 2,000 characters of a text, a small picture, or the first 20 files. Since 2.7.0 it also says when that was, how long the text is, how large the picture is, and how large the files are. Of up to 6 files that were copied on this PC it shows what is in them, if the Explorer has a preview for them. What is only in the cloud is not loaded for that, and after 0.8 seconds the rest comes without a size or preview (`crates/controls/src/preview.rs`). There is no list of older things. It is only in memory, until something newer is copied, sharing is turned off or the tab is closed. The page hears `board` when it changes and gets the content only when somebody opens the list. What is private is never read, so only a sentence says that it stays (`src-tauri/src/board.rs`).
 
 **The voice on its way.** Where the network costs by the amount, the phone sends nothing after 3 seconds of silence, and the first words after it bring up to 100 ms from before along. The stream stays open, and the PC takes holes of any length (`apps/android/core/src/quiet.rs`). Clicks and keys go before the voice. If a line cannot carry the voice, new words are lost instead of coming later and later: the phone sends a stream with nothing in it (`MARK`) behind the voice and sees from its arrival whether the words before it got through. Older PCs read past it. Android would keep this recording to NodeDesk alone, and speaking into the phone's keyboard would give silence. So the app says that it is not private, from Android 11 on. If two ordinary apps record at once, Android still lets only the one in front hear something.
 

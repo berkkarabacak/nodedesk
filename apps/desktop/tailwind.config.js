@@ -34,6 +34,8 @@ export default {
         breathe: { '50%': { opacity: '0.35' } },
         rise: { from: { opacity: '0', transform: 'translateY(12px)' } },
         drop: { from: { opacity: '0', transform: 'translateY(-8px)' } },
+        arrive: { from: { opacity: '0', transform: 'translateY(8px) scale(0.98)' } },
+        new: { '0%': { opacity: '0', transform: 'scale(0.3)' }, '8%': { opacity: '1', transform: 'scale(1.5)' }, '16%, 80%': { opacity: '1', transform: 'none' } },
       },
       animation: {
         /** Not worth a look if it is over at once. */
@@ -43,6 +45,8 @@ export default {
         page: 'rise 250ms cubic-bezier(0,0,0,1)',
         strip: 'rise 250ms cubic-bezier(0,0,0,1)',
         menu: 'drop 167ms cubic-bezier(0,0,0,1)',
+        arrive: 'arrive 300ms cubic-bezier(0,0,0,1)',
+        new: 'new 5s ease-out',
       },
     },
   },

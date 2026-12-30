@@ -1,7 +1,7 @@
 // The sentences of docs/one-app.md, so that the phone and the PC say the same.
 
 import {
-  WEBSITE, type Account, type Device, type Files, type HelperLine, type HelperState, type Link, type Offer, type PostJob, type PostPast,
+  WEBSITE, type Account, type Board, type Device, type Files, type HelperLine, type HelperState, type Link, type Offer, type PostJob, type PostPast,
   type PostWhy, type Quality, type Remote, type ScreenState, type Visit, type Why,
 } from './remote'
 import type { Speed } from './speed'
@@ -132,7 +132,12 @@ export const FIND = 'Find a device'
 export const EXIT = 'Exit full screen'
 
 /** The tab of the start page. */
-export const DEVICES = 'Devices'
+export const HOME = 'Home'
+/** The button beside the tabs, and what its list says. */
+export const MORE_PCS = 'Open another PC'
+export const LOOKING = 'Looking for your PCs…'
+export const NO_MORE_PCS = 'No other PC is online.'
+export const ALL_DEVICES = 'All devices'
 /** What a tab says about its connection beside the name of the PC. Nothing if all is well. */
 export const goings: Record<Going, string> = { busy: 'connecting', on: '', over: 'not connected' }
 
@@ -252,10 +257,35 @@ export const unheard = (pc: string) => `${pc} does not hear your microphone any 
 /** For what is on the shared clipboard. `here`: it was copied on this PC. */
 export const boards = (pc: string, here: boolean) => ({
   from: here ? 'Copied on this PC' : `Copied on ${pc}`,
-  none: 'Copy something on one of the two PCs, and you see it here.',
+  none: 'Copy something on one of the two PCs',
+  kinds: 'Text, pictures and files can be pasted on the other one.',
   long: `This text is too long, so it cannot be pasted on ${pc}.`,
   kept: `What you copied last stays on this PC. It is a password or something that NodeDesk does not know.`,
 })
+
+/** What it is, for the line below where it comes from. */
+export function boarded(board: Board, now = Date.now()): string {
+  const { format } = new Intl.NumberFormat('en-GB')
+  const what = () => {
+    switch (board.kind) {
+      case 'text':
+        return ['Text', board.letters === 1 ? '1 character' : `${format(board.letters)} characters`]
+      case 'picture':
+        return ['Picture', ...(board.width ? [`${board.width} × ${board.height}`] : [])]
+      case 'files': {
+        const { files, count } = board
+        const sizes = files.map(({ size }) => size)
+        const known = files.length === count && sizes.every(size => size !== null)
+        const folders = files.length === count && files.every(({ folder }) => folder)
+        const noun = folders ? 'folder' : files.some(({ folder }) => folder) ? 'item' : 'file'
+        return [`${format(count)} ${noun}${count === 1 ? '' : 's'}`, ...(known ? [amount(sizes.reduce<number>((sum, size) => sum + size!, 0))] : [])]
+      }
+      default:
+        return []
+    }
+  }
+  return [...what(), ago(board.at, now)].join(' · ')
+}
 
 /** What the helper of the other PC is for, or what it is doing. */
 export function helping(state: HelperState, pc: string): string {

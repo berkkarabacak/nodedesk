@@ -1,7 +1,7 @@
 //! Everything the window asks for: this PC with the devices of its account, and the
 //! connections to other PCs, one for each tab. All use one link with one permanent key.
 
-use crate::board::{Board, Shown, What};
+use crate::board::{Board, Item, Shown, What};
 use crate::handover::Handover;
 use crate::home::Home;
 use crate::signin::{sentence, Membership};
@@ -22,7 +22,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::io::ErrorKind;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
@@ -600,16 +600,16 @@ fn share(tab: &Tab, copied_there: Receiver<Copied>, turn: impl Fn() -> Turn) {
             // The person sees at once whether it worked, and can simply copy again.
             Ok(Copied::Text(text)) => {
                 clipboard.set(&text).ok();
-                tab.shows(Some(Board { here: false, what: What::Text(text) }));
+                tab.shows(Some(Board::new(false, What::Text(text))));
             }
             Ok(Copied::Picture(png, there)) => {
-                tab.shows(Some(Board { here: false, what: What::Picture(png.clone().into()) }));
+                tab.shows(Some(Board::new(false, What::Picture(png.clone().into()))));
                 clipboard.set_picture(png, move |good| _ = there.send(good));
             }
             Ok(Copied::Files(files, fetch)) => {
-                let old = matches!(&*hold(&tab.board), Some(Board { here: false, what: What::Files(_) }));
+                let old = matches!(&*hold(&tab.board), Some(Board { here: false, what: What::Files(_), .. }));
                 if !files.is_empty() {
-                    tab.shows(Some(Board { here: false, what: What::Files(top(&files)) }));
+                    tab.shows(Some(Board::new(false, What::Files(top(&files)))));
                 } else if old {
                     // Something that stays there was copied since.
                     tab.shows(None);
@@ -642,7 +642,7 @@ fn share(tab: &Tab, copied_there: Receiver<Copied>, turn: impl Fn() -> Turn) {
         let copied = clipboard.changed();
         if let Some(copied) = &copied {
             if let Some(what) = goes(copied, clipboard.own()) {
-                tab.shows(Some(Board { here: true, what }));
+                tab.shows(Some(Board::new(true, what)));
             }
             tab.viewer.offer(Some(if let clipboard::Copied::Files(paths) = copied { paths.clone() } else { vec![] }));
         }
@@ -664,20 +664,21 @@ fn share(tab: &Tab, copied_there: Receiver<Copied>, turn: impl Fn() -> Turn) {
 
 /// What of it the other PC gets. `None` if NodeDesk itself put it on the clipboard.
 fn goes(copied: &clipboard::Copied, own: bool) -> Option<What> {
-    let name = |path: &PathBuf| path.file_name().map_or_else(|| path.to_string_lossy(), |name| name.to_string_lossy()).into_owned();
     Some(match copied {
         _ if own => return None,
         clipboard::Copied::Text(text) if text.len() > MAX_CLIPBOARD => What::Long,
         clipboard::Copied::Text(text) => What::Text(text.clone()),
-        clipboard::Copied::Files(paths) => What::Files(paths.iter().map(name).collect()),
+        clipboard::Copied::Files(paths) => What::Files(paths.iter().map(|path| Item::Here(path.clone())).collect()),
         clipboard::Copied::Picture(png) => What::Picture(Arc::from(&png[..])),
         clipboard::Copied::Other => What::Kept,
     })
 }
 
 /// The files and folders that somebody copied, without what is in the folders.
-fn top(files: &[Entry]) -> Vec<String> {
-    files.iter().filter(|file| !file.name.contains(['/', '\\'])).map(|file| clean(&file.name)).collect()
+fn top(files: &[Entry]) -> Vec<Item> {
+    files.iter().filter(|file| !file.name.contains(['/', '\\'])).map(|file| Item::There {
+        name: clean(&file.name), size: (!file.folder).then_some(file.size),
+    }).collect()
 }
 
 #[derive(Debug, PartialEq)]
@@ -1173,12 +1174,13 @@ pub mod tests {
         use clipboard::Copied as Here;
         assert_eq!(goes(&Here::Text("a".into()), false), Some(What::Text("a".into())));
         assert_eq!(goes(&Here::Text("a".repeat(MAX_CLIPBOARD + 1)), false), Some(What::Long));
-        assert_eq!(goes(&Here::Files(vec![r"C:\Secret\a.txt".into()]), false), Some(What::Files(vec!["a.txt".into()])));
+        assert_eq!(goes(&Here::Files(vec![r"C:\Secret\a.txt".into()]), false), Some(What::Files(vec![Item::Here(r"C:\Secret\a.txt".into())])));
         assert_eq!(goes(&Here::Other, false), Some(What::Kept));
         // It came from the other PC a moment ago.
         assert_eq!(goes(&Here::Other, true), None);
-        let entry = |name: &str, folder| Entry { name: name.into(), size: 0, folder };
-        assert_eq!(top(&[entry("Trip", true), entry("Trip/a.jpg", false), entry("b.txt", false)]), ["Trip", "b.txt"]);
+        let entry = |name: &str, folder| Entry { name: name.into(), size: if folder { 0 } else { 7 }, folder };
+        let item = |name: &str, size| Item::There { name: name.into(), size };
+        assert_eq!(top(&[entry("Trip", true), entry("Trip/a.jpg", false), entry("b.txt", false)]), [item("Trip", None), item("b.txt", Some(7))]);
     }
 
     #[test]

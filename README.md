@@ -64,7 +64,7 @@ Up to four PCs stay open on the phone, and you go from one to another without co
 
 Text and pictures that you copy on one device can be pasted on the other. From a PC, that includes what you copied just before you connected. **Share the clipboard** in the settings turns that off.
 
-**Nobody at the PC has to hear it.** Its loudspeakers can be off while you are connected, and you still hear its sound. On the phone, choose **Keep the PC silent** in the settings, on a PC **More → Silent there**. The sound is back when you leave.
+**Nobody at the PC has to hear it.** Its loudspeakers can be off while you are connected, and you still hear its sound. On the phone, choose **Keep the PC silent** in the settings, on a PC **Sound → Silent there**. The sound is back when you leave.
 
 **Nobody at the PC has to see it.** Its screen can be black while you are connected, and you still see everything. Choose **Black screen there** in the toolbar of the phone, or on a PC under **More**. Any key pressed at the PC shows its screen again, and it is back when you leave.
 
@@ -75,7 +75,8 @@ There is nothing to choose: the pointer goes straight to the place where yours i
 - **Several PCs at once.** Each PC that you open gets a tab next to the start page. Click a tab to go to that PC. The others stay connected, but only the one in front sends its picture and sound and gets your mouse, keyboard and clipboard.
 - **With the keyboard,** Ctrl + Alt + Page Up and Page Down change the tab, also in full screen. The cross on a tab ends that connection.
 - **Sound** in the bar is the check before a meeting. For both PCs it shows the speakers and the microphone in use, each with a bar for how loud it is now, and you can choose others. **Play a test sound** proves that you hear the other PC. **Use my microphone on** lets the programs there hear you, if that PC has a virtual microphone.
-- **Clipboard** in the bar shows what you can paste now, and on which of the two PCs it was copied.
+- **Clipboard** in the bar shows what you can paste now: the text, the picture, or the files with small previews. It also says on which of the two PCs it was copied and when.
+- **The plus beside the tabs** opens another PC that is online, without a way over your list. The house takes you back to the list.
 - **More** in the bar has the size of the picture, up to 200 %. If it is larger than the window, move the pointer to an edge to see the rest. It also has the Start menu, the last window and other keys that your own Windows would take, and **Save a picture** of the other screen.
 
 ## Several devices on one PC
@@ -112,7 +113,7 @@ Saving on the phone needs Android 10 or later, and getting files from a PC that 
 Say what you want done on the PC, for example "Open the newest file in Downloads". An AI does it with the mouse and the keyboard while you watch.
 
 1. **On the PC** that you want to control, go to **Settings → AI helper** in NodeDesk. Read what can go wrong, choose an AI service, paste your own key from there and choose **Turn on the helper**. The page says where you get a key.
-2. **On the phone or another PC**, connect and choose **AI helper** in the toolbar. Write what you want. On the phone you can also speak.
+2. **On the phone or another PC**, connect and choose **AI helper**: on the phone in the toolbar, on a PC behind the three dots at the top. Write what you want. On the phone you can also speak.
 3. **Watch it.** It is told to ask before it sends, buys, deletes or installs something. **Stop** ends the task, and the helper pauses as soon as you click or type yourself.
 
 The AI is Claude by Anthropic, GPT by OpenAI or Gemini by Google. You pay that company for what it does: roughly 2 to 65 US cents for a task with 20 steps, depending on the model. While it works, pictures of the whole screen go there. OpenAI and Google need 2.0.0-preview.7 on the PC that does the work. It can make mistakes, and websites or mails can try to trick it, so read [what to think of](docs/security.md#the-ai-helper) before you turn it on. Both devices need version 2.0.0-preview.5 or later.
