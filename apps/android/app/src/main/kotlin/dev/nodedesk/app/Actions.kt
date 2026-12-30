@@ -21,6 +21,12 @@ sealed interface Knob {
     val called: Words
 }
 
+/** Shows the open PCs. It is there by itself as soon as there are several, so nobody has to choose it. */
+data object Others : Knob {
+    override val saved = ""
+    override val called = Words(R.string.open_pcs)
+}
+
 /** What everybody can put on a gesture. */
 enum class Action(@param:StringRes val title: Int) : Deed {
     RightClick(R.string.right_click),
@@ -44,6 +50,7 @@ enum class Action(@param:StringRes val title: Int) : Deed {
     Fill(R.string.act_fill),
     Microphone(R.string.act_microphone),
     Talk(R.string.talk),
+    NextPc(R.string.act_next_pc),
 
     /** Only for two fingers that move to the side. */
     Sideways(R.string.act_sideways),

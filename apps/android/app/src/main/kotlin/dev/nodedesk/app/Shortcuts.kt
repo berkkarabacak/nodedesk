@@ -14,9 +14,9 @@ const val BETWEEN = 8
  * shortcut is so many steps away from the round button, first to the middle and then up or down.
  */
 private val SHAPES = listOf(
-    listOf(0 to 1, 0 to 2, 0 to 3, 0 to 4),
-    listOf(0 to 1, 1 to 0, 1 to 1, 0 to 2),
-    listOf(1 to 0, 2 to 0, 3 to 0, 4 to 0),
+    listOf(0 to 1, 0 to 2, 0 to 3, 0 to 4, 0 to 5),
+    listOf(0 to 1, 1 to 0, 1 to 1, 0 to 2, 1 to 2),
+    listOf(1 to 0, 2 to 0, 3 to 0, 4 to 0, 5 to 0),
 )
 
 /** Where the round button and the shortcuts are. */

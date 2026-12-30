@@ -92,7 +92,9 @@
     <string name="to_computers">Back to your PCs</string>
     <string name="slow">Slow connection</string>
     <string name="very_slow">Very slow connection</string>
-    <string name="notice_leave">Go back once more to leave.</string>
+    <string name="notice_home">Go back once more to see your PCs.</string>
+    <string name="notice_most">At most 4 PCs can be open. The one you have not used for the longest time is closed now.</string>
+    <string name="notice_only">Only this PC is open. You can open another one from your PCs.</string>
     <string name="notice_copied">Copied on the PC. You can paste it on this phone.</string>
     <string name="notice_nothing">There is no copied text or picture on this phone.</string>
     <string name="notice_too_long">The copied text is too long for the PC.</string>
@@ -304,7 +306,23 @@
     <string name="dark">Black screen there</string>
     <string name="paste">Paste</string>
     <string name="help">Help</string>
-    <string name="leave">Leave</string>
+    <string name="leave">End connection</string>
+
+    <!-- PCs that are open at the same time -->
+    <string name="open_pcs">Open PCs</string>
+    <string name="open_pcs_one">%s, open PCs</string>
+    <string name="open_pcs_count">%1$s, open PCs: %2$s</string>
+    <string name="open_here">You are here</string>
+    <string name="open_connected">Connected</string>
+    <string name="open_connecting">Connecting…</string>
+    <string name="open_gone">Not connected</string>
+    <string name="open_asleep">Connects when you tap it</string>
+    <string name="open_go">Go to %s</string>
+    <string name="open_there">Go there</string>
+    <string name="open_stay">Stay on %s</string>
+    <string name="open_close">End the connection to %s</string>
+    <string name="open_another">Open another PC</string>
+    <string name="open_mark">Open</string>
 
     <!-- Help -->
     <string name="help_touch">Your fingers on the picture</string>
@@ -410,6 +428,7 @@
     <string name="act_back">Back in the browser</string>
     <string name="act_fill">Fill the screen or show the whole picture</string>
     <string name="act_microphone">Microphone on or off</string>
+    <string name="act_next_pc">Next open PC</string>
     <string name="act_sideways">Scroll sideways</string>
     <string name="act_nothing">Nothing</string>
     <string name="gesture_hold">Press and hold</string>

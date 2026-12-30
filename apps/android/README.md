@@ -63,7 +63,7 @@ adb shell "run-as dev.nodedesk.app sh -c 'echo remembered > files/pretend'"   # 
 adb shell "run-as dev.nodedesk.app sh -c 'echo some half > files/pretend'"   # and with this answer about newer versions, see below
 ```
 
-What the PC would get is in the log under `Pretend`. What the pages get can be decided by hand:
+What the PC would get is in the log under `Pretend`. Every PC of the list can be opened, up to four at once. Each has another colour, and what goes to another one than the first is there once more with its number: `to 2 …`. What the pages get can be decided by hand:
 
 ```bash
 send() { adb shell "am broadcast -n dev.nodedesk.app/.Orders --es $1 '$2'"; }
@@ -80,6 +80,7 @@ send copy '640 480'     # somebody copies a picture of this size on the PC
 send speak 'Good morning.'   # what the person says after "Speak to type". With … at the end it never becomes certain, !Network ends it
 adb shell "run-as dev.nodedesk.app touch files/ears"   # before the start: "Speak to type" uses the real speech service of the phone
 send arrives no             # the voice does not arrive on the PC, for the sound check
+send event '{"e":"link","state":"ended","why":"off","pc":"2"}'             # about an open PC that is not in front. Without pc it is the one in front
 send newer ok           # what there is about newer versions, or how loading one ends, see below
 send person ben@example.com                                                  # who signs in with -Pgoogle next time
 ```
@@ -119,7 +120,7 @@ send type "h i +SHIFT_LEFT -SHIFT_LEFT a l +SHIFT_LEFT DPAD_LEFT -SHIFT_LEFT"   
 
 The see-through keyboard belongs to the page. It needs neither of these two, and its keys are buttons with names like all others.
 
-`bash try.sh` uses the debug app on a simulated phone in this way from the list to a connection and back, in 34 steps, and fails if something is missing or if the app crashed. It takes about 15 minutes, gives the phone a PIN for a moment, removes everything that NodeDesk keeps on that phone, and refuses a real one. The last page, a picture and the log are in `app/build/reports/phone` then.
+`bash try.sh` uses the debug app on a simulated phone in this way from the list to a connection and back, in 37 steps, and fails if something is missing or if the app crashed. It takes about 17 minutes, gives the phone a PIN for a moment, removes everything that NodeDesk keeps on that phone, and refuses a real one. The last page, a picture and the log are in `app/build/reports/phone` then.
 
 `bash try-update.sh` builds three copies with the numbers 9.9.8 to 9.9.10 and lets the first one update itself twice on a simulated phone, from a list on your computer. On the way it takes the internet away, takes a version back and hands out a damaged file. The copies know the key of this trial only (`-Pnews`, `-PnewsKey`, `-Pnewer`), and a build with the permanent key refuses all three.
 
@@ -141,6 +142,7 @@ The see-through keyboard belongs to the page. It needs neither of these two, and
 | `RemotePage`, `Toolbar`, `KeyRow`, `Helper` | What is around the picture: signs, the bar or the round button with the menu, the extra keys, the helper |
 | `SeeThrough`, `Letters` | NodeDesk's own keyboard, which lies on the picture and can be chosen in place of the phone's: its look, and its keys, large letters and accents without Android |
 | `Mine`, `MinePage` | The shortcuts that people make themselves: their rules, and the pages for them |
+| `OpenPcs` | Several PCs at the same time: the button with the name, and the cards |
 | `Shortcuts` | Where the round button and the shortcuts beside it stand, without covering the field, the key row or the microphone's sign |
 | `Microphone` | When the microphone is on, off, or worth a question: one function with a table of tests |
 | `Talk`, `PhoneEars` | Speech becomes text and is typed: when it listens again, when it stops, and the speech service of the phone |

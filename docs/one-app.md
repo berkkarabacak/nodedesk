@@ -320,17 +320,19 @@ external fun rename(id: String, name: String)                                 //
 external fun remove(id: String)                                               // answers with the event changed
 external fun cancelChange()                                                   // ends a rename or remove that has no answer yet
 external fun connect(id: String, width: Int, height: Int, fps: Int, sound: Boolean)
-external fun surface(surface: Surface?)                                       // null: returns only when the old one is no longer used
-external fun send(message: String)                                            // a wire ToHost message as JSON
-external fun sendFiles(names: Array<String>, sizes: LongArray, files: IntArray)  // open files as detached descriptors. The core closes them
-external fun saveFiles(offer: Int)                                            // everything in this offer of the PC
-external fun cancelFiles(job: String)                                         // send or save
+    // opens this PC beside those that are open. Each has a connection of its own. One that is open already begins anew
+external fun front(pc: String?)                                               // the person looks at this one now, or at none. Only this one is heard, hears the phone and has the same clipboard
+external fun surface(pc: String, surface: Surface?)                           // every PC has a decoder and a surface of its own. null: returns only when the old one is no longer used
+external fun send(pc: String, message: String)                                // a wire ToHost message as JSON
+external fun sendFiles(pc: String, names: Array<String>, sizes: LongArray, files: IntArray) // open files as detached descriptors. The core closes them
+external fun saveFiles(pc: String, offer: Int)                                // everything in this offer of the PC
+external fun cancelFiles(pc: String, job: String)                             // send or save
 external fun level(microphone: Boolean): Int                                  // how loud the phone's microphone was at most since the last time, or what the phone plays: 0 to 100
-external fun microphone(on: Boolean)                                         // the PC hears this phone. The app decides when, and says it again for every link, also for one that came back. Only taken while the page is seen (pause)
+external fun microphone(pc: String, on: Boolean)                              // the PC hears this phone. The app decides when, and says it again for every link, also for one that came back. Only taken while the page is seen (pause)
 external fun metered(on: Boolean)                                            // the network costs by the amount: silence is not sent. Counts until it is said again, also before start
 external fun share(on: Boolean)                                              // pictures that are copied on the PC may come to Board now. Not at the beginning. Counts until it is said again
-external fun copied(png: ByteArray?)                                          // a picture for the clipboard of the PC, answered with the event copied. null stops one that is still on its way
-external fun disconnect()
+external fun copied(pc: String, png: ByteArray?)                              // a picture for the clipboard of the PC, answered with the event copied. null stops one that is still on its way
+external fun disconnect(pc: String)
 external fun networkChanged(other: Boolean)                                   // the default network of Android is another one now or came back. false: something about it is different
 ```
 
@@ -370,7 +372,9 @@ fun interface Board {
 
 `width` and `height` are the largest picture this phone can use. Pass the longer edge of the screen twice, so that zooming in stays sharp. The picture always has the shape of the PC's screen.
 
-Events are JSON objects with the field `e`:
+**Several PCs at the same time.** The app keeps up to four connections. It sends `pause` to a PC that goes behind, so no pictures and no sound come from there, and takes it back when the person returns: that needs no new connection. What is copied on a PC only comes to the phone while the person looks at it or has left it less than two seconds ago. The microphone goes off with every `front` and `connect`, and an order for it names its PC, so a voice never gets to another one. Without a surface pictures are answered but not shown.
+
+Events are JSON objects with the field `e`. `link`, `message`, `files`, `copied`, `stats` and `waking` are about one of the open PCs and have its id in `pc`. A new listener first gets the last `link` of every one:
 
 | Event | Fields |
 | --- | --- |

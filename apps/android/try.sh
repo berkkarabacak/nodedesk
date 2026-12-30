@@ -73,8 +73,8 @@ mouse() {
   } | adb shell uinput - > /dev/null
 }
 
-# How often the PC would have got this since the last step.
-count() { adb logcat -d -v raw -s Step Pretend | tr -d '\r' | awk -v step=$steps '$0 == step { on = 1 } on' | grep -c -F -e "$1" || true; }
+# How often the PC would have got this since the last step. With ^ in front, only at the beginning of a line.
+count() { adb logcat -d -v raw -s Step Pretend | tr -d '\r' | awk -v step=$steps '$0 == step { on = 1 } on' | grep -c $([[ $1 == ^* ]] || echo -F) -e "$1" || true; }
 
 hears() {
   local end=$((SECONDS + 20))
@@ -193,7 +193,7 @@ adb shell am force-stop $app
 # after it already name an app that is still waiting for touches.
 adb shell "am start -W -n $app/.MainActivity > /dev/null; until dumpsys input | grep -A1 '^ *FocusedWindows:' | grep -q $app || [ \$SECONDS -gt 60 ]; do :; done; input tap $connect"
 pid=$(adb shell pidof $app | tr -d '\r')
-hears 'connect '
+hears '^connect '
 adb shell am force-stop $app
 start
 
@@ -219,7 +219,7 @@ hears 'giveFiles 1 1 20'
 sees "Sent"
 sees "$file to Office"
 [ "$(count 'giveFiles')" = 1 ] || fail "the file was sent more than once"
-[ "$(count 'connect ')" = 0 ] || fail "sending a file has opened the PC"
+[ "$(count '^connect ')" = 0 ] || fail "sending a file has opened the PC"
 tap "Clear"
 hears 'clearFiles'
 sees_not "Sent"
@@ -498,19 +498,80 @@ order event '{"e":"message","message":{"t":"welcome","version":1,"name":"Office"
 hears 'microphone true'
 sees "Screen of Office"
 
-step "Back asks once, and then the list is there again"
+step "Open a second PC beside the first one, and swipe on the name to go back"
+sideways() { # from the middle of the button with this name
+  sees "$1"
+  local at; at=$(place "$1")
+  adb shell input swipe ${at% *} ${at#* } $((${at% *} $2)) ${at#* } 250
+}
+tap "Office, open PCs"
+sees "Open another PC"
+hidden "Open the toolbar"
+tap "Open another PC"
+tap "Laptop"
+hears 'front 2'
+sees "Screen of Laptop"
+hears 'microphone true'
+[ "$(count 'disconnect 1')" = 0 ] || fail "the first PC was closed"
+sideways "Laptop, open PCs: 2" -300
+hears 'front 1'
+sees "Screen of Office"
+sees_dot
+sideways "Office, open PCs: 2" +300
+sees "Screen of Laptop"
+alive
+
+step "The cards of the open PCs stay when the phone is turned, and a tap goes to one of them"
+tap "Laptop, open PCs: 2"
+sees "You are here"
+turn 1
+sleep 2
+sees "You are here"
+tap "Office"
+hears 'front 1'
+sees "Screen of Office"
+turn 0
+sleep 2
+
+step "What is typed gets to the PC in front only, and the cross closes the other one"
+adb shell ime enable $keyboard > /dev/null
+adb shell ime set $keyboard > /dev/null
+sleep 1
+menu "Keyboard"
+sees "Hide keyboard"
+order type "h i"
+hears '"text":"h"'
+[ "$(count 'to 2 {"t":"input"')" = 0 ] || fail "the other PC got what was typed"
+key KEYCODE_BACK
+sees_not "Hide keyboard"
+tap "Office, open PCs: 2"
+tap "End the connection to Laptop"
+hears 'disconnect 2'
+sees_not "End the connection to Laptop"
+key KEYCODE_BACK
+sees "Office, open PCs"
+sees "Screen of Office"
+alive
+
+step "Back asks once, and then the list is there again. The PC stays open until somebody ends it"
 for try in 1 2 3; do
   key KEYCODE_BACK
-  look && place "Go back once more to leave." > /dev/null && break
+  look && place "Go back once more to see your PCs." > /dev/null && break
   [ $try -lt 3 ] || fail "Back does not say that it leaves"
   sleep 4 # A slow machine was too late to see it, and Back asks again.
 done
 sees "Screen of Office"
-sees_not "Go back once more to leave."
+sees_not "Go back once more to see your PCs."
 sees "Screen of Office"
 key KEYCODE_BACK KEYCODE_BACK
 sees "Your PCs"
 sees "Office"
+sees "Open"
+[ "$(count 'disconnect')" = 0 ] || fail "Back has closed the PC"
+tap "Options for Office"
+tap "End connection"
+hears 'disconnect 1'
+sees_not "Open"
 alive
 
 step "The list tells about a new version, and nothing is loaded before the person says so"
@@ -604,11 +665,11 @@ opens 1111
 sleep 2
 key KEYCODE_BACK KEYCODE_BACK
 sees "Connect to Office"
-[ "$(count 'connect ')" = 0 ] || fail "a PC was opened with the wrong PIN"
+[ "$(count '^connect ')" = 0 ] || fail "a PC was opened with the wrong PIN"
 tap "Connect to Office"
 sees_not "Connect to Office"
 opens $pin
-hears 'connect '
+hears '^connect '
 sees "Screen of Office"
 alive
 

@@ -1,5 +1,6 @@
 package dev.nodedesk.app
 
+import android.graphics.Bitmap
 import android.view.Surface
 import androidx.activity.result.ActivityResult
 import androidx.activity.result.IntentSenderRequest
@@ -24,17 +25,32 @@ private const val LINES = 300
 /** So many batches of files can wait for one PC. The engine takes no more. */
 const val MAX_WAITING = 50
 
+/** So many PCs can be open at the same time. */
+const val MOST_PCS = 4
+
 /** A copied picture that the person wants to paste on the PC. [press] presses the keys for that. */
 class Pasting(val press: () -> Unit) {
     /** The person has gone on, so the keys could land somewhere else. */
     var late = false
 }
 
-/** The connection to one PC. */
 /** Whether the screens of the PC are black. [Asked]: it has not answered yet. */
 enum class Dark { Off, Asked, On }
 
+/** The connection to one PC. Several can be open, and the person looks at one of them. */
 class Remote(val id: String, val name: String) {
+    /** The connection ended because nobody saw the app. It is made anew as soon as the person goes there. */
+    var asleep by mutableStateOf(false)
+
+    /** What was last seen there, for its card. It is never saved. */
+    var small by mutableStateOf<Bitmap?>(null)
+
+    /** Which part of the picture the person looked at, and how large. */
+    var place: Place? = null
+
+    /** The higher, the later the person was there. */
+    var turn = 0
+
     var link by mutableStateOf(LinkState.Connecting)
     var why by mutableStateOf<Why?>(null)
     var screen by mutableStateOf(ScreenState.Shown)
@@ -115,6 +131,9 @@ class Remote(val id: String, val name: String) {
     /** Nobody has ended the connection. If it is made anew, it is still the same one for the person. */
     val lost get() = why in listOf(null, Why.Unreachable, Why.NoInternet)
 
+    /** The person can go there at once. */
+    val there get() = !asleep && link == LinkState.Connected
+
     /** The person sees the PC and can use it. */
     val usable get() = link == LinkState.Connected && screen == ScreenState.Shown && picture != null
 
@@ -183,7 +202,13 @@ class Model(
         event(engine.account()) as? Event.Account ?: Event.Account(AccountState.Out, null, null, "", emptyList()),
     )
         private set
+
+    /** The PC that the person looks at. It is one of [pcs]. */
     var remote by mutableStateOf<Remote?>(null)
+        private set
+
+    /** All that are open, in the order in which they were opened. */
+    var pcs by mutableStateOf(emptyList<Remote>())
         private set
 
     /** The question about another device that is open. */
@@ -322,8 +347,68 @@ class Model(
     /** What the person wants to do as soon as the lock is open. */
     private var behindLock: (() -> Unit)? = null
 
-    /** The person has chosen this PC from the list. */
-    fun choose(id: String) = if (choices.locked) unlock { connect(id) } else connect(id)
+    /** The person has chosen this PC, from the list or from those that are open. The lock is only for a new connection. */
+    fun choose(id: String) {
+        val open = pcs.find { it.id == id }
+        when {
+            open != null && open === remote -> open(Page.Remote)
+            // One that has ended for a reason says it, and what to do.
+            open != null && !open.asleep && (open.link != LinkState.Ended || !open.lost) -> go(open)
+            choices.locked -> unlock { connect(id) }
+            else -> connect(id)
+        }
+    }
+
+    fun isOpen(pc: Device) = pcs.any { it.id == pc.id }
+
+    /** The open PC that comes so many places after the one in front. After the last one comes the first one. */
+    fun beside(by: Int): Remote? = pcs.indexOf(remote).takeIf { it >= 0 && pcs.size > 1 }?.let { pcs[(it + by).mod(pcs.size)] }
+
+    /** Shows a PC that is open and still connected. */
+    private fun go(next: Remote) {
+        behind()
+        front(next)
+        engine.send(next.id, Say.pause(false))
+        tryAgain()
+        settle()
+    }
+
+    private fun front(next: Remote) {
+        next.turn = ++turns
+        remote = next
+        notice = null
+        updates.busy(next.link != LinkState.Ended)
+        open(Page.Remote)
+        engine.front(next.id)
+    }
+
+    /** Counts how often the person went to a PC. */
+    private var turns = 0
+
+    /** The PC in front stays connected, but nobody sees or hears it any more, and it does not hear the person. */
+    private fun behind() {
+        val before = remote ?: return
+        talk.drop()
+        if (dictation) heard(null)
+        check(false)
+        mute()
+        holding = false
+        asking = false
+        asksToHear = false
+        notice = null
+        before.field = {}
+        engine.send(before.id, Say.pause(true))
+        remote = null
+    }
+
+    /** Back to the list. Every PC stays open. */
+    fun home() {
+        if (remote == null) return
+        behind()
+        engine.front(null)
+        updates.busy(false)
+        open(Page.Home)
+    }
 
     /** Turning it on asks as well, so that nobody finds out later that it does not open. */
     fun locked(on: Boolean) = unlock { choices.locked = on }
@@ -349,39 +434,59 @@ class Model(
     /** Also for a connection that is lost and that the person wants back. The lock was open for it before. */
     fun connect(id: String) {
         // The one that is on the screen may be gone from the list.
-        val name = account.devices.find { it.id == id }?.name ?: remote?.takeIf { it.id == id }?.name ?: return
+        val same = pcs.find { it.id == id }
+        val name = account.devices.find { it.id == id }?.name ?: same?.name ?: return
         val glass = glass()
-        val same = remote?.takeIf { it.id == id }
         val before = same?.takeIf { it.displays.size > 1 }
-        mute()
-        remote = Remote(id, name).also {
+        if (same === remote) mute() else behind()
+        val next = Remote(id, name).also {
             it.told = same?.lost == true && same.told
             it.wanted = same?.lost == true && same.wanted
+            it.place = same?.place
+            it.small = same?.small
         }
-        begins++
-        notice = null
-        updates.busy(true)
-        open(Page.Remote)
+        pcs = if (same == null) pcs + next else pcs.map { if (it === same) next else it }
+        begins[id] = (begins[id] ?: 0) + 1
+        front(next)
         settle()
         engine.metered(metered)
         engine.connect(id, glass.edge, glass.edge, glass.fps, choices.sound)
-        if (choices.quality != Quality.Auto) engine.send(Say.quality(choices.quality))
-        if (choices.opens) engine.send(Say.fields(true))
-        if (choices.silentPc) engine.send(Say.quiet(true))
-        if (before != null) engine.send(Say.display(before.display))
+        if (choices.quality != Quality.Auto) engine.send(id, Say.quality(choices.quality))
+        if (choices.opens) engine.send(id, Say.fields(true))
+        if (choices.silentPc) engine.send(id, Say.quiet(true))
+        if (before != null) engine.send(id, Say.display(before.display))
+        // Every open one needs a decoder of this phone.
+        if (pcs.size > MOST_PCS) {
+            close(pcs.minBy { it.turn })
+            notice = R.string.notice_most
+        }
     }
 
+    /** Ends the connection to the PC in front. */
     fun leave() {
-        if (remote == null) return
-        talk.drop()
-        mute()
-        remote = null
-        asksToHear = false
-        notice = null
-        engine.disconnect()
+        remote?.let(::close)
+    }
+
+    /** Ends the connection to one of the open PCs, wherever the person is. */
+    fun close(one: Remote) {
+        if (one !in pcs) return
+        val shown = one === remote
+        if (shown) {
+            talk.drop()
+            mute()
+            remote = null
+            asksToHear = false
+            notice = null
+            engine.front(null)
+        }
+        pcs -= one
+        engine.disconnect(one.id)
+        if (!shown) return
         updates.busy(false)
         open(Page.Home)
     }
+
+    fun leaveAll() = pcs.forEach(::close)
 
     /** The list of the PCs has to show the card about the new version. */
     var toNews by mutableStateOf(false)
@@ -393,37 +498,47 @@ class Model(
         toNews = true
     }
 
-    fun send(input: Input) {
-        if (input is Input.Press || input is Input.Key || input is Input.Text) remote?.pasting?.late = true
-        engine.send(input.json())
+    /** What the person does goes to the PC whose picture is touched, also if the person has just gone to another one. */
+    fun send(input: Input, to: Remote? = remote) {
+        if (to == null) return
+        if (input is Input.Press || input is Input.Key || input is Input.Text) to.pasting?.late = true
+        engine.send(to.id, input.json())
     }
+
+    /** Tells the PC in front something. */
+    private fun say(message: String) {
+        remote?.let { engine.send(it.id, message) }
+    }
+
+    /** What the person has chosen counts for every PC that is open. */
+    private fun sayAll(message: String) = pcs.filter { !it.asleep }.forEach { engine.send(it.id, message) }
 
     fun quality(level: Quality) {
         choices.quality = level
-        if (remote != null) engine.send(Say.quality(level))
+        sayAll(Say.quality(level))
     }
 
     fun sound(on: Boolean) {
         choices.sound = on
-        if (remote != null) engine.send(Say.sound(on))
+        sayAll(Say.sound(on))
     }
 
     /** The PC itself plays nothing aloud. An older one does not know that and goes on. */
     fun silentPc(on: Boolean) {
         choices.silentPc = on
-        if (remote != null) engine.send(Say.quiet(on))
+        sayAll(Say.quiet(on))
     }
 
     /** Nobody near the PC sees what the person does. */
     fun dark(on: Boolean) {
         remote?.dark = if (on) Dark.Asked else Dark.Off
-        if (remote != null) engine.send(Say.dark(on))
+        say(Say.dark(on))
     }
 
     /** The keyboard opens by itself for a field for text. Without that the PC does not look for any. */
     fun opens(on: Boolean) {
         choices.opens = on
-        if (remote != null) engine.send(Say.fields(on))
+        sayAll(Say.fields(on))
     }
 
     /** What is copied on one side can be pasted on the other one, or everything stays where it is. */
@@ -445,11 +560,10 @@ class Model(
         // If it goes on now, nobody has asked for that. So its sign says it in words.
         if (remote?.mic == Mic.Off) remote?.told = false
         settle()
-        if (remote == null) return
-        engine.send(Say.quality(choices.quality))
-        engine.send(Say.sound(choices.sound))
-        engine.send(Say.quiet(choices.silentPc))
-        engine.send(Say.fields(choices.opens))
+        sayAll(Say.quality(choices.quality))
+        sayAll(Say.sound(choices.sound))
+        sayAll(Say.quiet(choices.silentPc))
+        sayAll(Say.fields(choices.opens))
     }
 
     /** The sentence that comes before Android's question about the microphone is open. */
@@ -539,7 +653,7 @@ class Model(
                 remote.told = true
                 remote.words = true
             }
-            engine.microphone(true)
+            engine.microphone(remote.id, true)
         }
     }
 
@@ -622,7 +736,7 @@ class Model(
      * What failed before does not count: the person tries it, comes back to it, or the connection is a new one. The PC
      * may still say that the voice before this one failed, so this one has all its tries.
      */
-    private fun tryAgain() {
+    private fun tryAgain(remote: Remote? = this.remote) {
         remote?.failures = 0
         remote?.rests = false
     }
@@ -653,18 +767,18 @@ class Model(
         // Nobody has read them to the end, so they come again with it.
         if (remote.words) remote.told = false
         remote.words = false
-        engine.microphone(false)
+        engine.microphone(remote.id, false)
     }
 
     /** The headphones are gone. Nobody else should hear the PC before the person has turned the sound on again. */
     fun unplugged() {
         if (remote == null || !choices.sound) return
         choices.silence()
-        engine.send(Say.sound(false))
+        sayAll(Say.sound(false))
         notice = R.string.notice_unplugged
     }
 
-    fun show(display: Display) = engine.send(Say.display(display.id))
+    fun show(display: Display) = say(Say.display(display.id))
 
     /** Why nothing can be pasted on the PC, or `null` if it can. */
     @StringRes
@@ -681,9 +795,9 @@ class Model(
         // A picture that is still on its way must not take its place.
         remote?.takeIf { it.pasting != null }?.let {
             it.pasting = null
-            engine.copied(null)
+            engine.copied(it.id, null)
         }
-        engine.send(Say.clipboard(whole(text)))
+        say(Say.clipboard(whole(text)))
         return true
     }
 
@@ -696,13 +810,14 @@ class Model(
     /** It has been read, as PNG. `null` if that did not work. */
     fun give(picture: Pasting, png: ByteArray?) {
         val remote = remote?.takeIf { it.pasting === picture } ?: return
-        if (png != null) engine.copied(png) else pasted(remote, false)
+        if (png != null) engine.copied(remote.id, png) else pasted(remote, false)
     }
 
     /** The picture is on the clipboard of the PC, or it did not get there. */
     private fun pasted(remote: Remote, there: Boolean) {
         val picture = remote.pasting ?: return
         remote.pasting = null
+        if (remote !== this.remote) return
         notice = if (!there) R.string.notice_picture_failed else if (picture.late) R.string.notice_picture_there else null
         if (there && !picture.late) picture.press()
     }
@@ -720,7 +835,7 @@ class Model(
         val remote = remote ?: return false
         if (remote.door) return giveFiles(remote.id, files, unread, more = false)
         remote.unread = unread
-        if (files.isNotEmpty()) engine.sendFiles(names(files), sizes(files), numbers(files))
+        if (files.isNotEmpty()) engine.sendFiles(remote.id, names(files), sizes(files), numbers(files))
         return true
     }
 
@@ -778,17 +893,19 @@ class Model(
         val offer = remote.offer ?: return
         if (remote.taken) return
         remote.taken = true
-        engine.saveFiles(offer.id)
+        engine.saveFiles(remote.id, offer.id)
     }
 
-    fun cancelFiles(job: Job) = engine.cancelFiles(job.name.lowercase())
+    fun cancelFiles(job: Job) {
+        remote?.let { engine.cancelFiles(it.id, job.name.lowercase()) }
+    }
 
     /** Tells the helper on the PC what to do, or answers it. */
-    fun tell(text: String) = engine.send(Say.tell(whole(text.trim())))
+    fun tell(text: String) = say(Say.tell(whole(text.trim())))
 
-    fun helperGoesOn() = engine.send(Say.goOn())
+    fun helperGoesOn() = say(Say.goOn())
 
-    fun stopHelper() = engine.send(Say.stop())
+    fun stopHelper() = say(Say.stop())
 
     /** The card with the bars is open. Only then does the PC measure anything. */
     fun check(on: Boolean) {
@@ -798,11 +915,11 @@ class Model(
         if (on) talk.stop()
         remote.checking = on
         remote.levels = Event.Levels(0, 0)
-        if (remote.checks && remote.link == LinkState.Connected) engine.send(Say.check(on))
+        if (remote.checks && remote.link == LinkState.Connected) say(Say.check(on))
     }
 
     /** The PC plays a short test sound. */
-    fun chime() = engine.send(Say.chime())
+    fun chime() = say(Say.chime())
 
     /** See [Engine.level]. */
     fun level(microphone: Boolean) = engine.level(microphone)
@@ -812,14 +929,14 @@ class Model(
         talk.drop()
         dictation = true
         settle()
-        engine.send(Say.sound(false))
+        say(Say.sound(false))
     }
 
     /** What the helper should do, as the phone has understood it, or `null`. The person can still change it. */
     fun heard(text: String?) {
         dictation = false
         val remote = remote ?: return
-        engine.send(Say.sound(choices.sound))
+        say(Say.sound(choices.sound))
         settle()
         if (text != null) remote.draft = "${remote.draft} $text".trim()
     }
@@ -837,7 +954,12 @@ class Model(
         share()
         settle()
         updates.seen(false)
-        if (remote != null) engine.send(Say.pause(true))
+        say(Say.pause(true))
+        // The others cost the battery and the network. Files that need the connection still go on.
+        for (one in pcs) if (one !== remote && !one.asleep && one.jobs.values.none { it.state == Going.Moving }) {
+            one.asleep = true
+            engine.disconnect(one.id)
+        }
     }
 
     /** The person is there. In the meantime Android may have stopped the app, which costs the connection. */
@@ -852,9 +974,9 @@ class Model(
         val remote = remote ?: return
         when {
             remote.link == LinkState.Connected -> {
-                engine.send(Say.pause(false))
+                say(Say.pause(false))
                 // It has stopped to measure meanwhile.
-                if (remote.checking && remote.checks) engine.send(Say.check(true))
+                if (remote.checking && remote.checks) say(Say.check(true))
                 tryAgain()
                 // The engine does not take the microphone before that.
                 settle()
@@ -863,7 +985,7 @@ class Model(
         }
     }
 
-    fun surface(surface: Surface?) = engine.surface(surface)
+    fun surface(of: Remote, surface: Surface?) = engine.surface(of.id, surface)
 
     /** The network costs by the amount. The engine then sends nothing while it is quiet. */
     private var metered = false
@@ -884,13 +1006,14 @@ class Model(
     }
 
     /**
-     * So many connections were asked for and have not begun yet. If the person was quicker than the engine, the end of
-     * one that was left comes after the next one was asked for. It must not close the page of that one.
+     * So many connections to a PC were asked for and have not begun yet. If the person was quicker than the engine, the
+     * end of one that was left comes after the next one was asked for. It must not close the page of that one.
      */
-    private var begins = 0
+    private val begins = mutableMapOf<String, Int>()
 
-    fun on(event: Event) {
-        if (event is Event.Link && event.state == LinkState.Connecting && begins > 0) begins--
+    /** [pc] is the one that the event is about, if it is about one that is open. */
+    fun on(event: Event, pc: String? = remote?.id) {
+        if (event is Event.Link && event.state == LinkState.Connecting && pc != null) begins[pc] = ((begins[pc] ?: 0) - 1).coerceAtLeast(0)
         when (event) {
             is Event.Account -> {
                 val ended = event.state == AccountState.Out && account.state != AccountState.Out
@@ -899,7 +1022,7 @@ class Model(
                 if (ended) {
                     wish = null
                     unsent = emptyList()
-                    leave()
+                    leaveAll()
                     open(Page.Home)
                 } else look()
             }
@@ -911,13 +1034,15 @@ class Model(
             }
             is Event.Post -> on(event)
             is Event.News -> updates.on(event)
-            else -> remote?.let { on(it, event) }
+            else -> pcs.find { it.id == pc && !it.asleep }?.let { on(it, event) }
         }
     }
 
+    /** The PC may be one that nobody looks at. Then the person hears nothing about it, but its card and its page know it. */
     private fun on(remote: Remote, event: Event) {
+        val shown = remote === this.remote
         if (event is Event.Link && event.state == LinkState.Connecting) remote.begun = true
-        if (event is Event.Link && event.why == Why.Closed && begins > 0) remote.begun = false
+        if (event is Event.Link && event.why == Why.Closed && (begins[remote.id] ?: 0) > 0) remote.begun = false
         if (!remote.begun) return
         when (event) {
             is Event.Link -> {
@@ -936,12 +1061,12 @@ class Model(
                     pasted(remote, false)
                 } else {
                     remote.said = emptyList() // The helper tells again what was said.
-                    tryAgain()
+                    tryAgain(remote)
                 }
                 settle()
                 // Nothing of the PC is on the screen any more, only the reason.
-                updates.busy(event.state != LinkState.Ended)
-                if (event.why == Why.Closed) leave()
+                if (shown) updates.busy(event.state != LinkState.Ended)
+                if (event.why == Why.Closed) close(remote)
                 if (event.why == Why.OldVersion) updates.sooner()
             }
             is Event.Waking -> remote.waking = remote.link == LinkState.Connecting
@@ -957,7 +1082,7 @@ class Model(
                 event.check?.let {
                     remote.checks = it
                     // The connection is a new one, and the card is still open.
-                    if (it && remote.checking) engine.send(Say.check(true))
+                    if (it && remote.checking) engine.send(remote.id, Say.check(true))
                 }
                 remote.changed()
                 settle()
@@ -976,16 +1101,16 @@ class Model(
                     if (remote.mic == Mic.Starting) remote.mic = Mic.On
                 } else if (remote.mic != Mic.Off) {
                     remote.failures++
-                    if (remote.failures < TRIES) remote.rests = true else notice = R.string.notice_microphone_failed
+                    if (remote.failures < TRIES) remote.rests = true else if (shown) notice = R.string.notice_microphone_failed
                     settle()
                 }
             is Event.Devices -> remote.used = event
             is Event.Levels -> remote.levels = event
             is Event.Dark -> if (remote.dark != Dark.Off) {
-                notice = if (event.on) R.string.notice_dark else if (remote.dark == Dark.On) R.string.notice_lit else R.string.notice_not_dark
+                if (shown) notice = if (event.on) R.string.notice_dark else if (remote.dark == Dark.On) R.string.notice_lit else R.string.notice_not_dark
                 remote.dark = if (event.on) Dark.On else Dark.Off
             }
-            is Event.Admin -> notice = if (event.all) R.string.notice_admin_all else R.string.notice_admin
+            is Event.Admin -> if (shown) notice = if (event.all) R.string.notice_admin_all else R.string.notice_admin
             is Event.Cursor -> {
                 remote.cursor = event
                 remote.changed()

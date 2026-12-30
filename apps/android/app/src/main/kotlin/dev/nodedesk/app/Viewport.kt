@@ -25,6 +25,9 @@ data class Box(val left: Float, val top: Float, val right: Float, val bottom: Fl
     fun moved(x: Float, y: Float) = Box(left + x, top + y, right + x, bottom + y)
 }
 
+/** What was in the middle of the phone's screen, as a place on the PC's, and how large it was. */
+data class Place(val zoom: Float, val x: Int, val y: Int)
+
 /** Where the picture of the PC lies on the phone. */
 class Viewport {
     /** The size at which the whole picture fits. */
@@ -103,6 +106,19 @@ class Viewport {
     fun fill(x: Float = open.left + open.width / 2, y: Float = open.top + open.height / 2) = zoom(full / zoom, x, y)
 
     fun whole() = zoom(0f, 0f, 0f)
+
+    /** `null` as long as there is nothing to see. */
+    val place get() = if (width > 0) Place(zoom, pcX(open.left + open.width / 2), pcY(open.top + open.height / 2)) else null
+
+    /** Shows the same again, as well as it can: the phone may have been turned meanwhile. Returns false if there is nothing to show yet. */
+    fun back(place: Place): Boolean {
+        if (width <= 0) return false
+        zoom = place.zoom.coerceIn(1f, MAX_ZOOM)
+        left = open.left + open.width / 2 - width * zoom * place.x / EDGE
+        top = open.top + open.height / 2 - height * zoom * place.y / EDGE
+        settle()
+        return true
+    }
 
     fun room(whole: Box, open: Box) {
         val turned = whole != this.whole

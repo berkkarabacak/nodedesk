@@ -93,6 +93,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
@@ -108,7 +109,7 @@ import kotlinx.coroutines.delay
 private val longNotices = listOf(
     R.string.notice_admin, R.string.notice_admin_all, R.string.notice_microphone_failed, R.string.notice_microphone_missing, R.string.notice_microphone_refused,
     R.string.notice_apart, R.string.notice_apart_here, R.string.notice_picture, R.string.notice_picture_old,
-    R.string.notice_dark, R.string.notice_lit, R.string.notice_talk_forgotten, R.string.notice_talk_network, R.string.notice_talk_failed, R.string.notice_talk_refused,
+    R.string.notice_most, R.string.notice_dark, R.string.notice_lit, R.string.notice_talk_forgotten, R.string.notice_talk_network, R.string.notice_talk_failed, R.string.notice_talk_refused,
 )
 
 /** After so many milliseconds without the PC the person is asked whether to try again. */
@@ -131,6 +132,7 @@ fun RemotePage(model: Model, remote: Remote, choose: () -> Unit, listen: () -> U
     val view = remember { RemoteView(context, model, remote) }
     var toolbar by remember { mutableStateOf(false) }
     var help by remember { mutableStateOf(false) }
+    var cards by remember { mutableStateOf(false) }
     var settings by remember { mutableStateOf(false) }
     var row by remember { mutableIntStateOf(0) }
     var wrote by remember { mutableStateOf(false) }
@@ -139,7 +141,7 @@ fun RemotePage(model: Model, remote: Remote, choose: () -> Unit, listen: () -> U
     val usable = remote.usable
     val choices = model.choices
     val hands = remember {
-        Hands(model, remote, view, { toolbar = it }, choose, speak, { toolbar = false; help = true }, { toolbar = false; settings = true })
+        Hands(model, remote, view, { toolbar = it }, choose, speak, { toolbar = false; help = true }, { toolbar = false; settings = true }, { cards = true })
     }
 
     val lying = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -168,12 +170,13 @@ fun RemotePage(model: Model, remote: Remote, choose: () -> Unit, listen: () -> U
                 Action.Menu -> toolbar = true
                 Action.Microphone -> hands.microphone()
                 Action.Talk -> hands.talk()
+                Action.NextPc -> hands.next(1)
                 else -> {}
             }
         }
     }
     // Whoever speaks needs no keyboard.
-    SideEffect { view.free = !toolbar && !help && !settings && !talking && !model.asksToHear && !remote.checking && !model.talk.on }
+    SideEffect { view.free = !toolbar && !help && !settings && !cards && !talking && !model.asksToHear && !remote.checking && !model.talk.on }
     LaunchedEffect(settings) { if (settings || view.behind) view.behind(settings) }
     LaunchedEffect(usable) {
         if (!usable) {
@@ -227,14 +230,15 @@ fun RemotePage(model: Model, remote: Remote, choose: () -> Unit, listen: () -> U
         model.ready()
     }
     // Something new is on the page, or everything has moved. The second tap of two was meant for what was there before.
-    val shown = listOf(view.typing, help, settings, model.asksToHear, remote.checking)
+    val shown = listOf(view.typing, help, settings, cards, model.asksToHear, remote.checking)
     // Screen readers must not find what is behind a card.
-    val covered = help || model.asksToHear || remote.checking
+    val covered = help || cards || model.asksToHear || remote.checking
     val behind = if (covered) Modifier.clearAndSetSemantics {} else Modifier
     LaunchedEffect(covered, settings) { if (!settings) view.covered(covered) }
     BackHandler {
         when {
             help -> done()
+            cards -> cards = false
             model.asksToHear -> model.toldWhatHears(false)
             remote.checking -> model.check(false)
             about -> about = false
@@ -243,8 +247,9 @@ fun RemotePage(model: Model, remote: Remote, choose: () -> Unit, listen: () -> U
             toolbar -> toolbar = false
             talking -> remote.helperOpen = false
             usable && view.rightNext -> view.rightNext(false)
-            !usable || model.notice == R.string.notice_leave -> model.leave()
-            else -> model.notice = R.string.notice_leave
+            !usable -> model.leave()
+            model.notice == R.string.notice_home -> view.keep { if (model.remote === remote) model.home() }
+            else -> model.notice = R.string.notice_home
         }
     }
 
@@ -285,7 +290,7 @@ fun RemotePage(model: Model, remote: Remote, choose: () -> Unit, listen: () -> U
             val lift = with(LocalDensity.current) { (below + if (view.typing) row else 0).toDp() }
             // The place stays free also while the microphone is off, so that nothing jumps when somebody turns it on.
             Toolbar(hands, toolbar, spot.box.takeIf { remote.microphone }, Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = lift))
-        } else Cover(model, remote)
+        } else Cover(model, remote) { cards = true }
         // At the upper edge the small sign has the first place.
         val under = with(LocalDensity.current) { if (hears && spot.middle) spot.box.height.toDp() else 0.dp }
         Column(
@@ -307,6 +312,7 @@ fun RemotePage(model: Model, remote: Remote, choose: () -> Unit, listen: () -> U
             },
         ) { model.check(false) }
     }
+    if (cards) Over(stringResource(R.string.open_pcs), { cards = false }, 760.dp) { OpenPcs(model, remote) { cards = false } }
     if (help) Help(choices.touchpad, choices.actions(choices.touchpad), done)
     // Nothing may cover it, not even the help.
     if (hears) MicDot(Modifier.place(spot.box)) {
@@ -400,7 +406,7 @@ private fun Picture(view: RemoteView, row: Int, below: Int, beside: Int, touched
 
 /** What keeps the person from using the PC, and what to do about it. */
 @Composable
-private fun Cover(model: Model, remote: Remote) {
+private fun Cover(model: Model, remote: Remote, cards: () -> Unit) {
     val ended = remote.link == LinkState.Ended
     val again = remote.link == LinkState.Reconnecting && remote.picture != null
     var long by remember(remote, again) { mutableStateOf(false) }
@@ -457,6 +463,10 @@ private fun Cover(model: Model, remote: Remote) {
                 if (newer) MainButton(R.string.news_update, Modifier.fillMaxWidth()) { if (still) model.updateNow() }
                 else if (long || remote.why != null && !old)
                     MainButton(R.string.try_again, Modifier.fillMaxWidth()) { if (still) model.connect(remote.id) }
+                // The others can still be used.
+                if (model.pcs.size > 1) TextButton({ if (still) cards() }, Modifier.padding(top = 4.dp).widthIn(min = 240.dp).heightIn(min = 48.dp)) {
+                    Text(stringResource(R.string.open_pcs))
+                }
                 TextButton(leave, Modifier.padding(top = 4.dp).widthIn(min = 240.dp).heightIn(min = 48.dp)) {
                     Text(stringResource(if (ended) R.string.to_computers else R.string.leave))
                 }
@@ -695,13 +705,13 @@ fun lines(touchpad: Boolean, actions: Map<Gesture, Deed>): List<Pair<Int, Words>
 
 /** A card that lies over the picture and everything on it. Screen readers say its [name] when it opens. */
 @Composable
-private fun Over(name: String, beside: () -> Unit, content: @Composable ColumnScope.() -> Unit) = Box(
+private fun Over(name: String, beside: () -> Unit, widest: Dp = 480.dp, content: @Composable ColumnScope.() -> Unit) = Box(
     Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)).pointerInput(Unit) { detectTapGestures { beside() } }
         .windowInsetsPadding(WindowInsets.safeDrawing),
     Alignment.Center,
 ) {
     Surface(
-        Modifier.padding(16.dp).widthIn(max = 480.dp).semantics { paneTitle = name }.pointerInput(Unit) { detectTapGestures {} }, MaterialTheme.shapes.extraLarge, roles.surfaceContainer,
+        Modifier.padding(16.dp).widthIn(max = widest).semantics { paneTitle = name }.pointerInput(Unit) { detectTapGestures {} }, MaterialTheme.shapes.extraLarge, roles.surfaceContainer,
     ) { Column(Modifier.padding(24.dp, 24.dp, 24.dp, 16.dp), content = content) }
 }
 

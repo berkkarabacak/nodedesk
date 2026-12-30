@@ -9,12 +9,15 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import android.view.HapticFeedbackConstants
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.PixelCopy
 import android.view.PointerIcon
 import android.view.SurfaceHolder
 import android.view.SurfaceView
@@ -35,13 +38,17 @@ private const val AROUND = 12f
 /** So long, in milliseconds, the buttons on the picture are hard to see after the pointer has moved below them. */
 private const val LOOKS = 2_000L
 
+/** The small picture of a PC is so wide, and so many milliseconds are enough for it. */
+private const val SMALL = 480
+private const val PATIENCE = 100L
+
 /** The screen of the PC. It shows the picture and the pointer and takes fingers, mouse, keys and text. */
 @SuppressLint("ViewConstructor") // It is only made in code.
 class RemoteView(context: Context, private val model: Model, private val remote: Remote) :
     ViewGroup(context), SurfaceHolder.Callback {
     private val dp = resources.displayMetrics.density
-    private val viewport = Viewport()
-    private val out = Outbox(model::send)
+    private val viewport = Viewport().also { it.fills = model.choices.fills }
+    private val out = Outbox { model.send(it, remote) }
     private val gestures = Gestures(viewport, out, dp, ::buzz, ::place)
     private val fields = Fields()
     private val real = RealKeys()
@@ -73,6 +80,10 @@ class RemoteView(context: Context, private val model: Model, private val remote:
 
     /** There is room for the bar below the picture. */
     var bar by mutableStateOf(false)
+        private set
+
+    /** There is also room for the name of the PC above it. */
+    var named by mutableStateOf(false)
         private set
 
     /** The person has zoomed in, so that "Whole picture" makes sense. */
@@ -118,6 +129,7 @@ class RemoteView(context: Context, private val model: Model, private val remote:
         if (gestures.tick(SystemClock.uptimeMillis())) keepTicking()
     }
 
+    private val noticed = ::changed
     private var shape: Shape? = null
     private var arrow: Bitmap? = null
     private val smooth = Paint(Paint.FILTER_BITMAP_FLAG)
@@ -138,7 +150,7 @@ class RemoteView(context: Context, private val model: Model, private val remote:
         gestures.act = ::act
         gestures.tapped = fields::tapped
         gestures.noticed = { if (it == Did.Move || it == Did.Zoom) fields.moved() }
-        remote.changed = ::changed
+        remote.changed = noticed
         remote.field = ::field
         changed()
     }
@@ -157,9 +169,9 @@ class RemoteView(context: Context, private val model: Model, private val remote:
 
     // The picture
 
-    override fun surfaceCreated(holder: SurfaceHolder) = model.surface(holder.surface)
+    override fun surfaceCreated(holder: SurfaceHolder) = model.surface(remote, holder.surface)
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {}
-    override fun surfaceDestroyed(holder: SurfaceHolder) = model.surface(null)
+    override fun surfaceDestroyed(holder: SurfaceHolder) = model.surface(remote, null)
 
     /**
      * The camera takes `insets` from the edges, the keyboard covers the lowest `covered` pixels. The see-through one lies
@@ -197,7 +209,9 @@ class RemoteView(context: Context, private val model: Model, private val remote:
 
     /** Decides about the bar and what stays free. Never while fingers are down: nothing may appear or disappear below them. */
     private fun arrange() {
-        bar = height > width && standing(bar, (viewport.below - over) / dp)
+        val free = (viewport.below - over) / dp
+        bar = height > width && standing(bar, free)
+        named = bar && both(named, free)
         enlarged = viewport.enlarged
         mark()
     }
@@ -209,6 +223,7 @@ class RemoteView(context: Context, private val model: Model, private val remote:
     private fun fit() {
         val whole = Box(insets.left, insets.top, width - insets.right, height - insets.bottom)
         viewport.room(whole, whole.copy(bottom = minOf(whole.bottom, height - covered)))
+        lookAgain()
         place()
         arrange()
     }
@@ -217,6 +232,7 @@ class RemoteView(context: Context, private val model: Model, private val remote:
         remote.displays.find { it.id == remote.display }?.let { viewport.screen(it.width, it.height) }
         val another = remote.picture?.let { viewport.picture(it.width, it.height) } == true
         gestures.pointer(remote.cursor.x, remote.cursor.y)
+        lookAgain()
         place()
         // Another picture or another screen.
         val shown = remote.picture to remote.display
@@ -229,6 +245,33 @@ class RemoteView(context: Context, private val model: Model, private val remote:
     }
 
     private var shown: Pair<Event.Picture?, Long>? = null
+
+    /** Where the person looked before going to another PC. */
+    private var before = remote.place
+
+    private fun lookAgain() {
+        if (before?.let(viewport::back) == true) before = null
+    }
+
+    /**
+     * Keeps a small picture of the PC for its card and then goes on. The screen of the phone waits for it only for a
+     * moment, because it is not worth more.
+     */
+    fun keep(then: () -> Unit) {
+        remote.place = viewport.place ?: remote.place
+        var gone = false
+        val go = Runnable {
+            if (!gone) then()
+            gone = true
+        }
+        val shape = remote.picture?.takeIf { remote.usable && picture.holder.surface.isValid } ?: return go.run()
+        val small = Bitmap.createBitmap(SMALL, (SMALL * shape.height / shape.width).coerceIn(1, 2 * SMALL), Bitmap.Config.ARGB_8888)
+        val main = Handler(Looper.getMainLooper())
+        runCatching {
+            PixelCopy.request(picture, small, { if (it == PixelCopy.SUCCESS) remote.small = small; go.run() }, main)
+        }.onFailure { return go.run() }
+        main.postDelayed(go, PATIENCE)
+    }
 
     /** Moves the picture to where the viewport has it. */
     private fun place() {
@@ -490,6 +533,8 @@ class RemoteView(context: Context, private val model: Model, private val remote:
         removeCallbacks(tick)
         removeCallbacks(seen)
         ticking = false
+        remote.place = viewport.place ?: remote.place
+        if (remote.changed === noticed) remote.changed = {}
         super.onDetachedFromWindow()
     }
 

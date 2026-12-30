@@ -437,6 +437,7 @@ private fun <T : Knob> Rows.tool(
                     is Tool -> Symbol(tool.symbol, color, 20.dp)
                     // As it stands on the button.
                     is Mine -> Box(Modifier.size(20.dp), Alignment.Center) { Letters(letters(tool.name), color, Modifier.requiredWidth(32.dp), 13.dp) }
+                    Others -> {} // Nobody chooses it.
                 }
                 Named(name, (tool as? Mine)?.let(text::keys)?.takeIf { it != name }, color)
             }

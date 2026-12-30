@@ -105,6 +105,12 @@ private const val TOO_LITTLE = 88f
 /** Whether the bar stands there. Two limits, because one would make it come and go with every small movement. */
 fun standing(stands: Boolean, free: Float) = free >= if (stands) TOO_LITTLE else ENOUGH
 
+/** The same for the button with the name of the PC above the bar. */
+private const val ENOUGH_FOR_BOTH = 176f
+private const val TOO_LITTLE_FOR_BOTH = 140f
+
+fun both(stand: Boolean, free: Float) = free >= if (stand) TOO_LITTLE_FOR_BOTH else ENOUGH_FOR_BOTH
+
 /** A button of the bar or beside the round one, the gap between two in the bar, and what is around all of them there. In dp. */
 const val BUTTON = 48
 private const val SPACE = 4
@@ -139,8 +145,23 @@ private enum class Part { Main, Quality, Screens }
 /** What the buttons do, wherever they are. */
 class Hands(
     val model: Model, val remote: Remote, val view: RemoteView,
-    val menu: (Boolean) -> Unit, val choose: () -> Unit, val speak: () -> Unit, val help: () -> Unit, val settings: () -> Unit,
+    val menu: (Boolean) -> Unit, val choose: () -> Unit, val speak: () -> Unit, val help: () -> Unit, val settings: () -> Unit, val cards: () -> Unit,
 ) {
+    /** The cards of the open PCs. */
+    fun pcs() {
+        menu(false)
+        view.type(false)
+        view.keep { if (model.remote === remote) cards() }
+    }
+
+    /** To the PC that comes so many places after this one, at once. */
+    fun next(by: Int) {
+        menu(false)
+        if (model.beside(by) == null) model.notice = R.string.notice_only
+        // The person may be quicker than the small picture.
+        else view.keep { if (model.remote === remote) model.beside(by)?.let { model.choose(it.id) } }
+    }
+
     fun keyboard() {
         menu(false)
         view.turnKeyboard()
@@ -212,7 +233,9 @@ fun Toolbar(hands: Hands, open: Boolean, sign: Box?, modifier: Modifier) {
 @Composable
 private fun BoxWithConstraintsScope.Everything(hands: Hands, open: Boolean, sign: Box?, corner: Offset) {
     val (model, remote, view) = Triple(hands.model, hands.remote, hands.view)
-    val shortcuts = usable(model.choices.shortcuts, remote.helper != null, remote.files, remote.microphone)
+    // The name above the bar does the same.
+    val others = if (model.pcs.size > 1 && !view.named) listOf(Others) else emptyList()
+    val shortcuts = others + usable(model.choices.shortcuts, remote.helper != null, remote.files, remote.microphone)
     val lying = maxWidth > maxHeight
     // Larger letters need more room.
     val letters = LocalDensity.current.fontScale.coerceAtLeast(1f)
@@ -229,7 +252,13 @@ private fun BoxWithConstraintsScope.Everything(hands: Hands, open: Boolean, sign
     val bar = view.bar && !open
     AnimatedVisibility(bar, Modifier.align(Alignment.BottomCenter), enter = fadeIn(Motion.fade()), exit = fadeOut(Motion.fade())) {
         val tools = usable(model.choices.tools, remote.helper != null, remote.files, remote.microphone)
-        Bar(hands, fitting(tools, shortcuts, this@Everything.maxWidth.value), bar, touched.padding(bottom = 8.dp))
+        Column(touched.padding(bottom = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+            if (view.named) Box {
+                NameButton(hands)
+                Fading(!bar)
+            }
+            Bar(hands, fitting(others + tools, shortcuts, this@Everything.maxWidth.value), bar, Modifier)
+        }
     }
     val side = if (!lying) Alignment.BottomCenter else if (model.choices.buttonRight) Alignment.CenterEnd else Alignment.CenterStart
     AnimatedVisibility(
@@ -262,8 +291,8 @@ private fun Bar(hands: Hands, tools: List<Knob>, there: Boolean, modifier: Modif
     Fading(!there)
 }
 
-/** What stands on a button: a symbol, or [letters] on a shortcut that the person has made. The [name] is read out. */
-private class Label(val name: Words, @param:DrawableRes val symbol: Int, val letters: String? = null)
+/** What stands on a button: a symbol, with a [count] on its corner, or [letters] on a shortcut that the person has made. The [name] is read out. */
+private class Label(val name: Words, @param:DrawableRes val symbol: Int, val letters: String? = null, val count: Int = 0)
 
 /** Draws a button: what stands on it, whether it is on, and what notices the finger. */
 private typealias Face = @Composable (Label, Boolean, Modifier) -> Unit
@@ -273,6 +302,10 @@ private typealias Face = @Composable (Label, Boolean, Modifier) -> Unit
 private fun ToolButton(hands: Hands, tool: Knob, face: Face, rests: Long = 0) {
     val (model, remote, view) = Triple(hands.model, hands.remote, hands.view)
     if (tool is Mine) return Press(face, Label(tool.called, 0, letters(tool.name))) { view.act(tool) }
+    if (tool == Others) {
+        val count = model.pcs.size
+        return Press(face, Label(Words(R.string.open_pcs_count, remote.name, "$count"), R.drawable.ic_pc, count = count)) { hands.pcs() }
+    }
     when (tool as Tool) {
         Tool.Keyboard -> Press(face, if (view.typing) R.drawable.ic_hide_keyboard else tool.symbol, tool.title, view.typing) { hands.keyboard() }
         Tool.RightClick -> Press(face, tool.symbol, tool.title, view.rightNext) { hands.rightClick(!view.rightNext) }
@@ -331,6 +364,7 @@ private fun ButtonFace(label: Label, on: Boolean, back: Color, modifier: Modifie
     val edge = if (back == Color.Transparent) Modifier else Modifier.border(1.dp, roles.onSurfaceVariant.copy(alpha = 0.6f), shape)
     Box(modifier.size(BUTTON.dp).clip(shape).background(color).then(edge).then(touch).semantics { contentDescription = name }, Alignment.Center) {
         val ink = if (on) roles.onPrimary else roles.onSurface
+        if (label.count > 0) Count(label.count, Modifier.align(Alignment.TopEnd).padding(top = 5.dp, end = 5.dp))
         if (label.letters == null) Symbol(label.symbol, ink) else Letters(label.letters, ink, Modifier.padding(horizontal = 5.dp))
     }
 }
@@ -609,6 +643,7 @@ private fun Main(hands: Hands, turn: (Part) -> Unit) {
                 paste(context, model, view)
             }
         }
+        add { Line(R.drawable.ic_pc, R.string.open_pcs, it) { hands.pcs() } }
         if (remote.files) add { Line(R.drawable.ic_files, R.string.files, it) { hands.files() } }
         if (remote.helper != null) add { Line(R.drawable.ic_helper, R.string.helper, it) { hands.helper() } }
         add { Line(R.drawable.ic_check_sound, R.string.check, it) { hands.check() } }

@@ -2,14 +2,14 @@
 //! work, and this is what it needs of a phone: a way to the pages, and somebody who says that a PC is there again.
 
 use crate::app::hold;
-use crate::events::{is_account, is_end, is_link};
+use crate::events::{is_account, is_end, is_link, of};
 use nodedesk_files::{Files, Past, Place};
 use nodedesk_viewer::Stage;
 use nodedesk_wire::files::Target;
 use nodedesk_wire::{Picture, SoundFormat, SoundPacket};
 use serde_json::Value;
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, OnceLock};
 
 pub struct Desk {
@@ -22,18 +22,28 @@ pub struct Desk {
     told: Mutex<String>,
     /// The PCs that could be reached when the list was new last time.
     there: Mutex<Vec<String>>,
-    /// A PC is on the screen, or is about to be.
-    looks: AtomicBool,
+    /// The PCs with a connection, or with one that is about to be made, and the one that the person looks at.
+    links: Mutex<(HashSet<String>, Option<String>)>,
 }
 
 impl Desk {
     pub fn new(stage: Arc<dyn Stage>, downloads: Option<PathBuf>) -> Self {
-        Self { stage, downloads, files: OnceLock::new(), told: Mutex::default(), there: Mutex::default(), looks: AtomicBool::new(false) }
+        Self { stage, downloads, files: OnceLock::new(), told: Mutex::default(), there: Mutex::default(), links: Mutex::default() }
     }
 
     pub fn open(&self, files: Files) {
         self.files.set(files).ok();
         self.tell();
+    }
+
+    /// The person looks at this PC now, or at none.
+    pub fn turn(&self, pc: Option<String>) {
+        hold(&self.links).1 = pc;
+    }
+
+    /// What shows this PC also tells the files about it.
+    pub fn shown(self: &Arc<Self>, pc: &str, stage: Arc<dyn Stage>) -> Shown {
+        Shown { desk: self.clone(), pc: pc.into(), stage }
     }
 
     /// The event `post`, unless the pages know all of it.
@@ -96,7 +106,8 @@ impl Place for Desk {
     /// The app keeps the phone awake by itself, see `Carrier` in Carrier.kt.
     fn busy(&self, _: bool) {}
     fn alone(&self) -> bool {
-        !self.looks.load(Relaxed)
+        let (links, front) = &*hold(&self.links);
+        !front.as_ref().is_some_and(|pc| links.contains(pc))
     }
     fn changed(&self) {
         self.tell();
@@ -105,22 +116,44 @@ impl Place for Desk {
     fn over(&self, _: &Past) {}
 }
 
+/// The first viewer has the list and never shows a PC.
 impl Stage for Desk {
     fn event(&self, json: String) {
         let account = is_account(&json).then(|| json.clone());
-        if is_link(&json) {
-            self.looks.store(!is_end(&json), Relaxed);
-        }
-        // The PC on the screen is there, so what waits for it need not wait any longer.
-        if is_link(&json) && json.contains(r#""state":"connected""#) {
-            if let Some(files) = self.files.get() {
-                files.there(None);
-            }
-        }
         self.stage.event(json);
         if let Some(account) = account {
             self.look(&account);
         }
+    }
+    fn restart(&self) {}
+    fn picture(&self, _: Picture) {}
+    fn sound_format(&self, _: SoundFormat) {}
+    fn sound(&self, _: SoundPacket) {}
+    fn save(&self, _: &str, _: u64) -> std::io::Result<Box<dyn Target>> {
+        Err(std::io::ErrorKind::Unsupported.into())
+    }
+}
+
+/// One of the PCs that are open. Its events say which one it is.
+pub struct Shown {
+    desk: Arc<Desk>,
+    pc: String,
+    stage: Arc<dyn Stage>,
+}
+
+impl Stage for Shown {
+    fn event(&self, json: String) {
+        if is_link(&json) {
+            let links = &mut hold(&self.desk.links).0;
+            if is_end(&json) { links.remove(&self.pc) } else { links.insert(self.pc.clone()) };
+        }
+        // This PC is there, so what waits for it need not wait any longer.
+        if is_link(&json) && json.contains(r#""state":"connected""#) {
+            if let Some(files) = self.desk.files.get() {
+                files.there(None);
+            }
+        }
+        self.stage.event(of(&self.pc, &json));
     }
     fn restart(&self) {
         self.stage.restart();
@@ -137,11 +170,62 @@ impl Stage for Desk {
     fn save(&self, name: &str, size: u64) -> std::io::Result<Box<dyn Target>> {
         self.stage.save(name, size)
     }
+    fn takes_copied(&self) -> bool {
+        self.stage.takes_copied()
+    }
+    fn copied(&self, png: Vec<u8>) -> bool {
+        self.stage.copied(png)
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Remembers what it was told, and takes copied pictures only while `takes` is set.
+    #[derive(Default)]
+    struct Paper {
+        said: Mutex<Vec<String>>,
+        takes: std::sync::atomic::AtomicBool,
+    }
+
+    impl Stage for Paper {
+        fn event(&self, json: String) {
+            hold(&self.said).push(json);
+        }
+        fn restart(&self) {}
+        fn picture(&self, _: Picture) {}
+        fn sound_format(&self, _: SoundFormat) {}
+        fn sound(&self, _: SoundPacket) {}
+        fn save(&self, _: &str, _: u64) -> std::io::Result<Box<dyn Target>> {
+            Err(std::io::ErrorKind::Unsupported.into())
+        }
+        fn takes_copied(&self) -> bool {
+            self.takes.load(std::sync::atomic::Ordering::Relaxed)
+        }
+        fn copied(&self, png: Vec<u8>) -> bool {
+            hold(&self.said).push(format!("copied {png:?}"));
+            true
+        }
+    }
+
+    #[test]
+    fn an_open_pc_passes_everything_on_and_says_which_one_it_is() {
+        let paper = Arc::new(Paper::default());
+        let desk = Arc::new(Desk::new(paper.clone(), None));
+        let shown = desk.shown("b", paper.clone());
+        assert!(!shown.takes_copied());
+        paper.takes.store(true, std::sync::atomic::Ordering::Relaxed);
+        assert!(shown.takes_copied(), "or a picture that is copied there never gets here");
+        assert!(shown.copied(vec![7]));
+        desk.turn(Some("b".into()));
+        assert!(desk.alone(), "nothing is connected yet");
+        shown.event(r#"{"e":"link","state":"connected"}"#.into());
+        assert!(!desk.alone());
+        desk.turn(Some("a".into()));
+        assert!(desk.alone(), "the person looks at another one");
+        assert_eq!(*hold(&paper.said), ["copied [7]", r#"{"e":"link","state":"connected","pc":"b"}"#]);
+    }
 
     #[test]
     fn only_pcs_that_answer_yes_are_there() {

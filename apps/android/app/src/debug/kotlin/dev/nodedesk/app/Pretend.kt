@@ -121,8 +121,12 @@ object Pretend : Engine {
     var on = false
         private set
 
-    private var surface: Surface? = null
-    private var connected = false
+    private val surfaces = mutableMapOf<String, Surface>()
+
+    /** The PCs that are open and connected, and the one that the person looks at. */
+    private val open = mutableSetOf<String>()
+    @Volatile private var front: String? = null
+    private val connected get() = front in open
 
     /** The time to the PC and back. */
     var ms = 24
@@ -305,27 +309,36 @@ object Pretend : Engine {
     override fun connect(id: String, width: Int, height: Int, fps: Int, sound: Boolean) {
         fields = false
         log("connect $width $height $fps $sound")
-        disconnect()
-        say("link", "state" to "connecting")
-        after(1200) {
-            connected = true
-            say("link", "state" to "connected")
+        disconnect(id)
+        about(id, "link", "state" to "connecting")
+        thread.postDelayed({
+            open += id
+            about(id, "link", "state" to "connected")
+            fun message(json: String) = raw("""{"e":"message","message":$json,"pc":"$id"}""")
             message("""{"t":"welcome","version":1,"name":"Office","displays":$DISPLAYS,"display":1,"files":true,"microphone":true,"door":true,"copied":true,"dark":true,"check":true}""")
             message("""{"t":"picture","width":1920,"height":1200}""")
             message("""{"t":"screen","state":"shown"}""")
             message(pointer())
             said = false
-            helper("ready")
-            follow()
-            stats()
-        }
+            message("""{"t":"helper","state":"ready"}""")
+            message("""{"t":"cursor","x":${(x * EDGE / WIDTH).roundToInt()},"y":${(y * EDGE / HEIGHT).roundToInt()},"shown":true}""")
+            stats(id)
+        }, id.intern(), 1200) // The handler only finds the same object again.
     }
 
-    override fun disconnect() {
-        thread.removeCallbacksAndMessages(this)
-        if (connected) say("link", "state" to "ended", "why" to "closed")
-        connected = false
+    override fun front(pc: String?) {
+        log("front $pc")
+        front = pc
     }
+
+    override fun disconnect(pc: String) {
+        log("disconnect $pc")
+        thread.removeCallbacksAndMessages(pc.intern())
+        if (open.remove(pc)) about(pc, "link", "state" to "ended", "why" to "closed")
+    }
+
+    /** Which of the PCs this is, for its colour. */
+    private fun number(pc: String?) = (pc?.toIntOrNull() ?: 1) - 1
 
     override fun news(mine: String, sdk: Int, address: String?, key: String?) {
         log("news $mine $sdk")
@@ -391,7 +404,7 @@ object Pretend : Engine {
         Handler(Looper.getMainLooper()).postDelayed({ reply(answer) }, 1500)
     }
 
-    override fun microphone(on: Boolean) {
+    override fun microphone(pc: String, on: Boolean) {
         log("microphone $on")
         if (on) after(200) { message("""{"t":"microphone","on":true}""") }
     }
@@ -435,7 +448,7 @@ object Pretend : Engine {
     }
 
     /** The PC needs a second for a picture. */
-    override fun copied(png: ByteArray?) {
+    override fun copied(pc: String, png: ByteArray?) {
         val size = png?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }?.let { "${it.width} x ${it.height}" }
         log("copied $size")
         if (png != null) after(1000) { say("copied", "there" to (size != null)) }
@@ -449,25 +462,25 @@ object Pretend : Engine {
         log("a picture on the phone: ${shares && board?.put(png) == true}")
     }
 
-    override fun surface(surface: Surface?) {
-        synchronized(paint) { this.surface = surface }
+    override fun surface(pc: String, surface: Surface?) {
+        synchronized(paint) { if (surface == null) surfaces -= pc else surfaces[pc] = surface }
     }
 
     /** What moves, and how far it is. Only the thread touches it. */
     private val moving = mutableMapOf<String, Int>()
 
-    override fun sendFiles(names: Array<String>, sizes: LongArray, files: IntArray) {
+    override fun sendFiles(pc: String, names: Array<String>, sizes: LongArray, files: IntArray) {
         log("sendFiles ${names.size} ${sizes.sum()}")
         files.forEach { ParcelFileDescriptor.adoptFd(it).close() }
         thread.post { move("send", names.last(), names.size, sizes.sum()) }
     }
 
-    override fun saveFiles(offer: Int) {
+    override fun saveFiles(pc: String, offer: Int) {
         log("saveFiles $offer")
         thread.post { move("save", "report.pdf", 1, 2_100_000) }
     }
 
-    override fun cancelFiles(job: String) {
+    override fun cancelFiles(pc: String, job: String) {
         log("cancelFiles $job")
         thread.post { if (moving.remove(job) != null) files(job, "report.pdf", 1, 0, 1, "failed", "cancelled") }
     }
@@ -598,8 +611,9 @@ object Pretend : Engine {
         "size" to size, "why" to (why ?: JSONObject.NULL),
     )
 
-    override fun send(message: String) {
+    override fun send(pc: String, message: String) {
         log(message)
+        if (number(pc) > 0) log("to $pc $message")
         val said = JSONObject(message)
         thread.post {
             when (said.getString("t")) {
@@ -695,9 +709,9 @@ object Pretend : Engine {
 
     private fun follow() = message("""{"t":"cursor","x":${(x * EDGE / WIDTH).roundToInt()},"y":${(y * EDGE / HEIGHT).roundToInt()},"shown":true}""")
 
-    private fun stats() {
-        if (connected) say("stats", "fps" to 30, "ms" to ms, "direct" to true, "kbps" to 6000)
-        after(1000, ::stats)
+    private fun stats(pc: String) {
+        about(pc, "stats", "fps" to 30, "ms" to ms, "direct" to true, "kbps" to 6000)
+        thread.postDelayed({ stats(pc) }, pc.intern(), 1000)
     }
 
     /** A white arrow with a black edge. */
@@ -722,22 +736,23 @@ object Pretend : Engine {
         if (!connected) return
         synchronized(paint) {
             // The faster way would still draw when the surface is already gone, and the virtual phone crashes then.
-            val canvas = runCatching { surface?.takeIf { it.isValid }?.lockCanvas(null) }.getOrNull() ?: return
+            val canvas = runCatching { surfaces[front]?.takeIf { it.isValid }?.lockCanvas(null) }.getOrNull() ?: return
             try {
                 canvas.scale(canvas.width / WIDTH.toFloat(), canvas.height / HEIGHT.toFloat())
                 desktop(canvas)
             } finally {
-                runCatching { surface?.unlockCanvasAndPost(canvas) }
+                runCatching { surfaces[front]?.unlockCanvasAndPost(canvas) }
             }
         }
     }
 
     private fun desktop(canvas: Canvas) {
         frame++
-        canvas.drawColor(Color.rgb(24, 58, 96))
+        val pc = number(front)
+        canvas.drawColor(listOf(Color.rgb(24, 58, 96), Color.rgb(96, 40, 40), Color.rgb(30, 84, 50), Color.rgb(80, 50, 110))[pc.mod(4)])
         paint.textSize = 40f
         for (column in 0 until WIDTH step 240) for (line in 0 until HEIGHT step 240) {
-            box(canvas, column + 8f, line + 8f, 224f, 224f, Color.rgb(30, 68, 110))
+            box(canvas, column + 8f, line + 8f, 224f, 224f, Color.argb(30, 255, 255, 255))
             paint.color = Color.rgb(140, 170, 205)
             canvas.drawText("${'A' + column / 240}${line / 240 + 1}", column + 24f, line + 60f, paint)
         }
@@ -762,10 +777,16 @@ object Pretend : Engine {
     private fun say(event: String, vararg fields: Pair<String, Any>) =
         raw(JSONObject().put("e", event).apply { fields.forEach { (name, value) -> put(name, value) } }.toString())
 
+    /** The same for one of the PCs that are open. */
+    private fun about(pc: String, event: String, vararg fields: Pair<String, Any>) = say(event, *fields, "pc" to pc)
+
     private fun message(json: String) = raw("""{"e":"message","message":$json}""")
 
+    /** What does not say which PC it is about comes from the one in front. */
     fun raw(json: String) {
-        listener?.onEvent(json)
+        val all = JSONObject(json)
+        if (!all.has("pc")) front?.let { all.put("pc", it) }
+        listener?.onEvent("$all")
     }
 
     private fun log(what: String) {

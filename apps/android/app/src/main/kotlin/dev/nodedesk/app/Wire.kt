@@ -285,7 +285,12 @@ sealed interface Event {
 }
 
 /** `null` for everything this version does not know. */
-fun event(json: String): Event? = runCatching { event(JSONObject(json)) }.getOrNull()
+fun event(json: String): Event? = told(json)?.event
+
+/** An event, and the PC that it is about if it is about one that is open. */
+class Told(val event: Event, val pc: String?)
+
+fun told(json: String): Told? = runCatching { JSONObject(json).let { all -> event(all)?.let { Told(it, all.text("pc")) } } }.getOrNull()
 
 private fun event(it: JSONObject): Event? = when (it.getString("e")) {
     "account" -> named<AccountState>(it.getString("state"))?.let { state ->

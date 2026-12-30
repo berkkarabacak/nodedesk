@@ -13,6 +13,7 @@ use nodedesk_viewer::{Event, Job, Memory, Overview, Stage, Viewer, Want};
 use nodedesk_wire::files::Source;
 use nodedesk_wire::ToHost;
 use serde_json::json;
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
@@ -38,7 +39,32 @@ pub struct Outside {
     pub google: Google,
     pub tokens: Arc<dyn Tokens>,
     pub net: Net,
+    /// Hears about everything that is not about one PC.
     pub stage: Arc<dyn Stage>,
+    /// Makes what shows the PC with this id.
+    pub screen: MakeScreen,
+}
+
+pub type MakeScreen = Box<dyn Fn(&str) -> Arc<dyn Stage> + Send + Sync>;
+
+/// The PCs that were opened since the app began, each with a connection of its own. One that is closed stays here, so that
+/// the end of its last connection always comes before the beginning of the next one.
+#[derive(Default)]
+struct Screens {
+    desk: OnceLock<Arc<Desk>>,
+    open: Mutex<HashMap<String, Viewer>>,
+}
+
+impl Screens {
+    fn find(&self, pc: &str) -> Option<Viewer> {
+        hold(&self.open).get(pc).cloned()
+    }
+
+    fn make(&self, first: &Viewer, pc: &str, screen: &MakeScreen) -> Option<Viewer> {
+        let desk = self.desk.get()?;
+        let new = || first.another(Arc::new(desk.shown(pc, screen(pc))));
+        Some(hold(&self.open).entry(pc.into()).or_insert_with(new).clone())
+    }
 }
 
 /// There is one, and it lives as long as the process.
@@ -48,6 +74,7 @@ pub struct App {
     /// There as soon as the key of this phone is, which is nearly always at once.
     account: OnceLock<(Account, Memory)>,
     state: Mutex<State>,
+    screens: Arc<Screens>,
     news: Arc<News>,
 }
 
@@ -61,7 +88,7 @@ impl App {
         let runtime = Builder::new_multi_thread().worker_threads(3).thread_name("nodedesk").enable_all().build()?;
         let state = Mutex::new(State::Opening(vec![]));
         let news = News::new(outside.stage.clone());
-        let app: &Self = Box::leak(Box::new(Self { runtime, outside, account: OnceLock::new(), state, news }));
+        let app: &Self = Box::leak(Box::new(Self { runtime, outside, account: OnceLock::new(), state, screens: Arc::default(), news }));
         {
             // The first page of the app already shows whether somebody is signed in, and what is known about the PCs.
             let _inside = app.runtime.enter();
@@ -108,6 +135,7 @@ impl App {
         let desk = Arc::new(Desk::new(self.outside.stage.clone(), downloads));
         let files = Files::start(link.clone(), account.clone(), &self.outside.folder, desk.clone(), say);
         desk.open(files.clone());
+        self.screens.desk.set(desk.clone()).ok();
         tokio::spawn(door::guard(link.clone(), account.clone(), files.clone(), takes));
         let mut state = hold(&self.state);
         let viewer = Viewer::open(link, account.clone(), memory.clone(), desk);
@@ -152,7 +180,7 @@ impl App {
 
     pub fn sign_out(&self) {
         self.when_open(|account, viewer| {
-            viewer.disconnect();
+            viewer.disconnect_all();
             account.sign_out();
         });
     }
@@ -195,29 +223,59 @@ impl App {
         self.when_open(|account, _| account.stop_changes());
     }
 
-    pub fn connect(&self, id: String, want: Want) {
-        self.when_open(move |_, viewer| viewer.connect(&id, want));
+    /// Opens this PC beside those that are open. If it is one of them, it begins anew.
+    pub fn connect(&'static self, id: String, want: Want) {
+        self.when_open(move |_, viewer| {
+            if let Some(viewer) = self.screens.make(viewer, &id, &self.outside.screen) {
+                viewer.connect(&id, want);
+            }
+        });
     }
 
-    pub fn send(&self, message: ToHost) {
-        self.when_open(move |_, viewer| viewer.send(message));
+    /// The connection to this PC. `None` if it was never opened.
+    pub fn viewer(&self, pc: &str) -> Option<Viewer> {
+        self.screens.find(pc)
     }
 
-    pub fn give(&self, files: Vec<Source>) {
-        self.when_open(move |_, viewer| viewer.give(files));
+    /// Does something with the connection to this PC, if there is one.
+    fn with(&self, pc: String, call: impl FnOnce(&Viewer) + Send + 'static) {
+        let screens = self.screens.clone();
+        self.when_open(move |_, _| {
+            if let Some(viewer) = screens.find(&pc) {
+                call(&viewer);
+            }
+        });
+    }
+
+    /// The person looks at this PC now, or at none.
+    pub fn front(&self, pc: Option<String>) {
+        let screens = self.screens.clone();
+        self.when_open(move |_, _| {
+            if let Some(desk) = screens.desk.get() {
+                desk.turn(pc);
+            }
+        });
+    }
+
+    pub fn send(&self, pc: String, message: ToHost) {
+        self.with(pc, move |viewer| viewer.send(message));
+    }
+
+    pub fn give(&self, pc: String, files: Vec<Source>) {
+        self.with(pc, move |viewer| viewer.give(files));
     }
 
     /// Somebody wants to paste this picture on the PC, as PNG, or `None` if it is something else now.
-    pub fn copied(&self, png: Option<Arc<[u8]>>) {
-        self.when_open(move |_, viewer| viewer.copied(png));
+    pub fn copied(&self, pc: String, png: Option<Arc<[u8]>>) {
+        self.with(pc, move |viewer| viewer.copied(png));
     }
 
-    pub fn save(&self, offer: u32) {
-        self.when_open(move |_, viewer| viewer.save(offer));
+    pub fn save(&self, pc: String, offer: u32) {
+        self.with(pc, move |viewer| viewer.save(offer));
     }
 
-    pub fn stop(&self, job: Job) {
-        self.when_open(move |_, viewer| viewer.stop(job));
+    pub fn stop(&self, pc: String, job: Job) {
+        self.with(pc, move |viewer| viewer.stop(job));
     }
 
     /// Sends files to a PC whose screen does not have to be shown. How that goes is in the event `post`.
@@ -268,8 +326,8 @@ impl App {
         self.news.stop(forget);
     }
 
-    pub fn disconnect(&self) {
-        self.when_open(|_, viewer| viewer.disconnect());
+    pub fn disconnect(&self, pc: String) {
+        self.with(pc, |viewer| viewer.disconnect());
     }
 
     pub fn network_changed(&self, other: bool) {
@@ -321,6 +379,7 @@ mod tests {
     /// `takes`: this version of Android lets the app save files.
     fn phone_in(folder: &Path, google: Google, net: Net, takes: bool) -> (&'static App, Receiver<String>) {
         let (sender, events) = channel();
+        let notes = Arc::new(Notes(Mutex::new(sender)));
         let app = App::start(Outside {
             folder: folder.into(),
             name: "Phone".into(),
@@ -329,7 +388,8 @@ mod tests {
             google,
             tokens: Arc::new(Person("ann@example.com".into())),
             net,
-            stage: Arc::new(Notes(Mutex::new(sender))),
+            stage: notes.clone(),
+            screen: Box::new(move |_| notes.clone()),
         });
         (app.unwrap(), events)
     }
@@ -394,7 +454,7 @@ mod tests {
         app.look(true);
         app.refresh();
         app.connect("nobody".into(), Want { width: 100, height: 100, fps: 60, sound: true });
-        app.disconnect();
+        app.disconnect("nobody".into());
         app.sign_in();
         app.network_changed(true);
         let start = json!({
@@ -407,7 +467,7 @@ mod tests {
         // The order of the two kinds of events is not fixed.
         let mut said: Vec<Value> = vec![];
         let there = |said: &[Value]| {
-            let end = json!({ "e": "link", "state": "ended", "why": "closed" });
+            let end = json!({ "e": "link", "state": "ended", "why": "closed", "pc": "nobody" });
             said.contains(&end) && said.iter().any(|event| event["problem"] == "noInternet")
         };
         while !there(&said) {
@@ -417,7 +477,7 @@ mod tests {
         assert_eq!(link, ["connecting", "ended"]);
         app.connect("nobody".into(), Want { width: 0, height: 0, fps: 0, sound: false });
         assert_eq!(next(&events, "link")["state"], "connecting");
-        app.disconnect();
+        app.disconnect("nobody".into());
         assert_eq!(next(&events, "link")["why"], "closed");
         std::fs::remove_dir_all(&folder).ok();
     }
@@ -629,6 +689,33 @@ mod tests {
         assert_eq!(signed_in["email"], "ann@example.com");
         assert_eq!(signed_in["devices"][0]["name"], "Office");
         assert_eq!(serde_json::from_str::<Value>(&app.account()).unwrap(), signed_in);
+
+        // Two PCs at the same time. The end of one says nothing about the other one.
+        let want = Want { width: 0, height: 0, fps: 0, sound: false };
+        let link = |pc: &str, state: &str| {
+            let mut link = json!({ "e": "link", "state": state, "pc": pc });
+            if state == "ended" {
+                link["why"] = "closed".into();
+            }
+            assert_eq!(next(&events, "link"), link);
+        };
+        app.connect("one".into(), want);
+        link("one", "connecting");
+        app.connect("two".into(), want);
+        link("two", "connecting");
+        app.disconnect("never opened".into());
+        app.disconnect("one".into());
+        link("one", "ended");
+        assert!(app.viewer("two").unwrap().connected_or_trying() && app.viewer("never opened").is_none());
+        app.connect("one".into(), want);
+        link("one", "connecting");
+        app.connect("one".into(), want);
+        link("one", "ended");
+        link("one", "connecting");
+        app.disconnect("one".into());
+        link("one", "ended");
+        app.disconnect("two".into());
+        link("two", "ended");
 
         app.rename(id.clone(), "Desk".into());
         assert_eq!(next(&events, "changed"), done);

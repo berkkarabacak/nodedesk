@@ -109,7 +109,7 @@ fun MinePage(model: Model, start: Mine, back: () -> Unit, done: (Mine) -> Unit) 
                     val remote = model.remote?.takeIf { it.usable }
                     if (remote != null) {
                         MainButton(R.string.mine_try, Modifier.fillMaxWidth(), quiet = true, enabled = wrong == null) {
-                            ExtraKeys(Outbox(model::send)).act(now)
+                            ExtraKeys(Outbox { model.send(it, remote) }).act(now)
                             tried = true
                         }
                         if (tried) Text(

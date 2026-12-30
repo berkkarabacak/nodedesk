@@ -50,7 +50,17 @@ The menu of a right-click opens when you lift your finger. In the settings you c
 - **Speak instead of typing.** Tap **Speak to type** and talk. Your phone turns it into text, and NodeDesk types it where the cursor of the PC is. This works on every PC, also without a virtual microphone.
 - **Sound check** in the toolbar shows with bars whether your voice arrives on the PC, and whether its sound arrives on the phone.
 - **Buttons.** The keyboard, speaking and the microphone each have a button, below the picture or beside the round button on it. In the settings you choose which buttons are there.
-- **Toolbar.** The round button opens it, and so does the last button below the picture: **Right-click** for your next tap, touchpad or touch, the screens of the PC, quality, sound, paste, **Send files**, **AI helper**, help, settings and **Leave**.
+- **Toolbar.** The round button opens it, and so does the last button below the picture: **Right-click** for your next tap, touchpad or touch, the screens of the PC, quality, sound, paste, **Send files**, **AI helper**, help, settings and **End connection**.
+
+### Several PCs at the same time
+
+Up to four PCs stay open on the phone, and you go from one to another without connecting again.
+
+- **The button with the name of the PC** opens a card for every open PC, with a small picture of what you saw there last. Tap a card to go there. The cross ends that connection, and **Open another PC** shows your list.
+- **Swipe sideways on that button** for the next PC. If there is no room for the name, a button with two windows takes its place. You can also put **Next open PC** on a gesture or a button of your own.
+- **Going back to your list ends nothing.** PCs that are open have a sign there.
+- **Only the PC that you see gets anything from you:** the keyboard, your voice, the microphone and what you copy. The others send no picture and no sound until you come back. Files go on.
+- When you leave the app, only the PC that you saw last stays connected for up to ten minutes. The others connect again when you go there.
 
 Text and pictures that you copy on one device can be pasted on the other. From a PC, that includes what you copied just before you connected. **Share the clipboard** in the settings turns that off.
 

@@ -72,7 +72,7 @@ class NodeDesk : Application() {
     val messenger by lazy { Messenger(this) }
 
     private val main = Handler(Looper.getMainLooper())
-    private val leave = Runnable { model?.leave() }
+    private val leave = Runnable { model?.leaveAll() }
     private var awaySince: Long? = null
 
     private val connectivity by lazy { getSystemService(ConnectivityManager::class.java) }
@@ -95,7 +95,7 @@ class NodeDesk : Application() {
         val clock = PhoneClock(main)
         val updates = Updates(engine, choices, installs(installer, reply), clock)
         val model = Model(engine, google, choices, ::glass, ::copy, savesFiles, updates, ::hasLock, Talk(ears(PhoneEars(this)), clock), Carrying(messenger, clock)) { checkSelfPermission(RECORD_AUDIO) == PERMISSION_GRANTED }
-        engine.listen { json -> event(json)?.let { main.post { model.on(it) } } }
+        engine.listen { json -> told(json)?.let { main.post { model.on(it.event, it.pc) } } }
         this.model = model
         val first = connectivity.activeNetwork
         val networks = Networks<Network, List<Any?>>(first, engine::networkChanged)
@@ -185,7 +185,7 @@ class NodeDesk : Application() {
             connectivity.activeNetwork?.let(::use)
             model?.metered(connectivity.isActiveNetworkMetered)
             // The timer stands still while the phone sleeps.
-            if (SystemClock.elapsedRealtime() - it >= AWAY) model?.leave()
+            if (SystemClock.elapsedRealtime() - it >= AWAY) model?.leaveAll()
         }
         awaySince = null
         model?.back()

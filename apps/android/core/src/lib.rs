@@ -9,6 +9,7 @@ mod android;
 mod app;
 mod door;
 mod events;
+mod front;
 mod key;
 mod log;
 mod loud;

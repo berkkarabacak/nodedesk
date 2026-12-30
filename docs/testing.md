@@ -76,6 +76,11 @@ Use your own PC and phone. Use an empty document and harmless text.
     - Put a PC to sleep to which this device was connected before, wait a minute and open it. Write down which PC it is, whether it was in Wi-Fi or on a cable, and whether it woke up.
     - Choose **Black screen there** and look at the other PC. Press a key there. Do it once more and leave: its screen comes back.
     - On the phone, choose the see-through keyboard and write a sentence with large letters, signs and an accent, upright and lying.
+18. **Several PCs on the phone,** with two PCs and 2.6.0 on the phone.
+    - Open one, tap the button with its name, choose **Open another PC** and open the second one. Swipe on the button ten times. Write down whether the picture comes at once, and whether anything is stuck.
+    - Zoom in on one PC, go to the other one and back: the same place is there.
+    - Speak while you go from one to the other. Only the PC that you see hears you.
+    - Put the PC that you do not see to sleep. Nothing happens until you go there.
 
 **Sleep while files move.** Both PCs stay awake until 60 seconds after the last byte, and the display may go dark. Windows sets limits that NodeDesk cannot change: on battery, newer laptops end this wish 5 minutes after their usual time to sleep, and a closed lid or the power button ends it always. The file then waits and goes on when the PC wakes. Nobody has tried this on a real laptop yet, so do it once on battery.
 
@@ -84,6 +89,23 @@ For voice control, follow [its guide](voice.md) with a real headset: start, list
 Write each result into the table below with the date, version, devices, network and what you saw. Leave out names, addresses and pictures of private content.
 
 ## Results
+
+### 30 December 2026, version 2.6.0
+
+New are several PCs that are open on the phone at the same time.
+
+- **On a simulated phone** with Android 16, with the real engine and two pretended PCs ([`pc.rs`](../crates/host/examples/pc.rs)) on the same computer:
+    - Going to the other PC took 0.24 to 0.59 seconds until its first picture, 0.43 on average in ten tries. Opening a PC for the first time took 0.6 to 1.3 seconds.
+    - Only the PC in front had the microphone.
+    - A PC that ended the connection while the other one was in front disturbed nobody. The phone said it when somebody went there, and **Try again** opened it.
+    - When the app was left, the PC behind was let go within three seconds and the one in front stayed. A tap on the card opened the other one again.
+    - The pages were looked at upright, lying and with letters twice as large.
+    - `try.sh` with its 37 steps, three of them new for this: 36 worked in one run. The last one stopped because the script itself confused two words, and worked in a second run after that was corrected.
+- **Automatic tests:** 59 of the engine's part for the phone and 398 of the phone app, 21 of them new for this. In one of them, two real PCs of the engine are open at once.
+
+This also showed that pictures that somebody copied on a PC had not reached the phone since files got a way of their own. That is corrected.
+
+Not tried: a real phone and two real PCs.
 
 ### 30 December 2026, version 2.5.0
 

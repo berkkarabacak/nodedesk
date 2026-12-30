@@ -103,16 +103,16 @@ impl Drop for Mic {
     }
 }
 
-/// Turns the microphone on and off. `speak` begins to send, with so many samples per second. `failed` is called if
-/// it goes off although nobody wanted that.
-pub fn run(orders: &Receiver<bool>, speak: impl Fn(u32) -> Option<Voice>, failed: impl Fn()) {
-    while let Ok(mut on) = orders.recv() {
-        while on {
-            on = match listen(orders, &speak) {
+/// Turns the microphone on for one PC, or off. `speak` begins to send to this one, with so many samples per second.
+/// `failed` is called if it goes off although nobody wanted that.
+pub fn run(orders: &Receiver<Option<String>>, speak: impl Fn(&str, u32) -> Option<Voice>, failed: impl Fn(&str)) {
+    while let Ok(mut pc) = orders.recv() {
+        while let Some(now) = pc {
+            pc = match listen(orders, |rate| speak(&now, rate)) {
                 Some(next) => next,
                 None => orders.recv_timeout(SOON).unwrap_or_else(|_| {
-                    failed();
-                    false
+                    failed(&now);
+                    None
                 }),
             };
         }
@@ -120,7 +120,7 @@ pub fn run(orders: &Receiver<bool>, speak: impl Fn(u32) -> Option<Voice>, failed
 }
 
 /// Returns what the person wants next, or `None` if it does not work.
-fn listen(orders: &Receiver<bool>, speak: &impl Fn(u32) -> Option<Voice>) -> Option<bool> {
+fn listen(orders: &Receiver<Option<String>>, speak: impl Fn(u32) -> Option<Voice>) -> Option<Option<String>> {
     loop {
         let mic = Mic::open()?;
         let voice = speak(mic.rate)?;

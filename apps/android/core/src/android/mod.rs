@@ -12,6 +12,7 @@ mod tokens;
 
 use crate::app::{hold, App, Outside};
 use crate::events;
+use crate::front::Front;
 use crate::log::say;
 use crate::video::{self, Tell};
 use board::Board;
@@ -27,6 +28,8 @@ use nodedesk_wire::files::{clean, Source, Target};
 use nodedesk_wire::{parse, Picture, SoundFormat, SoundPacket, ToHost, ToViewer};
 use picture::PictureDecoder;
 use shelf::Shelf;
+use std::cell::OnceCell;
+use std::collections::HashMap;
 use std::fs::File;
 use std::io::ErrorKind;
 use std::os::fd::FromRawFd;
@@ -48,20 +51,22 @@ const SMALLEST: i32 = 640;
 type Listener = Global<JObject<'static>>;
 
 static APP: OnceLock<&'static App> = OnceLock::new();
-static VIEWER: OnceLock<Viewer> = OnceLock::new();
 static SHELF: OnceLock<Shelf> = OnceLock::new();
 static BOARD: OnceLock<Board> = OnceLock::new();
 /// Pictures that are copied on the PC may come to the clipboard of the phone.
 static SHARES: AtomicBool = AtomicBool::new(false);
 static EVENTS: OnceLock<Sender<events::Order<Listener>>> = OnceLock::new();
 
-static VIDEO: LazyLock<Sender<video::Order<Window>>> =
-    LazyLock::new(|| worker("nodedesk-video", PICTURE_PRIORITY, |orders| video::run::<PictureDecoder>(&orders, tell)));
+/// What shows the PCs that were opened since the app began.
+static SCREENS: Mutex<Option<HashMap<String, Arc<Screen>>>> = Mutex::new(None);
+/// Whoever sends something to [`SOUND`] holds this.
+static FRONT: Mutex<Front> = Mutex::new(Front::new());
+
 static SOUND: LazyLock<Sender<sound::Order>> =
     LazyLock::new(|| worker("nodedesk-sound", SOUND_PRIORITY, |orders| sound::run(&orders)));
-/// Whether the PC should hear the person.
-static MIC: LazyLock<Sender<bool>> = LazyLock::new(|| {
-    let speak = |rate| VIEWER.get().map(|viewer| viewer.speak(rate));
+/// The PC that should hear the person.
+static MIC: LazyLock<Sender<Option<String>>> = LazyLock::new(|| {
+    let speak = |pc: &str, rate| viewer(pc).map(|viewer| viewer.speak(rate));
     worker("nodedesk-mic", SOUND_PRIORITY, move |orders| mic::run(&orders, speak, deaf))
 });
 
@@ -80,34 +85,106 @@ fn worker<T: Send + 'static>(name: &str, priority: i32, work: impl FnOnce(Receiv
 }
 
 /// The microphone does not work. The app hears that in the same way as from the PC.
-fn deaf() {
+fn deaf(pc: &str) {
     say("The microphone was turned off");
     let message = ToViewer::Microphone { on: false };
     if let (Some(events), Ok(json)) = (EVENTS.get(), serde_json::to_string(&Event::Message { message })) {
-        events.send(events::Order::Event(json)).ok();
+        events.send(events::Order::Event(events::of(pc, &json))).ok();
     }
 }
 
-/// Tells the PC what became of a picture.
-fn tell(news: Tell) {
-    match (VIEWER.get(), news) {
-        (Some(viewer), Tell::Shown(id)) => viewer.shown(id),
-        (Some(viewer), Tell::NeedKey) => viewer.send(ToHost::NeedKey),
-        (None, _) => {}
+/// The connection to this PC, if it was ever opened.
+fn viewer(pc: &str) -> Option<Viewer> {
+    APP.get().and_then(|app| app.viewer(pc))
+}
+
+/// Whether the person looks at this PC.
+fn in_front(pc: &str) -> bool {
+    hold(&FRONT).is(pc)
+}
+
+/// When the person went to the PC in front, and whether there is a surface for it, until its first picture is shown.
+static WENT: Mutex<Option<(String, Instant, bool)>> = Mutex::new(None);
+
+/// Says how long the person had to wait for this PC.
+fn arrived(pc: &str) {
+    let took = hold(&WENT).take_if(|(to, _, there)| to == pc && *there);
+    if let Some((_, since, _)) = took {
+        say(&format!("The first picture after {} ms", since.elapsed().as_millis()));
     }
 }
 
+/// Tells the PC what became of its pictures.
+fn teller(pc: String) -> impl Fn(Tell) {
+    // Only the thread of the decoder uses it.
+    let known = OnceCell::new();
+    move |news| {
+        if known.get().is_none() {
+            viewer(&pc).map(|viewer| known.set(viewer));
+        }
+        match (known.get(), news) {
+            (Some(viewer), Tell::Shown(id)) => {
+                viewer.shown(id);
+                arrived(&pc);
+            }
+            (Some(viewer), Tell::NeedKey) => viewer.send(ToHost::NeedKey),
+            (None, _) => {}
+        }
+    }
+}
+
+/// Hears about everything that is not about one PC.
 struct Phone;
 
 impl Stage for Phone {
+    fn event(&self, json: String) {
+        if let Some(events) = EVENTS.get() {
+            events.send(events::Order::Event(json)).ok();
+        }
+    }
+    fn restart(&self) {}
+    fn picture(&self, _: Picture) {}
+    fn sound_format(&self, _: SoundFormat) {}
+    fn sound(&self, _: SoundPacket) {}
+    fn save(&self, _: &str, _: u64) -> std::io::Result<Box<dyn Target>> {
+        Err(ErrorKind::Unsupported.into())
+    }
+}
+
+/// Shows one PC. Its pictures have a decoder of their own, which only runs while there is a surface for it.
+struct Screen {
+    pc: String,
+    video: Sender<video::Order<Window>>,
+    /// The PC says it only once, and the person may look at another one meanwhile.
+    format: Mutex<Option<SoundFormat>>,
+}
+
+/// The one for this PC, which stays as long as the app runs.
+fn screen(pc: &str) -> Arc<Screen> {
+    let new = || {
+        let tell = pc.to_string();
+        let video = worker("nodedesk-video", PICTURE_PRIORITY, |orders| video::run::<PictureDecoder>(&orders, teller(tell)));
+        Arc::new(Screen { pc: pc.into(), video, format: Mutex::default() })
+    };
+    hold(&SCREENS).get_or_insert_with(HashMap::new).entry(pc.into()).or_insert_with(new).clone()
+}
+
+impl Stage for Screen {
     fn event(&self, json: String) {
         if events::is_link(&json) {
             say(&json);
         }
         if events::is_end(&json) {
-            VIDEO.send(video::Order::Stop).ok();
-            SOUND.send(sound::Order::Stop).ok();
-            MIC.send(false).ok();
+            self.video.send(video::Order::Stop).ok();
+            let front = hold(&FRONT);
+            *hold(&self.format) = None;
+            if front.is(&self.pc) {
+                SOUND.send(sound::Order::Stop).ok();
+                MIC.send(None).ok();
+            }
+        }
+        if events::is_clipboard(&json) && !hold(&FRONT).takes(&self.pc, Instant::now()) {
+            return;
         }
         if let Some(events) = EVENTS.get() {
             events.send(events::Order::Event(json)).ok();
@@ -115,19 +192,26 @@ impl Stage for Phone {
     }
 
     fn restart(&self) {
-        VIDEO.send(video::Order::Restart).ok();
+        self.video.send(video::Order::Restart).ok();
     }
 
     fn picture(&self, picture: Picture) {
-        VIDEO.send(video::Order::Picture(picture, Instant::now())).ok();
+        self.video.send(video::Order::Picture(picture, Instant::now())).ok();
     }
 
     fn sound_format(&self, format: SoundFormat) {
-        SOUND.send(sound::Order::Format(format)).ok();
+        let front = hold(&FRONT);
+        *hold(&self.format) = Some(format.clone());
+        if front.is(&self.pc) {
+            SOUND.send(sound::Order::Format(format)).ok();
+        }
     }
 
     fn sound(&self, packet: SoundPacket) {
-        SOUND.send(sound::Order::Packet(packet, Instant::now())).ok();
+        let front = hold(&FRONT);
+        if front.is(&self.pc) {
+            SOUND.send(sound::Order::Packet(packet, Instant::now())).ok();
+        }
     }
 
     fn save(&self, name: &str, size: u64) -> std::io::Result<Box<dyn Target>> {
@@ -135,7 +219,7 @@ impl Stage for Phone {
     }
 
     fn takes_copied(&self) -> bool {
-        SHARES.load(Relaxed)
+        SHARES.load(Relaxed) && hold(&FRONT).takes(&self.pc, Instant::now())
     }
 
     fn copied(&self, png: Vec<u8>) -> bool {
@@ -162,7 +246,7 @@ fn call<'l, T: Default>(mut env: EnvUnowned<'l>, work: impl FnOnce(&mut Env<'l>)
 }
 
 /// Does something with the running app. Before `start` nothing happens.
-fn with_app<'l, T: Default>(env: EnvUnowned<'l>, work: impl FnOnce(&App, &mut Env<'l>) -> jni::errors::Result<T>) -> T {
+fn with_app<'l, T: Default>(env: EnvUnowned<'l>, work: impl FnOnce(&'static App, &mut Env<'l>) -> jni::errors::Result<T>) -> T {
     match APP.get() {
         Some(app) => call(env, |env| work(app, env)),
         None => T::default(),
@@ -228,6 +312,7 @@ extern "system" fn Java_dev_nodedesk_app_Core_start<'l>(
             tokens: Arc::new(Services::new(env, &tokens)?),
             net: Net::Public,
             stage: Arc::new(Phone),
+            screen: Box::new(|pc| screen(pc)),
         };
         SHELF.set(Shelf::new(env, &shelf)?).ok();
         BOARD.set(Board::new(env, &board)?).ok();
@@ -237,10 +322,7 @@ extern "system" fn Java_dev_nodedesk_app_Core_start<'l>(
             *introduced = true;
         }
         match App::start(outside) {
-            Ok(app) => {
-                app.when_open(|_, viewer| drop(VIEWER.set(viewer.clone())));
-                APP.set(app).ok();
-            }
+            Ok(app) => drop(APP.set(app)),
             Err(_) => say("Android starts no more threads"),
         }
         Ok(())
@@ -338,35 +420,63 @@ extern "system" fn Java_dev_nodedesk_app_Core_connect<'l>(
         let [width, height] = [width, height].map(|edge| edge.max(SMALLEST) as u32);
         let want = Want { width, height, fps: fps.max(1) as u32, sound: sound != 0 };
         speaker::MUTE.store(!want.sound, Relaxed);
-        MIC.send(false).ok();
+        MIC.send(None).ok();
         app.connect(id.try_to_string(env)?, want);
+        Ok(())
+    });
+}
+
+/// `pc` is null if no PC is on the screen any more.
+#[no_mangle]
+extern "system" fn Java_dev_nodedesk_app_Core_front<'l>(env: EnvUnowned<'l>, _: JObject<'l>, pc: JString<'l>) {
+    with_app(env, |app, env| {
+        let pc = if pc.is_null() { None } else { Some(pc.try_to_string(env)?) };
+        let screen = pc.as_deref().map(screen);
+        let mut front = hold(&FRONT);
+        if front.turn(pc.clone(), Instant::now()) {
+            *hold(&WENT) = pc.clone().map(|pc| (pc, Instant::now(), false));
+            MIC.send(None).ok();
+            SOUND.send(sound::Order::Stop).ok();
+            if let Some(format) = screen.and_then(|screen| hold(&screen.format).clone()) {
+                SOUND.send(sound::Order::Format(format)).ok();
+            }
+        }
+        drop(front);
+        app.front(pc);
         Ok(())
     });
 }
 
 /// Without a surface this returns only when the one before is no longer used.
 #[no_mangle]
-extern "system" fn Java_dev_nodedesk_app_Core_surface<'l>(env: EnvUnowned<'l>, _: JObject<'l>, surface: JObject<'l>) {
-    // SAFETY: Android passes a surface or null, together with the values of this thread.
-    let window = call(env, |env| Ok(unsafe { Window::new(env.get_raw().cast(), surface.as_raw().cast()) }));
+extern "system" fn Java_dev_nodedesk_app_Core_surface<'l>(env: EnvUnowned<'l>, _: JObject<'l>, pc: JString<'l>, surface: JObject<'l>) {
+    let (pc, window) = call(env, |env| {
+        let pc = pc.try_to_string(env)?;
+        // SAFETY: Android passes a surface or null, together with the values of this thread.
+        Ok((pc, unsafe { Window::new(env.get_raw().cast(), surface.as_raw().cast()) }))
+    });
     let (done, gone) = sync_channel(1);
     let none = window.is_none();
-    VIDEO.send(video::Order::Surface(window, done)).ok();
+    screen(&pc).video.send(video::Order::Surface(window, done)).ok();
+    if let Some((to, _, there)) = &mut *hold(&WENT) {
+        *there |= !none && *to == pc;
+    }
     if none && gone.recv_timeout(LET_GO).is_err() {
         say("The video decoder does not let go of the surface");
     }
 }
 
 #[no_mangle]
-extern "system" fn Java_dev_nodedesk_app_Core_send<'l>(env: EnvUnowned<'l>, _: JObject<'l>, message: JString<'l>) {
+extern "system" fn Java_dev_nodedesk_app_Core_send<'l>(env: EnvUnowned<'l>, _: JObject<'l>, pc: JString<'l>, message: JString<'l>) {
     with_app(env, |app, env| {
+        let pc = pc.try_to_string(env)?;
         match parse::<ToHost>(message.try_to_string(env)?.as_bytes()) {
             Some(message) => {
                 // The PC hears of it later, and what is on the way must not be heard any more.
-                if let ToHost::Sound { on } = message {
+                if let (ToHost::Sound { on }, true) = (&message, in_front(&pc)) {
                     speaker::MUTE.store(!on, Relaxed);
                 }
-                app.send(message);
+                app.send(pc, message);
             }
             None => say("A message of the app was not understood"),
         }
@@ -395,6 +505,7 @@ fn opened(
 extern "system" fn Java_dev_nodedesk_app_Core_sendFiles<'l>(
     env: EnvUnowned<'l>,
     _: JObject<'l>,
+    pc: JString<'l>,
     names: JObjectArray<'l, JString<'l>>,
     sizes: JLongArray<'l>,
     files: JIntArray<'l>,
@@ -408,8 +519,9 @@ extern "system" fn Java_dev_nodedesk_app_Core_sendFiles<'l>(
             Source { name, size, open: Box::new(open) }
         });
         let sources = sources.collect();
+        let pc = pc.try_to_string(env)?;
         if let Some(app) = APP.get() {
-            app.give(sources);
+            app.give(pc, sources);
         }
         Ok(())
     });
@@ -479,19 +591,20 @@ extern "system" fn Java_dev_nodedesk_app_Core_clearFiles<'l>(env: EnvUnowned<'l>
 
 /// The number of an offer has 32 bits without a sign, which Kotlin does not have here.
 #[no_mangle]
-extern "system" fn Java_dev_nodedesk_app_Core_saveFiles<'l>(env: EnvUnowned<'l>, _: JObject<'l>, offer: jint) {
-    with_app(env, |app, _| {
-        app.save(offer as u32);
+extern "system" fn Java_dev_nodedesk_app_Core_saveFiles<'l>(env: EnvUnowned<'l>, _: JObject<'l>, pc: JString<'l>, offer: jint) {
+    with_app(env, |app, env| {
+        app.save(pc.try_to_string(env)?, offer as u32);
         Ok(())
     });
 }
 
 #[no_mangle]
-extern "system" fn Java_dev_nodedesk_app_Core_cancelFiles<'l>(env: EnvUnowned<'l>, _: JObject<'l>, job: JString<'l>) {
+extern "system" fn Java_dev_nodedesk_app_Core_cancelFiles<'l>(env: EnvUnowned<'l>, _: JObject<'l>, pc: JString<'l>, job: JString<'l>) {
     with_app(env, |app, env| {
+        let pc = pc.try_to_string(env)?;
         match job.try_to_string(env)?.as_str() {
-            "send" => app.stop(Job::Send),
-            "save" => app.stop(Job::Save),
+            "send" => app.stop(pc, Job::Send),
+            "save" => app.stop(pc, Job::Save),
             _ => say("A call of the app was not understood"),
         }
         Ok(())
@@ -500,9 +613,10 @@ extern "system" fn Java_dev_nodedesk_app_Core_cancelFiles<'l>(env: EnvUnowned<'l
 
 /// `on` is a truth value, see `look`.
 #[no_mangle]
-extern "system" fn Java_dev_nodedesk_app_Core_microphone<'l>(env: EnvUnowned<'l>, _: JObject<'l>, on: u8) {
-    with_app(env, |_, _| {
-        MIC.send(on != 0).ok();
+extern "system" fn Java_dev_nodedesk_app_Core_microphone<'l>(env: EnvUnowned<'l>, _: JObject<'l>, pc: JString<'l>, on: u8) {
+    with_app(env, |_, env| {
+        let pc = pc.try_to_string(env)?;
+        MIC.send((on != 0).then_some(pc)).ok();
         Ok(())
     });
 }
@@ -528,9 +642,10 @@ extern "system" fn Java_dev_nodedesk_app_Core_share<'l>(_: EnvUnowned<'l>, _: JO
 
 /// `png` is null if something else was copied. A picture that is still on its way does not arrive then.
 #[no_mangle]
-extern "system" fn Java_dev_nodedesk_app_Core_copied<'l>(env: EnvUnowned<'l>, _: JObject<'l>, png: JByteArray<'l>) {
+extern "system" fn Java_dev_nodedesk_app_Core_copied<'l>(env: EnvUnowned<'l>, _: JObject<'l>, pc: JString<'l>, png: JByteArray<'l>) {
     with_app(env, |app, env| {
-        app.copied(if png.is_null() { None } else { Some(env.convert_byte_array(&png)?.into()) });
+        let pc = pc.try_to_string(env)?;
+        app.copied(pc, if png.is_null() { None } else { Some(env.convert_byte_array(&png)?.into()) });
         Ok(())
     });
 }
@@ -571,9 +686,9 @@ extern "system" fn Java_dev_nodedesk_app_Core_stopNews<'l>(env: EnvUnowned<'l>, 
 }
 
 #[no_mangle]
-extern "system" fn Java_dev_nodedesk_app_Core_disconnect<'l>(env: EnvUnowned<'l>, _: JObject<'l>) {
-    with_app(env, |app, _| {
-        app.disconnect();
+extern "system" fn Java_dev_nodedesk_app_Core_disconnect<'l>(env: EnvUnowned<'l>, _: JObject<'l>, pc: JString<'l>) {
+    with_app(env, |app, env| {
+        app.disconnect(pc.try_to_string(env)?);
         Ok(())
     });
 }

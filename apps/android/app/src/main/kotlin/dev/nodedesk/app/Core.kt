@@ -23,14 +23,21 @@ interface Engine {
 
     /** Ends a `rename` or `remove` that has no answer yet. */
     fun cancelChange()
+
+    /** Opens this PC beside those that are open. Every event about one of them says which one it is, in `pc`. */
     fun connect(id: String, width: Int, height: Int, fps: Int, sound: Boolean)
-    fun surface(surface: Surface?)
-    fun send(message: String)
+
+    /** The person looks at this PC now, or at none. Only this one is heard, hears the phone and has the same clipboard. */
+    fun front(pc: String?)
+
+    /** Every PC has a picture of its own. */
+    fun surface(pc: String, surface: Surface?)
+    fun send(pc: String, message: String)
 
     /** `files` are open files that nobody here uses any more. The engine closes them. */
-    fun sendFiles(names: Array<String>, sizes: LongArray, files: IntArray)
-    fun saveFiles(offer: Int)
-    fun cancelFiles(job: String)
+    fun sendFiles(pc: String, names: Array<String>, sizes: LongArray, files: IntArray)
+    fun saveFiles(pc: String, offer: Int)
+    fun cancelFiles(pc: String, job: String)
 
     /** `files` are open files that nobody here uses any more. The engine closes them. The PC does not have to be shown. */
     fun giveFiles(to: String, names: Array<String>, sizes: LongArray, files: IntArray)
@@ -47,7 +54,7 @@ interface Engine {
     fun clearFiles()
 
     /** The PC hears the microphone of this phone, or not. If that ends for another reason, a message says so. */
-    fun microphone(on: Boolean)
+    fun microphone(pc: String, on: Boolean)
 
     /** How loud the microphone of this phone was at most since the last time somebody asked, or what it plays: 0 to 100. */
     fun level(microphone: Boolean): Int
@@ -62,8 +69,8 @@ interface Engine {
      * The PC gets this picture on its clipboard, as PNG. An event copied says whether that worked. Only the newest one
      * counts: `null` stops one that is still on its way.
      */
-    fun copied(png: ByteArray?)
-    fun disconnect()
+    fun copied(pc: String, png: ByteArray?)
+    fun disconnect(pc: String)
 
     /** The phone is on another network or has one again. If `other` is false, something about the one it had is different. */
     fun networkChanged(other: Boolean)
@@ -137,23 +144,24 @@ object Core : Engine {
     external override fun remove(id: String)
     external override fun cancelChange()
     external override fun connect(id: String, width: Int, height: Int, fps: Int, sound: Boolean)
-    external override fun surface(surface: Surface?)
-    external override fun send(message: String)
-    external override fun sendFiles(names: Array<String>, sizes: LongArray, files: IntArray)
-    external override fun saveFiles(offer: Int)
-    external override fun cancelFiles(job: String)
+    external override fun front(pc: String?)
+    external override fun surface(pc: String, surface: Surface?)
+    external override fun send(pc: String, message: String)
+    external override fun sendFiles(pc: String, names: Array<String>, sizes: LongArray, files: IntArray)
+    external override fun saveFiles(pc: String, offer: Int)
+    external override fun cancelFiles(pc: String, job: String)
     external override fun giveFiles(to: String, names: Array<String>, sizes: LongArray, files: IntArray)
     external override fun cancelGiving(id: String)
     external override fun giveAgain(id: String)
     external override fun pauseGiving(id: String, on: Boolean)
     external override fun giveAnyway(id: String)
     external override fun clearFiles()
-    external override fun microphone(on: Boolean)
+    external override fun microphone(pc: String, on: Boolean)
     external override fun level(microphone: Boolean): Int
     external override fun metered(on: Boolean)
     external override fun share(on: Boolean)
-    external override fun copied(png: ByteArray?)
-    external override fun disconnect()
+    external override fun copied(pc: String, png: ByteArray?)
+    external override fun disconnect(pc: String)
     external override fun networkChanged(other: Boolean)
     external override fun news(mine: String, sdk: Int, address: String?, key: String?)
     external override fun fetchNews(folder: String)

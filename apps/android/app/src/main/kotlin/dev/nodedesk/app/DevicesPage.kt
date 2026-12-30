@@ -278,6 +278,13 @@ fun StatusSign(seen: Seen, pill: Boolean) {
     }
 }
 
+/** The PC is one of those that are open. */
+@Composable
+private fun OpenMark() = Text(
+    stringResource(R.string.open_mark), Modifier.background(roles.primary, CircleShape).padding(horizontal = 10.dp, vertical = 2.dp), roles.onPrimary,
+    style = MaterialTheme.typography.labelMedium,
+)
+
 @Composable
 fun PcTile(online: Boolean, size: Int) = Tile(
     R.drawable.ic_pc, tint = if (online) States.online.color else roles.onSurfaceVariant, size = size.dp,
@@ -289,11 +296,13 @@ fun PcTile(online: Boolean, size: Int) = Tile(
 private fun LargeCard(model: Model, pc: Device, seen: Seen, send: Send, now: Long, modifier: Modifier, spoken: Modifier) {
     val room = LocalRoom.current
     val connect = { model.choose(pc.id) }
-    val label = stringResource(R.string.connect_to, pc.name)
+    val open = model.isOpen(pc)
+    val label = stringResource(if (open) R.string.open_go else R.string.connect_to, pc.name)
     val sendTo = stringResource(R.string.post_send, pc.name)
     val grey = send.grey?.text()
     val text = @Composable {
         Text(pc.name, color = roles.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.headlineSmall)
+        if (open) OpenMark()
         StatusSign(seen, pill = true)
         Text(
             pc.used?.let { stringResource(R.string.used, ago(it, now)) } ?: stringResource(R.string.used_never),
@@ -303,7 +312,7 @@ private fun LargeCard(model: Model, pc: Device, seen: Seen, send: Send, now: Lon
         if (grey != null && !seen.away) Text(grey, color = roles.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
     }
     val button = @Composable { width: Modifier ->
-        MainButton(R.string.connect, width.semantics { contentDescription = label }, quiet = seen.away, onClick = connect)
+        MainButton(if (open) R.string.open_there else R.string.connect, width.semantics { contentDescription = label }, quiet = seen.away, onClick = connect)
     }
     val files = @Composable { width: Modifier ->
         MainButton(
@@ -345,7 +354,8 @@ private fun LargeCard(model: Model, pc: Device, seen: Seen, send: Send, now: Lon
 
 @Composable
 private fun ComputerRow(model: Model, pc: Device, seen: Seen, send: Send, shape: Shape, modifier: Modifier, spoken: Modifier) {
-    val label = stringResource(R.string.connect_to, pc.name)
+    val open = model.isOpen(pc)
+    val label = stringResource(if (open) R.string.open_go else R.string.connect_to, pc.name)
     Surface(
         { model.choose(pc.id) }, modifier.fillMaxWidth().semantics { onClick(label, null) }.then(spoken),
         shape = shape, color = roles.surfaceContainer,
@@ -354,6 +364,7 @@ private fun ComputerRow(model: Model, pc: Device, seen: Seen, send: Send, shape:
             if (!LocalRoom.current.huge) PcTile(seen.online, 44)
             Column(Modifier.weight(1f).padding(16.dp, 12.dp), Arrangement.spacedBy(2.dp)) {
                 Text(pc.name, color = roles.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
+                if (open) OpenMark()
                 StatusSign(seen, pill = false)
             }
             Menu(model, pc, send)
@@ -389,6 +400,12 @@ private fun Menu(model: Model, device: Device, send: Send? = null) = Box {
             { open = false; send.choose() }, enabled = send.grey == null,
             leadingIcon = { Symbol(R.drawable.ic_files, roles.onSurface.copy(alpha = if (send.grey == null) 1f else 0.6f), 20.dp) },
         )
+        model.pcs.find { it.id == device.id }?.let {
+            DropdownMenuItem(
+                { Text(stringResource(R.string.leave), Modifier.padding(end = 24.dp), roles.onSurface, style = MaterialTheme.typography.bodyLarge) },
+                { open = false; model.close(it) }, leadingIcon = { Symbol(R.drawable.ic_leave, roles.onSurface, 20.dp) },
+            )
+        }
         for (remove in listOf(false, true)) {
             val color = if (remove) roles.error else roles.onSurface
             DropdownMenuItem(

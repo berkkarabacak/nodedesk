@@ -15,6 +15,14 @@ import org.junit.Test
 
 class FakeEngine(private val account: String) : Engine {
     val calls = mutableListOf<String>()
+
+    /** What went to one of the open PCs, with its id in front. */
+    val to = mutableListOf<String>()
+    var front: String? = null
+    private fun call(pc: String, what: String) {
+        to += "$pc $what"
+        call(what)
+    }
     override fun start(
         context: Context, folder: String, deviceName: String, machine: String, downloads: String?, tokens: Tokens, shelf: Shelf, board: Board,
         google: String?,
@@ -30,12 +38,13 @@ class FakeEngine(private val account: String) : Engine {
     override fun cancelChange() = call("cancelChange")
     override fun connect(id: String, width: Int, height: Int, fps: Int, sound: Boolean) =
         call("connect $id $width $height $fps $sound")
-    override fun surface(surface: Surface?) {}
-    override fun send(message: String) = call(message)
-    override fun sendFiles(names: Array<String>, sizes: LongArray, files: IntArray) =
-        call("sendFiles ${names.toList()} ${sizes.toList()} ${files.toList()}")
-    override fun saveFiles(offer: Int) = call("saveFiles $offer")
-    override fun cancelFiles(job: String) = call("cancelFiles $job")
+    override fun front(pc: String?) { front = pc }
+    override fun surface(pc: String, surface: Surface?) {}
+    override fun send(pc: String, message: String) = call(pc, message)
+    override fun sendFiles(pc: String, names: Array<String>, sizes: LongArray, files: IntArray) =
+        call(pc, "sendFiles ${names.toList()} ${sizes.toList()} ${files.toList()}")
+    override fun saveFiles(pc: String, offer: Int) = call(pc, "saveFiles $offer")
+    override fun cancelFiles(pc: String, job: String) = call(pc, "cancelFiles $job")
     override fun giveFiles(to: String, names: Array<String>, sizes: LongArray, files: IntArray) =
         call("giveFiles $to ${names.toList()} ${sizes.toList()} ${files.toList()}")
     override fun cancelGiving(id: String) = call("cancelGiving $id")
@@ -43,7 +52,7 @@ class FakeEngine(private val account: String) : Engine {
     override fun pauseGiving(id: String, on: Boolean) = call("pauseGiving $id $on")
     override fun giveAnyway(id: String) = call("giveAnyway $id")
     override fun clearFiles() = call("clearFiles")
-    override fun microphone(on: Boolean) = call("microphone $on")
+    override fun microphone(pc: String, on: Boolean) = call(pc, "microphone $on")
     override fun level(microphone: Boolean) = 0
 
     /** On its own, because it belongs to every connection. */
@@ -51,8 +60,8 @@ class FakeEngine(private val account: String) : Engine {
     override fun metered(on: Boolean) { metered += on }
     var shares = false
     override fun share(on: Boolean) { shares = on }
-    override fun copied(png: ByteArray?) = call("copied ${png?.size}")
-    override fun disconnect() = call("disconnect")
+    override fun copied(pc: String, png: ByteArray?) = call(pc, "copied ${png?.size}")
+    override fun disconnect(pc: String) = call(pc, "disconnect")
     override fun networkChanged(other: Boolean) {}
     private fun call(what: String) { calls += what }
 }
