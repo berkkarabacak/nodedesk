@@ -43,6 +43,7 @@ class FakeEngine(private val account: String) : Engine {
     override fun giveAnyway(id: String) = call("giveAnyway $id")
     override fun clearFiles() = call("clearFiles")
     override fun microphone(on: Boolean) = call("microphone $on")
+    override fun level(microphone: Boolean) = 0
 
     /** On its own, because it belongs to every connection. */
     val metered = mutableListOf<Boolean>()
@@ -644,7 +645,7 @@ class ModelTest {
         assertEquals(FIRST + (Gesture.TwoTap to Action.Undo), choices.actions(false))
         assertEquals("the keyboard never goes", listOf(Tool.Keyboard, Tool.Sound), choices.tools)
         assertEquals("nobody needs extra keys", emptySet<Extra>(), choices.extras)
-        assertEquals("three that can be there", listOf(Tool.Fill, Tool.Paste, Tool.Settings), choices.shortcuts)
+        assertEquals("four that can be there", listOf(Tool.Fill, Tool.Paste, Tool.Settings, Tool.RightClick), choices.shortcuts)
         choices.shortcuts(emptyList())
         assertEquals("nobody needs shortcuts either", emptyList<Tool>(), Choices(saved).shortcuts)
     }

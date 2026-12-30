@@ -7,3 +7,5 @@ fun engine(context: Context): Engine? = Core.takeIf { it.ready }
 
 @Suppress("UNUSED_PARAMETER") // Here too.
 fun installs(real: Installs, reply: (Reply) -> Unit) = real
+
+fun ears(real: Ears) = real

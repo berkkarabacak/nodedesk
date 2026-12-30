@@ -207,6 +207,11 @@ class Choices(private val saved: SharedPreferences, usualHold: Float = 0.4f) {
     /** The person said no when Android asked about the microphone. After that only the person begins with it again. */
     var refused by refusal
 
+    private val spoken: Kept<String> = Kept("tongue", "", { getString(it, null) }, { key, value -> putString(key, value) })
+
+    /** Which of the phone's languages the person speaks when the phone writes it, such as `en`. Empty: the first one. */
+    var tongue by spoken
+
     // The toolbar
 
     private var bar by some("tools", FIRST_TOOLS)

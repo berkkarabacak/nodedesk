@@ -31,7 +31,7 @@ class MainActivity : ComponentActivity() {
     /** The PC that gets the files. Android may stop the app while the person chooses, so it is kept. */
     private var to: String? = null
     private val microphone = registerForActivityResult(RequestPermission()) { allowed ->
-        app.model?.run { if (allowed) microphone(true) else microphoneRefused() }
+        app.model?.run { if (allowed) mayHearNow() else microphoneRefused() }
     }
     private val speech = registerForActivityResult(StartActivityForResult()) {
         app.model?.heard(it.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull())

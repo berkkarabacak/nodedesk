@@ -70,6 +70,12 @@ class Remote(val id: String, val name: String) {
     var microphone by mutableStateOf(false)
     var mic by mutableStateOf(Mic.Off)
 
+    /** The PC can say which loudspeaker and microphone it uses, and how loud they are. It does so while the sound check is open. */
+    var checks by mutableStateOf(false)
+    var checking by mutableStateOf(false)
+    var used by mutableStateOf<Event.Devices?>(null)
+    var levels by mutableStateOf(Event.Levels(0, 0))
+
     /** The person has turned it on for this connection. It only matters if it does not come on by itself. */
     var wanted = false
 
@@ -164,6 +170,8 @@ class Model(
     val updates: Updates = Updates(engine, choices),
     /** This phone has a lock, such as a finger or a PIN. */
     private val hasLock: () -> Boolean = { false },
+    /** The person speaks, and the text is typed on the PC. */
+    val talk: Talk = Talk(NoEars, NoClock),
     /** Android lets NodeDesk use the microphone. */
     private val mayHear: () -> Boolean,
 ) {
@@ -359,6 +367,7 @@ class Model(
 
     fun leave() {
         if (remote == null) return
+        talk.drop()
         mute()
         remote = null
         asksToHear = false
@@ -457,10 +466,57 @@ class Model(
         return if (yes) Allowed.Yes else if (choices.refused) Allowed.No else Allowed.Open
     }
 
+    /** Android asks because the person wants to speak to the phone, and not to the programs on the PC. */
+    private var talksThen = false
+
+    init {
+        talk.ended = {
+            heard(null)
+            if (it != null) notice = it
+        }
+    }
+
+    /**
+     * What the person says from now on is typed on the PC, or not any more. Every PC can do that, because the phone turns
+     * the speech into text. True if Android has to say first that it is allowed.
+     */
+    fun switchTalk(language: String?): Boolean {
+        val remote = remote ?: return false
+        when {
+            talk.on -> talk.stop()
+            !remote.usable -> {}
+            !talk.there -> notice = R.string.notice_no_speech
+            !mayHear() -> {
+                talksThen = true
+                tongue = language
+                return true
+            }
+            else -> {
+                listen()
+                talk.begin(language)
+            }
+        }
+        return false
+    }
+
+    /** The language for [talksThen]. */
+    private var tongue: String? = null
+
+    /** Android has just said yes. */
+    fun mayHearNow() {
+        if (!talksThen) return microphone(true)
+        talksThen = false
+        asking = false
+        settle()
+        switchTalk(tongue)
+    }
+
     /** Turns the microphone on or off as [next] says. Everything that it looks at ends here when it changes. */
     private fun settle() {
         val allowed = allowed()
         val remote = remote ?: return
+        // Nobody would see that the phone listens, or the text could go nowhere.
+        if (talk.on && !(remote.usable && seen && page == Page.Remote)) talk.drop()
         val hears = choices.hears
         val next = next(
             Ear(
@@ -578,6 +634,7 @@ class Model(
 
     /** The person did not let NodeDesk use the microphone. */
     fun microphoneRefused() {
+        talksThen = false
         asking = false
         choices.refused = true
         settle()
@@ -723,14 +780,32 @@ class Model(
 
     fun stopHelper() = engine.send(Say.stop())
 
+    /** The card with the bars is open. Only then does the PC measure anything. */
+    fun check(on: Boolean) {
+        val remote = remote ?: return
+        if (on == remote.checking) return
+        // The phone cannot do both at once.
+        if (on) talk.stop()
+        remote.checking = on
+        remote.levels = Event.Levels(0, 0)
+        if (remote.checks && remote.link == LinkState.Connected) engine.send(Say.check(on))
+    }
+
+    /** The PC plays a short test sound. */
+    fun chime() = engine.send(Say.chime())
+
+    /** See [Engine.level]. */
+    fun level(microphone: Boolean) = engine.level(microphone)
+
     /** The person speaks to the phone. The sound of the PC would get in between, and the PC should not hear it. */
     fun listen() {
+        talk.drop()
         dictation = true
         settle()
         engine.send(Say.sound(false))
     }
 
-    /** What the phone has understood, or `null`. The person can still change it. */
+    /** What the helper should do, as the phone has understood it, or `null`. The person can still change it. */
     fun heard(text: String?) {
         dictation = false
         val remote = remote ?: return
@@ -761,6 +836,8 @@ class Model(
         when {
             remote.link == LinkState.Connected -> {
                 engine.send(Say.pause(false))
+                // It has stopped to measure meanwhile.
+                if (remote.checking && remote.checks) engine.send(Say.check(true))
                 tryAgain()
                 // The engine does not take the microphone before that.
                 settle()
@@ -860,6 +937,11 @@ class Model(
                 event.door?.let { remote.door = it }
                 event.copied?.let { remote.takesPictures = it }
                 event.dark?.let { remote.dims = it }
+                event.check?.let {
+                    remote.checks = it
+                    // The connection is a new one, and the card is still open.
+                    if (it && remote.checking) engine.send(Say.check(true))
+                }
                 remote.changed()
                 settle()
             }
@@ -880,6 +962,8 @@ class Model(
                     if (remote.failures < TRIES) remote.rests = true else notice = R.string.notice_microphone_failed
                     settle()
                 }
+            is Event.Devices -> remote.used = event
+            is Event.Levels -> remote.levels = event
             is Event.Dark -> if (remote.dark != Dark.Off) {
                 notice = if (event.on) R.string.notice_dark else if (remote.dark == Dark.On) R.string.notice_lit else R.string.notice_not_dark
                 remote.dark = if (event.on) Dark.On else Dark.Off

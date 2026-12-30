@@ -47,7 +47,9 @@ The menu of a right-click opens when you lift your finger. In the settings you c
 
 - **Keyboard.** It opens by itself when you tap a field for text on the PC. One touch on its button opens or closes it. In the settings you can choose a **see-through keyboard** instead. It lies on the picture, and you decide how much you see through it.
 - **Microphone.** If the PC has a virtual microphone, the programs there hear your phone while you see the PC, like the microphone of a laptop. The first time, NodeDesk and Android ask you. A green dot shows it as long as it is on. To turn it off, also for later connections, tap the dot and choose **Turn off**.
-- **Buttons.** The keyboard and the microphone each have a button, below the picture or beside the round button on it. In the settings you choose which buttons are there.
+- **Speak instead of typing.** Tap **Speak to type** and talk. Your phone turns it into text, and NodeDesk types it where the cursor of the PC is. This works on every PC, also without a virtual microphone.
+- **Sound check** in the toolbar shows with bars whether your voice arrives on the PC, and whether its sound arrives on the phone.
+- **Buttons.** The keyboard, speaking and the microphone each have a button, below the picture or beside the round button on it. In the settings you choose which buttons are there.
 - **Toolbar.** The round button opens it, and so does the last button below the picture: **Right-click** for your next tap, touchpad or touch, the screens of the PC, quality, sound, paste, **Send files**, **AI helper**, help, settings and **Leave**.
 
 Text and pictures that you copy on one device can be pasted on the other. From a PC, that includes what you copied just before you connected. **Share the clipboard** in the settings turns that off.

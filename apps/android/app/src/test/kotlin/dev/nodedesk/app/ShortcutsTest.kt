@@ -221,11 +221,11 @@ class ShortcutsTest {
 
     @Test
     fun theBarHasTheShortcutsThatItLacksAndNothingTwice() {
-        val all = FIRST_TOOLS + Tool.Microphone
+        val all = listOf(Tool.Keyboard, Tool.RightClick, Tool.Mode, Tool.Talk, Tool.Microphone)
         assertEquals("five and the menu", all, fitting(FIRST_TOOLS, FIRST_SHORTCUTS, 324f))
-        assertEquals("the others make room", listOf(Tool.Keyboard, Tool.RightClick, Tool.Mode, Tool.Microphone), fitting(FIRST_TOOLS, FIRST_SHORTCUTS, 323f))
-        assertEquals(listOf(Tool.Keyboard, Tool.Microphone), fitting(FIRST_TOOLS, FIRST_SHORTCUTS, 168f))
-        assertEquals("it keeps the place that the person gave it", listOf(Tool.Microphone, Tool.Keyboard), fitting(listOf(Tool.Microphone, Tool.Keyboard), FIRST_SHORTCUTS, 400f))
+        assertEquals("the others make room", listOf(Tool.Keyboard, Tool.RightClick, Tool.Talk, Tool.Microphone), fitting(FIRST_TOOLS, FIRST_SHORTCUTS, 323f))
+        assertEquals(listOf(Tool.Keyboard, Tool.Talk), fitting(FIRST_TOOLS, FIRST_SHORTCUTS, 168f))
+        assertEquals("it keeps the place that the person gave it", listOf(Tool.Microphone, Tool.Keyboard, Tool.Talk), fitting(listOf(Tool.Microphone, Tool.Keyboard), FIRST_SHORTCUTS, 400f))
         assertEquals("the keyboard stays too", listOf(Tool.Keyboard, Tool.Paste, Tool.Fill), fitting(FIRST_TOOLS, listOf(Tool.Paste, Tool.Fill), 220f))
         for (width in 60..700 step 4) for (count in 0..MOST_SHORTCUTS) for (bar in listOf(FIRST_TOOLS, Tool.entries.toList(), listOf(Tool.Keyboard))) {
             val shortcuts = SHORTCUTS.take(count)
@@ -239,7 +239,7 @@ class ShortcutsTest {
     @Test
     fun aShortcutThatThePcCannotUseIsNotThere() {
         assertEquals(FIRST_SHORTCUTS, usable(FIRST_SHORTCUTS, helper = false, files = false, microphone = true))
-        assertEquals(listOf(Tool.Keyboard), usable(FIRST_SHORTCUTS, helper = false, files = false, microphone = false))
+        assertEquals("whoever speaks is typed there", listOf(Tool.Keyboard, Tool.Talk), usable(FIRST_SHORTCUTS, helper = false, files = false, microphone = false))
         assertEquals("the others need nothing", SHORTCUTS - Tool.Microphone, usable(SHORTCUTS, helper = false, files = false, microphone = false))
     }
 

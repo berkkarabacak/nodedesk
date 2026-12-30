@@ -45,7 +45,7 @@ The actions are: right-click, middle click, double-click, the phone's keyboard, 
 - **A swipe down with three fingers has no action at first**, because some phones take a screenshot then. The edges of the phone belong to Android, so no gesture starts there.
 - **Without gestures** it works too: the button **Right-click** in the toolbar counts for the next tap. The round button shows it until then, and Back turns it off.
 - **A field for trying** in the settings says what NodeDesk recognized. It works without a PC, with the same code as the picture.
-- **Below the picture**, an upright phone has a bar with the most used buttons and the toolbar. Where there is no room for it, a round button stands on the picture instead, with up to three shortcuts beside it: the keyboard and the microphone at first. The bar has the same shortcuts, so both are one tap away however the phone is held.
+- **Below the picture**, an upright phone has a bar with the most used buttons and the toolbar. Where there is no room for it, a round button stands on the picture instead, with up to four shortcuts beside it: the keyboard, speaking and the microphone at first. The bar has the same shortcuts, so they are one tap away however the phone is held.
 
 ## Settings
 
@@ -59,7 +59,7 @@ One page, opened from the list of PCs, from the page for signing in and from the
 | Picture | Quality, whole or filling the phone at the start, turning with the phone, always upright or always sideways (not on tablets, which do not turn for an app), whether the screen stays on |
 | Keyboard | The phone's own one or a see-through one on the picture (since 2.1.0), with its letters and how much one sees through it. Opens by itself or not, which extra keys. *Later:* one's own shortcuts there too |
 | Sound and microphone | Sound. Whether the loudspeakers of the PC are off meanwhile. The microphone is on by itself, only when the person turns it on, or only while a button is held |
-| Toolbar and shortcuts | Up to three shortcuts, also one's own, which buttons the bar has, the order of both, size of the round button |
+| Toolbar and shortcuts | Up to four shortcuts, also one's own, which buttons the bar has, the order of both, size of the round button |
 | Look | Colours of the phone's wallpaper. *Later:* light pages |
 | Connection | *Later:* how long it stays in the background (today 10 minutes), saving data on mobile networks |
 | Phone | How the picture turns, whether the screen stays on, whether the phone asks for its own lock before a connection |
@@ -75,11 +75,11 @@ The owner's idea is right: Skydive runs on the laptop, and the phone needs nothi
 3. Programs only hear it if Windows has a virtual microphone. The owner's laptop already has one, so nothing is installed there. NodeDesk plays the voice into it, and makes it the microphone of Windows for that time.
 4. The phone removes the echo of what the PC plays.
 
-**Other PCs** have no virtual microphone. NodeDesk would need a driver of its own, and Windows loads new drivers of this kind [only with a signature from Microsoft](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/kernel-mode-code-signing-policy--windows-vista-and-later-). That is more work than the driver for [a closed lid](virtual-screen.md), so it comes last. Until then a button **Speak** turns speech into text on the phone and types it on the PC. That needs no driver.
+**Other PCs** have no virtual microphone. NodeDesk would need a driver of its own, and Windows loads new drivers of this kind [only with a signature from Microsoft](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/kernel-mode-code-signing-policy--windows-vista-and-later-). That is more work than the driver for [a closed lid](virtual-screen.md), so it comes last. Until then **Speak to type** turns speech into text on the phone and types it on the PC. That needs no driver.
 
 **Safe without anybody doing anything.** The microphone is never on without the permission of Android, and only while the person sees the page of the PC. Whoever turns it off has it off in later connections too. While it is on, the phone and the PC both show it: the phone with a green dot, and a tap on it leads to **Turn off**. It goes off with the connection, with the phone's screen and when another app is opened, and comes back with the page. Nothing is recorded. The PC gets its own microphone back, also after a crash.
 
-**Since 2.0.0-preview.10 this is built in**, for PCs with a virtual microphone. Since 2.0.0-preview.11 it is on by itself, once the person has allowed it. **Speak** for other PCs is not built. Skydive needs [a plan that includes it](https://help.openai.com/articles/20001745). A free offer of up to 60 minutes a week ends on 2 January 2027.
+**Since 2.0.0-preview.10 this is built in**, for PCs with a virtual microphone. Since 2.0.0-preview.11 it is on by itself, once the person has allowed it. **Speak to type** for all PCs is built in since 2.4.0. Skydive needs [a plan that includes it](https://help.openai.com/articles/20001745). A free offer of up to 60 minutes a week ends on 2 January 2027.
 
 **The trial before that** (27 December 2026, on the owner's laptop):
 

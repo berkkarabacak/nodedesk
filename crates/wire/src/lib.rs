@@ -654,6 +654,19 @@ impl SoundPacket {
     }
 }
 
+/// How loud people hear a sound whose highest point is `peak`, from 0 to 1: 0 is a thousandth of the loudest, 100 is the
+/// loudest.
+pub fn loudness(peak: f32) -> u8 {
+    // What is no number becomes 0.
+    ((20.0 * peak.max(0.0).log10() + 60.0) / 60.0 * 100.0).round().clamp(0.0, 100.0) as u8
+}
+
+/// The [`loudness`] of plain samples.
+pub fn loudest(samples: &[i16]) -> u8 {
+    let peak = samples.iter().map(|sample| sample.unsigned_abs()).max().unwrap_or_default();
+    loudness(f32::from(peak) / 32_768.0)
+}
+
 /// A control message as it goes on the stream, length included.
 pub fn frame<T: Serialize>(message: &T) -> Vec<u8> {
     // These types hold only strings, numbers and lists, which always serialize.
@@ -691,6 +704,13 @@ mod tests {
         let len = u32::from_be_bytes(bytes[..4].try_into().unwrap()) as usize;
         assert_eq!(len + 4, bytes.len(), "the length must match the body");
         &bytes[4..]
+    }
+
+    #[test]
+    fn a_level_is_what_people_hear() {
+        assert_eq!([0.0, 0.0005, 0.001, 0.0316, 1.0, 2.0].map(loudness), [0, 0, 0, 50, 100, 100]);
+        assert_eq!([f32::NAN, -1.0].map(loudness), [0, 0]);
+        assert_eq!([&[][..], &[0, 3], &[5, -1036], &[i16::MIN]].map(loudest), [0, 0, 50, 100]);
     }
 
     #[test]

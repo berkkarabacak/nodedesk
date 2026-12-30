@@ -57,6 +57,10 @@ object Say {
 
     /** The screens of the PC are black while this phone is connected. */
     fun dark(on: Boolean) = message("dark", "on", on)
+
+    /** The PC says which devices for sound it uses and how loud they are, until it gets the opposite. */
+    fun check(on: Boolean) = message("check", "on", on)
+    fun chime() = JSONObject().put("t", "chime").toString()
     fun display(id: Long) = message("display", "id", id)
     fun quality(level: Quality) = message("quality", "level", level.wire)
     fun clipboard(text: String) = message("clipboard", "text", text)
@@ -201,7 +205,14 @@ sealed interface Event {
     data class Displays(
         val displays: List<Display>, val display: Long, val files: Boolean? = null, val microphone: Boolean? = null,
         val door: Boolean? = null, val copied: Boolean? = null, val dark: Boolean? = null,
+        val check: Boolean? = null,
     ) : Event
+
+    /** The loudspeaker and the microphone that programs on the PC use, as Windows calls them. */
+    data class Devices(val speaker: String?, val microphone: String?) : Event
+
+    /** How loud both are, from 0 to 100. */
+    data class Levels(val speaker: Int, val microphone: Int) : Event
 
     /** The programs on the PC hear this phone now, or they do not although nobody here turned the microphone off. */
     data class Microphone(val on: Boolean) : Event
@@ -355,9 +366,11 @@ private const val LAST_TIME = 0xFFFF_FFFFL
 private fun JSONObject.time(name: String) = if (isNull(name)) null else optLong(name, -1).takeIf { it in 0..LAST_TIME }
 
 private fun message(it: JSONObject): Event? = when (it.getString("t")) {
-    "welcome" -> Event.Displays(displays(it.getJSONArray("displays")), it.getLong("display"), it.optBoolean("files"), it.optBoolean("microphone"), it.optBoolean("door"), it.optBoolean("copied"), it.optBoolean("dark"))
+    "welcome" -> Event.Displays(displays(it.getJSONArray("displays")), it.getLong("display"), it.optBoolean("files"), it.optBoolean("microphone"), it.optBoolean("door"), it.optBoolean("copied"), it.optBoolean("dark"), it.optBoolean("check"))
     "microphone" -> Event.Microphone(it.getBoolean("on"))
     "dark" -> Event.Dark(it.getBoolean("on"))
+    "devices" -> Event.Devices(used(it.optJSONArray("speakers")), used(it.optJSONArray("microphones")))
+    "levels" -> Event.Levels(it.getInt("speaker").coerceIn(0, 100), it.getInt("microphone").coerceIn(0, 100))
     "displays" -> Event.Displays(displays(it.getJSONArray("displays")), it.getLong("display"))
     "files" -> {
         val list = it.getJSONArray("files")
@@ -412,3 +425,6 @@ private fun shape(it: JSONObject): Shape? {
     }
     return Shape(width, height, it.getInt("hotX"), it.getInt("hotY"), colors)
 }
+
+private fun used(devices: JSONArray?): String? =
+    (0 until (devices?.length() ?: 0)).map { devices!!.getJSONObject(it) }.find { it.optBoolean("used") }?.getString("name")

@@ -47,6 +47,9 @@ interface Engine {
     /** The PC hears the microphone of this phone, or not. If that ends for another reason, a message says so. */
     fun microphone(on: Boolean)
 
+    /** How loud the microphone of this phone was at most since the last time somebody asked, or what it plays: 0 to 100. */
+    fun level(microphone: Boolean): Int
+
     /** The network costs by the amount, so nothing is sent while nobody speaks. It counts until it is said again. */
     fun metered(on: Boolean)
 
@@ -143,6 +146,7 @@ object Core : Engine {
     external override fun giveAnyway(id: String)
     external override fun clearFiles()
     external override fun microphone(on: Boolean)
+    external override fun level(microphone: Boolean): Int
     external override fun metered(on: Boolean)
     external override fun share(on: Boolean)
     external override fun copied(png: ByteArray?)

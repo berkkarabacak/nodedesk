@@ -3,7 +3,7 @@
 use crate::desk::{Desk, Voice};
 use crate::{hold, Log};
 use nodedesk_link::Reader;
-use nodedesk_wire::{parse, SoundFormat, SoundPacket, ToViewer};
+use nodedesk_wire::{loudest, parse, SoundFormat, SoundPacket, ToViewer};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -106,6 +106,8 @@ impl Mouth {
 pub fn speak(desk: Arc<dyn Desk>, log: Log, orders: Receiver<Order>, say: UnboundedSender<ToViewer>, mouth: Mouth) {
     // The voice goes first when both are dropped.
     let mut voice: Option<(Box<dyn Voice>, MutexGuard<'_, ()>)> = None;
+    // How loud it was at most. Whoever looks for a reason why nobody was heard has to know whether there was a sound.
+    let mut top = 0;
     let off = |line: &str| {
         mouth.end();
         log.say(line);
@@ -125,6 +127,7 @@ pub fn speak(desk: Arc<dyn Desk>, log: Log, orders: Receiver<Order>, say: Unboun
                 match desk.voice(rate) {
                     Ok(new) => {
                         voice = Some((new, place));
+                        top = 0;
                         mouth.heard();
                         log.say("The programs hear the microphone of the device");
                         say.send(ToViewer::Microphone { on: true }).ok();
@@ -137,6 +140,7 @@ pub fn speak(desk: Arc<dyn Desk>, log: Log, orders: Receiver<Order>, say: Unboun
             Ok(Order::End) => {
                 if voice.take().is_some() {
                     log.say("The programs hear the own microphone again");
+                    log.say(&format!("The device was heard with a loudness of up to {top} of 100"));
                     mouth.end();
                 }
                 continue;
@@ -147,6 +151,10 @@ pub fn speak(desk: Arc<dyn Desk>, log: Log, orders: Receiver<Order>, say: Unboun
         if voice.is_some() && !mouth.may() {
             voice = None;
             off("The programs hear another device now");
+        }
+        top = top.max(loudest(&samples));
+        if voice.as_mut().is_some_and(|(voice, _)| voice.moved()) {
+            log.say("A program listened to another microphone. That one is off as long as the device is heard");
         }
         if let Some(Err(error)) = voice.as_mut().map(|(voice, _)| voice.play(&samples)) {
             voice = None;

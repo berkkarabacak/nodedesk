@@ -26,6 +26,7 @@ import kotlin.math.roundToInt
 fun engine(context: Context): Engine? {
     val pretend = File(context.filesDir, "pretend")
     if (Core.ready && !pretend.exists()) return Core
+    Pretend.listens = File(context.filesDir, "ears").exists()
     return Pretend.also { it.begin(if (pretend.exists()) pretend.readText().trim() else "") }
 }
 
@@ -35,6 +36,49 @@ fun installs(real: Installs, reply: (Reply) -> Unit): Installs = if (!Pretend.on
     override fun room(bytes: Long, answer: (Boolean) -> Unit) = answer(Pretend.newer != "noRoom")
     override fun begin(file: String, version: String) = Pretend.install(reply)
     override fun clean() {}
+}
+
+/** With the pretended engine nobody has to speak, unless a file asks for the real speech service. */
+fun ears(real: Ears): Ears = if (Pretend.on && !Pretend.listens) PretendEars else real
+
+/** Understands what [Orders] say, first the beginning and then all of it. */
+object PretendEars : Ears {
+    private val main = Handler(Looper.getMainLooper())
+    private var hearing: Hearing? = null
+    override val there = true
+
+    override fun begin(language: String?, hearing: Hearing) {
+        Log.i("Pretend", "ears $language")
+        this.hearing = hearing
+        main.postDelayed({ this.hearing?.ready() }, 300)
+        loud()
+    }
+
+    private fun loud() {
+        main.removeCallbacksAndMessages(this)
+        hearing?.loud((30..90).random() / 100f) ?: return
+        main.postDelayed(::loud, this, 100)
+    }
+
+    /** `!Network` ends it with that reason. A text that ends in `…` never becomes certain. */
+    fun say(text: String) = main.post {
+        val now = hearing ?: return@post
+        if (text.startsWith("!")) return@post now.over(Deaf.valueOf(text.drop(1)))
+        now.partly(text.removeSuffix("…"))
+        if (!text.endsWith("…")) main.postDelayed({
+            now.certain(text)
+            now.over(null)
+        }, 700)
+    }
+
+    override fun finish() {
+        Log.i("Pretend", "ears finish")
+        main.postDelayed({ hearing?.over(null) }, 300)
+    }
+
+    override fun drop() {
+        hearing = null
+    }
 }
 
 /**
@@ -69,6 +113,9 @@ object Pretend : Engine {
 
     /** What there is about newer versions, or how a loading or an installation ends. See README.md. */
     @Volatile var newer = "none"
+
+    /** What the person says goes to the real speech service of the phone. */
+    var listens = false
 
     /** The app uses this engine and not the real one. */
     var on = false
@@ -260,7 +307,7 @@ object Pretend : Engine {
         after(1200) {
             connected = true
             say("link", "state" to "connected")
-            message("""{"t":"welcome","version":1,"name":"Office","displays":$DISPLAYS,"display":1,"files":true,"microphone":true,"door":true,"copied":true,"dark":true}""")
+            message("""{"t":"welcome","version":1,"name":"Office","displays":$DISPLAYS,"display":1,"files":true,"microphone":true,"door":true,"copied":true,"dark":true,"check":true}""")
             message("""{"t":"picture","width":1920,"height":1200}""")
             message("""{"t":"screen","state":"shown"}""")
             message(pointer())
@@ -344,6 +391,37 @@ object Pretend : Engine {
     override fun microphone(on: Boolean) {
         log("microphone $on")
         if (on) after(200) { message("""{"t":"microphone","on":true}""") }
+    }
+
+    /** Somebody speaks here all the time, once the microphone is on. */
+    override fun level(microphone: Boolean) = if (microphone) (55..75).random() else if (rings > 0) (60..80).random() else 0
+
+    /** The PC says how loud its devices are. */
+    private var checking = false
+
+    /** The test sound goes on for so many tenths of a second. */
+    @Volatile private var rings = 0
+
+    /** Whoever speaks into the phone is heard on the PC, or not. */
+    @Volatile var arrives = true
+
+    private fun check(on: Boolean) {
+        val was = checking
+        checking = on
+        if (!on) return
+        message("""{"t":"devices","speakers":[{"id":"a","name":"Speakers (Pretended)","used":true}],"microphones":[{"id":"b","name":"Cable (Pretended)","used":true}]}""")
+        if (!was) measure()
+    }
+
+    private fun measure() {
+        if (!checking || !connected) {
+            checking = false
+            return
+        }
+        val voice = if (arrives) (45..65).random() else 0
+        message("""{"t":"levels","speaker":${if (rings > 0) (60..80).random() else 0},"microphone":$voice}""")
+        if (rings > 0) rings--
+        after(100, ::measure)
     }
 
     override fun metered(on: Boolean) = log("metered $on")
@@ -528,6 +606,8 @@ object Pretend : Engine {
                 "helper" -> order(said.getJSONObject("order"))
                 "input" -> input(said.getJSONObject("event"))
                 "fields" -> fields = said.getBoolean("on")
+                "check" -> check(said.getBoolean("on"))
+                "chime" -> rings = 15
                 "dark" -> message("""{"t":"dark","on":${said.getBoolean("on")}}""")
             }
         }
@@ -697,6 +777,8 @@ class Orders : BroadcastReceiver() {
         intent.getStringExtra("person")?.let { File(context.filesDir, "person").writeText(it) }
         intent.getStringExtra("event")?.let(Pretend::raw)
         intent.getStringExtra("copy")?.let(Pretend::copy)
+        intent.getStringExtra("speak")?.let(PretendEars::say)
+        intent.getStringExtra("arrives")?.let { Pretend.arrives = it == "yes" }
         intent.getStringExtra("ms")?.let { Pretend.ms = it.toInt() }
         intent.getStringExtra("type")?.let(PretendKeyboard::write)
     }

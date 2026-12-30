@@ -43,6 +43,7 @@ enum class Action(@param:StringRes val title: Int) : Deed {
     Back(R.string.act_back),
     Fill(R.string.act_fill),
     Microphone(R.string.act_microphone),
+    Talk(R.string.talk),
 
     /** Only for two fingers that move to the side. */
     Sideways(R.string.act_sideways),
@@ -88,7 +89,10 @@ enum class Tool(@param:DrawableRes val symbol: Int, @param:StringRes val title: 
     Files(R.drawable.ic_files, R.string.files),
     Fill(R.drawable.ic_fill, R.string.fill),
     Sound(R.drawable.ic_sound_on, R.string.sound),
+
+    /** If the programs on the PC cannot hear the phone, this is the button for [Talk]. */
     Microphone(R.drawable.ic_speak, R.string.microphone),
+    Talk(R.drawable.ic_talk, R.string.talk),
     Settings(R.drawable.ic_settings, R.string.settings),
     ;
 
@@ -102,11 +106,11 @@ val FIRST_TOOLS = listOf(Tool.Keyboard, Tool.RightClick, Tool.Mode, Tool.Helper)
  * What can stand beside the round button, besides the shortcuts that the person has made. The bar has these too, so they
  * are one tap away in both positions of the phone.
  */
-val SHORTCUTS = listOf(Tool.Keyboard, Tool.Microphone, Tool.RightClick, Tool.Settings, Tool.Fill, Tool.Paste)
-val FIRST_SHORTCUTS = listOf(Tool.Keyboard, Tool.Microphone)
+val SHORTCUTS = listOf(Tool.Keyboard, Tool.Talk, Tool.Microphone, Tool.RightClick, Tool.Settings, Tool.Fill, Tool.Paste)
+val FIRST_SHORTCUTS = listOf(Tool.Keyboard, Tool.Talk, Tool.Microphone)
 
 /** More of them would cover too much of the picture. */
-const val MOST_SHORTCUTS = 3
+const val MOST_SHORTCUTS = 4
 
 /** Puts one of them so many places further to the end, or to the start. */
 fun <T> List<T>.moved(one: T, by: Int): List<T> {

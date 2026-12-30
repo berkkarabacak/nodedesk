@@ -2,8 +2,9 @@
 //!
 //! In Windows only a driver can be a microphone. Where there is a virtual cable already, what is played into
 //! one end of it comes out of a microphone at the other end. While a [`Voice`] exists, that microphone is the
-//! usual one of Windows. What was changed is in a file until it is undone, so that a crash does not leave the
-//! PC without its own microphone, see [`crate::keeper`].
+//! usual one of Windows. Programs that listen to another one lose that until the end, and then they use the usual
+//! one too. What was changed is in a file until it is undone, so that a crash does not leave the PC without its own
+//! microphone, see [`crate::keeper`].
 
 use crate::keeper::{Keeper, MICROPHONE};
 use std::path::{Path, PathBuf};
@@ -34,7 +35,7 @@ const CHOICE: GUID = GUID::from_u128(0x870af99c_171d_4f9e_af0d_e63df40c2bc9);
 
 #[windows_core::interface("f8679f50-850a-41cf-9c72-430f290290c8")]
 unsafe trait IChoice: windows_core::IUnknown {
-    // Only the last one is used. The others are there because their number matters.
+    // Only the last two are used. The others are there because their number matters.
     unsafe fn mix_format(&self) -> HRESULT;
     unsafe fn device_format(&self) -> HRESULT;
     unsafe fn reset_device_format(&self) -> HRESULT;
@@ -46,6 +47,7 @@ unsafe trait IChoice: windows_core::IUnknown {
     unsafe fn property(&self) -> HRESULT;
     unsafe fn set_property(&self) -> HRESULT;
     unsafe fn set_default(&self, device: PCWSTR, role: ERole) -> HRESULT;
+    unsafe fn show(&self, device: PCWSTR, yes: i32) -> HRESULT;
 }
 
 /// Held by whoever changes microphones. There is only one usual microphone.
@@ -73,6 +75,7 @@ pub struct Voice {
     looked: Instant,
     file: PathBuf,
     kept: Kept,
+    moved: bool,
     // In this order after `drop`: nobody else may change microphones before all is back.
     _keeper: Keeper,
     windows: Windows,
@@ -100,7 +103,7 @@ impl Voice {
         let buffer = Buffer::new(rate);
         let keeper = Keeper::start(MICROPHONE, file);
         let mut voice = Self {
-            line, buffer, cable, looked: Instant::now(), file: file.into(), kept, _keeper: keeper, windows, _turn: turn,
+            line, buffer, cable, looked: Instant::now(), file: file.into(), kept, moved: false, _keeper: keeper, windows, _turn: turn,
         };
         voice.hush();
         for role in ROLES {
@@ -117,10 +120,34 @@ impl Voice {
         if self.looked.elapsed() > LOOK {
             self.looked = Instant::now();
             self.hush();
+            self.gather();
         }
         self.buffer.add(samples);
         let playing = self.line.playing().map_err(say)?;
         self.line.write(self.buffer.next(playing)).map_err(say)
+    }
+
+    /// Since the last call a program that listened to another microphone has lost that one.
+    pub fn moved(&mut self) -> bool {
+        std::mem::take(&mut self.moved)
+    }
+
+    /// Everybody who listens hears the person, also a program that was told to use a certain microphone. If that one is
+    /// gone, programs take the usual one. Most follow by themselves when that changes, and have a moment for it.
+    fn gather(&mut self) {
+        let into: Vec<_> = self.cable.ends.iter().flat_map(|end| users(end).unwrap_or_default()).collect();
+        for microphone in all(&self.windows.devices, eCapture).unwrap_or_default() {
+            let Ok(id) = name(&microphone.device) else { continue };
+            // If one came back meanwhile, the person at the PC wants it.
+            if id == self.cable.microphone || self.kept.hidden.contains(&id) || !elsewhere(&users(&microphone.device).unwrap_or_default(), &into) {
+                continue;
+            }
+            // It comes back first, whatever happens now.
+            self.kept.hidden.push(id.clone());
+            if self.kept.write(&self.file).is_ok() && self.windows.show(&id, false).is_ok() {
+                self.moved = true;
+            }
+        }
     }
 
     /// Nobody else may be heard in the cable. Some programs play the sound of the room into it all the time.
@@ -154,11 +181,20 @@ impl Drop for Voice {
 /// What cannot be undone at the moment stays in the file.
 fn undo(windows: &Windows, file: &Path) {
     let mut kept = Kept::read(file);
-    for (role, before) in ROLES.into_iter().zip(&mut kept.before) {
-        let Some(own) = before else { continue };
+    let now = ROLES.map(|role| windows.usual(eCapture, role));
+    // The usual one may be among them. One that Windows does not know any more is not missed.
+    let some = !kept.hidden.is_empty();
+    kept.hidden.retain(|id| windows.show(id, true).is_err() && windows.device(id).is_ok());
+    for ((role, before), now) in ROLES.into_iter().zip(&mut kept.before).zip(now) {
         // The person may have chosen another one meanwhile.
-        let cable = windows.usual(eCapture, role).as_ref() == Some(&kept.cable);
-        if !cable || windows.works(own) && windows.choose(own, role).is_ok() {
+        let own = before.as_ref().filter(|_| now.as_ref() == Some(&kept.cable));
+        if own.is_none() {
+            *before = None;
+            // Windows likes to take a microphone that has just come back, so the choice is made once more.
+            if let Some(now) = now.filter(|_| some) {
+                windows.choose(&now, role).ok();
+            }
+        } else if own.is_some_and(|own| windows.works(own) && windows.choose(own, role).is_ok()) {
             *before = None;
         }
     }
@@ -189,11 +225,13 @@ struct Kept {
     before: [Option<String>; 3],
     /// Programs that were made silent.
     muted: Vec<String>,
+    /// Microphones that no program can use meanwhile.
+    hidden: Vec<String>,
 }
 
 impl Kept {
     fn is_empty(&self) -> bool {
-        self.muted.is_empty() && self.before.iter().all(Option::is_none)
+        self.muted.is_empty() && self.hidden.is_empty() && self.before.iter().all(Option::is_none)
     }
 
     fn read(file: &Path) -> Self {
@@ -206,6 +244,7 @@ impl Kept {
             match what {
                 "cable" => kept.cable = name.into(),
                 "muted" => kept.muted.push(name.into()),
+                "hidden" => kept.hidden.push(name.into()),
                 role => {
                     let place = role.parse::<usize>().ok().and_then(|role| kept.before.get_mut(role));
                     if let Some(place) = place {
@@ -220,7 +259,8 @@ impl Kept {
     fn text(&self) -> String {
         let before = self.before.iter().enumerate().filter_map(|(role, name)| Some((role.to_string(), name.as_ref()?)));
         let muted = self.muted.iter().map(|name| ("muted".to_string(), name));
-        let lines = std::iter::once(("cable".to_string(), &self.cable)).chain(before).chain(muted);
+        let hidden = self.hidden.iter().map(|name| ("hidden".to_string(), name));
+        let lines = std::iter::once(("cable".to_string(), &self.cable)).chain(before).chain(muted).chain(hidden);
         lines.map(|(what, name)| format!("{what} {name}\n")).collect()
     }
 
@@ -295,6 +335,15 @@ impl Windows {
         unsafe {
             let choice: IChoice = CoCreateInstance(&CHOICE, None, CLSCTX_ALL)?;
             choice.set_default(PCWSTR(HSTRING::from(device).as_ptr()), role).ok()
+        }
+    }
+
+    /// Whether programs can use this device. The person can do the same in the settings of Windows.
+    fn show(&self, device: &str, yes: bool) -> Answer<()> {
+        // SAFETY: the name lives longer than the call.
+        unsafe {
+            let choice: IChoice = CoCreateInstance(&CHOICE, None, CLSCTX_ALL)?;
+            choice.show(PCWSTR(HSTRING::from(device).as_ptr()), yes.into()).ok()
         }
     }
 }
@@ -404,6 +453,29 @@ fn others(end: &IMMDevice) -> Answer<Vec<(String, ISimpleAudioVolume)>> {
         }
         Ok(others)
     }
+}
+
+/// The programs that use this device at the moment.
+fn users(device: &IMMDevice) -> Answer<Vec<u32>> {
+    // SAFETY: plain calls.
+    unsafe {
+        let list = device.Activate::<IAudioSessionManager2>(CLSCTX_ALL, None)?.GetSessionEnumerator()?;
+        let mut users = vec![];
+        for n in 0..list.GetCount()? {
+            let Ok(session) = list.GetSession(n).and_then(|session| session.cast::<IAudioSessionControl2>()) else { continue };
+            if session.GetState().is_ok_and(|state| state == AudioSessionStateActive) {
+                // Windows itself has the number 0.
+                users.extend(session.GetProcessId().ok().filter(|id| *id != 0));
+            }
+        }
+        Ok(users)
+    }
+}
+
+/// Somebody listens to a microphone who should hear the person, and it can go. Not if NodeDesk is the only one. And not
+/// if a program passes on to the cable what it hears there: nobody knows whether it would find its microphone again.
+fn elsewhere(listen: &[u32], into: &[u32]) -> bool {
+    listen.iter().any(|id| *id != std::process::id()) && !listen.iter().any(|id| into.contains(id))
 }
 
 /// Plays into the cable.
@@ -531,10 +603,12 @@ mod tests {
             cable: "{0.0.1}.{c}".into(),
             before: [Some("{0.0.1}.{a}".into()), None, Some("{0.0.1}.{b}".into())],
             muted: vec!["{0}|\\Device\\Program Files\\Ünï code.exe%b{0}".into(), "x".into()],
+            hidden: vec!["{0.0.1}.{d}".into()],
         };
         assert_eq!(Kept::parse(&kept.text()), kept);
         assert!(!kept.is_empty());
         assert!(Kept { cable: "c".into(), ..Kept::default() }.is_empty());
+        assert!(!Kept { hidden: kept.hidden.clone(), ..Kept::default() }.is_empty());
         assert_eq!(Kept::parse("damaged\n7 x\n-1 y\n\n"), Kept::default());
         let folder = std::env::temp_dir().join(format!("nodedesk-voice-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
@@ -546,6 +620,18 @@ mod tests {
         assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 1);
         std::fs::remove_dir_all(folder).unwrap();
         assert_eq!(Kept::read(&file), Kept::default());
+    }
+
+    #[test]
+    fn only_who_listens_elsewhere_loses_a_microphone() {
+        let own = std::process::id();
+        let (meeting, filter) = (own + 1, own + 2);
+        assert!(!elsewhere(&[], &[]));
+        assert!(!elsewhere(&[own], &[]));
+        assert!(!elsewhere(&[filter], &[filter]), "it passes on what it hears");
+        assert!(elsewhere(&[meeting], &[filter]));
+        assert!(elsewhere(&[own, meeting], &[]));
+        assert!(!elsewhere(&[own, filter, meeting], &[filter]), "it needs this microphone afterwards");
     }
 
     #[test]

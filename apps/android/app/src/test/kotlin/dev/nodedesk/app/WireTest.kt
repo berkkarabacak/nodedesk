@@ -59,6 +59,17 @@ class WireTest {
         assertJson("""{"t":"helper","order":{"k":"say","text":"Open \"Mail\""}}""", Say.tell("Open \"Mail\""))
         assertJson("""{"t":"helper","order":{"k":"go"}}""", Say.goOn())
         assertJson("""{"t":"helper","order":{"k":"stop"}}""", Say.stop())
+        assertJson("""{"t":"check","on":true}""", Say.check(true))
+        assertJson("""{"t":"chime"}""", Say.chime())
+    }
+
+    @Test
+    fun thePcSaysWhichSoundItUses() {
+        fun read(message: String) = event("""{"e":"message","message":$message}""")
+        val all = """[{"id":"a","name":"Desk","used":false},{"id":"b","name":"Cable","used":true}]"""
+        assertEquals(Event.Devices(null, "Cable"), read("""{"t":"devices","speakers":[],"microphones":$all}"""))
+        assertEquals(Event.Devices("Cable", null), read("""{"t":"devices","speakers":$all}"""))
+        assertEquals(Event.Levels(0, 100), read("""{"t":"levels","speaker":-3,"microphone":300}"""))
     }
 
     @Test
@@ -69,8 +80,6 @@ class WireTest {
             when {
                 // The engine answers these itself.
                 json.optJSONObject("message")?.optString("t") in listOf("file", "paste", "alive") -> assertNull("$json", read)
-                // Only who asks for the sound check gets these. The phone does not, and passes over them.
-                json.optJSONObject("message")?.optString("t") in listOf("devices", "levels") -> assertNull("$json", read)
                 !line.has("reads") -> assertNotNull("$json", read)
                 line.isNull("reads") -> assertNull("$json", read)
                 else -> assertEquals("$json", event("${passedOn(line.getString("to"), line.getJSONObject("reads"))}"), read)
@@ -107,8 +116,8 @@ class WireTest {
         val one = """[{"id":1,"name":"Built-in","width":2880,"height":1800,"primary":true}]"""
         val displays = Event.Displays(listOf(Display(1, "Built-in", 2880, 1800)), 1)
         fun said(message: String) = event("""{"e":"message","message":$message}""")
-        assertEquals(displays.copy(files = false, microphone = false, door = false, copied = false, dark = false), said("""{"t":"welcome","version":1,"name":"PC","displays":$one,"display":1}"""))
-        assertEquals(displays.copy(files = true, microphone = true, door = true, copied = true, dark = true), said("""{"t":"welcome","displays":$one,"display":1,"files":true,"microphone":true,"door":true,"copied":true,"dark":true}"""))
+        assertEquals(displays.copy(files = false, microphone = false, door = false, copied = false, dark = false, check = false), said("""{"t":"welcome","version":1,"name":"PC","displays":$one,"display":1}"""))
+        assertEquals(displays.copy(files = true, microphone = true, door = true, copied = true, dark = true, check = true), said("""{"t":"welcome","displays":$one,"display":1,"files":true,"microphone":true,"door":true,"copied":true,"dark":true,"check":true}"""))
         assertEquals(Event.Dark(false), said("""{"t":"dark","on":false}"""))
         assertEquals(Event.Microphone(true), said("""{"t":"microphone","on":true}"""))
         assertEquals(displays, said("""{"t":"displays","displays":$one,"display":1}"""))

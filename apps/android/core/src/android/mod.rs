@@ -505,6 +505,13 @@ extern "system" fn Java_dev_nodedesk_app_Core_microphone<'l>(env: EnvUnowned<'l>
     });
 }
 
+/// `microphone` is a truth value, see `look`. Otherwise it is about what the phone plays.
+#[no_mangle]
+extern "system" fn Java_dev_nodedesk_app_Core_level<'l>(_: EnvUnowned<'l>, _: JObject<'l>, microphone: u8) -> jint {
+    let loud = if microphone != 0 { &mic::LOUD } else { &speaker::LOUD };
+    loud.take().into()
+}
+
 /// `on` is a truth value, see `look`. It counts for every connection until it is said again.
 #[no_mangle]
 extern "system" fn Java_dev_nodedesk_app_Core_metered<'l>(_: EnvUnowned<'l>, _: JObject<'l>, on: u8) {

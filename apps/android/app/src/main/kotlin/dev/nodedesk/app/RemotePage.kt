@@ -108,7 +108,7 @@ import kotlinx.coroutines.delay
 private val longNotices = listOf(
     R.string.notice_admin, R.string.notice_admin_all, R.string.notice_microphone_failed, R.string.notice_microphone_missing, R.string.notice_microphone_refused,
     R.string.notice_apart, R.string.notice_apart_here, R.string.notice_picture, R.string.notice_picture_old,
-    R.string.notice_dark, R.string.notice_lit,
+    R.string.notice_dark, R.string.notice_lit, R.string.notice_talk_forgotten, R.string.notice_talk_network, R.string.notice_talk_failed, R.string.notice_talk_refused,
 )
 
 /** After so many milliseconds without the PC the person is asked whether to try again. */
@@ -161,16 +161,19 @@ fun RemotePage(model: Model, remote: Remote, choose: () -> Unit, listen: () -> U
         view.choose(choices)
     }
     LaunchedEffect(Unit) {
+        model.talk.type = view::say
         view.others = {
             when (it) {
                 Action.Keyboard -> hands.keyboard()
                 Action.Menu -> toolbar = true
                 Action.Microphone -> hands.microphone()
+                Action.Talk -> hands.talk()
                 else -> {}
             }
         }
     }
-    SideEffect { view.free = !toolbar && !help && !settings && !talking && !model.asksToHear }
+    // Whoever speaks needs no keyboard.
+    SideEffect { view.free = !toolbar && !help && !settings && !talking && !model.asksToHear && !remote.checking && !model.talk.on }
     LaunchedEffect(settings) { if (settings || view.behind) view.behind(settings) }
     LaunchedEffect(usable) {
         if (!usable) {
@@ -179,6 +182,7 @@ fun RemotePage(model: Model, remote: Remote, choose: () -> Unit, listen: () -> U
             view.rightNext(false)
             toolbar = false
             help = false
+            model.check(false)
         } else {
             if (wrote) view.type(true) // It was only a short interruption.
             else if (choices.newToFingers) help = true
@@ -223,17 +227,19 @@ fun RemotePage(model: Model, remote: Remote, choose: () -> Unit, listen: () -> U
         model.ready()
     }
     // Something new is on the page, or everything has moved. The second tap of two was meant for what was there before.
-    val shown = listOf(view.typing, help, settings, model.asksToHear)
+    val shown = listOf(view.typing, help, settings, model.asksToHear, remote.checking)
     // Screen readers must not find what is behind a card.
-    val covered = help || model.asksToHear
+    val covered = help || model.asksToHear || remote.checking
     val behind = if (covered) Modifier.clearAndSetSemantics {} else Modifier
     LaunchedEffect(covered, settings) { if (!settings) view.covered(covered) }
     BackHandler {
         when {
             help -> done()
             model.asksToHear -> model.toldWhatHears(false)
+            remote.checking -> model.check(false)
             about -> about = false
             view.typing -> view.type(false)
+            model.talk.on -> model.talk.stop()
             toolbar -> toolbar = false
             talking -> remote.helperOpen = false
             usable && view.rightNext -> view.rightNext(false)
@@ -286,10 +292,20 @@ fun RemotePage(model: Model, remote: Remote, choose: () -> Unit, listen: () -> U
             Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(top = under).padding(8.dp),
             Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally,
         ) {
+            if (model.talk.on) TalkBar(model, remote) { view.act(Action.Enter) }
             words()
             Signs(signs)
             FileBars(model, remote)
         }
+    }
+    if (remote.checking) Over(stringResource(R.string.check), { model.check(false) }) {
+        SoundCheck(
+            model, remote, hands::microphone,
+            {
+                model.check(false)
+                hands.talk()
+            },
+        ) { model.check(false) }
     }
     if (help) Help(choices.touchpad, choices.actions(choices.touchpad), done)
     // Nothing may cover it, not even the help.

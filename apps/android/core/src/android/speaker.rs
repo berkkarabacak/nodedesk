@@ -1,5 +1,6 @@
 //! The loudspeaker, the headphones or whatever else the person listens with.
 
+use crate::loud::Loud;
 use crate::store::Store;
 use ndk_sys as sys;
 use std::ffi::c_void;
@@ -12,6 +13,9 @@ pub static STORE: Store = Store::new();
 
 /// The person wants to hear nothing.
 pub static MUTE: AtomicBool = AtomicBool::new(false);
+
+/// How loud it plays.
+pub static LOUD: Loud = Loud::new();
 
 /// The loudspeaker that is gone because something was plugged in or out.
 static GONE: AtomicPtr<sys::AAudioStream> = AtomicPtr::new(null_mut());
@@ -32,6 +36,7 @@ unsafe extern "C" fn fill(_: *mut sys::AAudioStream, _: *mut c_void, sound: *mut
     if MUTE.load(Relaxed) {
         sound.fill(0);
     }
+    LOUD.hear(sound);
     sys::AAUDIO_CALLBACK_RESULT_CONTINUE as i32
 }
 

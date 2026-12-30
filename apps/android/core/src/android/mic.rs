@@ -1,5 +1,6 @@
 //! The microphone of the phone. It is open only as long as the person wants the PC to hear them.
 
+use crate::loud::Loud;
 use crate::quiet::Quiet;
 use ndk_sys as sys;
 use nodedesk_viewer::Voice;
@@ -21,6 +22,9 @@ const SOON: Duration = Duration::from_millis(500);
 
 /// What goes over this network costs by the amount. The app says so.
 pub static METERED: AtomicBool = AtomicBool::new(false);
+
+/// How loud the person is.
+pub static LOUD: Loud = Loud::new();
 
 /// Lets other apps hear the microphone too. This kind of recording is private otherwise, and whoever speaks into the
 /// phone's keyboard would get silence. Android can do this since version 11, so the library must also load without it.
@@ -133,6 +137,7 @@ fn listen(orders: &Receiver<bool>, speak: &impl Fn(u32) -> Option<Voice>) -> Opt
                 Some(0) => {}
                 Some(count) => {
                     heard = Instant::now();
+                    LOUD.hear(samples.get(..count)?);
                     let words = quiet.next(samples.get(..count)?, METERED.load(Relaxed));
                     if !(if words.is_empty() { voice.is_heard() } else { voice.say(&words) }) {
                         return None;

@@ -151,6 +151,10 @@ pub trait Dark {
 pub trait Voice {
     /// Is called every few milliseconds, also without samples.
     fn play(&mut self, samples: &[i16]) -> Result<(), String>;
+    /// Since the last call a program that listened to another microphone has lost that one.
+    fn moved(&mut self) -> bool {
+        false
+    }
 }
 
 /// See [`nodedesk_controls::check::Check`].
@@ -480,6 +484,10 @@ impl Hands for PcHands {
 impl Voice for nodedesk_controls::voice::Voice {
     fn play(&mut self, samples: &[i16]) -> Result<(), String> {
         self.play(samples)
+    }
+
+    fn moved(&mut self) -> bool {
+        self.moved()
     }
 }
 

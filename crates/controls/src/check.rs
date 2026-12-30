@@ -2,7 +2,7 @@
 //! Nothing of what a microphone hears is kept or handed on here, only how loud it is.
 
 use crate::voice::{cables, name, Joined, Windows, ROLES, TURN};
-use nodedesk_wire::{SoundDevice, SoundKind};
+use nodedesk_wire::{loudness, SoundDevice, SoundKind};
 use windows::core::Result as Answer;
 use windows::Win32::Devices::FunctionDiscovery::PKEY_Device_FriendlyName;
 use windows::Win32::Media::Audio::Endpoints::IAudioMeterInformation;
@@ -114,7 +114,7 @@ impl Meter {
                     capture.ReleaseBuffer(frames)?;
                 }
             }
-            self.meter.GetPeakValue().map(percent)
+            self.meter.GetPeakValue().map(loudness)
         }
     }
 }
@@ -126,12 +126,6 @@ impl Drop for Meter {
             unsafe { client.Stop() }.ok();
         }
     }
-}
-
-/// The loudness as people hear it: 0 is a thousandth of the loudest, 100 is the loudest.
-fn percent(peak: f32) -> u8 {
-    // What is no number becomes 0.
-    ((20.0 * peak.max(0.0).log10() + 60.0) / 60.0 * 100.0).round().clamp(0.0, 100.0) as u8
 }
 
 /// All programs use this one from now on, unless they have one of their own. The settings of Windows do the same.
@@ -191,12 +185,6 @@ fn tones() -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_level_is_what_people_hear() {
-        assert_eq!([0.0, 0.0005, 0.001, 0.0316, 1.0, 2.0].map(percent), [0, 0, 0, 50, 100, 100]);
-        assert_eq!([f32::NAN, -1.0].map(percent), [0, 0]);
-    }
 
     #[test]
     fn the_tones_are_a_whole_file() {

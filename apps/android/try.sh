@@ -408,6 +408,40 @@ hears 'share true'
 key KEYCODE_BACK
 sees "Screen of Office"
 
+step "Speak, and it is typed on the PC, which does not hear the phone meanwhile"
+tap "Speak to type"
+hears 'microphone false'
+sees "Tap where the text should go on Office, then speak."
+order speak 'Good…'
+sees "Good"
+[ "$(count '"k":"text"')" = 0 ] || fail "it was typed before it was certain"
+order speak 'Good morning.'
+hears '"k":"text","text":"Good morning. "'
+sees "Tap where the text should go on Office, then speak."
+order speak 'How are you?'
+hears '"k":"text","text":"How are you? "'
+tap "Enter"
+hears '"k":"key","vk":13,"down":true'
+tap "Stop"
+sees_not "Tap where the text should go on Office, then speak."
+hears 'microphone true'
+
+step "The sound check hears both ends, and says so if nothing arrives"
+menu "Sound check"
+hears '"t":"check","on":true'
+sees "Office hears you."
+sees "Cable (Pretended)"
+order arrives no
+sees "Office does not hear you, although your phone does. Turn the microphone off and on again, or use Speak to type."
+finds "Play a test sound"
+tap "Play a test sound"
+hears '"t":"chime"'
+order arrives yes
+sees "Office hears you."
+tap "Close"
+hears '"t":"check","on":false'
+sees_not "Office hears you."
+
 step "The screens of the PC are black until somebody presses a key there"
 menu "Black screen there"
 hears '"t":"dark","on":true'

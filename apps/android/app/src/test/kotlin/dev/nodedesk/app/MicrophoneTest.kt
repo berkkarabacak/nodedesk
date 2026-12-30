@@ -581,6 +581,121 @@ class MicrophoneTest {
         assertEquals("it was off before", emptyList<Boolean>(), told())
     }
 
+    // Speak to type
+
+    private class Said : Ears {
+        override var there = true
+        var hearing: Hearing? = null
+        override fun begin(language: String?, hearing: Hearing) { this.hearing = hearing.also { it.ready() } }
+        override fun finish() { hearing?.over(null) }
+        override fun drop() { hearing = null }
+    }
+
+    private val said = Said()
+    private val typed = mutableListOf<String>()
+
+    /** The same phone, but it can turn speech into text. */
+    private fun speaks(can: Boolean?): Model {
+        val clock = FakeClock()
+        val model = Model(engine, FakeGoogle(), Choices(saved), { Glass(2712, 120) }, {}, true, talk = Talk(said, clock)) { allowed }.apply { back() }
+        model.talk.type = { typed += it }
+        fun on(event: Event) = model.on(event)
+        model.connect("a")
+        on(Event.Link(LinkState.Connecting, null))
+        on(Event.Link(LinkState.Connected, null))
+        on(Event.Displays(emptyList(), 1, true, can))
+        on(Event.Picture(1920, 1080))
+        model.ready()
+        engine.calls.clear()
+        return model
+    }
+
+    @Test
+    fun whatIsSaidIsTypedAndThePcDoesNotHearItToo() {
+        val model = speaks(can = true)
+        model.on(Event.Microphone(true))
+        assertFalse(model.switchTalk("en-US"))
+        assertTrue(model.talk.on)
+        assertEquals("not twice, and not with its sound in between", listOf("microphone false", Say.sound(false)), engine.calls)
+        engine.calls.clear()
+        said.hearing!!.certain("Good morning.")
+        assertEquals(listOf("Good morning. "), typed)
+        model.switchTalk("en-US")
+        assertFalse(model.talk.on)
+        assertEquals(listOf(Say.sound(true), "microphone true"), engine.calls)
+        assertNull(model.notice)
+    }
+
+    @Test
+    fun aPcWithoutAVirtualMicrophoneIsNoReason() {
+        val model = speaks(can = false)
+        model.switchTalk(null)
+        said.hearing!!.certain("It works")
+        assertEquals(listOf("It works "), typed)
+        said.hearing!!.over(Deaf.Refused)
+        assertFalse(model.talk.on)
+        assertEquals(R.string.notice_talk_refused, model.notice)
+        said.there = false
+        model.switchTalk(null)
+        assertEquals(R.string.notice_no_speech, model.notice)
+    }
+
+    @Test
+    fun nobodyIsHeardWithoutSeeingIt() {
+        for (end in listOf<(Model) -> Unit>({ it.away() }, { it.leave() }, { it.on(Event.Link(LinkState.Reconnecting, null)) }, { it.on(Event.Screen(ScreenState.Off)) })) {
+            val model = speaks(can = false)
+            model.switchTalk(null)
+            said.hearing!!.partly("a secret")
+            end(model)
+            assertFalse(model.talk.on)
+            assertNull("the phone does not listen any more", said.hearing)
+            assertTrue(typed.isEmpty())
+            model.leave()
+        }
+    }
+
+    @Test
+    fun androidAsksBeforeAnybodySpeaks() {
+        allowed = false
+        val model = speaks(can = true)
+        model.toldWhatHears(false)
+        assertTrue("Android asks now", model.switchTalk("tr-TR"))
+        assertFalse(model.talk.on)
+        model.microphoneRefused()
+        assertFalse(model.talk.on)
+        assertTrue(model.switchTalk("tr-TR"))
+        allowed = true
+        model.mayHearNow()
+        assertTrue("the person need not tap again", model.talk.on)
+    }
+
+    // The sound check
+
+    @Test
+    fun thePcMeasuresOnlyWhileTheCardIsOpen() {
+        connect()
+        engine.calls.clear()
+        model.check(true)
+        assertTrue(remote.checking)
+        assertEquals("an older PC does not know it", emptyList<String>(), engine.calls)
+        model.on(Event.Displays(emptyList(), 1, true, true, check = true))
+        assertEquals(listOf(Say.check(true)), engine.calls.filter { "check" in it })
+        engine.calls.clear()
+        model.on(Event.Devices("Desk", "Cable"))
+        model.on(Event.Levels(3, 70))
+        assertEquals("Cable", remote.used!!.microphone)
+        assertEquals(70, remote.levels.microphone)
+        model.away()
+        engine.calls.clear()
+        model.back()
+        assertTrue("it has stopped meanwhile", engine.calls.indexOf(Say.check(true)) > engine.calls.indexOf(Say.pause(false)))
+        engine.calls.clear()
+        model.check(false)
+        model.check(false)
+        assertEquals(listOf(Say.check(false)), engine.calls.filter { "check" in it })
+        assertEquals(0, remote.levels.microphone)
+    }
+
     @Test
     fun aPcThatCannotHearIsNeverAsked() {
         allowed = false

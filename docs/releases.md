@@ -32,12 +32,13 @@ NodeDesk on Windows updates itself ([why and how](adr/0004-automatic-updates.md)
 
 This key is new since 2.1.1 (29 December 2026). The one before was only in the secrets of GitHub, where nobody can read it, and the build servers were locked. So **2.1.0 and older, and the phone apps until 2.1, refuse every version from 2.1.1 on**: they need one installation by hand. The secrets `NODEDESK_UPDATE_KEY` and `NODEDESK_UPDATE_KEY_PASSWORD` still hold the old key. Until they are replaced, `build.yml` stops when it signs.
 
-**A version from the owner's PC, for Windows only:**
+**A version from the owner's PC:**
 
 1. Raise the version, commit it, and run `installer/windows/build.ps1`. The file for Google (see above) must be there.
-2. `bash installer/windows/sign-here.sh` signs the setup file and writes `latest.json`.
-3. Make the release `v<version>` with the setup file and `SHA256SUMS.txt`, download it again and compare.
-4. Put `latest.json` into the release `updates`. From then on, PCs with 2.1.1 or later install it by themselves within half an hour, as soon as nobody uses them. The old list also named the phone app: without it, phones are simply offered nothing.
+2. For the phone, run `./gradlew assembleRelease` in `apps/android`, with `NODEDESK_KEY` (the file of the permanent key) and `NODEDESK_KEY_PASSWORD` in the environment. Put the result as `NodeDesk-Android.apk` into a folder of its own, and `bash installer/app-facts.sh <file> > APP.json` beside it. The certificate in it must be the one of the permanent key.
+3. `bash installer/windows/sign-here.sh <that folder>` signs both and writes `latest.json` and `latest-phone.json`, see step 7 [below](#steps). Without the folder it is for Windows only.
+4. Make the release `v<version>` with both files and `SHA256SUMS.txt`, download it again and compare.
+5. Put the list into the release `updates` as `latest.json`. From then on, PCs with 2.1.1 or later install it by themselves within half an hour, as soon as nobody uses them. The old list also named the phone app: without it, phones are simply offered nothing.
 
 - Keep a second copy of the folder on a USB stick, and never put it in Git. If the key is lost, every PC needs one installation by hand.
 - Whoever has the key can run programs on every PC with NodeDesk. So put both secrets into the environment `updates` (**Settings → Environments**), allow only the branch `main` there, and delete them from the secrets of the repository. Otherwise a build of any branch could read them.

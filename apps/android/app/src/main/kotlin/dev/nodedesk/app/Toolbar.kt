@@ -129,7 +129,7 @@ fun usable(tools: List<Knob>, helper: Boolean, files: Boolean, microphone: Boole
     when (it) {
         Tool.Helper -> if (helper) it else Tool.Paste
         Tool.Files -> it.takeIf { files }
-        Tool.Microphone -> it.takeIf { microphone }
+        Tool.Microphone -> if (microphone) it else Tool.Talk
         else -> it
     }
 }.distinct()
@@ -174,8 +174,22 @@ class Hands(
         view.fill(!view.enlarged)
     }
 
+    /** A PC that cannot hear the phone can still get what the person says as text. */
     fun microphone() {
-        if (model.switchMicrophone()) speak()
+        if (!remote.microphone && model.talk.there) talk() else if (model.switchMicrophone()) speak()
+    }
+
+    fun talk() {
+        menu(false)
+        val all = view.resources.configuration.locales
+        if (model.switchTalk(chosen(tongues(List(all.size()) { all[it] }), model.choices.tongue)?.toLanguageTag())) speak()
+    }
+
+    /** The bars for both directions of the sound. */
+    fun check() {
+        menu(false)
+        view.type(false)
+        model.check(true)
     }
 }
 
@@ -287,6 +301,7 @@ private fun ToolButton(hands: Hands, tool: Knob, face: Face, rests: Long = 0) {
             if (model.choices.hears == Hears.Held) Held(hands, rests) { now, press -> face(Label(tool.called, tool.symbol), now, press) }
             else Press(face, if (on) R.drawable.ic_speak else R.drawable.ic_speak_off, tool.title, on) { hands.microphone() }
         }
+        Tool.Talk -> Press(face, tool.symbol, tool.title, model.talk.on) { hands.talk() }
         Tool.Settings -> Press(face, tool.symbol, tool.title) { hands.settings() }
     }
 }
@@ -561,6 +576,7 @@ private fun Main(hands: Hands, turn: (Part) -> Unit) {
     val state = @Composable { on: Boolean -> stringResource(if (on) R.string.on else R.string.off_short) }
     Cells(buildList {
         add { Cell(R.drawable.ic_keyboard, R.string.keyboard, it, view.typing, state(view.typing)) { hands.keyboard() } }
+        add { Cell(R.drawable.ic_talk, R.string.talk, it, model.talk.on, state(model.talk.on)) { hands.talk() } }
         add { Cell(R.drawable.ic_right_click, R.string.right_click, it, view.rightNext, stringResource(R.string.right_click_next)) { hands.rightClick(!view.rightNext) } }
         add {
             val on = choices.sound
@@ -595,6 +611,7 @@ private fun Main(hands: Hands, turn: (Part) -> Unit) {
         }
         if (remote.files) add { Line(R.drawable.ic_files, R.string.files, it) { hands.files() } }
         if (remote.helper != null) add { Line(R.drawable.ic_helper, R.string.helper, it) { hands.helper() } }
+        add { Line(R.drawable.ic_check_sound, R.string.check, it) { hands.check() } }
         add { Line(R.drawable.ic_help, R.string.help, it, onClick = hands.help) }
         add { Line(R.drawable.ic_settings, R.string.settings, it, onClick = hands.settings) }
     })

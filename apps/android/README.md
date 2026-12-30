@@ -71,6 +71,9 @@ send event '{"e":"message","message":{"t":"files","offer":1,"files":[{"name":"re
 send event '{"e":"link","state":"reconnecting"}'                             # the connection is lost. connected brings it back
 send event '{"e":"message","message":{"t":"microphone","on":false}}'          # the microphone does not work. The app tries once more
 send copy '640 480'     # somebody copies a picture of this size on the PC
+send speak 'Good morning.'   # what the person says after "Speak to type". With … at the end it never becomes certain, !Network ends it
+adb shell "run-as dev.nodedesk.app touch files/ears"   # before the start: "Speak to type" uses the real speech service of the phone
+send arrives no             # the voice does not arrive on the PC, for the sound check
 send newer ok           # what there is about newer versions, or how loading one ends, see below
 send person ben@example.com                                                  # who signs in with -Pgoogle next time
 ```
@@ -132,6 +135,8 @@ The see-through keyboard belongs to the page. It needs neither of these two, and
 | `Mine`, `MinePage` | The shortcuts that people make themselves: their rules, and the pages for them |
 | `Shortcuts` | Where the round button and the shortcuts beside it stand, without covering the field, the key row or the microphone's sign |
 | `Microphone` | When the microphone is on, off, or worth a question: one function with a table of tests |
+| `Talk`, `PhoneEars` | Speech becomes text and is typed: when it listens again, when it stops, and the speech service of the phone |
+| `SoundCheck` | The card with the bars, and what it says about them |
 | `Status` | What the signs at the top say, in which order, and where the dot of the microphone lies |
 | `Choices`, `Actions` | What a person can change and how it is kept, and what gestures, buttons and extra keys there are |
 | `Look`, `Groups`, `Room` | Colours, shapes, movements and vibration; cards made of rows, with switches, choices and sliders; how much room a window has |

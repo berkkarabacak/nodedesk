@@ -405,6 +405,12 @@ class RemoteView(context: Context, private val model: Model, private val remote:
         if (!keys.act(deed) && deed is Action) others(deed)
     }
 
+    /** Types what the person has said. */
+    fun say(text: String) {
+        writer.forget()
+        out.text(text)
+    }
+
     /** The PC says that the last tap went into a field for text. */
     private fun field(area: Area?) {
         val wait = fields.answer(SystemClock.uptimeMillis(), area) ?: return

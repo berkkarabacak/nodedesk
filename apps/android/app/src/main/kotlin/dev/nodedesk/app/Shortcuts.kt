@@ -10,13 +10,13 @@ import kotlin.math.min
 const val BETWEEN = 8
 
 /**
- * The shapes of the group, the best first: along the edge of the phone, a square, and a line to the middle. Each
+ * The shapes of the group, the best first: along the edge of the phone, a block, and a line to the middle. Each
  * shortcut is so many steps away from the round button, first to the middle and then up or down.
  */
 private val SHAPES = listOf(
-    listOf(0 to 1, 0 to 2, 0 to 3),
-    listOf(0 to 1, 1 to 0, 1 to 1),
-    listOf(1 to 0, 2 to 0, 3 to 0),
+    listOf(0 to 1, 0 to 2, 0 to 3, 0 to 4),
+    listOf(0 to 1, 1 to 0, 1 to 1, 0 to 2),
+    listOf(1 to 0, 2 to 0, 3 to 0, 4 to 0),
 )
 
 /** Where the round button and the shortcuts are. */
