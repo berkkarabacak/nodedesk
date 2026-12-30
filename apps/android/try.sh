@@ -214,6 +214,8 @@ turn 0
 sleep 2
 chooses "$file"
 hears 'giveFiles 1 1 20'
+# Asked when files move for the first time. Before Android 13 nobody has to allow it.
+[ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" -lt 33 ] || tap "Allow"
 sees "Sent"
 sees "$file to Office"
 [ "$(count 'giveFiles')" = 1 ] || fail "the file was sent more than once"
@@ -221,7 +223,30 @@ sees "$file to Office"
 tap "Clear"
 hears 'clearFiles'
 sees_not "Sent"
+
+step "Another app shares the file, and one tap sends it"
+address=$(adb shell content query --uri content://media/external/file --projection _id:_display_name | tr -d '\r' | sed -n "s/.*_id=\([0-9]*\), _display_name=$file\$/\1/p" | tail -n 1)
+[ -n "$address" ] || fail "the phone does not know the file"
+address=content://media/external/file/$address
+# With the address in both places, Android lets NodeDesk read it, as it does when a person shares something.
+adb shell am start -W -a android.intent.action.SEND -t text/plain -d $address --eu android.intent.extra.STREAM $address --grant-read-uri-permission -n $app/.MainActivity > /dev/null
+sees "Send to"
+sees_not "Settings"
+tap "Office"
+hears 'giveFiles 1 1 20'
+[ "$(count 'giveFiles')" = 1 ] || fail "the file was sent more than once"
+sees "Connect to Office" # The page closes by itself.
 adb shell rm -f "/sdcard/Download/$file"
+
+step "A PC sends a file to this phone"
+order scene comes
+sees "Boarding pass.pdf from Office"
+sees "Open Downloads"
+sees "Sent and received"
+tap "Clear"
+sees_not "Sent and received"
+order scene some
+sees "Online"
 
 step "Open a PC and close the help for the touchpad. Then the PC hears the phone, and a sign says so"
 tap "Connect to Office"

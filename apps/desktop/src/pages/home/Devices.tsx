@@ -5,7 +5,7 @@ import { Button, Dialog, field, Icon, Question, Status, Tile } from '../../compo
 import { useMenu } from '../../components/Menu'
 import { devices as others, type Device, type Remote } from '../../lib/remote'
 import type { Pc } from '../../lib/tabs'
-import { answer, grey, HERE, PHONE, removing, sending, standing, type Around } from '../../lib/words'
+import { answer, grey, HERE, removing, sending, standing, type Around } from '../../lib/words'
 import type { Held, Move } from './Move'
 
 /** How long a device that was just added stands out. */
@@ -120,9 +120,8 @@ function Card({ device, around, held, big, open, onOpen, onSend, onWhy, onRename
             <FileUp aria-hidden="true" size={18} className="shrink-0" /><span title={held === 'can' ? sending(name)[0] : undefined} className="truncate">{held === 'over' ? HERE : sending(name)[0]}</span>
           </p>
         : held ? <p className={`${place} justify-center text-pretty text-center text-note text-quiet`}>{why}</p>
-        : platform !== 'windows' ? <p className={`${place} text-pretty text-note text-quiet`}>{PHONE}</p>
         : <div className="mt-auto flex gap-2">
-            <Button look={answer(device, around) === 'yes' ? 'main' : 'plain'} aria-label={`${open ? 'Show' : 'Connect to'} ${name}`} data-do="connect" onClick={onOpen} className={press}>{open ? 'Show' : 'Connect'}</Button>
+            {platform === 'windows' && <Button look={answer(device, around) === 'yes' ? 'main' : 'plain'} aria-label={`${open ? 'Show' : 'Connect to'} ${name}`} data-do="connect" onClick={onOpen} className={press}>{open ? 'Show' : 'Connect'}</Button>}
             <Button off={why} onOff={onWhy} aria-label={`Send files to ${name}`} data-do="send" onClick={onSend} className={`!px-3 ${press}`}>
               <FileUp aria-hidden="true" size={17} />Send files
             </Button>

@@ -5,8 +5,10 @@ import android.view.Surface
 
 /** The other half of the app, see "Contract: phone app" in docs/one-app.md. */
 interface Engine {
+    /** `downloads`: the folder for files from other devices. `null` if this Android does not let NodeDesk write there. */
     fun start(
-        context: Context, folder: String, deviceName: String, machine: String, tokens: Tokens, shelf: Shelf, board: Board, google: String?,
+        context: Context, folder: String, deviceName: String, machine: String, downloads: String?, tokens: Tokens, shelf: Shelf, board: Board,
+        google: String?,
     )
     fun listen(listener: Listener?)
     fun account(): String
@@ -122,7 +124,8 @@ object Core : Engine {
     val ready = runCatching { System.loadLibrary("nodedesk") }.isSuccess
 
     external override fun start(
-        context: Context, folder: String, deviceName: String, machine: String, tokens: Tokens, shelf: Shelf, board: Board, google: String?,
+        context: Context, folder: String, deviceName: String, machine: String, downloads: String?, tokens: Tokens, shelf: Shelf, board: Board,
+        google: String?,
     )
     external override fun listen(listener: Listener?)
     external override fun account(): String

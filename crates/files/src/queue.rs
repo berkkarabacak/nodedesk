@@ -356,7 +356,8 @@ pub(crate) async fn run(inner: Arc<Inner>, to: String, nudge: Arc<Notify>) {
         }
         let tried = Instant::now();
         let met = |session: &nodedesk_link::Session| inner.guest(&to, session);
-        let missed = match talk::call(&inner.link, &to, met).await {
+        let phone = inner.account.devices().iter().any(|device| device.id == to && crate::is_phone(device));
+        let missed = match talk::call(&inner.link, &to, phone, met).await {
             Ok((mut line, _guest)) => {
                 inner.is_there(&to);
                 let (moved, missed) = deliver(&inner, &to, &mut line, &nudge, &mut open).await;
@@ -539,7 +540,7 @@ mod tests {
     #[test]
     fn a_batch_is_the_same_after_a_restart() {
         let saved = SavedOrder {
-            id: "0123456789abcdef0123456789abcdef".into(), with: With { id: "b1".into(), name: "Laptop".into() },
+            id: "0123456789abcdef0123456789abcdef".into(), with: With { id: "b1".into(), name: "Laptop".into(), phone: false },
             name: None, files: 2, folders: 1, size: 3, links: 0, since: 5, after: None, paths: None, listed: true, known: true,
             paused: true, anyway: true, bytes: 2,
         };

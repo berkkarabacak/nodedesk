@@ -172,6 +172,8 @@ class Model(
     private val hasLock: () -> Boolean = { false },
     /** The person speaks, and the text is typed on the PC. */
     val talk: Talk = Talk(NoEars, NoClock),
+    /** Files go on while nobody sees the app. */
+    val carrying: Carrying = Carrying(NoPorter, NoClock),
     /** Android lets NodeDesk use the microphone. */
     private val mayHear: () -> Boolean,
 ) {
@@ -197,6 +199,10 @@ class Model(
     /** Somebody sees the app. */
     var seen = false
         private set
+
+    /** Somebody has shared files from another app and chooses the PC. The pages are not there, so nothing of a connected PC goes on. */
+    var sharing = false
+        private set
     private var looking = false
 
     /** This phone has a network. The engine only notices after some seconds that a connection is gone. */
@@ -211,7 +217,7 @@ class Model(
     var refreshing by mutableStateOf(false)
         private set
 
-    /** The files that go to PCs without their screen, and those that did. */
+    /** The files that go to other devices without a screen or come from them, and those that did. */
     var post by mutableStateOf(Event.Post())
         private set
 
@@ -244,7 +250,7 @@ class Model(
 
     /** Google reads the list more often while somebody looks at it. */
     private fun look() {
-        val yes = seen && page == Page.Home && account.state == AccountState.In
+        val yes = (sharing || seen && page == Page.Home) && account.state == AccountState.In
         if (yes != looking) engine.look(yes)
         looking = yes
     }
@@ -725,7 +731,7 @@ class Model(
     /** The same for the PC [to], which does not have to be shown. [more]: there were too many, and these are the first. */
     fun giveFiles(to: String, files: List<Opened>, unread: String?, more: Boolean): Boolean {
         val pc = account.devices.find { it.id == to && it.pc }
-        val busy = post.jobs.count { it.to.id == to } >= MAX_WAITING
+        val busy = post.jobs.count { it.out && it.to.id == to } >= MAX_WAITING
         val takes = pc != null && files.isNotEmpty() && !busy
         unsent = when {
             pc == null -> listOf(Words(R.string.failed))
@@ -761,6 +767,10 @@ class Model(
         ends = (ends + fresh).intersect(next.past.map { it.id }.toSet()) - going
         post = next
         knowsPost = true
+        carrying.on(next)
+        // One that failed or was cancelled may have brought some.
+        if (next.past.any { it.id in fresh && !it.out }) carrying.came()
+        if (!seen && !sharing) next.past.filter { it.id in fresh }.forEach(carrying::tell)
     }
 
     fun saveFiles() {
@@ -814,6 +824,12 @@ class Model(
         if (text != null) remote.draft = "${remote.draft} $text".trim()
     }
 
+    fun sharing(on: Boolean) {
+        sharing = on
+        look()
+        if (on) carrying.again()
+    }
+
     /** Nobody sees the app any more. */
     fun away() {
         seen = false
@@ -829,6 +845,7 @@ class Model(
         seen = true
         look()
         share()
+        carrying.again()
         updates.seen(true)
         // The person may come from the settings of Android.
         allowed()

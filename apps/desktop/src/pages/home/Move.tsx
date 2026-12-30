@@ -84,7 +84,7 @@ export function useMove(remote: Remote, offline: boolean): Move {
     strip: <Strips jobs={post.jobs} ends={ends} folder={folder} held={held && landing(goal(devices, held.at, why))} attempt={attempt} onDismiss={forget} />,
     list: <Past past={post.past} folder={folder} />,
     over: to
-      ? <SendTo pc={to.name} onClose={close} onChoose={folders => { close(); void attempt(() => files.pick(to.id, folders)) }} />
+      ? <SendTo pc={to.name} phone={to.platform !== 'windows'} onClose={close} onChoose={folders => { close(); void attempt(() => files.pick(to.id, folders)) }} />
       : asked && !('to' in asked) && (
         <Which devices={devices} around={around} onClose={close} onChoose={device => { close(); begin({ to: device }, asked.paths) }} />
       ),

@@ -8,7 +8,8 @@ import { button, list, rows, show, title } from './test/show'
 
 /** What stands on the card of every PC, and of every phone. */
 const BUTTONS = 'ConnectSend files'
-const PHONE = 'To send files here, open NodeDesk on the phone.'
+/** Nobody can see a phone, but it takes files. */
+const PHONE = 'Send files'
 
 const here = () => within(screen.getByRole('region', { name: 'This PC' }))
 const reach = () => here().getByRole('switch', { name: 'Allow connections to this PC' })
@@ -455,7 +456,8 @@ describe('The other devices', () => {
     // Somebody turned them on there.
     await act(() => change({ devices: usual.devices.map(device => ({ ...device, here: 'yes' as const })) }))
     expect(screen.queryByText(off)).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Send files to My phone' })).toBeNull()
+    expect(button('Send files to My phone')).not.toHaveAttribute('aria-disabled')
+    expect(screen.queryByRole('button', { name: 'Connect to My phone' })).toBeNull()
   })
 
   it('say why also to somebody who has scrolled down, at every press', async () => {

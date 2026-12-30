@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore.Downloads
 import android.provider.MediaStore.MediaColumns.DISPLAY_NAME
@@ -19,6 +20,24 @@ const val MAX_FILES = 500
 
 /** Before that an app needs a permission for the whole storage to get something into Downloads. */
 val savesFiles = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+
+/**
+ * The folder for files that other devices send. Only Android 11 and newer let an app write into it by its path, and
+ * without a permission, because everything that it writes there is its own.
+ */
+@Suppress("DEPRECATION") // The newer ways have no path, and the engine needs one.
+val downloads: String? =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).path else null
+
+/**
+ * Those of the addresses from another app that may be opened. NodeDesk can open its own files, so an app that names one
+ * of them could get hold of it: only what another app offers counts. [mine] is the name of this app.
+ */
+fun foreign(addresses: List<Uri>, mine: String) = addresses.filter { foreign(it.scheme, it.authority, mine) }
+
+/** A number of a person may stand before the name of the app, with an @. */
+fun foreign(scheme: String?, authority: String?, mine: String) =
+    scheme == "content" && !authority.isNullOrEmpty() && !authority.substringAfterLast('@').startsWith(mine)
 
 /** An open file that waits for the engine. */
 class Opened(val name: String, val size: Long, val file: Int)

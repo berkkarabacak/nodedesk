@@ -1447,12 +1447,17 @@ async fn a_pc_tells_its_devices_whether_they_could_connect() {
     let (mut tablet, stranger) = (world.phone("Tablet").await, world.phone_of(BOB, "Stranger").await);
     let (pc, phone) = world.both().await;
     let id = pc.link.id();
+    // Files for the phone may wait here, so whoever takes care of them hears that it can be reached.
+    let asked: Arc<Mutex<Vec<String>>> = Arc::default();
+    let notes = asked.clone();
+    pc.host.asked_by(move |device| notes.lock().unwrap().push(device.into()));
     assert_eq!(phone.link.here(&id).await, Some(End::Closed));
     // Asking disturbs nobody.
     tablet.connect(&pc);
     tablet.picture().await;
     assert_eq!(phone.link.here(&id).await, Some(End::Closed));
     assert_eq!(stranger.link.here(&id).await, Some(End::Removed));
+    assert_eq!(*asked.lock().unwrap(), [phone.link.id(), phone.link.id()], "a stranger does not count");
     let disturbed = |s: &Seen| matches!(s, Seen::Event(e) if e["e"] == "link");
     assert!(!tablet.listen(Duration::from_millis(500)).await.iter().any(disturbed));
     assert_eq!(pc.host.status().connected, [tablet.link.id()]);

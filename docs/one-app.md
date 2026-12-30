@@ -127,7 +127,7 @@ Files get a connection of their own, `nodedesk/files/1`. It needs no open screen
 
 - A file connection throws nobody out, does not count as "connected" and shows no message about a visit. "End connection" ends only the screen, and files go on. Turning connections off ends what comes in, not what goes out.
 - Who is removed or signs out loses what waits, the notes and the unfinished files.
-- **Who called gives, who was called takes.** An offer in the other direction is answered with `stop` and `failed`. So no PC can push a file to a device that only wanted to send one. A phone has no door and turns everybody away. Sending to a phone comes later.
+- **Who called gives, who was called takes.** An offer in the other direction is answered with `stop` and `failed`. So no PC can push a file to a device that only wanted to send one. Since 2.5.0 a phone has this door too, as long as its app runs, and only for files: whoever wants to see a screen hears `off`. The rules are those of a PC, see `door.rs` in `apps/android/core`. Older phones turn everybody away without a word (the transport error "connection refused"), which for a phone means "older". Files for a phone land in its Downloads folder by an ordinary path, which Android allows from version 11 on. An older Android answers `off`. A phone that nobody uses is asleep, so files wait until somebody opens NodeDesk there. Its list then asks all PCs whether they are there (`here`), and that question is the sign for the PC to try again at once (`Host::asked_by`).
 - **An older PC** does not know this door, and the connection fails with the error 0x0178. Only this one error means "older". Every other error means that the PC is not there.
 
 **Messages.** On the two-way stream of the connection, written like all others. The one who called speaks first. A field with its usual value is left out.
@@ -208,11 +208,15 @@ Files get a connection of their own, `nodedesk/files/1`. It needs no open screen
 
 **Old and new.** With a PC that has the door, everything uses it, also what is dropped on the picture. With an older one, a job from the start page waits until it was updated, and never sends a folder as loose files. While its screen is shown, the way above works as always.
 
-**Trying again.** A job is `waiting`, `looking` (walks through folders), `checking` (after a restart), `moving` or `reading` (the taker reads everything again). After a break it tries again after 1, 2, 4, 8, 15 and 30 seconds, then every minute for an hour, then every 5 minutes, and at once when something says that the PC is there. With an older PC every 5 minutes. On the PC, jobs go on after a restart. On the phone they end with the app, because Android lends it the files only so long.
+**Trying again.** A job is `waiting`, `looking` (walks through folders), `checking` (after a restart), `moving` or `reading` (the taker reads everything again). After a break it tries again after 1, 2, 4, 8, 15 and 30 seconds, then every minute for an hour, then every 5 minutes, and at once when something says that the PC is there. With an older PC every 5 minutes. On the PC, jobs go on after a restart. On the phone what it sends ends with the app, because Android lends it the files only so long.
+
+**A phone goes on in the background.** While files move, a service of the kind `dataSync` with a message of Android keeps the app alive and the phone awake (`Carrier.kt`). What only waits for a PC gets three minutes. Android 15 and newer allow six hours a day. If it does not work, the app asks to be kept open. A message says when files have arrived or were sent and nobody looks. The permission for messages is asked once, when files move for the first time.
+
+**The share menu.** Photos and files of another app get to the page "Send to" with the PCs. Only addresses of the kind `content://` that belong to another app are opened. Otherwise an app could name a file of NodeDesk itself, such as its key.
 
 **While files move,** both PCs stay awake until 60 seconds after the last byte. The display may go dark. Closing the window changes nothing. Before "Quit" the app asks. An update waits while bytes move, but not longer than 24 hours.
 
-**Sending with a right-click.** Since 2.1.0 the menu of files and folders in Windows has an entry for the other PCs of the account, with the name of the PC if there is only one, otherwise with a second menu of at most 16. It stands in `HKCU\Software\Classes\AllFilesystemObjects\shell\NodeDesk` and changes with the list of devices. It is gone when nobody is signed in, when somebody turns it off in the settings, and after NodeDesk was removed. Windows starts NodeDesk with `--send`, the id of the PC and one path, once for each thing that is marked, for up to 100 of them. Each start leaves its order in the folder `send` beside the other files of NodeDesk and rings. The NodeDesk that runs waits until none has come for 0.8 seconds, then sends everything for one PC in one batch. If none runs, this start becomes it, without its window. An order that lay there for 10 minutes does not count any more. Trials and unfinished builds leave the menu alone.
+**Sending with a right-click.** Since 2.1.0 the menu of files and folders in Windows has an entry for the other devices of the account, since 2.5.0 also for phones, with the name of the device if there is only one, otherwise with a second menu of at most 16. It stands in `HKCU\Software\Classes\AllFilesystemObjects\shell\NodeDesk` and changes with the list of devices. It is gone when nobody is signed in, when somebody turns it off in the settings, and after NodeDesk was removed. Windows starts NodeDesk with `--send`, the id of the PC and one path, once for each thing that is marked, for up to 100 of them. Each start leaves its order in the folder `send` beside the other files of NodeDesk and rings. The NodeDesk that runs waits until none has come for 0.8 seconds, then sends everything for one PC in one batch. If none runs, this start becomes it, without its window. An order that lay there for 10 minutes does not count any more. Trials and unfinished builds leave the menu alone.
 
 **The log** has numbers and words like `off` for files, never a name, a path, the id of a device, the number of a batch or the text of an error of Windows.
 
@@ -304,6 +308,7 @@ Lets a person use programs that run as administrator, if somebody at that PC has
 external fun start(                                                           // once, first, from Application.onCreate
     context: Context, folder: String, deviceName: String,
     machine: String,                                                          // stays the same when the app is installed again
+    downloads: String?,                                                       // the folder for files from other devices. null before Android 11
     tokens: Tokens, shelf: Shelf, board: Board, google: String?)              // google: the address of a pretended Google in test versions
 external fun listen(listener: Listener?)                                      // fun interface Listener { fun onEvent(json: String) }, called on other threads
 external fun account(): String                                                // what the event account says, for the start
@@ -466,7 +471,7 @@ type Why = 'cancelled' | 'full' | 'gone' | 'changed' | 'inUse' | 'denied' | 'lon
 type Post = {
   jobs: {
     id: string; out: boolean                               // out: this device sends
-    with: { id: string; name: string }
+    with: { id: string; name: string; phone?: boolean }    // phone: true if it is one, otherwise it is missing
     state: 'waiting' | 'looking' | 'checking' | 'moving' | 'reading'   // reading: bytes is what was read again
     why: null | 'away' | 'noInternet' | 'off' | 'older' | 'far' | 'paused'   // why it waits. null: another one is before it
     name: string | null                                    // of the one file or folder. null: several
@@ -476,7 +481,7 @@ type Post = {
     direct: boolean | null
   }[]
   past: {                                                  // the newest first, 30 at most
-    id: string; out: boolean; with: { id: string; name: string }
+    id: string; out: boolean; with: { id: string; name: string; phone?: boolean }
     at: number                                             // unix seconds
     state: 'done' | 'failed' | 'cancelled'
     why: null | Why | 'removed' | 'late' | 'closed'        // for cancelled: null if it was done here, 'cancelled' if on the other side
@@ -652,24 +657,23 @@ Both apps use these sentences, so that phone and PC say the same. `{pc}` is the 
 
 These sentences are for [the second door](#the-second-door). They have a table of their own, because the tests of the phone compare the first one with what the phone says today. `{what}` is the name of the one file or folder, otherwise "12 files". `{device}` is the name on the person's list. On the phone "this PC" is "this phone".
 
-Buttons: Send files · Choose files · Choose a folder · Open folder · Open Downloads · Try again · Clear · Cancel · Pause · Go on · Send anyway · Dismiss · Show all · Quit · Keep running
+Buttons: Send files · Choose files · Choose a folder · Open folder · Open Downloads · Try again · Clear · Cancel · Pause · Go on · Send anyway · Dismiss · Show all · Done · Quit · Keep running
 
 | When | Sentence |
 | --- | --- |
 | `post: choose`, the title | Send to {pc} |
-| `post: choose`, on the start page | Choose files or a whole folder. You can also drop them on the name of a PC. |
+| `post: choose`, on the start page | Choose files or a whole folder. You can also drop them on the name of a device. |
+| `post: choose`, for a phone | Open NodeDesk on the phone. The files go as soon as it is open. |
 | `post: choose`, beside the picture | Choose files or a whole folder. You can also drop them on the picture. |
 | `post: choose`, how to get a file, beside the picture | To get a file from {pc}, copy it there. NodeDesk then offers to save it here. |
 | `post: choose`, title of the window of Windows | Send files to {pc} or Send folders to {pc} |
 | `post: held`, over the window, on each PC | Send to {pc} |
 | `post: held`, over a PC, on it | Let go to send |
 | `post: held`, over a PC, or beside with one PC | Let go to send the files to {pc}. |
-| `post: held`, beside, with several PCs | Let go and choose a PC. |
+| `post: held`, beside, with several PCs | Let go and choose a device. |
 | `post: held`, below it | They land in the Downloads folder there. |
-| `post: held`, over a phone | Files cannot go to a phone yet. |
-| `post: dropped`, with several PCs | Send to which PC? |
+| `post: dropped`, with several PCs | Send to which device? |
 | `post: dropped`, no PC is there | None of your PCs is there at the moment. |
-| `post: card of a phone` | To send files here, open NodeDesk on the phone. |
 | `post: grey, no` | {pc} is not there at the moment. |
 | `post: grey, off` | Connections are turned off on {pc}. Turn them on in NodeDesk there. |
 | `post: grey, older` | NodeDesk on {pc} is older. It updates itself. |
@@ -678,9 +682,12 @@ Buttons: Send files · Choose files · Choose a folder · Open folder · Open Do
 | `post: checking` | Checking what {pc} has already… |
 | `post: waiting`, another one is before it | Next: {what} to {pc} |
 | `post: waiting, away` | Waiting for {pc}. It goes on by itself. |
+| `post: waiting, away`, for a phone | Open NodeDesk on {pc}, and then it goes on. |
 | `post: waiting, noInternet` | This PC has no internet connection. It goes on by itself. |
 | `post: waiting, off` | Connections are turned off on {pc}. It goes on when they are on again. |
+| `post: waiting, off`, for a phone | {pc} cannot take files. It needs Android 11 or newer. |
 | `post: waiting, older` | NodeDesk on {pc} is older. It updates itself, and then it goes on. |
+| `post: waiting, older`, for a phone | NodeDesk on {pc} is older. Update it there, and then it goes on. |
 | `post: waiting, far` | Waiting for a direct way to {pc}. Every other way is slow. |
 | `post: paused` | Paused: {what} to {pc} |
 | `post: reading` | Everything is there. {pc} reads it again to be sure. or Everything is here. This PC reads it again to be sure. |
@@ -690,7 +697,7 @@ Buttons: Send files · Choose files · Choose a folder · Open folder · Open Do
 | `post: how much` | {bytes} of {size} |
 | `post: more than three` | and {count} more |
 | `post: no direct way` | This can take longer, there is no direct way between the devices. |
-| `post: moving`, phone | Keep NodeDesk open until it is done. |
+| `post: moving`, phone | You can leave NodeDesk. It goes on. If Android does not allow that: Keep NodeDesk open until it is done. |
 | `post: on the card of the PC` | Online · sending {nth} of {count} files or Online · receiving {nth} of {count} files |
 | `post: sent`, just now | They are in the Downloads folder there. For one: It is in the Downloads folder there. |
 | `post: received`, just now | They are in your Downloads folder. For one: It is in your Downloads folder. |
@@ -717,6 +724,9 @@ Buttons: Send files · Choose files · Choose a folder · Open folder · Open Do
 | `post: removed` | {pc} does not know this PC. Check that both are signed in with the same Google account. |
 | `post: late` | {pc} was not there for 7 days. |
 | `post: closed`, phone | NodeDesk was closed before {name} was sent. Choose it again. |
+| `post: share`, phone: another app shares a file | Send to, and then the PCs |
+| `post: share, only text`, phone | NodeDesk sends files. To send text, copy it and paste it on the PC. |
+| `post: share, nothing to open`, phone | None of these files can be opened. |
 | `post: nothing to open` | It is not in Downloads any more. |
 | `post: some missing`, message of Windows | {count} files from {device}. They are in your Downloads folder. {failed} did not arrive. |
 | `post: sent`, message of Windows while the window is closed | {what} to {pc}. It is in the Downloads folder there. For several: They are in the Downloads folder there. |
@@ -794,10 +804,10 @@ Since 2.0.0-preview.12. These words are new there, all others stayed.
 | `look: no other device` | Install NodeDesk on your phone or on another PC. Sign in there with the same account. The other device appears here by itself. |
 | `look: folder`, setting | Save received files in |
 | `look: message`, setting | Tell me when files arrive. A message of Windows says who sent them. A click on it opens the folder. |
-| `right-click: setting` | Send files with a right-click. The menu of files and folders gets an entry for your other PCs. Windows 11 shows it under Show more options. |
+| `right-click: setting` | Send files with a right-click. The menu of files and folders gets an entry for your other devices. Windows 11 shows it under Show more options. |
 | `right-click: one other PC`, in Windows | Send to {pc} with NodeDesk |
 | `right-click: several PCs`, in Windows | Send with NodeDesk, and behind it To {pc} for each |
-| `right-click: refused` | Your files were not sent. The text says why, for example: Files cannot go to a phone yet. |
+| `right-click: refused` | Your files were not sent. The text says why, for example: Too many files are waiting for {pc} already. Try again when some of them are there. |
 | `right-click: not there after 3 seconds` | {what} to {pc}. NodeDesk tells you when everything is there. Or what it waits for, as in `post: waiting` |
 | `look: lid`, setting | Stay on with the lid closed. Now this PC sleeps when you close the lid, and your devices cannot reach it. |
 | `update: before somebody asks` | NodeDesk updates itself. |

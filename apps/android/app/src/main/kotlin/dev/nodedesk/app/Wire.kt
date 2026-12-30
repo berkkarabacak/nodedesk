@@ -129,7 +129,7 @@ enum class Tidings { None, TooNew, There, Moving, Checking, Ready, Failed }
 /** Why files did not get there without the screen of the PC. */
 enum class Reason { Cancelled, Full, Gone, Changed, InUse, Denied, Long, Many, Folders, Failed, Removed, Late, Closed }
 
-/** The PC that gets files, with the name that it has on the list. */
+/** The device at the other end, with the name that it has on the list. */
 data class Goal(val id: String, val name: String)
 
 /** Files that were chosen together and are on their way. */
@@ -143,6 +143,8 @@ data class Giving(
     /** So many seconds are left, as far as somebody can know that. */
     val left: Long?,
     val direct: Boolean?,
+    /** False if they come to this phone, from [to]. */
+    val out: Boolean = true,
 )
 
 /** Files that were chosen together and are not on their way any more. */
@@ -161,6 +163,7 @@ data class Given(
     val again: Boolean,
     /** So many were read again on the PC after they had arrived, and are the same. */
     val same: Int = 0,
+    val out: Boolean = true,
 ) {
     /** Something did not arrive. */
     val bad get() = end == End.Failed || end == End.Done && failed > 0
@@ -322,22 +325,20 @@ private fun <T : Any> JSONObject.each(name: String, read: (JSONObject) -> T?): L
     return (0 until all.length()).mapNotNull { n -> runCatching { read(all.getJSONObject(n)) }.getOrNull() }
 }
 
-/** `null` for files that come to this phone. That does not exist yet. */
 private fun giving(it: JSONObject): Giving? {
-    if (!it.getBoolean("out")) return null
     return Giving(
         it.getString("id"), goal(it), named<Phase>(it.getString("state")) ?: return null, it.text("why")?.let { why -> named<Holds>(why) ?: Holds.Away },
         it.text("name"), it.getInt("files"), it.optInt("nth"), it.optLong("bytes"), it.optLong("size"),
-        if (it.isNull("left")) null else it.getLong("left"), if (it.isNull("direct")) null else it.getBoolean("direct"),
+        if (it.isNull("left")) null else it.getLong("left"), if (it.isNull("direct")) null else it.getBoolean("direct"), it.getBoolean("out"),
     )
 }
 
 private fun given(it: JSONObject): Given? {
-    if (!it.getBoolean("out")) return null
     return Given(
         it.getString("id"), goal(it), it.time("at") ?: return null, named<End>(it.getString("state")) ?: return null, reason(it),
         it.text("name"), it.getInt("files"), it.optLong("size"), it.optInt("failed"),
         it.optJSONObject("first")?.let { first -> Missing(first.getString("name"), reason(first) ?: Reason.Failed) }, it.optInt("left"), it.optBoolean("again"), it.optInt("same"),
+        it.getBoolean("out"),
     )
 }
 

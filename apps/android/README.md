@@ -47,6 +47,12 @@ cargo run --example google -- 8800                       # in crates/account
 
 The person is ann@example.com until you name somebody else, see `person` below. `assembleRelease` takes `-Pgoogle` too. Without it nothing of this gets into the app, and an app with it must never be published.
 
+With files too: a program of [`crates/files`](../../crates/files/) is a pretended Google and a PC that takes files and sends some. Type `send C:\some\file` there while NodeDesk is open on the phone.
+
+```bash
+cargo run --example office -- C:/some/folder             # in crates/files. The port is 8811
+```
+
 ## Try it without a PC
 
 For looking at pages and states, debug builds can also pretend everything inside the phone. Release builds contain nothing of this.
@@ -87,7 +93,7 @@ send person ben@example.com                                                  # w
 | `checking` | Nobody knows anything about the PCs yet, and they are asked |
 | `remembered`, `asking` | What the PCs said last time, without and with questions on their way |
 | `silent` | Two PCs answer at once, the third one never |
-| `files` | Files on their way to PCs, files that wait, and a list of those that were sent |
+| `files`, `comes` | Files on their way to PCs, files that wait, and a list of those that were sent and that came. With `comes` a PC sends one to this phone |
 | `offline`, `fresh` | This phone has no internet connection. With `fresh` Google cannot be reached, but one PC answers |
 
 The app looks for a newer version one second after the start, and when somebody pulls the list down or taps **Look now**. With `newer` the pretended engine answers to that:
@@ -113,7 +119,7 @@ send type "h i +SHIFT_LEFT -SHIFT_LEFT a l +SHIFT_LEFT DPAD_LEFT -SHIFT_LEFT"   
 
 The see-through keyboard belongs to the page. It needs neither of these two, and its keys are buttons with names like all others.
 
-`bash try.sh` uses the debug app on a simulated phone in this way from the list to a connection and back, in 30 steps, and fails if something is missing or if the app crashed. It takes about 15 minutes, gives the phone a PIN for a moment, removes everything that NodeDesk keeps on that phone, and refuses a real one. The last page, a picture and the log are in `app/build/reports/phone` then.
+`bash try.sh` uses the debug app on a simulated phone in this way from the list to a connection and back, in 34 steps, and fails if something is missing or if the app crashed. It takes about 15 minutes, gives the phone a PIN for a moment, removes everything that NodeDesk keeps on that phone, and refuses a real one. The last page, a picture and the log are in `app/build/reports/phone` then.
 
 `bash try-update.sh` builds three copies with the numbers 9.9.8 to 9.9.10 and lets the first one update itself twice on a simulated phone, from a list on your computer. On the way it takes the internet away, takes a version back and hands out a damaged file. The copies know the key of this trial only (`-Pnews`, `-PnewsKey`, `-Pnewer`), and a build with the permanent key refuses all three.
 
@@ -125,7 +131,9 @@ The see-through keyboard belongs to the page. It needs neither of these two, and
 | `Core`, `Wire` | The other half: its methods, its events and the messages to the PC |
 | `Files` | Opens files that the person chose, and puts others into Downloads |
 | `Pictures` | Copied pictures: reads one for the PC, and keeps the newest one from there so that other apps can paste it |
-| `Post` | Files that go to a PC without its screen: the bars about those on their way, and the list of those that were sent |
+| `Post` | Files that go to a PC or come from one without its screen: the bars about those on their way, and the list of those that are over |
+| `Share` | The page for files that another app shares |
+| `Carrier` | Keeps the app alive while files move, and the messages of Android about them |
 | `Updates`, `Installer`, `NewsPage` | Newer versions of this app: the rules, the part that needs Android, and the card and the page about them |
 | `SignIn`, `Google` | Signing in. `Google` exists twice, `src/google` is the real one |
 | `Model` | What the pages show and what a person can do there |

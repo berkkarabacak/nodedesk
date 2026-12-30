@@ -68,6 +68,9 @@ class NodeDesk : Application() {
     var installer: Installer? = null
         private set
 
+    /** The messages of Android about files. */
+    val messenger by lazy { Messenger(this) }
+
     private val main = Handler(Looper.getMainLooper())
     private val leave = Runnable { model?.leave() }
     private var awaySince: Long? = null
@@ -83,7 +86,7 @@ class NodeDesk : Application() {
         super.onCreate()
         val engine = engine(this) ?: return
         val google = Google(this)
-        engine.start(this, noBackupFilesDir.path, deviceName(), machine(phone(), packageName), google, storage, ::arrived, BuildConfig.GOOGLE)
+        engine.start(this, noBackupFilesDir.path, deviceName(), machine(phone(), packageName), downloads, google, storage, ::arrived, BuildConfig.GOOGLE)
         reading.execute(pictures::forget)
         val choices = Choices(getSharedPreferences("choices", MODE_PRIVATE), ViewConfiguration.getLongPressTimeout() / 1000f)
         val reply = { it: Reply -> model?.updates?.reply(it) ?: Unit }
@@ -91,7 +94,7 @@ class NodeDesk : Application() {
         this.installer = installer
         val clock = PhoneClock(main)
         val updates = Updates(engine, choices, installs(installer, reply), clock)
-        val model = Model(engine, google, choices, ::glass, ::copy, savesFiles, updates, ::hasLock, Talk(ears(PhoneEars(this)), clock)) { checkSelfPermission(RECORD_AUDIO) == PERMISSION_GRANTED }
+        val model = Model(engine, google, choices, ::glass, ::copy, savesFiles, updates, ::hasLock, Talk(ears(PhoneEars(this)), clock), Carrying(messenger, clock)) { checkSelfPermission(RECORD_AUDIO) == PERMISSION_GRANTED }
         engine.listen { json -> event(json)?.let { main.post { model.on(it) } } }
         this.model = model
         val first = connectivity.activeNetwork
@@ -159,6 +162,12 @@ class NodeDesk : Application() {
         val there = CompletableFuture<Boolean>()
         main.post { there.complete(model?.choices?.clipboard == true && copy(clip).also { if (it) model?.arrived() }) }
         there.get(PATIENCE, TimeUnit.SECONDS)
+    }
+
+    /** Somebody chooses a PC for files from another app, or does not any more. */
+    fun sharing(on: Boolean) {
+        if (on) connectivity.activeNetwork?.let(::use)
+        model?.sharing(on)
     }
 
     /** No page is visible any more. */

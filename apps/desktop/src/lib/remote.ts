@@ -190,7 +190,8 @@ export type PostJob = {
   id: string
   /** This PC is the one that sends. */
   out: boolean
-  with: { id: string; name: string }
+  /** `phone` is missing for a PC. */
+  with: { id: string; name: string; phone?: boolean }
   /** `reading`: everything is there and is read again, and `bytes` is how much of it. */
   state: 'waiting' | 'looking' | 'checking' | 'moving' | 'reading'
   /** What it waits for. Null while another one is before it. `far`: for a direct way. */

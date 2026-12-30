@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { job, past, usual } from '../dev/pretend'
 import type { Account, Device, Files, HelperLine, HelperState, Link, PostJob, PostPast, PostWhy, Problem, Trouble, Why } from './remote'
 import {
-  APPEARS, BESIDE, DROP, EXIT, FIND, HERE, KEYS, LAND, LID, LOOKS, MENU, NEWEST, NO_VISITS, NONE, OLD_SOUND, PHONE, PICTURES, RECEIVED, SAVE_IN, SAVE_PICTURE, SHARE, SIZES, SPEEDS, STAYS_HERE,
+  APPEARS, BESIDE, DROP, EXIT, FIND, HERE, KEYS, LAND, LID, LOOKS, MENU, NEWEST, NO_VISITS, NONE, OLD_SOUND, PICTURES, RECEIVED, SAVE_IN, SAVE_PICTURE, SHARE, SIZES, SPEEDS, STAYS_HERE,
   TELL, UPDATES, WELCOME, WHICH,
   ago, amount, apart, asks, boards, copied, dark, finished, first, grey, helping, lastUsed, letGo, lit, more, news, next, nobody, offered, openFolder, pictureSaved, progress, quitting,
   reachable, received, refused, removing, second, sending, signingIn, silent, sounds, standing, timeLeft, told, underway, unheard, visited, whereabouts, type Notice,
@@ -235,6 +235,9 @@ describe('What the window says about files without an open screen', () => {
     for (const why of ['away', 'noInternet', 'off', 'older', 'far'] as const) {
       expect(underway(moves({ state: 'waiting', why }))).toEqual(['12 files to Office', agreedOn('post: waiting, ' + why)])
     }
+    for (const why of ['away', 'off', 'older'] as const) {
+      expect(underway(moves({ state: 'waiting', why, with: { id: 'phone', name: 'Office', phone: true } }))[1]).toBe(agreedOn(`post: waiting, ${why}, for a phone`))
+    }
   })
 
   it('uses the sentences of docs/one-app.md for a pause and while everything is read again', () => {
@@ -323,7 +326,7 @@ describe('What the window says about files without an open screen', () => {
     expect(more(2)).toBe(agreedOn('post: more than three', { count: 2 }))
     expect(WHICH).toBe(agreedOn('post: dropped, with several PCs'))
     expect(NONE).toBe(agreedOn('post: dropped, no PC is there'))
-    expect(PHONE).toBe(agreedOn('post: card of a phone'))
+    expect(sending('My phone', false, true)[2]).toBe(agreedOn('post: choose, for a phone'))
     expect(RECEIVED).toBe(agreedOn('post: list, empty'))
     expect(quitting.join(' ')).toBe(agreedOn('post: quit'))
   })
@@ -366,7 +369,8 @@ describe('What a card says about a device', () => {
     // Files that wait prove nothing, and whoever turned connections off said so.
     expect(standing({ ...pc, here: 'no', seen }, { job: job({ state: 'waiting', why: 'away' }) }, now)).toEqual(['ring', 'Offline · last online 5 minutes ago'])
     expect(standing({ ...pc, here: 'off' }, moving)[0]).toBe('warn')
-    expect(standing(phone, moving, now)).toEqual([undefined, 'Used today'])
+    expect(standing(phone, moving, now)).toEqual(['on', 'Online · sending 3 of 12 files'])
+    expect(standing(phone, {}, now)).toEqual([undefined, 'Used today'])
   })
 
   it('never says that a PC is offline while this one has no internet', () => {
@@ -377,7 +381,7 @@ describe('What a card says about a device', () => {
   it('says why files cannot go there', () => {
     for (const here of ['no', 'off'] as const) expect(grey({ ...pc, here }, { older: true })).toBe(agreedOn('post: grey, ' + here))
     expect(grey(pc, { older: true })).toBe(agreedOn('post: grey, older'))
-    expect(grey(phone)).toBe(agreedOn('post: held, over a phone'))
+    expect(grey(phone)).toBeNull()
     expect([grey(pc), grey({ ...pc, here: null })]).toEqual([null, null])
   })
 })

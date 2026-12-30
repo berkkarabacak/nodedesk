@@ -45,6 +45,8 @@ pub enum ConnectError {
 pub enum PostError {
     /// NodeDesk there is older and does not know this door.
     Older,
+    /// Somebody is there and lets nobody in, whoever it is. That is what older phones do.
+    Shut,
     Other(ConnectError),
 }
 
@@ -160,7 +162,7 @@ impl Link {
     pub async fn connect(&self, id: &str) -> Result<(Session, Writer, Reader), ConnectError> {
         self.call(id, SESSION).await.map_err(|error| match error {
             // Every version knows the first door.
-            PostError::Older => ConnectError::Unreachable,
+            PostError::Older | PostError::Shut => ConnectError::Unreachable,
             PostError::Other(error) => error,
         })
     }
@@ -179,7 +181,8 @@ impl Link {
             Trouble::Connect { source: ConnectWithOptsError::NoAddress { .. }, .. } if !self.has_internet() => {
                 PostError::Other(ConnectError::NoInternet)
             }
-            trouble if no_such_door(&trouble) => PostError::Older,
+            trouble if said(&trouble, TransportErrorCode::crypto(NO_SUCH_DOOR)) => PostError::Older,
+            trouble if said(&trouble, TransportErrorCode::CONNECTION_REFUSED) => PostError::Shut,
             _ => PostError::Other(ConnectError::Unreachable),
         })?;
         let refused = |error| {
@@ -364,14 +367,14 @@ impl Session {
     }
 }
 
-/// Only this one answer proves that somebody is there who does not know the door.
-fn no_such_door(trouble: &Trouble) -> bool {
+/// Only such an answer proves that somebody is there.
+fn said(trouble: &Trouble, code: TransportErrorCode) -> bool {
     let error = match trouble {
         Trouble::Connecting { source: ConnectingError::ConnectionError { source, .. }, .. } => source,
         Trouble::Connection { source, .. } => source,
         _ => return false,
     };
-    matches!(error, ConnectionError::ConnectionClosed(close) if close.error_code == TransportErrorCode::crypto(NO_SUCH_DOOR))
+    matches!(error, ConnectionError::ConnectionClosed(close) if close.error_code == code)
 }
 
 fn reason(error: ConnectionError) -> Option<End> {

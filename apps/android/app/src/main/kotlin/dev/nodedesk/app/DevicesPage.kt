@@ -243,7 +243,7 @@ private fun NoPc(email: String?, modifier: Modifier) {
 private class Send(val grey: Words?, val choose: () -> Unit)
 
 /** What is known about a PC, ready to be shown. */
-private class Seen(val status: Status?, val internet: Boolean, val asking: Boolean, val now: Long) {
+class Seen(val status: Status?, val internet: Boolean, val asking: Boolean, val now: Long) {
     val online get() = status?.mark == Mark.Online
 
     /** Connecting will hardly work, but the answer can be old, so it stays possible. */
@@ -255,7 +255,7 @@ private class Seen(val status: Status?, val internet: Boolean, val asking: Boole
  * dot, so nobody takes it for the present. [pill]: with a background of its own.
  */
 @Composable
-private fun StatusSign(seen: Seen, pill: Boolean) {
+fun StatusSign(seen: Seen, pill: Boolean) {
     val status = seen.status ?: return
     val meaning = when (status.mark) {
         Mark.Online -> States.online
@@ -279,7 +279,7 @@ private fun StatusSign(seen: Seen, pill: Boolean) {
 }
 
 @Composable
-private fun PcTile(online: Boolean, size: Int) = Tile(
+fun PcTile(online: Boolean, size: Int) = Tile(
     R.drawable.ic_pc, tint = if (online) States.online.color else roles.onSurfaceVariant, size = size.dp,
     color = if (online) States.online.container else roles.surfaceContainerHigh,
 )

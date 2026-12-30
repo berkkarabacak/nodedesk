@@ -149,9 +149,10 @@ object Pretend : Engine {
     }
 
     override fun start(
-        context: Context, folder: String, deviceName: String, machine: String, tokens: Tokens, shelf: Shelf, board: Board, google: String?,
+        context: Context, folder: String, deviceName: String, machine: String, downloads: String?, tokens: Tokens, shelf: Shelf, board: Board,
+        google: String?,
     ) {
-        log("start $deviceName $machine $google")
+        log("start $deviceName $machine $downloads $google")
         called = deviceName
         this.board = board
     }
@@ -237,6 +238,8 @@ object Pretend : Engine {
                 after(12_000) { enter(many.take(2) + many[2].copy(seen = now - 95_000)) }
             }
             "files" -> enter(many.take(4)).also { files() }
+            // The office sends some to this phone.
+            "comes" -> enter(many.take(4)).also { batch("1", "Boarding pass.pdf", 1, 210_000).also { giving[it]!!.put("out", false); after(1000) { bring(it) } } }
             "offline" -> enter(remembered, "noInternet")
             "fresh" -> enter(listOf(office) + remembered.drop(1), "noInternet")
             "out", "opening" -> leave(scene, null)
@@ -546,7 +549,8 @@ object Pretend : Engine {
 
     private fun over(id: String, end: String) {
         val it = giving.remove(id) ?: return
-        given = listOf(past(id, it.getJSONObject("with").getString("id"), end, it.optString("name").takeIf { _ -> !it.isNull("name") }, it.getInt("files"), it.getLong("size"))) + given
+        val past = past(id, it.getJSONObject("with").getString("id"), end, it.optString("name").takeIf { _ -> !it.isNull("name") }, it.getInt("files"), it.getLong("size"))
+        given = listOf(past.put("out", it.getBoolean("out"))) + given
         post()
     }
 
@@ -575,6 +579,7 @@ object Pretend : Engine {
             past("p1", "1", "failed", "The letter to the landlord about the heating in the kitchen.docx", 1, 5_000_000, "full", again = true),
             past("p2", "1", "done", null, 12, 48_000_000, ago = 300, failed = 2, first = "budget.xlsx"),
             past("p3", "2", "done", "photo.jpg", 1, 3_400_000, ago = 4_000), past("p4", "2", "cancelled", null, 40, 90_000_000, "cancelled", 9_000),
+            past("p7", "2", "done", "Boarding pass.pdf", 1, 210_000, ago = 5_000).put("out", false),
             past("p5", "1", "failed", "notes.txt", 1, 900, "closed", 90_000), past("p6", "3", "done", null, 500, 7_000_000_000, ago = 200_000),
         )
         post()

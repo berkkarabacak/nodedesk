@@ -74,11 +74,13 @@ impl Line {
     }
 }
 
-/// Calls a PC to give it something. `met` gets the connection as soon as there is one.
-pub async fn call<T>(link: &Link, to: &str, met: impl FnOnce(&Session) -> T) -> Result<(Line, T), Missed> {
+/// Calls a device to give it something. `met` gets the connection as soon as there is one. `phone`: it is no PC.
+pub async fn call<T>(link: &Link, to: &str, phone: bool, met: impl FnOnce(&Session) -> T) -> Result<(Line, T), Missed> {
     let away = Missed::Wait(Wait::Away);
     let (session, out, inn) = timeout(CALL, link.post(to)).await.map_err(|_| away)?.map_err(|error| match error {
         PostError::Older => Missed::Wait(Wait::Older),
+        // Up to 2.4.0 a phone let nobody in. A PC says this only when far too many come at once.
+        PostError::Shut => if phone { Missed::Wait(Wait::Older) } else { away },
         PostError::Other(ConnectError::NoInternet) => Missed::Wait(Wait::NoInternet),
         PostError::Other(ConnectError::Unreachable) => away,
         PostError::Other(ConnectError::Refused(end)) => end.into(),

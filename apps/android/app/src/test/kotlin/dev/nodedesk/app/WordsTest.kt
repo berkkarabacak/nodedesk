@@ -155,20 +155,23 @@ class WordsTest {
         for (fault in Fault.entries) assertTrue("$fault", Step.Cancel !in words(Update.Failed(fault), Newer("3", 5), 0, false)!!.steps)
     }
 
-    /** Those of the table about files that only a PC says, because only a PC receives files, has folders and is dropped on. */
-    private fun onlyOnAPc(at: String) = listOf("choose", "held", "dropped", "card of a phone", "on the card", "received", "list, received", "list, empty", "nothing to open", "some missing", "quit", "update by hand")
-        .any { at.startsWith("post: $it") } || ", message of Windows" in at
+    /** Those of the table about files that only a PC says: it sends to phones, has folders and is dropped on. The page for shared files has no table. */
+    private fun onlyOnAPc(at: String) = listOf("choose", "held", "dropped", "on the card", "list, empty", "nothing to open", "some missing", "quit", "update by hand")
+        .any { at.startsWith("post: $it") } || ", message of Windows" in at || ", for a phone" in at
 
     @Test
     fun everySentenceAboutFilesIsTheOneOfTheContract() {
         val pc = Goal("a", "{pc}")
-        fun job(step: Phase, why: Holds? = null, files: Int = 1, left: Long? = null, direct: Boolean? = true, name: String? = "{what}") =
-            Giving("j", pc, step, why, name.takeIf { files == 1 }, files, 7, 1, 2, left, direct)
-        fun past(end: End, why: Reason? = null, name: String? = "{what}", files: Int = 1, failed: Int = 0, links: Int = 0, same: Int = 0) =
-            Given("p", pc, 0, end, why, name, files, 0, failed, Missing("{name}", Reason.Gone).takeIf { failed > 0 }, links, false, same)
+        val from = Goal("a", "{device}")
+        fun job(step: Phase, why: Holds? = null, files: Int = 1, left: Long? = null, direct: Boolean? = true, name: String? = "{what}", out: Boolean = true) =
+            Giving("j", if (out) pc else from, step, why, name.takeIf { files == 1 }, files, 7, 1, 2, left, direct, out)
+        fun past(end: End, why: Reason? = null, name: String? = "{what}", files: Int = 1, failed: Int = 0, links: Int = 0, same: Int = 0, out: Boolean = true) =
+            Given("p", if (out) pc else from, 0, end, why, name, files, 0, failed, Missing("{name}", Reason.Gone).takeIf { failed > 0 }, links, false, same, out)
         /** The numbers that stand for gaps. */
         fun String.gaps() = replace("77", "{files}").replace("7", "{nth}").replace("9", "{count}")
         fun reason(why: Reason) = says(words(why, "{name}", "{pc}"))
+        /** The same for files that go away and for files that come. */
+        fun both(say: (Boolean) -> String) = say(true) + " or " + say(false)
         val office = Device("a", "{pc}", true, null, null)
         fun grey(mark: Mark, older: Boolean = false) = says(grey(office, Status(mark, 0), older)!!)
         val app = buildMap {
@@ -181,30 +184,35 @@ class WordsTest {
             put("post: waiting, another one is before it", says(words(job(Phase.Waiting)).title))
             for (why in Holds.entries - Holds.Paused) put("post: waiting, ${why.wire}", says(words(job(Phase.Waiting, why)).text))
             put("post: paused", says(words(job(Phase.Waiting, Holds.Paused)).title))
-            put("post: reading", says(words(job(Phase.Reading)).text))
+            put("post: reading", both { says(words(job(Phase.Reading, out = it)).text) })
             fun again(same: Int) = says(ended(past(End.Done, files = 77, same = same), "").text.drop(1)).gaps()
             put("post: read again", again(77) + " If somebody moved some of them already: " + again(9))
             put("post: list, checked", says(told(past(End.Done, same = 1), "")).substringAfterLast(" · "))
-            put("post: moving", says(words(job(Phase.Moving, left = 5)).title).replace("less than a minute left", "{time}"))
-            put("post: moving, several", says(words(job(Phase.Moving, files = 9, left = 5)).title).replace("less than a minute left", "{time}").gaps())
+            put("post: moving", both { says(words(job(Phase.Moving, left = 5, out = it)).title).replace("less than a minute left", "{time}") })
+            put("post: moving, several", both { says(words(job(Phase.Moving, files = 9, left = 5, out = it)).title).replace("less than a minute left", "{time}").gaps() })
             put("post: time", listOf(59L, 60L, 9 * 60L, 3600L, 9 * 3600L, 24 * 3600L).joinToString { says(time(it)).replace("9", "{n}") })
             put("post: how much", says(words(job(Phase.Moving)).text).replace("1 byte", "{bytes}").replace("2 bytes", "{size}"))
             put("post: more than three", says(R.string.post_more, "{count}"))
             put("post: no direct way", says(words(job(Phase.Moving, direct = false)).text))
-            put("post: moving, phone", says(R.string.post_keep))
+            put("post: moving, phone", says(R.string.post_leave) + " If Android does not allow that: " + says(R.string.post_keep))
+            put("post: share, phone: another app shares a file", says(R.string.share_to) + ", and then the PCs")
+            put("post: share, only text, phone", says(R.string.share_text))
+            put("post: share, nothing to open, phone", says(R.string.share_none))
+            put("post: received, just now", says(ended(past(End.Done, name = null, files = 9, out = false), "").text) + " For one: " + says(ended(past(End.Done, out = false), "").text))
+            put("post: list, received", says(told(past(End.Done, out = false), "{time}")).removeSuffix(" · 0 bytes"))
             put("post: sent, just now", says(ended(past(End.Done, name = null, files = 9), "").text) + " For one: " + says(ended(past(End.Done), "").text))
-            put("post: list", says(whole("{what}", 1, pc)))
+            put("post: list", both { says(whole("{what}", 1, if (it) pc else from, it)) })
             put("post: list, sent", says(told(past(End.Done), "{time}")).removeSuffix(" · 0 bytes"))
-            put("post: list, some failed", says(told(past(End.Done, files = 77, failed = 9), "").take(1)).gaps())
+            put("post: list, some failed", both { says(told(past(End.Done, files = 77, failed = 9, out = it), "").take(1)).gaps() } + " Then the sentence of the first one")
             put("post: list, cancelled", says(told(past(End.Cancelled), "{time}")))
             put("post: list, cancelled there", says(told(past(End.Cancelled, Reason.Cancelled), "{time}")))
             put("post: links", listOf(9, 1).map { says(told(past(End.Done, links = it), "").drop(1)) }.joinToString(" For one: ").replace("9", "{count}"))
             put("post: did not get there", says(ended(past(End.Failed), "").title))
-            for (why in Reason.entries - Reason.Cancelled) put("post: ${why.wire}" + if (why == Reason.Closed) ", phone" else "", reason(why))
+            for (why in Reason.entries - Reason.Cancelled) put("post: ${why.wire}" + if (why == Reason.Closed) ", phone" else "", if (why == Reason.Full || why == Reason.Failed) both { says(words(why, "{name}", "{pc}", it)) } else reason(why))
         }
-        // "this PC" is "this phone" here. After "or" comes what is said about files that a PC gets from another device.
+        // "this PC" is "this phone" here.
         val told = table("### Files through the second door").filterNot { (at) -> onlyOnAPc(at) }.associate { (at, says) ->
-            at to says.substringBefore(" or {").substringBefore(" or This").substringBefore(" or Everything").replace("This PC", "This phone").replace("this PC", "this phone")
+            at to says.replace("This PC", "This phone").replace("this PC", "this phone")
         }
         assertEquals(told.toSortedMap().entries.joinToString("\n"), app.toSortedMap().entries.joinToString("\n"))
         assertEquals("the reason for the first one comes after it", listOf(R.string.post_part, R.string.files_gone), told(past(End.Done, files = 77, failed = 9), "").map { it.id })

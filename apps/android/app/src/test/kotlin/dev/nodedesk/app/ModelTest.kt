@@ -16,7 +16,8 @@ import org.junit.Test
 class FakeEngine(private val account: String) : Engine {
     val calls = mutableListOf<String>()
     override fun start(
-        context: Context, folder: String, deviceName: String, machine: String, tokens: Tokens, shelf: Shelf, board: Board, google: String?,
+        context: Context, folder: String, deviceName: String, machine: String, downloads: String?, tokens: Tokens, shelf: Shelf, board: Board,
+        google: String?,
     ) {}
     override fun listen(listener: Listener?) {}
     override fun account() = account
@@ -228,6 +229,108 @@ class ModelTest {
         model.on(Event.Post())
         assertEquals(emptySet<String>(), model.ends)
         assertEquals(listOf("giveAgain 1", "cancelGiving 5", "pauseGiving 5 true", "giveAnyway 5", "clearFiles"), engine.calls)
+    }
+
+    private class FakePorter : Porter {
+        val calls = mutableListOf<String>()
+        var allowed = true
+        override fun carry(job: Giving) = allowed.also { calls += "carry ${job.id}" }
+        override fun rest() { calls += "rest" }
+        override fun tell(past: Given) { calls += "tell ${past.id}" }
+        override fun came() { calls += "came" }
+    }
+
+    /** A clock that somebody turns. */
+    private class Hours : Clock {
+        override var now = 0L
+        override val today get() = now
+        private var waits = listOf<Pair<Long, () -> Unit>>()
+        override fun later(time: Long, what: () -> Unit): () -> Unit {
+            val one = now + time to what
+            waits += one
+            return { waits -= one }
+        }
+        fun turn(time: Long) {
+            now += time
+            val due = waits.filter { it.first <= now }
+            waits -= due.toSet()
+            due.forEach { it.second() }
+        }
+    }
+
+    private fun waiting(id: String, why: Holds? = Holds.Away) = giving(id).copy(step = Phase.Waiting, why = why)
+
+    @Test
+    fun theAppStaysAliveWhileFilesMoveAndForAMomentWhileTheyWait() {
+        val porter = FakePorter()
+        val clock = Hours()
+        val carrying = Carrying(porter, clock)
+        carrying.on(Event.Post())
+        assertEquals(emptyList<String>(), porter.calls)
+        carrying.on(Event.Post(listOf(waiting("1"), giving("2"))))
+        assertEquals("what moves is shown", listOf("carry 2"), porter.calls)
+        assertTrue(carrying.on)
+        clock.turn(10 * WAITS)
+        carrying.on(Event.Post(listOf(waiting("1"))))
+        clock.turn(WAITS - 1)
+        assertTrue("the time begins when nothing moves any more", carrying.on)
+        carrying.on(Event.Post(listOf(waiting("1"))))
+        clock.turn(1)
+        assertFalse("nobody knows whether that PC ever comes", carrying.on)
+        assertEquals("rest", porter.calls.last())
+        carrying.on(Event.Post(listOf(waiting("1"))))
+        assertFalse("the same one gets no more time", carrying.on)
+        carrying.on(Event.Post(listOf(waiting("1"), waiting("3"))))
+        assertTrue(carrying.on)
+        clock.turn(WAITS)
+        assertFalse(carrying.on)
+        carrying.again()
+        assertTrue("somebody looks, so it is tried again", carrying.on)
+        carrying.on(Event.Post(listOf(waiting("1", Holds.Paused), waiting("3", Holds.Older))))
+        assertFalse("these wait for a person or for days", carrying.on)
+        porter.allowed = false
+        carrying.on(Event.Post(listOf(giving("4"))))
+        assertFalse("Android does not allow it", carrying.on)
+        carrying.on(Event.Post())
+        assertFalse(carrying.on)
+    }
+
+    @Test
+    fun aMessageComesOnlyWhileNobodyLooks() {
+        val porter = FakePorter()
+        val model = Model(engine, google, Choices(saved), { Glass(2712, 120) }, copied::add, true, carrying = Carrying(porter, NoClock)) { true }
+        model.on(Event.Post(listOf(giving("1"), giving("2"), giving("3").copy(out = false)), listOf(given("0"))))
+        model.back()
+        model.on(Event.Post(listOf(giving("2"), giving("3")), listOf(given("1"), given("0"))))
+        model.away()
+        model.sharing(true)
+        model.on(Event.Post(listOf(giving("3")), listOf(given("2"), given("1"), given("0"))))
+        model.sharing(false)
+        assertFalse(porter.calls.any { it.startsWith("tell") })
+        model.on(Event.Post(emptyList(), listOf(given("3").copy(out = false), given("2"), given("1"), given("0"))))
+        assertEquals("the gallery hears only of what came", listOf("came", "tell 3"), porter.calls.filter { it.startsWith("tell") || it == "came" })
+    }
+
+    @Test
+    fun whoeverSharesAFileAsksThePcsAndHearsNothingOfTheConnectedOne() {
+        model.connect("a")
+        link(LinkState.Connecting)
+        link(LinkState.Connected)
+        model.away()
+        engine.calls.clear()
+        model.sharing(true)
+        model.sharing(false)
+        assertEquals(listOf("look true", "look false"), engine.calls)
+    }
+
+    @Test
+    fun anotherAppCannotNameAFileOfNodeDesk() {
+        val mine = "dev.nodedesk.app"
+        assertTrue(foreign("content", "media", mine))
+        assertTrue("a second person on the phone", foreign("content", "10@media", mine))
+        for ((scheme, authority) in listOf(
+            "file" to "", "file" to null, null to null, "content" to null, "content" to "", "content" to "$mine.copied", "content" to "0@$mine.copied", "https" to "example.com",
+        )) assertFalse("$scheme $authority", foreign(scheme, authority, mine))
     }
 
     private fun line(who: Who, text: String, first: Boolean = false) = Event.HelperLine(first, who, text)

@@ -30,7 +30,8 @@ describe('Sending files with buttons', () => {
   it('asks whether files or a folder, and Windows does the rest', async () => {
     const { user, asked } = await show()
     await user.click(button('Send files to Office PC'))
-    expect(dialog('Send to Office PC').getByText('Choose files or a whole folder. You can also drop them on the name of a PC.')).toBeVisible()
+    expect(dialog('Send to Office PC').getByText('Choose files or a whole folder. You can also drop them on the name of a device.')).toBeVisible()
+    expect(screen.queryByText(/Open NodeDesk on the phone/)).toBeNull()
     expect(button('Choose files')).toHaveFocus()
     await user.click(button('Choose files'))
     expect(screen.queryByRole('dialog')).toBeNull()
@@ -41,6 +42,16 @@ describe('Sending files with buttons', () => {
     await user.click(button('Cancel'))
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(asked('files_pick')).toHaveLength(2)
+  })
+
+  it('says that somebody has to open NodeDesk on a phone', async () => {
+    const { user, asked, deliver } = await show()
+    await user.click(button('Send files to My phone'))
+    expect(dialog('Send to My phone').getByText('Open NodeDesk on the phone. The files go as soon as it is open.')).toBeVisible()
+    await user.click(button('Choose files'))
+    expect(asked('files_pick')).toEqual([{ to: 'phone', folder: false }])
+    await act(() => deliver({ jobs: [job({ with: { id: 'phone', name: 'My phone', phone: true }, state: 'waiting', why: 'away', left: null })] }))
+    expect(strips()).toEqual(['12 files to My phoneOpen NodeDesk on My phone, and then it goes on.Cancel'])
   })
 
   it('says below the title what went wrong, until somebody has read it', async () => {
@@ -70,8 +81,8 @@ describe('Sending files with buttons', () => {
 })
 
 describe('Ctrl+O', () => {
-  it('sends to the only PC that is there', async () => {
-    const { user } = await show()
+  it('sends to the only device that can take them', async () => {
+    const { user } = await show({ devices: [office, living, laptop] })
     await user.keyboard('{Control>}o{/Control}')
     expect(dialog('Send to Office PC').getByRole('button', { name: 'Choose files' })).toHaveFocus()
     // A question is open already.
@@ -82,8 +93,8 @@ describe('Ctrl+O', () => {
   it('asks which one when there are several, and says why one cannot take files', async () => {
     const { user, asked } = await show(two)
     await user.keyboard('{Control>}o{/Control}')
-    const which = dialog('Send to which PC?')
-    expect(which.getAllByRole('listitem').map(line => line.textContent)).toEqual(['Office PCOnline', 'StudioOnline', 'Living roomOffline · last online yesterday'])
+    const which = dialog('Send to which device?')
+    expect(which.getAllByRole('listitem').map(line => line.textContent)).toEqual(['Office PCOnline', 'StudioOnline', 'Living roomOffline · last online yesterday', 'My phoneUsed today'])
     expect(button(/^Office PC/)).toHaveFocus()
     await user.click(button(/^Living room/))
     expect(which.getByRole('status')).toHaveTextContent('Living room is not there at the moment.')
@@ -105,7 +116,7 @@ describe('Ctrl+O', () => {
   })
 
   it('says when no PC is there, and does nothing on other pages', async () => {
-    const { user } = await show({ devices: [living, laptop, phone] })
+    const { user } = await show({ devices: [living, laptop] })
     await user.keyboard('{Control>}o{/Control}')
     expect(news()).toHaveTextContent('None of your PCs is there at the moment.')
     await user.click(button('Settings'))
@@ -120,14 +131,14 @@ describe('Dropping files', () => {
     const { asked } = await show()
     await hold('Office PC')
     expect(rows()).toEqual([
-      'Office PCOnlineLet go to send', 'My phoneUsed todayFiles cannot go to a phone yet.',
+      'Office PCOnlineLet go to send', 'My phoneUsed todaySend to My phone',
       'Living roomOffline · last online yesterdayLiving room is not there at the moment.',
       'Travel laptopConnections are turned off thereConnections are turned off on Travel laptop. Turn them on in NodeDesk there.',
     ])
     expect(strips()).toEqual(['Let go to send the files to Office PC.They land in the Downloads folder there.'])
     await hold('My phone', 'over')
     expect(rows()[0]).toBe('Office PCOnlineSend to Office PC')
-    expect(strips()).toEqual(['Files cannot go to a phone yet.'])
+    expect(strips()).toEqual(['Let go to send the files to My phone.They land in the Downloads folder there.'])
     await hold(null, 'leave')
     expect(rows()[0]).toBe('Office PCOnlineConnectSend files')
     noStrip()
@@ -141,8 +152,8 @@ describe('Dropping files', () => {
     expect(asked('files_send')).toEqual([{ to: 'studio', paths: ['C:\\Lake.jpg', 'C:\\Boat.jpg'] }])
   })
 
-  it('sends beside the devices to the only PC that is there', async () => {
-    const { asked } = await show()
+  it('sends beside the devices to the only one that can take them', async () => {
+    const { asked } = await show({ devices: [office, living, laptop] })
     await hold(null)
     expect(strips()[0]).toContain('Let go to send the files to Office PC.')
     await hold(null, 'drop')
@@ -152,10 +163,10 @@ describe('Dropping files', () => {
   it('asks beside several PCs which one, and one click sends', async () => {
     const { user, asked } = await show(two)
     await hold(null)
-    expect(strips()[0]).toContain('Let go and choose a PC.')
+    expect(strips()[0]).toContain('Let go and choose a device.')
     await hold(null, 'drop')
     expect(asked('files_send')).toEqual([])
-    await user.click(dialog('Send to which PC?').getByRole('button', { name: /^Studio/ }))
+    await user.click(dialog('Send to which device?').getByRole('button', { name: /^Studio/ }))
     expect(asked('files_send')).toEqual([{ to: 'studio', paths: ['C:\\Lake.jpg', 'C:\\Boat.jpg'] }])
     expect(screen.queryByRole('dialog')).toBeNull()
   })

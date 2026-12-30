@@ -154,8 +154,10 @@ class WireTest {
         val two = Giving("j2", office, Phase.Waiting, Holds.NoInternet, "a.txt", 1, 0, 0, 9, null, null)
         val past = Given("p1", office, 1798400000, End.Done, null, null, 3, 9, 1, Missing("b.txt", Reason.InUse), 2, true)
         assertEquals(Event.Post(listOf(one, two), listOf(past), setOf("b")), post("$moving,$waiting", done))
+        fun String.here() = replace("\"out\":true", "\"out\":false")
+        assertEquals("they come to this phone", Event.Post(listOf(one.copy(out = false)), listOf(past.copy(out = false)), setOf("b")), post(moving.here(), done.here()))
         // What a newer version or a damaged file says costs only that one.
-        val strange = listOf(moving.replace("moving", "flying"), moving.replace("true", "false"), "7", "{}", moving.replace("\"id\":\"a\"", "\"no\":1"))
+        val strange = listOf(moving.replace("moving", "flying"), moving.replace("true", "7"), "7", "{}", moving.replace("\"id\":\"a\"", "\"no\":1"))
         assertEquals(listOf(two), post((strange + waiting).joinToString(",")).jobs)
         assertEquals(listOf(past), post("", listOf("[]", done.replace("1798400000", "null"), done.replace("done", "lost"), done).joinToString(",")).past)
         assertEquals(Holds.Away, post(waiting.replace("noInternet", "tired")).jobs.single().why)

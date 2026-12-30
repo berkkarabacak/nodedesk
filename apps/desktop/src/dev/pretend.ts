@@ -96,7 +96,7 @@ const later: Record<string, (remote: Remote) => Partial<Remote>> = {
 }
 
 const nothing: Post = { jobs: [], past: [], older: [] }
-const who = ({ id, name }: Device) => ({ id, name })
+const who = ({ id, name, platform }: Device) => ({ id, name, ...(platform !== 'windows' && { phone: true }) })
 /** 3 of 12 files to the office. */
 export const job = (more: Partial<PostJob> = {}): PostJob => ({
   id: 'job', out: true, with: who(office), state: 'moving', why: null, name: null, files: 12, nth: 3, bytes: 700e6, size: 2e9, left: 130, direct: true, ...more,
@@ -255,7 +255,7 @@ export function pretend(remote = usual, connect?: (args: Args) => Other, signing
   }
   function give(to: string, more: Partial<PostJob>) {
     const pc = remote.devices.find(device => device.id === to)
-    if (pc?.platform !== 'windows') throw 'Files cannot go to a phone yet.'
+    if (!pc) throw 'This device is not in your list any more.'
     return begin({ with: who(pc), ...more })
   }
   const answers: Record<string, (args: Args) => unknown> = {

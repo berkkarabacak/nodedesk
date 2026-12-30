@@ -46,6 +46,15 @@ struct Shelf {
     over: Mutex<Vec<Past>>,
 }
 
+impl Shelf {
+    fn at(downloads: &Path) -> Self {
+        Self {
+            downloads: downloads.into(), free: AtomicU64::new(1 << 40), asked: AtomicU32::new(0), lost: AtomicBool::new(false),
+            stuck: AtomicBool::new(false), busy: Mutex::default(), over: Mutex::default(),
+        }
+    }
+}
+
 impl Place for Shelf {
     fn downloads(&self) -> Option<PathBuf> {
         wait(&self.lost);
@@ -141,10 +150,7 @@ impl World {
         fs::create_dir_all(&downloads).unwrap();
         let link = Link::open(&key, self.net.clone()).await.unwrap();
         let account = self.google.sign_in(&data, Self::me(name, link.id(), "windows"), ANN).await;
-        let shelf = Arc::new(Shelf {
-            downloads, free: AtomicU64::new(1 << 40), asked: AtomicU32::new(0), lost: AtomicBool::new(false),
-            stuck: AtomicBool::new(false), busy: Mutex::default(), over: Mutex::default(),
-        });
+        let shelf = Arc::new(Shelf::at(&downloads));
         let said: Arc<Mutex<Vec<String>>> = Arc::default();
         let log = said.clone();
         let files = Files::start(link.clone(), account.clone(), &data, shelf.clone(), move |line| {
@@ -1172,17 +1178,51 @@ async fn an_older_pc_is_named() {
     assert!(a.files.now().older.is_empty());
 }
 
+/// Up to 2.4.0 a phone turned everybody away. Files wait there until it has a newer version.
+#[tokio::test(flavor = "multi_thread")]
+async fn files_wait_for_an_older_phone_until_it_was_updated() {
+    let world = World::new().await;
+    let a = world.pc("giver").await;
+    let link = Link::open(&new_key(), world.net.clone()).await.unwrap();
+    let data = world.folder.join("phone");
+    fs::create_dir_all(&data).unwrap();
+    let account = world.google.sign_in(&data, World::me("phone", link.id(), "android"), ANN).await;
+    a.account.refresh();
+    until("the phone is known", || a.account.knows(&link.id()).then_some(())).await;
+    let door = link.clone();
+    let shut = tokio::spawn(async move { while door.accept().await.is_some() {} });
+    let id = a.files.send(&link.id(), vec![Thing::At(world.file("a.txt", b"abc"))]).unwrap();
+    let job = until("it is older", || a.job(&id).filter(|job| job.why == Some(Wait::Older))).await;
+    assert!(job.with.phone);
+    assert_eq!(a.files.now().older, [link.id()]);
+    shut.abort();
+    let downloads = world.folder.join("phone downloads");
+    fs::create_dir_all(&downloads).unwrap();
+    let phone = Files::start(link.clone(), account, &data, Arc::new(Shelf::at(&downloads)), |_| {});
+    let (door, taker) = (link.clone(), phone.clone());
+    tokio::spawn(async move {
+        while let Some(arrival) = door.accept().await {
+            let (session, out, inn) = arrival.knock().await.unwrap().welcome().await.unwrap();
+            taker.came(session, out, inn);
+        }
+    });
+    a.files.there(Some(&link.id()));
+    assert_eq!(a.over(&id).await.state, Outcome::Done);
+    assert_eq!(fs::read(downloads.join("a.txt")).unwrap(), b"abc");
+    assert!(a.files.now().older.is_empty());
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn not_everything_is_taken_into_the_list() {
     let world = World::new().await;
     let a = world.pc("giver").await;
-    let phone = Link::open(&new_key(), world.net.clone()).await.unwrap();
-    let data = world.folder.join("phone");
+    let glasses = Link::open(&new_key(), world.net.clone()).await.unwrap();
+    let data = world.folder.join("glasses");
     fs::create_dir_all(&data).unwrap();
-    let _account = world.google.sign_in(&data, World::me("phone", phone.id(), "android"), ANN).await;
+    let _account = world.google.sign_in(&data, World::me("glasses", glasses.id(), "glasses"), ANN).await;
     a.account.refresh();
-    until("the phone is known", || a.account.knows(&phone.id()).then_some(())).await;
-    assert_eq!(a.files.send(&phone.id(), vec![]), Err(Refused::Phone));
+    until("the glasses are known", || a.account.knows(&glasses.id()).then_some(())).await;
+    assert_eq!(a.files.send(&glasses.id(), vec![]), Err(Refused::Unknown));
     assert_eq!(a.files.send("nobody", vec![]), Err(Refused::Unknown));
     let (link, _made_up, _came) = made_up(&world, &a).await;
     link.close().await;
@@ -1272,7 +1312,7 @@ async fn a_goodbye_is_quick() {
             assert_eq!(timeout(SOON, session.ended()).await.unwrap(), Some(End::Closing));
         }
         Err(PostError::Other(_)) => {}
-        Err(PostError::Older) => panic!(),
+        Err(PostError::Older | PostError::Shut) => panic!(),
     }
 }
 

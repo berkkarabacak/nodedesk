@@ -73,9 +73,9 @@ private fun Page(model: Model?, choose: (String?) -> Unit, listen: () -> Unit, s
         }
     }
     NewsQuestion(model.updates)
-    // The person is asked to keep NodeDesk open, so the phone must not close it by going to sleep.
+    // If Android does not let files go on alone, the person is asked to keep NodeDesk open, and the phone must not close it by going to sleep.
     val view = LocalView.current
-    val gives = model.post.jobs.any { it.step != Phase.Waiting }
+    val gives = !model.carrying.on && model.post.jobs.any { it.step != Phase.Waiting }
     DisposableEffect(gives) {
         view.keepScreenOn = gives
         onDispose { view.keepScreenOn = false }

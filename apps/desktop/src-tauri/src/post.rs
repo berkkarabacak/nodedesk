@@ -25,7 +25,6 @@ use windows_sys::Win32::UI::Shell::Common::ITEMIDLIST;
 use windows_sys::Win32::UI::Shell::{ILCreateFromPathW, ILFindLastID, ILFree, SHOpenFolderAndSelectItems};
 
 const STRANGE: &str = "This device is not on your list any more.";
-const PHONE: &str = "Files cannot go to a phone yet.";
 const UNSENT: &str = "Your files were not sent";
 const MANY: &str = "These are too many files at once. Send the folders one by one, or pack them into a zip file.";
 
@@ -53,6 +52,9 @@ pub fn start(app: &AppHandle, link: Link, account: Account, host: &Host) -> File
         // What waits for it can go now.
         taker.there(Some(&device));
     });
+    let waker = files.clone();
+    // Nobody can ask a phone whether it is there. But when somebody opens its list, it asks this PC.
+    host.asked_by(move |device| waker.there(Some(device)));
     let (named, menu) = (news.clone(), app.clone());
     tokio::spawn(async move {
         // A device may have another name now.
@@ -235,16 +237,14 @@ fn reason(why: Why, pc: &str, name: &str) -> String {
 fn refusal(refused: Refused, pc: &str) -> String {
     match refused {
         Refused::Unknown => STRANGE.into(),
-        Refused::Phone => PHONE.into(),
         Refused::Many => MANY.into(),
         Refused::Busy => format!("Too many files are waiting for {pc} already. Try again when some of them are there."),
     }
 }
 
-/// The PC that somebody wants to send something to.
+/// The device that somebody wants to send something to.
 fn target(devices: Vec<Device>, id: &str) -> Answer<Device> {
-    let device = devices.into_iter().find(|device| device.id == id).ok_or(STRANGE)?;
-    if device.platform == "windows" { Ok(device) } else { Err(PHONE.into()) }
+    Ok(devices.into_iter().find(|device| device.id == id).ok_or(STRANGE)?)
 }
 
 fn send(remote: &Remote, to: &Device, paths: Vec<PathBuf>) -> Answer {
@@ -288,9 +288,12 @@ fn under_way(job: &Job) -> (String, String) {
     let text = match job.why.filter(|_| job.state == Stage::Waiting) {
         None => "NodeDesk tells you when everything is there.".into(),
         Some(Wait::NoInternet) => "This PC has no internet connection. It goes on by itself.".into(),
+        Some(Wait::Off) if job.with.phone => format!("{pc} cannot take files. It needs Android 11 or newer."),
         Some(Wait::Off) => format!("Connections are turned off on {pc}. It goes on when they are on again."),
+        Some(Wait::Older) if job.with.phone => format!("NodeDesk on {pc} is older. Update it there, and then it goes on."),
         Some(Wait::Older) => format!("NodeDesk on {pc} is older. It updates itself, and then it goes on."),
         Some(Wait::Far) => format!("Waiting for a direct way to {pc}. Every other way is slow."),
+        Some(Wait::Away) if job.with.phone => format!("Open NodeDesk on {pc}, and then it goes on."),
         Some(Wait::Away | Wait::Paused) => format!("Waiting for {pc}. It goes on by itself."),
     };
     (format!("{what} to {pc}"), text)
@@ -492,7 +495,7 @@ mod tests {
 
     fn past(out: bool, files: u32) -> Past {
         Past {
-            id: "a".into(), out, with: With { id: "b".into(), name: if out { "{pc}" } else { "{device}" }.into() }, at: 5,
+            id: "a".into(), out, with: With { id: "b".into(), name: if out { "{pc}" } else { "{device}" }.into(), phone: false }, at: 5,
             state: Outcome::Done, why: None, name: None, files, size: 7, failed: 0, first: None, same: 0, left: 0, again: false,
             open: !out,
         }
@@ -535,7 +538,10 @@ mod tests {
         assert!(CONTRACT.contains(UNSENT));
         let mut said = vec![under_way(&one)];
         for why in [Wait::Away, Wait::NoInternet, Wait::Off, Wait::Older, Wait::Far] {
-            said.push(under_way(&Job { state: Stage::Waiting, why: Some(why), ..one.clone() }));
+            for phone in [false, true] {
+                let with = With { phone, ..one.with.clone() };
+                said.push(under_way(&Job { state: Stage::Waiting, why: Some(why), with, ..one.clone() }));
+            }
         }
         for (title, text) in said {
             assert_eq!(title, "{what} to {pc}");
@@ -584,9 +590,9 @@ mod tests {
         };
         let devices = || vec![device("a", "windows"), device("b", "android")];
         assert_eq!(target(devices(), "a").unwrap().name, "Desk");
-        assert_eq!(target(devices(), "b").unwrap_err(), PHONE);
+        assert_eq!(target(devices(), "b").unwrap().platform, "android");
         assert_eq!(target(devices(), "c").unwrap_err(), STRANGE);
-        for refused in [Refused::Phone, Refused::Many, Refused::Busy] {
+        for refused in [Refused::Many, Refused::Busy] {
             let text = refusal(refused, "{pc}");
             assert!(CONTRACT.contains(&text), "{text}");
         }

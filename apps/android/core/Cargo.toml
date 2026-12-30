@@ -20,7 +20,7 @@ nodedesk-news = { path = "../../../crates/news" }
 nodedesk-viewer = { path = "../../../crates/viewer" }
 nodedesk-wire = { path = "../../../crates/wire" }
 serde_json = "1"
-tokio = { version = "1", features = ["rt-multi-thread", "time"] }
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time"] }
 
 [dev-dependencies]
 nodedesk-account = { path = "../../../crates/account", features = ["pretend"] }

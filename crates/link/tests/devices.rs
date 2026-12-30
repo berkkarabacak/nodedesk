@@ -167,6 +167,12 @@ async fn only_a_pc_without_the_door_for_files_is_older() {
     // Its first door still opens.
     soon(phone.connect(&id)).await.unwrap().0.end(End::Closed);
 
+    // That is how a phone up to 2.4.0 sends everybody away.
+    let shut = world.device().await;
+    let door = shut.clone();
+    tokio::spawn(async move { while door.accept().await.is_some() {} });
+    assert_eq!(soon(phone.post(&shut.id())).await.err(), Some(PostError::Shut));
+
     let off = world.device().await;
     off.close().await;
     for id in [off.id().as_str(), "not an id", ""] {

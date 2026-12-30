@@ -86,12 +86,15 @@ struct Guest {
 }
 
 type Take = Arc<dyn Fn(Session, Writer, Reader) + Send + Sync>;
+type Notice = Arc<dyn Fn(&str) + Send + Sync>;
 
 /// The connections for files. They have nothing to do with those that see the screen.
 #[derive(Default)]
 struct Posts {
     /// Whoever takes care of them. `None`: NodeDesk is starting or closing.
     take: Option<Take>,
+    /// Hears about every device that asks for this PC, because files may wait for it here.
+    notice: Option<Notice>,
     /// One for each device. Some of them may be over.
     open: Vec<(String, Session)>,
 }
@@ -219,6 +222,12 @@ impl Host {
     /// connection has to be ended with [`Session::end`], because letting go of it is not enough.
     pub fn files_go_to(&self, take: impl Fn(Session, Writer, Reader) + Send + Sync + 'static) {
         hold(&self.0.posts).take = Some(Arc::new(take));
+    }
+
+    /// Who hears which device has just asked whether this PC is there. A phone does that when its list is opened, and
+    /// nothing else tells that it can be reached now. Only for devices of the account. `notice` must return quickly.
+    pub fn asked_by(&self, notice: impl Fn(&str) + Send + Sync + 'static) {
+        hold(&self.0.posts).notice = Some(Arc::new(notice));
     }
 
     /// Files are on their way in either direction, so this PC must not fall asleep.
@@ -406,6 +415,10 @@ impl Host {
         // Decided before anything the device says is read.
         let objection = self.judge(&knock).await;
         if knock.only_asks() {
+            let notice = hold(&self.0.posts).notice.clone();
+            if let Some(notice) = notice.filter(|_| self.0.account.knows(&device)) {
+                notice(&device);
+            }
             return knock.end(objection.unwrap_or(End::Closed));
         }
         if knock.asks_to_wake() {

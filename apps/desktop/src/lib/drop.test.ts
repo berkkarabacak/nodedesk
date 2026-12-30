@@ -24,25 +24,27 @@ afterEach(() => {
 describe('Where files go', () => {
   it('goes to the PC below the pointer, or says why not', () => {
     expect(goal(usual.devices, 'office', why)).toEqual({ to: office })
-    for (const device of [phone, living, laptop]) expect(goal(usual.devices, device.id, why)).toEqual({ no: why(device) })
+    expect(goal(usual.devices, 'phone', why)).toEqual({ to: phone })
+    for (const device of [living, laptop]) expect(goal(usual.devices, device.id, why)).toEqual({ no: why(device) })
   })
 
-  it('goes to the only PC that can take them, and asks when there are several', () => {
-    expect(goal(usual.devices, null, why)).toEqual({ to: office })
+  it('goes to the only device that can take them, and asks when there are several', () => {
+    expect(goal([office, living, laptop], null, why)).toEqual({ to: office })
+    expect(goal([living, phone], null, why)).toEqual({ to: phone })
+    expect(goal(usual.devices, null, why)).toEqual({ ask: true })
     expect(goal([office, studio, phone], null, why)).toEqual({ ask: true })
     // Nobody knows yet whether it is there. Files can wait for it.
     expect(goal([office, { ...studio, here: null }], null, why)).toEqual({ ask: true })
   })
 
   it('has a reason when they can go nowhere', () => {
-    expect(goal([living, laptop, phone], null, why)).toEqual({ no: NONE })
-    expect(goal([laptop, phone], null, why)).toEqual({ no: why(laptop) })
-    expect(goal([phone], null, why)).toEqual({ no: why(phone) })
+    expect(goal([living, laptop], null, why)).toEqual({ no: NONE })
+    expect(goal([laptop], null, why)).toEqual({ no: why(laptop) })
     expect(goal([], null, why)).toEqual({ no: `${nobody[0]}.` })
   })
 
   it('goes beside when the device below the pointer is gone', () => {
-    expect(goal([office, phone], 'gone', why)).toEqual({ to: office })
+    expect(goal([office, living], 'gone', why)).toEqual({ to: office })
   })
 })
 

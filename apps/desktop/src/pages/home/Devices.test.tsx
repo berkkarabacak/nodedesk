@@ -55,7 +55,7 @@ it('sends nothing to an older NodeDesk, but still connects', async () => {
 it('says on every card whether files that are held over the window can go there', () => {
   const { cards } = show({ office: { held: 'over' }, phone: { held: 'cannot' }, living: { held: 'cannot' }, laptop: { held: 'can' } })
   expect(cards).toEqual([
-    'Office PCOnlineLet go to send', 'My phoneUsed todayFiles cannot go to a phone yet.',
+    'Office PCOnlineLet go to send', 'My phoneUsed today',
     'Living roomOffline · last online yesterdayLiving room is not there at the moment.', 'Travel laptopConnections are turned off thereSend to Travel laptop',
   ])
   expect(screen.queryByRole('button', { name: /^(Connect|Send files)/ })).toBeNull()

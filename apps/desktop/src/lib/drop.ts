@@ -1,7 +1,7 @@
 import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Device } from './remote'
-import { grey, NONE, nobody } from './words'
+import { NONE, nobody } from './words'
 
 /** The device whose card is at this place. Windows counts real points of the screen, and the page its own. */
 export function whose({ x, y }: { x: number; y: number }): string | null {
@@ -13,7 +13,7 @@ export function whose({ x, y }: { x: number; y: number }): string | null {
 export type Goal = { to: Device } | { ask: true } | { no: string }
 
 /**
- * Where files go. `at` is the id of a device, or null for beside them all: then one PC that can take files is enough.
+ * Where files go. `at` is the id of a device, or null for beside them all: then one that can take files is enough.
  * `why` says why files cannot go to a device, and null if they can.
  */
 export function goal(devices: Device[], at: string | null, why: (device: Device) => string | null): Goal {
@@ -23,10 +23,9 @@ export function goal(devices: Device[], at: string | null, why: (device: Device)
     return no ? { no } : { to: chosen }
   }
   if (!devices.length) return { no: `${nobody[0]}.` }
-  const pcs = devices.filter(({ platform }) => platform === 'windows')
-  const able = pcs.filter(pc => !why(pc))
+  const able = devices.filter(device => !why(device))
   if (able.length) return able.length > 1 ? { ask: true } : { to: able[0] }
-  return { no: pcs.length > 1 ? NONE : pcs.length ? why(pcs[0]) ?? NONE : grey(devices[0]) ?? NONE }
+  return { no: devices.length > 1 ? NONE : why(devices[0]) ?? NONE }
 }
 
 /**

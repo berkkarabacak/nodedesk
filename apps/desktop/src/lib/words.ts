@@ -74,10 +74,10 @@ export type Around = { connected?: boolean; added?: boolean; asking?: boolean; o
 
 /**
  * Whether a device is there, as far as this PC knows now. Without internet, silence says nothing about the others,
- * but an answer still does. A PC that files go to or come from is there, whatever was known before.
+ * but an answer still does. A device that files go to or come from is there, whatever was known before.
  */
-export function answer({ platform, here }: Device, { offline, job }: Around = {}): Device['here'] {
-  if (platform === 'windows' && job?.state === 'moving' && here !== 'off') return 'yes'
+export function answer({ here }: Device, { offline, job }: Around = {}): Device['here'] {
+  if (job?.state === 'moving' && here !== 'off') return 'yes'
   return offline && here === 'no' ? null : here
 }
 
@@ -96,7 +96,8 @@ export function standing(device: Device, around: Around = {}, now = Date.now()):
 
 /** Why files cannot go to this device now. Null if they can, or if they wait there until they can. */
 export function grey(device: Device, around: Around = {}): string | null {
-  if (device.platform !== 'windows') return 'Files cannot go to a phone yet.'
+  // Nobody asks a phone whether it is there. Files wait until somebody opens NodeDesk on it.
+  if (device.platform !== 'windows') return null
   const here = answer(device, around)
   if (here === 'no') return `${device.name} is not there at the moment.`
   if (here === 'off') return ended('off', device.name)
@@ -151,7 +152,7 @@ export const SAVE_IN = 'Save received files in'
 export const TELL: Notice = ['Tell me when files arrive', 'A message of Windows says who sent them. A click on it opens the folder.']
 export const LID: Notice = ['Stay on with the lid closed', 'Now this PC sleeps when you close the lid, and your devices cannot reach it.']
 /** On files and folders in Windows. */
-export const MENU: Notice = ['Send files with a right-click', 'The menu of files and folders gets an entry for your other PCs. Windows 11 shows it under Show more options.']
+export const MENU: Notice = ['Send files with a right-click', 'The menu of files and folders gets an entry for your other devices. Windows 11 shows it under Show more options.']
 /** Also for what comes from there, in both directions. */
 export const SHARE: Notice = [
   'Share the clipboard',
@@ -389,18 +390,20 @@ export function timeLeft(seconds: number): string {
   return 'more than a day left'
 }
 
-function waiting({ why, with: { name } }: PostJob): string {
+function waiting({ why, with: { name, phone } }: PostJob): string {
   switch (why) {
     case 'noInternet':
       return 'This PC has no internet connection. It goes on by itself.'
     case 'off':
+      if (phone) return `${name} cannot take files. It needs Android 11 or newer.`
       return `Connections are turned off on ${name}. It goes on when they are on again.`
     case 'older':
+      if (phone) return `NodeDesk on ${name} is older. Update it there, and then it goes on.`
       return `NodeDesk on ${name} is older. It updates itself, and then it goes on.`
     case 'far':
       return `Waiting for a direct way to ${name}. Every other way is slow.`
     default:
-      return `Waiting for ${name}. It goes on by itself.`
+      return phone ? `Open NodeDesk on ${name}, and then it goes on.` : `Waiting for ${name}. It goes on by itself.`
   }
 }
 
@@ -494,19 +497,19 @@ export function told(past: PostPast, folder = DOWNLOADS, now = Date.now()): stri
 }
 
 /** What choosing files says. `inside`: in the window of the other PC, where nothing else says how to get a file from there. */
-export const sending = (pc: string, inside = false): [title: string, text: string, more: string | null] => [
+export const sending = (pc: string, inside = false, phone = false): [title: string, text: string, more: string | null] => [
   `Send to ${pc}`,
-  `Choose files or a whole folder. You can also drop them on the ${inside ? 'picture' : 'name of a PC'}.`,
-  inside ? `To get a file from ${pc}, copy it there. NodeDesk then offers to save it here.` : null,
+  `Choose files or a whole folder. You can also drop them on the ${inside ? 'picture' : 'name of a device'}.`,
+  phone ? PHONE : inside ? `To get a file from ${pc}, copy it there. NodeDesk then offers to save it here.` : null,
 ]
 /** While files are held over the window. */
 export const HERE = 'Let go to send'
 export const letGo = (pc: string) => `Let go to send the files to ${pc}.`
-export const BESIDE = 'Let go and choose a PC.'
+export const BESIDE = 'Let go and choose a device.'
 export const LAND = 'They land in the Downloads folder there.'
-/** After files were dropped beside the PCs. */
-export const WHICH = 'Send to which PC?'
+/** After files were dropped beside the devices. */
+export const WHICH = 'Send to which device?'
 export const NONE = 'None of your PCs is there at the moment.'
-export const PHONE = 'To send files here, open NodeDesk on the phone.'
+export const PHONE = 'Open NodeDesk on the phone. The files go as soon as it is open.'
 export const copied = (pc: string) => `Copied on ${pc}. Save it on this PC?`
 export const quitting: Notice = ['Quit NodeDesk?', 'Files are still on their way. They go on when NodeDesk is open again.']

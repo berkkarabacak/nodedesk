@@ -1,4 +1,4 @@
-import { Monitor } from 'lucide-react'
+import { Monitor, Smartphone } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import type { Device } from '../lib/remote'
 import { grey, sending, standing, WHICH, type Around } from '../lib/words'
@@ -18,16 +18,17 @@ type SendToProps = {
   pc: string
   /** In the window of that PC, where files can be dropped on its picture. */
   inside?: boolean
+  phone?: boolean
   /** Windows has one window for files and another one for folders. */
   onChoose: (folder: boolean) => void
   onClose: () => void
 }
 
 /** What "Send files" asks. */
-export function SendTo({ pc, inside, onChoose, onClose }: SendToProps) {
+export function SendTo({ pc, inside, phone, onChoose, onClose }: SendToProps) {
   const start = useStart()
   const words = useId()
-  const [title, text, more] = sending(pc, inside)
+  const [title, text, more] = sending(pc, inside, phone)
   return (
     <Wide>
       <Dialog title={title} aria-describedby={words} onClose={onClose}>
@@ -44,18 +45,18 @@ export function SendTo({ pc, inside, onChoose, onClose }: SendToProps) {
 
 type WhichProps = { devices: Device[]; around: (device: Device) => Around; onChoose: (device: Device) => void; onClose: () => void }
 
-/** One click on a PC is enough. Those that cannot take files are there too, and say why. */
+/** One click on a device is enough. Those that cannot take files are there too, and say why. */
 export function Which({ devices, around, onChoose, onClose }: WhichProps) {
   const start = useStart()
   const [reason, setReason] = useState('')
-  const pcs = devices.filter(({ platform }) => platform === 'windows')
-  const first = pcs.find(pc => !grey(pc, around(pc)))
+  const first = devices.find(pc => !grey(pc, around(pc)))
   return (
     <Wide>
       <Dialog title={WHICH} onClose={onClose}>
         <div ref={start}>
           <ul className="m-0 mt-4 list-none space-y-0.5 p-0 [&>*:first-child>*]:rounded-t-tile [&>*:last-child>*]:rounded-b-tile">
-            {pcs.map(pc => {
+            {devices.map(pc => {
+              const Symbol = pc.platform === 'windows' ? Monitor : Smartphone
               const why = grey(pc, around(pc))
               const [light, words] = standing(pc, around(pc))
               return (
@@ -65,7 +66,7 @@ export function Which({ devices, around, onChoose, onClose }: WhichProps) {
                     onClick={() => (why ? setReason(why) : onChoose(pc))}
                     className={`flex min-h-14 w-full items-center gap-3 rounded border border-transparent px-4 py-2 text-left transition-colors duration-100 ${why ? 'bg-top/30' : 'bg-top hover:bg-card'}`}
                   >
-                    <Monitor aria-hidden="true" size={20} className="shrink-0 text-soft" />
+                    <Symbol aria-hidden="true" size={20} className="shrink-0 text-soft" />
                     <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3">
                       <span title={pc.name} className="line-clamp-2 min-w-0 flex-1 basis-32 break-words font-semibold">{pc.name}</span>
                       <Status light={light}>{words}</Status>

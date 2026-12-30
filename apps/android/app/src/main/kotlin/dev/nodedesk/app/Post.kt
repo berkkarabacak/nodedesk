@@ -1,5 +1,8 @@
 package dev.nodedesk.app
 
+import android.app.DownloadManager
+import android.content.Intent
+import android.widget.Toast
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -28,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -39,7 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
-// Files that go to PCs without their screen: the bars about those on their way, and the list of those that were sent.
+// Files that go to other devices without a screen, or come from them: the bars about those on their way, and the list of what is over.
 
 /** So many of those that were sent are in the list before somebody wants to see all. */
 const val FEW_SENT = 5
@@ -88,24 +92,25 @@ fun PostBars(model: Model, pc: String?, few: Int, modifier: Modifier = Modifier)
     }
 }
 
-/** [keep]: it asks for keeping NodeDesk open. One of several is enough. */
+/** [keep]: it says whether NodeDesk has to stay open. One of several is enough. */
 @Composable
 private fun GivingBar(model: Model, job: Giving, behind: Giving?, keep: Boolean) {
     val words = words(job, behind)
-    val more = if (keep) stringResource(R.string.post_keep) else null
-    val name = whole(job.name, job.files, job.to).text()
+    val more = if (keep) stringResource(if (model.carrying.on) R.string.post_leave else R.string.post_keep) else null
+    val name = job.whole.text()
     // The time and the amount change all the time. A screen reader gets only what stays, and the line says how far it is.
     val still = when {
         job.step == Phase.Moving -> name
-        job.step == Phase.Reading -> "$name. " + stringResource(R.string.post_reading, job.to.name).removeSuffix(".")
+        job.step == Phase.Reading -> "$name. " + reading(job).text().removeSuffix(".")
         job.why == Holds.Paused -> words.title.text()
         else -> null
     }
     PostBar(
-        R.drawable.ic_up, words.title.text(), words.text.text(), more, said = still?.let { listOfNotNull("$it.", more).joinToString(" ") },
+        arrow(job.out), words.title.text(), words.text.text(), more, said = still?.let { listOfNotNull("$it.", more).joinToString(" ") },
         part = if (job.size > 0 && (job.step == Phase.Moving || job.step == Phase.Reading || job.bytes > 0)) (job.bytes.toFloat() / job.size).coerceIn(0f, 1f) else null,
     ) {
-        if (job.step == Phase.Moving) TextButton({ model.pauseGiving(job.id, true) }) { Text(stringResource(R.string.post_pause)) }
+        // Only the device that sends can wait with them.
+        if (job.out && job.step == Phase.Moving) TextButton({ model.pauseGiving(job.id, true) }) { Text(stringResource(R.string.post_pause)) }
         if (job.why == Holds.Paused) TextButton({ model.pauseGiving(job.id, false) }) { Text(stringResource(R.string.post_go_on)) }
         if (job.why == Holds.Far) TextButton({ model.giveAnyway(job.id) }) { Text(stringResource(R.string.post_anyway)) }
         TextButton({ model.cancelGiving(job.id) }) { Text(stringResource(R.string.cancel)) }
@@ -120,12 +125,13 @@ private fun EndBar(model: Model, past: Given) {
         var left = STAYS
         while (left > 0) {
             delay(1_000)
-            if (model.seen) left--
+            if (model.seen || model.sharing) left--
         }
         model.putAway(past.id)
     }
     PostBar(if (past.bad) R.drawable.ic_problem else if (past.end == End.Done) R.drawable.ic_check else R.drawable.ic_close, words.title.text(), words.text.text(), bad = past.bad) {
         if (past.again) TextButton({ model.giveAgain(past.id) }) { Text(stringResource(R.string.try_again)) }
+        OpenDownloads(past)
         TextButton({ model.putAway(past.id) }) { Text(stringResource(R.string.dismiss)) }
     }
 }
@@ -162,23 +168,37 @@ private fun PostBar(
     }
 }
 
+private fun arrow(out: Boolean) = if (out) R.drawable.ic_up else R.drawable.ic_down
+
+/** For something that has arrived on this phone. */
+@Composable
+private fun OpenDownloads(past: Given) {
+    if (past.out || past.end != End.Done || past.failed >= past.files) return
+    val context = LocalContext.current
+    TextButton({
+        runCatching { context.startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)) }
+            .onFailure { Toast.makeText(context, R.string.post_no_downloads, Toast.LENGTH_LONG).show() }
+    }) { Text(stringResource(R.string.post_open)) }
+}
+
 @Composable
 fun SentTitle(model: Model, modifier: Modifier) = Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-    GroupTitle(stringResource(R.string.post_sent), Modifier.weight(1f))
+    GroupTitle(stringResource(if (model.post.past.all { it.out }) R.string.post_sent else R.string.post_sent_received), Modifier.weight(1f))
     TextButton(model::clearFiles) { Text(stringResource(R.string.find_clear)) }
 }
 
 @Composable
 fun SentRow(model: Model, past: Given, now: Long, shape: Shape, modifier: Modifier) = Surface(modifier.fillMaxWidth(), shape, roles.surfaceContainer) {
     Row(Modifier.heightIn(min = 64.dp).padding(start = 20.dp, end = 4.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
-        Symbol(if (past.bad) R.drawable.ic_problem else R.drawable.ic_up, if (past.bad) roles.error else roles.onSurfaceVariant, 20.dp)
+        Symbol(if (past.bad) R.drawable.ic_problem else arrow(past.out), if (past.bad) roles.error else roles.onSurfaceVariant, 20.dp)
         Column(Modifier.weight(1f).padding(end = 12.dp, top = 10.dp, bottom = 10.dp).semantics(mergeDescendants = true) {}) {
             Text(
-                whole(past.name, past.files, past.to).text(), color = roles.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                past.whole.text(), color = roles.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.bodyLarge,
             )
             Text(told(past, ago(past.at, now)).text(), color = if (past.bad) roles.error else roles.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         }
         if (past.again) TextButton({ model.giveAgain(past.id) }) { Text(stringResource(R.string.try_again)) }
+        OpenDownloads(past)
     }
 }

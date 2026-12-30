@@ -228,9 +228,13 @@ class Lines(val title: Words, val text: List<Words>)
 private fun what(name: String?, files: Int): Any =
     name ?: if (files == 1) Words(R.string.post_one) else if (files > 0) Words(R.string.post_some, "$files") else Words(R.string.post_unknown)
 
-/** For example "letter.pdf to Office". */
-fun whole(name: String?, files: Int, to: Goal) =
-    if (name == null && files == 0) Words(R.string.post_unknown_to, to.name) else Words(R.string.post_to, what(name, files), to.name)
+/** For example "letter.pdf to Office", or from there if they are not going [out]. */
+fun whole(name: String?, files: Int, to: Goal, out: Boolean = true) =
+    if (name == null && files == 0) Words(if (out) R.string.post_unknown_to else R.string.post_unknown_from, to.name)
+    else Words(if (out) R.string.post_to else R.string.post_from, what(name, files), to.name)
+
+val Giving.whole get() = whole(name, files, to, out)
+val Given.whole get() = whole(name, files, to, out)
 
 /** So many [seconds] are left. */
 fun time(seconds: Long): Words {
@@ -246,13 +250,16 @@ fun time(seconds: Long): Words {
     }
 }
 
+/** Everything has arrived and is looked at once more. */
+fun reading(job: Giving) = if (job.out) Words(R.string.post_reading, job.to.name) else Words(R.string.post_reading_here)
+
 /** What waits behind others. */
-fun next(job: Giving) = Words(R.string.post_next, whole(job.name, job.files, job.to))
+fun next(job: Giving) = Words(R.string.post_next, job.whole)
 
 /** Files on their way. [behind] comes after them and has no line of its own. */
 fun words(job: Giving, behind: Giving? = null): Lines {
     val pc = job.to.name
-    val all = whole(job.name, job.files, job.to)
+    val all = job.whole
     val much = if (job.size > 0) listOf(Words(R.string.post_much, amount(job.bytes), amount(job.size))) else emptyList()
     return when (job.step) {
         Phase.Looking -> Lines(all, listOf(Words(R.string.post_looking, pc)))
@@ -266,9 +273,9 @@ fun words(job: Giving, behind: Giving? = null): Lines {
             Holds.Far -> Lines(all, listOf(Words(R.string.post_waits_far, pc)))
             Holds.Paused -> Lines(Words(R.string.post_paused, all), much)
         }
-        Phase.Reading -> Lines(if (job.left == null) all else Words(R.string.post_with_time, all, time(job.left)), listOf(Words(R.string.post_reading, pc)))
+        Phase.Reading -> Lines(if (job.left == null) all else Words(R.string.post_with_time, all, time(job.left)), listOf(reading(job)))
         Phase.Moving -> {
-            val title = if (job.files > 1 && job.nth > 0) Words(R.string.post_some_to, "${job.nth}", "${job.files}", pc) else all
+            val title = if (job.files > 1 && job.nth > 0) Words(if (job.out) R.string.post_some_to else R.string.post_some_from, "${job.nth}", "${job.files}", pc) else all
             Lines(
                 if (job.left == null) title else Words(R.string.post_with_time, title, time(job.left)),
                 if (job.direct == false) listOf(Words(R.string.post_slow)) else if (behind != null) listOf(next(behind)) else much,
@@ -278,8 +285,8 @@ fun words(job: Giving, behind: Giving? = null): Lines {
 }
 
 /** Why [name] did not get there, or everything. */
-fun words(why: Reason, name: Any, pc: String) = when (why) {
-    Reason.Full -> Words(R.string.post_full, pc)
+fun words(why: Reason, name: Any, pc: String, out: Boolean = true) = when (why) {
+    Reason.Full -> if (out) Words(R.string.post_full, pc) else Words(R.string.post_full_here)
     Reason.Gone -> Words(R.string.files_gone, name)
     Reason.Changed -> Words(R.string.post_changed, name)
     Reason.InUse -> Words(R.string.post_in_use, name)
@@ -290,44 +297,48 @@ fun words(why: Reason, name: Any, pc: String) = when (why) {
     Reason.Removed -> Words(R.string.post_removed, pc)
     Reason.Late -> Words(R.string.post_late, pc)
     Reason.Closed -> Words(R.string.post_closed, name)
-    Reason.Cancelled, Reason.Failed -> Words(R.string.files_not_sent, name)
+    Reason.Cancelled, Reason.Failed -> Words(if (out) R.string.files_not_sent else R.string.files_not_saved, name)
 }
 
 /** The sentence [good] if everything arrived, otherwise what did not. */
 private fun result(past: Given, good: Words): List<Words> {
     val pc = past.to.name
     val first = past.first
-    if (past.end == End.Failed) return listOf(words(past.why ?: first?.why ?: Reason.Failed, first?.name ?: what(past.name, past.files), pc))
+    if (past.end == End.Failed) return listOf(words(past.why ?: first?.why ?: Reason.Failed, first?.name ?: what(past.name, past.files), pc, past.out))
     return listOfNotNull(
-        if (past.failed > 0) Words(R.string.post_part, "${past.failed}", "${past.files}") else good,
-        first?.takeIf { past.failed > 0 }?.let { words(it.why, it.name, pc) },
+        if (past.failed > 0) Words(if (past.out) R.string.post_part else R.string.post_part_here, "${past.failed}", "${past.files}") else good,
+        first?.takeIf { past.failed > 0 }?.let { words(it.why, it.name, pc, past.out) },
         if (past.links == 1) Words(R.string.post_link) else if (past.links > 1) Words(R.string.post_links, "${past.links}") else null,
     )
 }
 
-/** Everything was read again on the PC and is as it was sent. */
+/** Everything was read again where it arrived and is as it was sent. */
 private val Given.checked get() = same > 0 && same == files - failed
+
+private fun there(out: Boolean, one: Boolean) =
+    if (out) if (one) R.string.post_there else R.string.post_there_some else if (one) R.string.post_here else R.string.post_here_some
 
 /** How it ended, for the moment after it. [time]: how long ago. */
 fun ended(past: Given, time: String): Lines {
     val one = past.name != null || past.files == 1
     return when (past.end) {
-        End.Cancelled -> Lines(whole(past.name, past.files, past.to), told(past, time))
-        End.Failed -> Lines(Words(R.string.post_failed, what(past.name, past.files), past.to.name), told(past, time))
-        End.Done -> Lines(whole(past.name, past.files, past.to), result(past, Words(if (one) R.string.post_there else R.string.post_there_some)) + listOfNotNull(
+        End.Cancelled -> Lines(past.whole, told(past, time))
+        End.Failed -> Lines(if (!past.out) past.whole else Words(R.string.post_failed, what(past.name, past.files), past.to.name), told(past, time))
+        End.Done -> Lines(past.whole, result(past, Words(there(past.out, one))) + listOfNotNull(
             if (past.checked) Words(R.string.post_same) else if (past.same > 0) Words(R.string.post_same_some, "${past.same}", "${past.files}") else null,
         ))
     }
 }
 
-/** The same in the list of what was sent. */
+/** The same in the list of what was sent and received. */
 fun told(past: Given, time: String): List<Words> {
     val pc = past.to.name
     if (past.end == End.Cancelled) return listOf(if (past.why == null) Words(R.string.post_cancelled, time) else Words(R.string.post_cancelled_there, pc, time))
     // Another sentence comes after it only then.
     val end = if (past.links > 0) "." else ""
     val much = "$time · ${amount(past.size)}"
-    return result(past, Words(R.string.post_downloads, pc, if (past.checked) Words(R.string.post_checked, much, end) else much + end))
+    val rest = if (past.checked) Words(R.string.post_checked, much, end) else much + end
+    return result(past, if (past.out) Words(R.string.post_downloads, pc, rest) else Words(R.string.post_downloads_here, rest))
 }
 
 /** Why no files can go to this PC now. `null` if they can, also while nobody knows whether it is there. */

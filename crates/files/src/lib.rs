@@ -1,4 +1,4 @@
-//! Sends files and folders to the PCs of the account and takes them from its devices, without a screen. "The second
+//! Sends files and folders to the devices of the account and takes them from there, without a screen. "The second
 //! door" in docs/one-app.md has the rules, and `post` in `crates/wire` the messages.
 //!
 //! Two halves work together and share only the types that are named here:
@@ -30,7 +30,7 @@ pub use past::{First, Outcome, Over, Past, Reason};
 pub use queue::{Job, Stage, Wait};
 
 use nest::Nest;
-use nodedesk_account::{Account, State as Signed};
+use nodedesk_account::{Account, Device, State as Signed};
 use nodedesk_link::{Link, Reader, Session, Writer};
 use nodedesk_wire::post::{Miss, Why, MAX_ITEMS, MAX_WAITING};
 use nodedesk_wire::store::Store;
@@ -106,10 +106,8 @@ pub enum Thing {
 /// Why nothing was taken into the list.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Refused {
-    /// The device is not in the account.
+    /// The device is not in the account, or it is something that only a newer version knows.
     Unknown,
-    /// A phone takes no files yet.
-    Phone,
     /// More than [`MAX_ITEMS`](nodedesk_wire::post::MAX_ITEMS). What is in the folders is counted later, and then the
     /// batch fails with [`Why::Many`](nodedesk_wire::post::Why::Many).
     Many,
@@ -143,7 +141,7 @@ pub struct Now {
     pub jobs: Vec<Job>,
     /// The newest first, 30 at most.
     pub past: Vec<Past>,
-    /// The ids of PCs whose NodeDesk is older and has no door for files.
+    /// The ids of devices whose NodeDesk is older and has no door for files.
     pub older: Vec<String>,
 }
 
@@ -154,6 +152,19 @@ pub struct With {
     pub id: String,
     /// The name on the person's list.
     pub name: String,
+    /// It is a phone. It can only take files while NodeDesk is open there, so the pages say something else.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub phone: bool,
+}
+
+impl From<Device> for With {
+    fn from(device: Device) -> Self {
+        Self { phone: is_phone(&device), id: device.id, name: device.name }
+    }
+}
+
+fn is_phone(device: &Device) -> bool {
+    device.platform == "android"
 }
 
 impl Files {
@@ -198,7 +209,7 @@ impl Files {
             session.end(End::Removed);
             return;
         };
-        let with = With { id: device.id, name: device.name };
+        let with = With::from(device);
         let guest = inner.guest(&with.id, &session);
         let there = inner.clone();
         inner.runtime.spawn(async move {
@@ -217,8 +228,8 @@ impl Files {
     pub fn send(&self, to: &str, things: Vec<Thing>) -> Result<String, Refused> {
         let devices = self.0.account.devices();
         let device = devices.into_iter().find(|device| device.id == to).ok_or(Refused::Unknown)?;
-        if device.platform != "windows" {
-            return Err(Refused::Phone);
+        if device.platform != "windows" && !is_phone(&device) {
+            return Err(Refused::Unknown);
         }
         if things.len() > MAX_ITEMS as usize {
             return Err(Refused::Many);
@@ -235,7 +246,7 @@ impl Files {
         });
         let paths = paths.collect::<Option<Vec<_>>>();
         let order = Order {
-            id: new_batch(), with: With { id: device.id, name: device.name }, name, files: things.len() as u32, folders: 0,
+            id: new_batch(), with: device.into(), name, files: things.len() as u32, folders: 0,
             size: 0, links: 0, since: now(), after: None, paths, listed: false, looking: true, plan: None, known: false,
             cancel: Cancel::default(), paused: false, halt: Cancel::default(), anyway: false, now: queue::Moving::default(),
         };
@@ -300,7 +311,7 @@ impl Files {
         let devices = self.0.account.devices();
         self.0.state().show(|with| match devices.iter().find(|device| device.id == with.id) {
             // It may have got another name.
-            Some(device) => With { id: with.id.clone(), name: device.name.clone() },
+            Some(device) => device.clone().into(),
             None => with.clone(),
         })
     }
@@ -536,7 +547,7 @@ mod tests {
     /// The pages of both apps read exactly this, see "Contract: PC window" in docs/one-app.md.
     #[test]
     fn the_pages_get_what_the_contract_says() {
-        let laptop = With { id: "b1".into(), name: "Laptop".into() };
+        let laptop = With { id: "b1".into(), name: "Laptop".into(), phone: false };
         let moving = Job {
             id: "0123456789abcdef0123456789abcdef".into(), out: true, with: laptop.clone(), state: Stage::Moving, why: None,
             name: Some("Photos".into()), files: 12, nth: 3, bytes: 734_003_200, size: 2_147_483_648, left: Some(130),
@@ -547,7 +558,7 @@ mod tests {
             nth: 0, bytes: 0, size: 52_000, left: None, direct: None, ..moving.clone()
         };
         let past = Past {
-            id: "ffeeddccbbaa99887766554433221100".into(), out: false, with: With { id: "c2".into(), name: "Phone".into() },
+            id: "ffeeddccbbaa99887766554433221100".into(), out: false, with: With { id: "c2".into(), name: "Phone".into(), phone: true },
             at: 1_766_880_000, state: Outcome::Done, why: None, name: Some("report.pdf".into()), files: 1, size: 52_000,
             failed: 0, first: None, same: 1, left: 0, again: false, open: true,
         };
@@ -562,7 +573,7 @@ mod tests {
                  "bytes": 0, "size": 52000, "left": null, "direct": null}
             ],
             "past": [
-                {"id": "ffeeddccbbaa99887766554433221100", "out": false, "with": {"id": "c2", "name": "Phone"},
+                {"id": "ffeeddccbbaa99887766554433221100", "out": false, "with": {"id": "c2", "name": "Phone", "phone": true},
                  "at": 1766880000, "state": "done", "why": null, "name": "report.pdf", "files": 1, "size": 52000,
                  "failed": 0, "first": null, "same": 1, "left": 0, "again": false, "open": true}
             ],

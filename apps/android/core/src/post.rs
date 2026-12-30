@@ -1,4 +1,4 @@
-//! Files on their way to PCs without their screen, see "The second door" in docs/one-app.md. `crates/files` does the
+//! Files on their way to PCs and from them without a screen, see "The second door" in docs/one-app.md. `crates/files` does the
 //! work, and this is what it needs of a phone: a way to the pages, and somebody who says that a PC is there again.
 
 use crate::app::hold;
@@ -14,6 +14,8 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 pub struct Desk {
     stage: Arc<dyn Stage>,
+    /// Where files land. `None`: this version of Android does not let the app save any.
+    downloads: Option<PathBuf>,
     /// It needs this desk to begin, so it comes later.
     files: OnceLock<Files>,
     /// What the pages heard last. Held while they are told, so that nothing old comes after something new.
@@ -25,8 +27,8 @@ pub struct Desk {
 }
 
 impl Desk {
-    pub fn new(stage: Arc<dyn Stage>) -> Self {
-        Self { stage, files: OnceLock::new(), told: Mutex::default(), there: Mutex::default(), looks: AtomicBool::new(false) }
+    pub fn new(stage: Arc<dyn Stage>, downloads: Option<PathBuf>) -> Self {
+        Self { stage, downloads, files: OnceLock::new(), told: Mutex::default(), there: Mutex::default(), looks: AtomicBool::new(false) }
     }
 
     pub fn open(&self, files: Files) {
@@ -63,16 +65,35 @@ fn reachable(account: &str) -> Vec<String> {
     devices.filter(|device| device["here"] == "yes").filter_map(|device| device["id"].as_str().map(String::from)).collect()
 }
 
+/// The free bytes of the disk with this folder.
+#[cfg(target_os = "android")]
+fn free(folder: &Path) -> Option<u64> {
+    use std::os::unix::ffi::OsStrExt;
+    let folder = std::ffi::CString::new(folder.as_os_str().as_bytes()).ok()?;
+    // SAFETY: numbers only, and all of them may be 0.
+    let mut about: libc::statvfs = unsafe { std::mem::zeroed() };
+    // SAFETY: the name ends with a zero, and `about` lives longer than the call.
+    let done = unsafe { libc::statvfs(folder.as_ptr(), &raw mut about) } == 0;
+    done.then(|| (about.f_bavail as u64).saturating_mul(about.f_frsize as u64))
+}
+
+/// Only tests run anywhere else.
+#[cfg(not(target_os = "android"))]
+fn free(_: &Path) -> Option<u64> {
+    Some(1 << 40)
+}
+
 impl Place for Desk {
-    /// Files come to a phone only through the connection of the screen.
     fn downloads(&self) -> Option<PathBuf> {
-        None
+        // Somebody may have deleted it.
+        self.downloads.clone().filter(|folder| std::fs::create_dir_all(folder).is_ok())
     }
-    fn free(&self, _: &Path) -> Option<u64> {
-        None
+    fn free(&self, folder: &Path) -> Option<u64> {
+        free(folder)
     }
+    /// Android has nothing for this. The folder is there only while something is on its way.
     fn hide(&self, _: &Path) {}
-    /// The pages keep the phone awake while somebody sees them. Without a page Android stops the app when it likes.
+    /// The app keeps the phone awake by itself, see `Carrier` in Carrier.kt.
     fn busy(&self, _: bool) {}
     fn alone(&self) -> bool {
         !self.looks.load(Relaxed)

@@ -165,7 +165,10 @@
     <string name="post_unknown">files</string>
     <string name="post_one">1 file</string>
     <string name="post_some">%s files</string>
+    <string name="post_from">%1$s from %2$s</string>
+    <string name="post_unknown_from">Files from %s</string>
     <string name="post_some_to">%1$s of %2$s files to %3$s</string>
+    <string name="post_some_from">%1$s of %2$s files from %3$s</string>
     <!-- One of the sentences above, and one of the times below. -->
     <string name="post_with_time">%1$s, %2$s</string>
     <string name="post_less">less than a minute left</string>
@@ -179,6 +182,7 @@
     <string name="post_all">Show all</string>
     <string name="post_slow">This can take longer, there is no direct way between the devices.</string>
     <string name="post_reading">Everything is there. %s reads it again to be sure.</string>
+    <string name="post_reading_here">Everything is here. This phone reads it again to be sure.</string>
     <string name="post_same">Read again, everything is the same.</string>
     <string name="post_same_some">%1$s of %2$s read again, all the same.</string>
     <!-- %1$s is when and how much, for example "yesterday · 400 GB". %2$s is a full stop or nothing. -->
@@ -187,17 +191,26 @@
     <string name="post_go_on">Go on</string>
     <string name="post_anyway">Send anyway</string>
     <string name="post_keep">Keep NodeDesk open until it is done.</string>
+    <string name="post_leave">You can leave NodeDesk. It goes on.</string>
     <string name="post_there">It is in the Downloads folder there.</string>
     <string name="post_there_some">They are in the Downloads folder there.</string>
+    <string name="post_here">It is in your Downloads folder.</string>
+    <string name="post_here_some">They are in your Downloads folder.</string>
+    <string name="post_open">Open Downloads</string>
+    <string name="post_no_downloads">This phone has no page for its Downloads. Open its app for files.</string>
     <string name="post_sent">Sent</string>
+    <string name="post_sent_received">Sent and received</string>
     <string name="post_downloads">In Downloads on %1$s, %2$s</string>
+    <string name="post_downloads_here">In Downloads, %s</string>
     <string name="post_cancelled">Cancelled, %s</string>
     <string name="post_cancelled_there">Cancelled on %1$s, %2$s</string>
     <string name="post_part">%1$s of %2$s files were not sent.</string>
+    <string name="post_part_here">%1$s of %2$s files did not arrive.</string>
     <string name="post_link">A link to another folder was left out.</string>
     <string name="post_links">%s links to other folders were left out.</string>
     <string name="post_failed">%1$s did not get to %2$s</string>
     <string name="post_full">%s does not have enough free space.</string>
+    <string name="post_full_here">This phone does not have enough free space.</string>
     <string name="post_changed">%s was changed while it was on its way. Try it again.</string>
     <string name="post_in_use">%s is open in another program. Close it there and try again.</string>
     <string name="post_denied">NodeDesk has no access to %s.</string>
@@ -207,6 +220,14 @@
     <string name="post_removed">%s does not know this phone. Check that both are signed in with the same Google account.</string>
     <string name="post_late">%s was not there for 7 days.</string>
     <string name="post_closed">NodeDesk was closed before %s was sent. Choose it again.</string>
+    <!-- Files that another app on the phone shares with NodeDesk. -->
+    <string name="share_to">Send to</string>
+    <string name="share_text">NodeDesk sends files. To send text, copy it and paste it on the PC.</string>
+    <string name="share_none">None of these files can be opened.</string>
+    <string name="share_done">Done</string>
+    <!-- The names that Android shows in its settings for messages. -->
+    <string name="channel_moving">Files on their way</string>
+    <string name="channel_arrived">Files that arrived</string>
 
     <!-- The helper: an AI on the PC that does what the person says. What it says itself comes from the PC. -->
     <string name="helper">AI helper</string>

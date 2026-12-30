@@ -7,6 +7,7 @@
 #[cfg(target_os = "android")]
 mod android;
 mod app;
+mod door;
 mod events;
 mod key;
 mod log;

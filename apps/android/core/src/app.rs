@@ -1,6 +1,7 @@
 //! Opens the account and the link, and passes on the calls of the app. Calls that
 //! come before both are open wait here and are never lost.
 
+use crate::door;
 use crate::key;
 use crate::log::say;
 use crate::news::{source, News};
@@ -32,6 +33,8 @@ pub struct Outside {
     pub name: String,
     /// Stays the same when the app is installed again.
     pub machine: String,
+    /// The Downloads folder. `None`: this version of Android does not let the app save files there.
+    pub downloads: Option<PathBuf>,
     pub google: Google,
     pub tokens: Arc<dyn Tokens>,
     pub net: Net,
@@ -51,12 +54,6 @@ pub struct App {
 /// What a panic elsewhere left behind is still good.
 pub fn hold<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-/// Nobody connects to a phone. Strangers, and late packets that look like one,
-/// would pile up in the link if nobody turned them away.
-async fn turn_away(link: Link) {
-    while link.accept().await.is_some() {}
 }
 
 impl App {
@@ -106,10 +103,12 @@ impl App {
             pause = (pause * 2).min(Duration::from_secs(4));
         };
         say("The link is open");
-        tokio::spawn(turn_away(link.clone()));
-        let desk = Arc::new(Desk::new(self.outside.stage.clone()));
+        let downloads = self.outside.downloads.clone();
+        let takes = downloads.is_some();
+        let desk = Arc::new(Desk::new(self.outside.stage.clone(), downloads));
         let files = Files::start(link.clone(), account.clone(), &self.outside.folder, desk.clone(), say);
         desk.open(files.clone());
+        tokio::spawn(door::guard(link.clone(), account.clone(), files.clone(), takes));
         let mut state = hold(&self.state);
         let viewer = Viewer::open(link, account.clone(), memory.clone(), desk);
         if let State::Opening(calls) = std::mem::replace(&mut *state, State::Open(viewer.clone(), files.clone())) {
@@ -316,15 +315,17 @@ mod tests {
 
     /// A phone of Ann that nobody has signed in yet, and what it says.
     fn phone(folder: &Path, google: Google) -> (&'static App, Receiver<String>) {
-        phone_in(folder, google, Net::Only(Default::default()))
+        phone_in(folder, google, Net::Only(Default::default()), true)
     }
 
-    fn phone_in(folder: &Path, google: Google, net: Net) -> (&'static App, Receiver<String>) {
+    /// `takes`: this version of Android lets the app save files.
+    fn phone_in(folder: &Path, google: Google, net: Net, takes: bool) -> (&'static App, Receiver<String>) {
         let (sender, events) = channel();
         let app = App::start(Outside {
             folder: folder.into(),
             name: "Phone".into(),
             machine: "m1".into(),
+            downloads: takes.then(|| folder.join("Downloads")),
             google,
             tokens: Arc::new(Person("ann@example.com".into())),
             net,
@@ -373,8 +374,13 @@ mod tests {
         app.runtime.block_on(async {
             let same = id_of(&key::load(&folder).unwrap());
             let stranger = Link::open(&nodedesk_link::new_key(), app.outside.net.clone()).await.unwrap();
-            let answer = tokio::time::timeout(Duration::from_secs(5), stranger.connect(&same)).await;
-            assert!(answer.expect("an answer").is_err());
+            let turned = async {
+                if let Ok((session, _out, _in)) = stranger.connect(&same).await {
+                    // The phone may answer a moment after the connection is there.
+                    session.ended().await;
+                }
+            };
+            tokio::time::timeout(Duration::from_secs(5), turned).await.expect("nobody gets in");
         });
         std::fs::remove_dir_all(&folder).ok();
     }
@@ -468,6 +474,71 @@ mod tests {
         fn over(&self, _: &nodedesk_files::Past) {}
     }
 
+    #[test]
+    fn a_pc_sends_files_to_a_phone() {
+        let (folder, home, old) = (folder("takes"), folder("takes-pc"), folder("takes-old"));
+        std::fs::create_dir_all(home.join("Photos")).unwrap();
+        let runtime = Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
+        let _inside = runtime.enter();
+        let server = runtime.block_on(Server::start(0)).unwrap();
+        let net = Net::Only(Default::default());
+        let link = runtime.block_on(Link::open(&nodedesk_link::new_key(), net.clone())).unwrap();
+        let me = Me { id: link.id(), name: "Office".into(), platform: "windows".into(), version: "2".into(), machine: "m2".into() };
+        let account = runtime.block_on(server.sign_in(&home, me, "ann@example.com"));
+        let pc = Files::start(link.clone(), account.clone(), &home, Arc::new(Pc(home.join("Downloads"))), say);
+
+        let (app, events) = phone_in(&folder, server.google(), net.clone(), true);
+        app.sign_in();
+        until(&events, |account| account["state"] == "in" && account["devices"] != json!([]));
+        let known = |id: &str| {
+            account.refresh();
+            for _ in 0..1000 {
+                if account.knows(id) {
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            panic!("the phone is not in the list");
+        };
+        let id = id_of(&key::load(&folder).unwrap());
+        known(&id);
+        std::fs::write(home.join("Photos/a.txt"), b"first").unwrap();
+        std::fs::write(home.join("b.txt"), b"second").unwrap();
+        pc.send(&id, vec![Thing::At(home.join("Photos")), Thing::At(home.join("b.txt"))]).unwrap();
+        let post = loop {
+            let post = next(&events, "post");
+            if post["past"] != json!([]) {
+                break post;
+            }
+        };
+        let past = &post["past"][0];
+        assert_eq!((&past["out"], &past["with"]["name"], &past["files"], &past["state"]), (&json!(false), &json!("Office"), &json!(2), &json!("done")));
+        assert_eq!(std::fs::read(folder.join("Downloads/Photos/a.txt")).unwrap(), b"first");
+        assert_eq!(std::fs::read(folder.join("Downloads/b.txt")).unwrap(), b"second");
+        // Its screen is nothing for anybody, and a stranger does not get in at all.
+        runtime.block_on(async {
+            assert_eq!(link.here(&id).await, Some(nodedesk_wire::End::Off));
+            let stranger = Link::open(&nodedesk_link::new_key(), net.clone()).await.unwrap();
+            assert_eq!(stranger.here(&id).await, Some(nodedesk_wire::End::Removed));
+        });
+
+        // An older version of Android. The files wait there, and the PC says why.
+        let (app, events) = phone_in(&old, server.google(), net, false);
+        app.sign_in();
+        until(&events, |account| account["state"] == "in" && account["devices"] != json!([]));
+        let id = id_of(&key::load(&old).unwrap());
+        known(&id);
+        pc.send(&id, vec![Thing::At(home.join("b.txt"))]).unwrap();
+        let waits = (0..1000).any(|_| {
+            std::thread::sleep(Duration::from_millis(20));
+            pc.now().jobs.iter().any(|job| job.why == Some(nodedesk_files::Wait::Off) && job.with.phone)
+        });
+        assert!(waits, "{:?}", pc.now());
+        for folder in [folder, home, old] {
+            std::fs::remove_dir_all(folder).ok();
+        }
+    }
+
     /// An open file as Android hands it over.
     fn open(folder: &Path, name: &str, content: &[u8]) -> Thing {
         let path = folder.join(String::from_utf8_lossy(content).as_ref());
@@ -490,7 +561,7 @@ mod tests {
         let me = Me { id: id.clone(), name: "Office".into(), platform: "windows".into(), version: "2".into(), machine: "m2".into() };
         let account = runtime.block_on(server.sign_in(&home, me, "ann@example.com"));
 
-        let (app, events) = phone_in(&folder, server.google(), net);
+        let (app, events) = phone_in(&folder, server.google(), net, true);
         app.sign_in();
         until(&events, |account| account["state"] == "in" && account["devices"] != json!([]));
         let post = |right: &dyn Fn(&Value) -> bool| loop {

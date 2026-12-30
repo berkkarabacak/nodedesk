@@ -171,7 +171,7 @@ pub fn refresh(app: &AppHandle) {
     if !autostart::real(&remote.home) {
         return;
     }
-    let pcs = if remote.home.settings().no_menu { vec![] } else { pcs(remote.devices()) };
+    let pcs = if remote.home.settings().no_menu { vec![] } else { takers(remote.devices()) };
     let mut there = THERE.lock().unwrap_or_else(PoisonError::into_inner);
     if there.as_ref() == Some(&pcs) {
         return;
@@ -183,12 +183,12 @@ pub fn refresh(app: &AppHandle) {
     }
 }
 
-/// The id and the name of each PC that takes files.
-fn pcs(devices: Vec<Device>) -> Vec<(String, String)> {
+/// The id and the name of each device that takes files.
+fn takers(devices: Vec<Device>) -> Vec<(String, String)> {
     let mut pcs: Vec<_> = devices
         .into_iter()
         // The id becomes a part of a command.
-        .filter(|device| device.platform == "windows" && device.id.bytes().all(|byte| byte.is_ascii_alphanumeric()))
+        .filter(|device| matches!(device.platform.as_str(), "windows" | "android") && device.id.bytes().all(|byte| byte.is_ascii_alphanumeric()))
         .map(|device| (device.id, device.name))
         .collect();
     pcs.sort_by_key(|(id, name)| (name.to_lowercase(), id.clone()));
@@ -371,11 +371,11 @@ mod tests {
     }
 
     #[test]
-    fn only_pcs_are_in_the_menu() {
+    fn pcs_and_phones_are_in_the_menu() {
         let device = |id: &str, name: &str, platform: &str| Device {
             id: id.into(), name: name.into(), platform: platform.into(), used: None,
         };
-        let all = vec![device("3", "work", "windows"), device("1", "Phone", "android"), device("2", "Home", "windows"), device("4 & 5", "x", "windows")];
-        assert_eq!(pcs(all), [("2".into(), "Home".into()), ("3".into(), "work".into())]);
+        let all = vec![device("3", "work", "windows"), device("1", "Phone", "android"), device("2", "Home", "windows"), device("4 & 5", "x", "windows"), device("6", "Glasses", "moon")];
+        assert_eq!(takers(all), [("2".into(), "Home".into()), ("1".into(), "Phone".into()), ("3".into(), "work".into())]);
     }
 }

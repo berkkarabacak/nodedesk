@@ -3,8 +3,10 @@ package dev.nodedesk.app
 import android.Manifest
 import android.app.KeyguardManager
 import android.content.Intent
+import android.content.pm.PackageManager.PERMISSION_GRANTED
 import android.graphics.Color
 import android.media.AudioManager
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES
 import android.speech.RecognizerIntent
@@ -17,9 +19,16 @@ import androidx.activity.result.contract.ActivityResultContracts.RequestPermissi
 import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
 import androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.core.net.toUri
 
 private const val TO = "to"
+private const val SENT = "sent"
+
+/** What somebody sees of the app: its pages, or the one for files from another app. */
+private enum class Sight { Pages, Share }
 
 class MainActivity : ComponentActivity() {
     private val app get() = application as NodeDesk
@@ -39,6 +48,14 @@ class MainActivity : ComponentActivity() {
 
     private val lock = registerForActivityResult(StartActivityForResult()) { app.model?.lockClosed(it.resultCode == RESULT_OK) }
 
+    /** Without an answer the files go on as well, only without a message. */
+    private val messages = registerForActivityResult(RequestPermission()) {}
+
+    /** The files that another app shares, and the PC that got them. */
+    private var shared by mutableStateOf<Shared?>(null)
+    private var sent by mutableStateOf<String?>(null)
+    private var sight: Sight? = null
+
     /** Android has no answer on this page, so NodeDesk looks for itself. */
     private val permission = registerForActivityResult(StartActivityForResult()) { app.model?.updates?.permitted() }
 
@@ -47,15 +64,22 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge(dark, dark)
         super.onCreate(savedInstanceState)
         to = savedInstanceState?.getString(TO)
+        shared = shared(intent, packageName)
+        sent = savedInstanceState?.getString(SENT)
         volumeControlStream = AudioManager.STREAM_MUSIC
         setContent {
             val choices = app.model?.choices
             Look(choices?.wallpaper == true, choices?.vibration != false) {
-                Pages(app.model, ::choose, ::listen) {
-                    app.model?.androidAsks()
+                val model = app.model
+                val files = shared
+                if (model != null && files != null && model.account.state == AccountState.In) SharePage(model, files, sent, ::give, ::close)
+                else Pages(model, ::choose, ::listen) {
+                    model?.androidAsks()
                     microphone.launch(Manifest.permission.RECORD_AUDIO)
                 }
             }
+            val carries = app.model?.run { carrying.on && page != Page.Remote } == true
+            LaunchedEffect(carries) { if (carries) askForMessages() }
             val sheet = app.model?.sheet
             LaunchedEffect(sheet) {
                 if (sheet != null) {
@@ -68,6 +92,50 @@ class MainActivity : ComponentActivity() {
             val page = app.model?.updates?.page
             LaunchedEffect(page) { if (page != null) open(page) }
         }
+    }
+
+    /** Another app shares files while this page is there already. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        val files = shared(intent, packageName) ?: return
+        shared = files
+        sent = null
+        if (sight != null) see(Sight.Share)
+    }
+
+    /** They are opened at once, because Android lets NodeDesk do that only while this page is there. */
+    private fun give(to: String) {
+        sent = to
+        app.send(to, shared?.files.orEmpty())
+    }
+
+    /** Back to the other app, or to the pages if this was one of them before. */
+    private fun close() {
+        if (shared(intent, packageName) != null) return finish()
+        shared = null
+        if (sight != null) see(Sight.Pages)
+    }
+
+    private fun see(now: Sight?) {
+        if (now == sight) return
+        val before = sight
+        sight = now
+        when (before) {
+            Sight.Pages -> app.away()
+            Sight.Share -> app.sharing(false)
+            null -> {}
+        }
+        when (now) {
+            Sight.Pages -> app.back()
+            Sight.Share -> app.sharing(true)
+            null -> {}
+        }
+    }
+
+    /** Asked once, when files are on their way for the first time. */
+    private fun askForMessages() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PERMISSION_GRANTED) return
+        if (app.model?.choices?.firstTime("messages") == true) messages.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 
     /** Android asks for the finger, the face or the PIN. NodeDesk only hears whether that was right. */
@@ -111,11 +179,12 @@ class MainActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString(TO, to)
+        outState.putString(SENT, sent)
     }
 
     override fun onStart() {
         super.onStart()
-        app.back()
+        see(if (shared == null) Sight.Pages else Sight.Share)
     }
 
     override fun onResume() {
@@ -130,7 +199,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
-        app.away()
+        see(null)
         super.onStop()
     }
 }

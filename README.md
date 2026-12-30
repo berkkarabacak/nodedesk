@@ -81,18 +81,21 @@ Up to eight of your devices can use the same PC at the same time, for example yo
 | You want to | On the phone | On a PC |
 | --- | --- | --- |
 | Send files to a PC | **Send files** on the card of the PC, or in its menu. While you control it, **Send files** in the toolbar | Drop them on the name of the PC, or choose **Send files** there. While you control it, drop them on the picture |
+| Send photos and files from another app | **Share** in the gallery or any other app, then **NodeDesk**, then the PC | |
+| Send files to your phone | | **Send files** on the card of the phone, or drop them on its name. Then open NodeDesk on the phone |
 | Get files from the PC you control | Copy them on that PC, for example with Ctrl+C. Then tap **Save** in the bar that appears | The same, or paste them into a folder |
-| Send files without opening NodeDesk | | Right-click them in Windows and choose the other PC. Windows 11 shows this under **Show more options** |
+| Send files without opening NodeDesk | | Right-click them in Windows and choose the other PC or the phone. Windows 11 shows this under **Show more options** |
 | Copy and paste between two PCs | | Ctrl+C on one of them, Ctrl+V in a folder of the other one, in both directions, while you control it. Up to 2,000 files and folders at a time |
 
-- **You do not have to connect first.** If the PC is off, the files wait and go on by themselves when it is there again. From a PC they wait up to 7 days. On the phone, keep NodeDesk open until they are sent.
+- **You do not have to connect first.** If the PC is off, the files wait and go on by themselves when it is there again. From a PC they wait up to 7 days. A phone sleeps while nobody uses it, so files for it wait until you open NodeDesk there.
+- **On the phone you can leave NodeDesk while files move.** They go on, and a message tells you when they are there. If the PC is not there, the phone waits 3 minutes in the background, and goes on when you open NodeDesk again. Do not close it completely before that, or choose the files again.
 - **They survive a break.** If the connection is lost or a PC restarts, they go on where they stopped. Nothing is ever replaced.
 - **They are checked twice.** Each file when it arrives, and once more at the end, from the disk of the other PC. The list then says **checked**.
 - **Very large files** are fine, also hundreds of GB. **Pause** them when you need the network, and **Go on** later. More than 10 GB wait for a direct way between your devices, unless you choose **Send anyway**. The fastest way is a cable or good Wi-Fi in the same network.
 - **They land in the Downloads folder.** On a PC you can choose another folder in the settings.
-- **Folders** go from one PC to another. From the phone you can send files only.
+- **Folders** go from a PC to another PC or to the phone. From the phone you can send files only.
 
-Saving on the phone needs Android 10 or later. Both devices need version 2.0.0-preview.12 or later for all of this. Older versions take files only while you control the PC, and no folders.
+Saving on the phone needs Android 10 or later, and getting files from a PC that you do not control needs Android 11 and version 2.5.0 on both. For the rest, both devices need version 2.0.0-preview.12 or later. Older versions take files only while you control the PC, and no folders.
 
 ## Let the AI helper do it
 
