@@ -1802,6 +1802,7 @@ version = "2.0.0"
 dependencies = [
  "iroh",
  "nodedesk-wire",
+ "noq-proto",
  "tokio",
 ]
 

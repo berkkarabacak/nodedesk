@@ -9,7 +9,9 @@
 //! who is at the door.
 
 pub mod copied;
+mod fair;
 pub mod files;
+mod mend;
 mod near;
 pub mod pasted;
 mod session;
@@ -18,10 +20,12 @@ mod wake;
 pub mod slow;
 
 #[cfg(feature = "pretend")]
-pub use session::DETOUR;
+pub use session::{DETOUR, FORWARDED, NO_PATCHES};
 pub use session::{Arrival, ConnectError, Gone, Knock, PostError, Reader, Session, Way, Writer};
 
 use iroh::address_lookup::memory::MemoryLookup;
+#[cfg(feature = "pretend")]
+use iroh::endpoint::transports::CustomTransport;
 use iroh::endpoint::{presets, QuicTransportConfig, VarInt};
 use iroh::{Endpoint, EndpointId, SecretKey};
 use nodedesk_wire::window::MOST_ALONE;
@@ -56,6 +60,21 @@ pub enum Net {
     /// The same behind a slow line.
     #[cfg(any(test, feature = "pretend"))]
     Slow(MemoryLookup, slow::Line),
+    /// The same over a pretended line, with other rules for how much may be on its way.
+    #[cfg(feature = "pretend")]
+    Through(MemoryLookup, Arc<dyn CustomTransport>, Option<Rules>),
+}
+
+/// Decides how much may be on its way.
+#[cfg(feature = "pretend")]
+#[derive(Clone)]
+pub struct Rules(pub Arc<dyn iroh::endpoint::ControllerFactory + Send + Sync>);
+
+#[cfg(feature = "pretend")]
+impl std::fmt::Debug for Rules {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Rules")
+    }
 }
 
 impl Net {
@@ -65,6 +84,8 @@ impl Net {
             Self::Only(list) => Some(list),
             #[cfg(any(test, feature = "pretend"))]
             Self::Slow(list, _) => Some(list),
+            #[cfg(feature = "pretend")]
+            Self::Through(list, ..) => Some(list),
         }
     }
 }
@@ -186,15 +207,23 @@ async fn bind(key: &SecretKey, net: &Net) -> Result<Endpoint, String> {
         // make this PC keep no more than `AT_ONCE`, whatever they send.
         .stream_receive_window(VarInt::from_u32(MOST_ALONE))
         .receive_window(VarInt::from_u32(AT_ONCE))
-        .send_window(AT_ONCE.into());
+        .send_window(AT_ONCE.into())
+        .congestion_controller_factory(Arc::new(fair::Fair));
     #[cfg(any(test, feature = "pretend"))]
     let transport = match net {
         Net::Slow(_, line) => transport.congestion_controller_factory(Arc::new(line.clone())),
+        #[cfg(feature = "pretend")]
+        Net::Through(_, _, Some(rules)) => transport.congestion_controller_factory(rules.0.clone()),
         _ => transport,
     };
     let builder = match net.list() {
         None => Endpoint::builder(presets::N0),
         Some(list) => Endpoint::builder(presets::Minimal).address_lookup(list.clone()),
+    };
+    #[cfg(feature = "pretend")]
+    let builder = match net {
+        Net::Through(_, line, _) => builder.clear_ip_transports().add_custom_transport(line.clone()),
+        _ => builder,
     };
     let endpoint = builder
         .secret_key(key.clone())

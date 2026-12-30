@@ -318,7 +318,7 @@ mod tests {
     }
 
     /// The menu that Windows shows for it, and the menu behind the line with this text.
-    fn menu_of(path: &Path, line: &str) -> (Vec<String>, Vec<String>) {
+    fn menu_of(path: &Path, line: &str) -> (Vec<String>, Vec<Vec<String>>) {
         // SAFETY: everything is used on this thread only.
         unsafe {
             _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
@@ -327,14 +327,16 @@ mod tests {
             let menu = CreatePopupMenu().unwrap();
             shell.QueryContextMenu(menu, 0, 1, 0x7fff, CMF_NORMAL).unwrap();
             let all = lines(menu);
-            let nth = all.iter().position(|text| text == line);
-            let below = nth.map(|nth| GetSubMenu(menu, nth as i32)).filter(|below| !below.is_invalid()).map(|below| {
-                let nth = nth.unwrap() as isize;
-                shell.cast::<IContextMenu2>().unwrap().HandleMenuMsg(WM_INITMENUPOPUP, WPARAM(below.0 as usize), LPARAM(nth)).ok();
+            // The NodeDesk that is installed here may have one with the same words.
+            let same = all.iter().enumerate().filter(|(_, text)| *text == line).map(|(nth, _)| nth as i32);
+            let below = same.map(|nth| (nth, GetSubMenu(menu, nth))).filter(|(_, below)| !below.is_invalid()).map(|(nth, below)| {
+                let (which, nth) = (WPARAM(below.0 as usize), LPARAM(nth as isize));
+                shell.cast::<IContextMenu2>().unwrap().HandleMenuMsg(WM_INITMENUPOPUP, which, nth).ok();
                 lines(below)
             });
+            let below = below.collect();
             DestroyMenu(menu).unwrap();
-            (all, below.unwrap_or_default())
+            (all, below)
         }
     }
 
@@ -345,6 +347,14 @@ mod tests {
         fs::write(&file, "a").unwrap();
         let user = RegKey::predef(HKEY_CURRENT_USER);
         let entry = format!("nodedesk-test-{}", std::process::id());
+        // Also when something here fails, or it would stay in the menu of whoever works on NodeDesk.
+        struct Gone(String);
+        impl Drop for Gone {
+            fn drop(&mut self) {
+                RegKey::predef(HKEY_CURRENT_USER).delete_subkey_all(&self.0).ok();
+            }
+        }
+        let _gone = Gone(format!(r"{MENUS}\{entry}"));
         let exe = Path::new(r"C:\Program Files\NodeDesk\nodedesk.exe");
         let pc = |id: &str, name: &str| (id.to_string(), name.to_string());
 
@@ -361,11 +371,12 @@ mod tests {
         write(&user, &entry, exe, &[pc("a1", "Tom & Ann"), pc("b2", "@home")]).unwrap();
         let (all, below) = menu_of(&file, "Send with NodeDesk");
         assert!(!all.contains(&line.into()), "the old line is gone");
-        assert_eq!(below, ["To Tom && Ann", "To @home"]);
+        let ours = ["To Tom && Ann", "To @home"];
+        assert!(below.iter().any(|one| *one == ours), "{below:?}");
         assert!(CONTRACT.contains("Send with NodeDesk") && CONTRACT.contains("To {pc}"));
 
         write(&user, &entry, exe, &[]).unwrap();
-        assert!(!menu_of(&file, line).0.contains(&"Send with NodeDesk".into()));
+        assert!(!menu_of(&file, "Send with NodeDesk").1.iter().any(|one| *one == ours));
         assert!(user.open_subkey(format!(r"{MENUS}\{entry}")).is_err(), "nothing stays");
         fs::remove_dir_all(&place).unwrap();
     }

@@ -28,6 +28,7 @@
 
 pub mod files;
 pub mod h264;
+pub mod mend;
 pub mod pacer;
 pub mod post;
 pub mod store;
@@ -106,6 +107,9 @@ pub enum ToHost {
         /// Files that were copied on the PC can be pasted here, see [`Paste`].
         #[serde(default, deserialize_with = "lenient", skip_serializing_if = "std::ops::Not::not")]
         pastes: bool,
+        /// The viewer knows patches for lost packets, see [`mend`].
+        #[serde(default, deserialize_with = "lenient", skip_serializing_if = "std::ops::Not::not")]
+        mends: bool,
     },
     /// This picture and every earlier one has been shown or dropped. The host
     /// waits for this, so a viewer answers every picture it receives. It also
@@ -195,6 +199,9 @@ pub enum ToViewer {
         /// The PC knows [`ToHost::Check`], [`ToHost::Choose`] and [`ToHost::Chime`].
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         check: bool,
+        /// The PC knows patches for lost packets, see [`mend`].
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        mends: bool,
         /// The network cards that can wake the PC when it sleeps, twelve hexadecimal digits each. The viewer keeps them.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         wake: Vec<String>,
@@ -719,7 +726,7 @@ mod tests {
             ToHost::Hello {
                 version: VERSION, name: "Phone".into(), platform: "android".into(),
                 width: 2712, height: 1220, fps: 60, sound: true, again: true, files: true,
-                quality: Quality::Sharp, display: Some(2), paused: true, copied: true, pastes: true,
+                quality: Quality::Sharp, display: Some(2), paused: true, copied: true, pastes: true, mends: true,
             },
             ToHost::Fetch { offer: 3, file: 0, id: 9 },
             ToHost::File { id: 9, news: News::Got { bytes: 5_000_000_000, held: 12 } },

@@ -47,14 +47,16 @@ pub struct Greeting {
     copied: bool,
     /// Files that were copied here can be pasted there.
     pastes: bool,
+    /// It knows patches for lost packets.
+    mends: bool,
 }
 
 pub async fn greeting(inn: &mut Reader) -> Result<Greeting, End> {
     let record = timeout(GREETING, inn.next()).await.ok().and_then(Result::ok);
     match record.and_then(|record| parse(&record)) {
         Some(ToHost::Hello {
-            version: VERSION, width, height, fps, sound, again, files, quality, display, paused, copied, pastes, ..
-        }) => Ok(Greeting { size: (width, height), fps, sound, again, files, quality, display, paused, copied, pastes }),
+            version: VERSION, width, height, fps, sound, again, files, quality, display, paused, copied, pastes, mends, ..
+        }) => Ok(Greeting { size: (width, height), fps, sound, again, files, quality, display, paused, copied, pastes, mends }),
         Some(ToHost::Hello { .. }) => Err(End::OldVersion),
         _ => Err(End::Closed),
     }
@@ -75,6 +77,9 @@ pub async fn serve(
     mouth: Mouth,
 ) {
     let Greeting { size, fps, sound: loud, files: with_files, quality, display: wanted, mut paused, copied: with_copied, pastes, .. } = hello;
+    if hello.mends {
+        session.mend();
+    }
     let mut displays = desk.displays();
     // The one that the viewer had before can be gone.
     let wanted = wanted.filter(|id| displays.iter().any(|d| d.id == *id));
@@ -93,6 +98,7 @@ pub async fn serve(
         quiet: true,
         dark: true,
         check: true,
+        mends: true,
         wake,
     };
     if out.send(&frame(&welcome)).await.is_err() {

@@ -8,12 +8,13 @@ license = "GPL-3.0-only"
 publish = false
 
 [features]
-# A pretended slow line for tests. Never part of a published version.
-pretend = []
+# Pretended slow and bad lines for tests. Never part of a published version.
+pretend = ["iroh/unstable-custom-transports"]
 
 [dependencies]
 iroh = { version = "1.7", default-features = false, features = ["portmapper", "tls-ring-ml-kem"] }
 nodedesk-wire = { path = "../wire" }
+noq-proto = { version = "1.7", default-features = false }
 tokio = { version = "1", features = ["macros", "net", "rt", "sync", "time"] }
 
 [dev-dependencies]

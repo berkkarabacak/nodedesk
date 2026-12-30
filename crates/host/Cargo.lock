@@ -1974,6 +1974,8 @@ name = "nodedesk-host"
 version = "2.0.0"
 dependencies = [
  "iroh",
+ "iroh-base",
+ "n0-watcher",
  "nodedesk-account",
  "nodedesk-controls",
  "nodedesk-files",
@@ -1982,6 +1984,8 @@ dependencies = [
  "nodedesk-screen",
  "nodedesk-viewer",
  "nodedesk-wire",
+ "noq-proto",
+ "noq-udp",
  "serde",
  "serde_json",
  "tokio",
@@ -1993,6 +1997,7 @@ version = "2.0.0"
 dependencies = [
  "iroh",
  "nodedesk-wire",
+ "noq-proto",
  "tokio",
 ]
 

@@ -775,7 +775,7 @@ impl Phone {
         let (name, platform) = ("Phone".into(), "android".into());
         let hello = ToHost::Hello {
             version: VERSION, name, platform, width: 1280, height: 1280, fps: 30, sound: false, again, files,
-            quality: Quality::Auto, display: None, paused: false, copied: false, pastes: false,
+            quality: Quality::Auto, display: None, paused: false, copied: false, pastes: false, mends: true,
         };
         out.send(&frame(&hello)).await.unwrap();
         Bare { session, out, inn }
@@ -1663,7 +1663,7 @@ async fn the_phone_leaves_a_connection_that_went_deaf() {
     let (session, out, inn) = deaf.accept().await.unwrap().knock().await.unwrap().welcome().await.unwrap();
     let mut pc = Bare { session, out, inn };
     assert!(matches!(pc.hear().await, ToHost::Hello { again: false, .. }));
-    pc.out.send(&frame(&ToViewer::Welcome { version: VERSION, name: "PC".into(), displays: vec![], display: 1, files: false, microphone: false, door: false, copied: false, quiet: false, dark: false, check: false, wake: vec![] })).await.unwrap();
+    pc.out.send(&frame(&ToViewer::Welcome { version: VERSION, name: "PC".into(), displays: vec![], display: 1, files: false, microphone: false, door: false, copied: false, quiet: false, dark: false, check: false, mends: false, wake: vec![] })).await.unwrap();
     phone.link("connected").await;
     let begun = Instant::now();
     phone.viewer.send(input(Input::Release));
@@ -2446,7 +2446,7 @@ async fn a_viewer_sees_how_loud_the_pc_is_and_chooses_its_devices() {
 
     // Nothing comes before somebody asks.
     let told = format!("{:?}", phone.listen(Duration::from_millis(400)).await);
-    assert!(!told.contains("levels") && !told.contains("devices"), "{told}");
+    assert!(!told.contains(r#"String("levels")"#) && !told.contains(r#"String("devices")"#), "{told}");
     phone.viewer.send(ToHost::Check { on: true });
     let devices = phone.message("devices").await;
     assert_eq!((used(&devices["speakers"]), used(&devices["microphones"])), ("box".into(), "webcam".into()));
@@ -2552,7 +2552,7 @@ async fn bare_pc(world: &World, phone: &mut Phone, files: bool) -> (Link, Bare) 
     let (session, out, inn) = link.accept().await.unwrap().knock().await.unwrap().welcome().await.unwrap();
     let mut pc = Bare { session, out, inn };
     assert!(matches!(pc.hear().await, ToHost::Hello { files: true, .. }));
-    let welcome = ToViewer::Welcome { version: VERSION, name: "PC".into(), displays: vec![], display: 1, files, microphone: false, door: false, copied: false, quiet: false, dark: false, check: false, wake: vec![] };
+    let welcome = ToViewer::Welcome { version: VERSION, name: "PC".into(), displays: vec![], display: 1, files, microphone: false, door: false, copied: false, quiet: false, dark: false, check: false, mends: false, wake: vec![] };
     pc.out.send(&frame(&welcome)).await.unwrap();
     phone.message("welcome").await;
     (link, pc)

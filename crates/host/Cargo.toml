@@ -25,4 +25,8 @@ nodedesk-files = { path = "../files" }
 nodedesk-helper = { path = "../helper", features = ["pretend"] }
 nodedesk-link = { path = "../link", features = ["pretend"] }
 nodedesk-viewer = { path = "../viewer" }
+iroh-base = { version = "1.7", default-features = false }
+n0-watcher = "1"
+noq-proto = { version = "1.7", default-features = false }
+noq-udp = { version = "1.7", default-features = false }
 tokio = { version = "1", features = ["rt-multi-thread", "test-util"] }

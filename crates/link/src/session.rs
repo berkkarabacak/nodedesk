@@ -1,13 +1,18 @@
 //! An open connection between a viewer and a host.
 
+use crate::mend::{losses, Mended, Mends, Tailor};
 use crate::{parse_id, Link, Net, HERE, POST, SESSION};
 use iroh::endpoint::{
+    Path,
     ConnectError as Trouble, ConnectWithOptsError, ConnectingError, Connection, ConnectionError, Incoming, RecvStream,
     SendStream, TransportErrorCode, VarInt,
 };
+#[cfg(feature = "pretend")]
+use iroh::TransportAddr;
 use iroh::{EndpointId, Watcher};
 pub use nodedesk_wire::Way;
-use nodedesk_wire::{End, Pace, COPIED, FILES, MARK, MAX_MESSAGE, MAX_PICTURE, PICTURES};
+use nodedesk_wire::window::MOST_ALONE;
+use nodedesk_wire::{End, Pace, COPIED, FILES, MARK, MAX_MESSAGE, MAX_PICTURE, PICTURES, SOUND, VOICE};
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
@@ -65,20 +70,28 @@ pub struct Session {
     heard: Arc<AtomicU64>,
     /// How it ended, in words for the log.
     fate: Arc<OnceLock<String>>,
+    /// Not for files, which nobody waits for one by one.
+    mends: Option<Arc<Mends>>,
 }
 
 /// Sends records. Not cancel-safe: do not drop a `send` before it is done.
 #[derive(Debug)]
-pub struct Writer(SendStream);
+pub struct Writer(SendStream, Option<Tailor>);
 
 /// Receives records. `next` may be dropped at any time without losing anything.
 #[derive(Debug)]
 pub struct Reader {
-    stream: RecvStream,
+    stream: Source,
     buffer: Vec<u8>,
     limit: usize,
     heard: Arc<AtomicU64>,
     clock: Clock,
+}
+
+#[derive(Debug)]
+enum Source {
+    Plain(RecvStream),
+    Mended(Box<Mended>),
 }
 
 /// Measures how fast a record comes in. Networks hold data back and pass it
@@ -269,14 +282,26 @@ impl Knock {
 #[cfg(feature = "pretend")]
 pub static DETOUR: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+/// Nobody gets patches. To compare with a version that knows none.
+#[cfg(feature = "pretend")]
+pub static NO_PATCHES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 impl Session {
     fn new(connection: Connection, send: SendStream, receive: RecvStream) -> (Self, Writer, Reader) {
-        let session = Self { connection, heard: Arc::default(), fate: Arc::default() };
-        let reader = session.reader(receive, MAX_MESSAGE);
-        (session, Writer(send), reader)
+        let mends = (connection.alpn() == SESSION).then(|| Mends::new(&connection));
+        let session = Self { connection, heard: Arc::default(), fate: Arc::default(), mends };
+        let reader = session.reader(receive, 0, true, MAX_MESSAGE);
+        let tailor = session.mends.as_ref().map(|mends| Tailor::new(mends, &send, 0, true));
+        (session, Writer(send, tailor), reader)
     }
 
-    fn reader(&self, stream: RecvStream, limit: usize) -> Reader {
+    /// `at`: so many bytes were read already. `records`: patches may come for it.
+    fn reader(&self, stream: RecvStream, at: u64, records: bool, limit: usize) -> Reader {
+        let stream = match self.mends.as_ref().filter(|_| records) {
+            // The library lets no more than this come at once.
+            Some(mends) => Source::Mended(Box::new(Mended::new(mends, stream, at, MOST_ALONE as usize + 1))),
+            None => Source::Plain(stream),
+        };
         Reader { stream, buffer: vec![], limit, heard: self.heard.clone(), clock: Clock::default() }
     }
 
@@ -288,9 +313,7 @@ impl Session {
         let paths = self.connection.paths();
         // Right after a change of the network the chosen one may be gone already.
         let used = paths.iter().find(|p| p.is_selected()).or_else(|| paths.iter().next());
-        let direct = used.as_ref().is_some_and(|p| p.is_ip());
-        #[cfg(feature = "pretend")]
-        let direct = direct && !DETOUR.load(Relaxed);
+        let direct = used.as_ref().is_some_and(|p| !forwarded(p));
         Way {
             direct,
             trip: used.map_or(Duration::ZERO, |p| p.rtt()),
@@ -299,9 +322,18 @@ impl Session {
 
     /// How many packets this side sent, and how many of them got lost on the way.
     pub fn losses(&self) -> (u64, u64) {
-        self.connection.paths().iter().map(|path| path.stats()).fold((0, 0), |(sent, lost), path| {
-            (sent + path.sent_packets, lost + path.lost_packets)
-        })
+        losses(&self.connection)
+    }
+
+    /// The other side knows what to do with patches, see [`nodedesk_wire::mend`]. It gets some from now on.
+    pub fn mend(&self) {
+        #[cfg(feature = "pretend")]
+        if NO_PATCHES.load(Relaxed) {
+            return;
+        }
+        if let Some(mends) = &self.mends {
+            mends.known();
+        }
     }
 
     /// Grows with everything that the other side says, in any stream, also
@@ -322,7 +354,9 @@ impl Session {
         };
         stream.set_priority(priority).ok();
         stream.write_all(&[kind]).await.map_err(|_| Gone)?;
-        Ok(Writer(stream))
+        let mends = self.mends.as_ref().filter(|_| in_records(kind));
+        let tailor = mends.map(|mends| Tailor::new(mends, &stream, 1, false));
+        Ok(Writer(stream, tailor))
     }
 
     /// Returns when the other side has what was sent before as sound. That takes at least one trip.
@@ -337,7 +371,7 @@ impl Session {
         let mut stream = self.connection.accept_uni().await.map_err(|_| Gone)?;
         let mut kind = [0];
         stream.read_exact(&mut kind).await.map_err(|_| Gone)?;
-        Ok((kind[0], self.reader(stream, MAX_PICTURE)))
+        Ok((kind[0], self.reader(stream, 1, in_records(kind[0]), MAX_PICTURE)))
     }
 
     pub fn end(&self, why: End) {
@@ -367,6 +401,28 @@ impl Session {
     }
 }
 
+/// Whether a server is in between.
+pub(crate) fn forwarded(path: &Path) -> bool {
+    #[cfg(feature = "pretend")]
+    if let TransportAddr::Custom(line) = path.remote_addr() {
+        return line.id() == FORWARDED;
+    }
+    #[cfg(feature = "pretend")]
+    if DETOUR.load(Relaxed) {
+        return true;
+    }
+    !path.is_ip()
+}
+
+/// A pretended way with this number leads through a server.
+#[cfg(feature = "pretend")]
+pub const FORWARDED: u64 = 0x21;
+
+/// Whether a stream of this kind has records that somebody waits for.
+fn in_records(kind: u8) -> bool {
+    matches!(kind, PICTURES | SOUND | VOICE)
+}
+
 /// Only such an answer proves that somebody is there.
 fn said(trouble: &Trouble, code: TransportErrorCode) -> bool {
     let error = match trouble {
@@ -388,7 +444,11 @@ fn reason(error: ConnectionError) -> Option<End> {
 impl Writer {
     /// `record` already starts with its length, as everything in [`nodedesk_wire`] does.
     pub async fn send(&mut self, record: &[u8]) -> Result<(), Gone> {
-        self.0.write_all(record).await.map_err(|_| Gone)
+        self.0.write_all(record).await.map_err(|_| Gone)?;
+        if let Some(tailor) = &mut self.1 {
+            tailor.sent(record);
+        }
+        Ok(())
     }
 
     /// Sends the beginning of `data` and returns how much that was. May be dropped at any time.
@@ -421,7 +481,11 @@ impl Reader {
             self.buffer.drain(..count);
             return Ok(Some(count));
         }
-        let read = self.stream.read(into).await.map_err(|_| Gone)?;
+        let read = match &mut self.stream {
+            Source::Plain(stream) => stream.read(into).await.map_err(|_| Gone)?,
+            // Files never come like this.
+            Source::Mended(_) => return Err(Gone),
+        };
         self.heard.fetch_add(1, Relaxed);
         Ok(read)
     }
@@ -441,13 +505,18 @@ impl Reader {
                     return Ok((record, self.clock.stop(!self.buffer.is_empty())));
                 }
             }
-            match self.stream.read_chunk(64 * 1024).await {
-                Ok(Some(chunk)) => {
-                    self.heard.fetch_add(1, Relaxed);
-                    self.clock.part(chunk.len(), Instant::now());
-                    self.buffer.extend_from_slice(&chunk);
-                }
-                _ => return Err(Gone),
+            let came = match &mut self.stream {
+                Source::Plain(stream) => stream.read_chunk(64 * 1024).await.map(|chunk| {
+                    self.buffer.extend_from_slice(chunk.as_deref()?);
+                    chunk.map(|chunk| chunk.len())
+                }),
+                Source::Mended(mended) => mended.more(&mut self.buffer).await,
+            };
+            let Ok(Some(bytes)) = came else { return Err(Gone) };
+            self.heard.fetch_add(1, Relaxed);
+            // A patch says nothing about how fast the stream itself is.
+            if bytes > 0 {
+                self.clock.part(bytes, Instant::now());
             }
         }
     }

@@ -420,6 +420,7 @@ impl Wish {
             paused: self.paused,
             copied: true,
             pastes,
+            mends: true,
         }
     }
 
@@ -576,12 +577,15 @@ impl Run {
             Some(Ok(Err(_))) => return ended(&session).await,
             Some(Err(_)) => None,
         };
-        let Some(ToViewer::Welcome { version, name, displays, display, files, microphone, door, copied, quiet, dark, check, wake }) = welcome else {
+        let Some(ToViewer::Welcome { version, name, displays, display, files, microphone, door, copied, quiet, dark, check, mends, wake }) = welcome else {
             session.end(End::Closed);
             return Outcome::Again(Why::Unreachable);
         };
         // The numbers of the network cards stay in here.
-        let message = ToViewer::Welcome { version, name, displays, display, files, microphone, door, copied, quiet, dark, check, wake: vec![] };
+        let message = ToViewer::Welcome { version, name, displays, display, files, microphone, door, copied, quiet, dark, check, mends, wake: vec![] };
+        if mends {
+            session.mend();
+        }
         *connected = true;
         self.waker = None;
         *hold(&self.viewer.0.pictures) = Pictures::default();

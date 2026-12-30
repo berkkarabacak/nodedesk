@@ -86,6 +86,10 @@ Use your own PC and phone. Use an empty document and harmless text.
     - Copy a screenshot, a photo in the Explorer and a text on one PC, then do the same on the other. Look at the clipboard after each and paste it.
     - Turn the microphone on under **Sound**. The button shows it, and people in a call hear you.
 
+20. **A bad network,** with 2.8.0 on both devices.
+    - Go so far from the Wi-Fi that the signal is weak, open the other PC, scroll a long page and play a film. Do it once more over mobile data.
+    - The log file of the PC says after each connection how many packets were lost, and whether the way was direct.
+
 **Sleep while files move.** Both PCs stay awake until 60 seconds after the last byte, and the display may go dark. Windows sets limits that NodeDesk cannot change: on battery, newer laptops end this wish 5 minutes after their usual time to sleep, and a closed lid or the power button ends it always. The file then waits and goes on when the PC wakes. Nobody has tried this on a real laptop yet, so do it once on battery.
 
 For voice control, follow [its guide](voice.md) with a real headset: start, list and switch windows, cancel and save a note, pause, stop by voice.
@@ -93,6 +97,29 @@ For voice control, follow [its guide](voice.md) with a real headset: start, list
 Write each result into the table below with the date, version, devices, network and what you saw. Leave out names, addresses and pictures of private content.
 
 ## Results
+
+### 30 December 2026, version 2.8.0
+
+New is what happens on a bad network. [`bad.rs`](../crates/host/tests/bad.rs) puts a pretended line between the real host and the real viewer, below everything else, and a pretended screen that keeps to the rate. A film was on the screen for 24 seconds, and somebody clicked about twice a second. "Click" is the time until it was seen, the middle one and the one that only 5 of 100 were slower than. The first number of each pair is 2.7.0, the second 2.8.0.
+
+| Line | Click, middle | Click, 95 of 100 | Data for the picture | Pauses over 150 ms |
+|---|---|---|---|---|
+| Good Wi-Fi, 50 Mbit/s | 36 / 39 ms | 51 / 58 ms | 16.0 / 16.0 Mbit/s | 0 / 0 |
+| 30 Mbit/s, 1 % lost | 98 / 59 ms | 239 / 69 ms | 4.8 / 16.0 Mbit/s | 0 / 0 |
+| 30 Mbit/s, 3 % lost | 84 / 59 ms | 200 / 76 ms | 2.5 / 15.9 Mbit/s | 0 / 0 |
+| 30 Mbit/s, 5 % lost | 80 / 61 ms | 172 / 85 ms | 1.6 / 16.0 Mbit/s | 1 / 0 |
+| Mobile, 10 Mbit/s, 2 % lost | 139 / 129 ms | 297 / 210 ms | 1.0 / 6.5 Mbit/s | 13 / 0 |
+| Far, 130 ms there and back, 1 % lost | 202 / 179 ms | 461 / 224 ms | 0.8 / 12.6 Mbit/s | 22 / 11 |
+| Slow, 2 Mbit/s, 2 % lost | 132 / 140 ms | 204 / 196 ms | 1.0 / 1.2 Mbit/s | 6 / 1 |
+| Breaks of 0.4 s | 66 / 63 ms | 508 / 397 ms | 12.3 / 13.6 Mbit/s | 3 / 3 |
+| Suddenly 1.5 Mbit/s | 79 / 85 ms | 247 / 161 ms | 6.6 / 7.3 Mbit/s | 6 / 4 |
+| Server that throws away what is too much | 196 / 184 ms | 295 / 282 ms | 1.5 / 1.1 Mbit/s | 18 / 1 |
+
+- **Three things were tried and left out.** The newer rule for the speed that the library has (BBR3) gave slower clicks and more pauses. Smaller pictures after a pause broke five tests about sharpness. And with the new rule also behind a forwarding server, there were 45 pauses in place of 18, so there the usual rule stays.
+- **H.265 is not worth it now.** The two graphics chips of one laptop encoded a scrolled page and a film with both (`ffmpeg`, settings for little delay, compared at the same quality). H.265 needed 2 % less data for the page and 20 % less for the film on the NVIDIA chip, and 30 % and 17 % less on the Intel chip. It would need hardware for it on both devices and a second way through everything that handles pictures.
+- **Automatic tests:** 400 of the crates, 103 of the native half and 396 of the window, all good.
+
+Not tried: real bad networks, and two real devices.
 
 ### 30 December 2026, version 2.7.0
 
