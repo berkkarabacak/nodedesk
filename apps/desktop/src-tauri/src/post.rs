@@ -3,9 +3,9 @@
 
 use crate::files::{ask, open_downloads, wide, Wish};
 use crate::remote::{Answer, Remote};
-use crate::{log, rightclick, toast, tray, update, window};
+use crate::{folders, log, rightclick, toast, tray, update, window};
 use nodedesk_account::{Account, Device};
-use nodedesk_files::{Files, Job, Now, Outcome, Over, Past, Place, Reason, Refused, Stage, Thing, Wait};
+use nodedesk_files::{Files, Job, Now, Outcome, Over, Past, Place, Reason, Refused, Root, Stage, Thing, Wait};
 use nodedesk_host::Host;
 use nodedesk_link::Link;
 use nodedesk_wire::post::Why;
@@ -26,7 +26,7 @@ use windows_sys::Win32::UI::Shell::{ILCreateFromPathW, ILFindLastID, ILFree, SHO
 
 const STRANGE: &str = "This device is not on your list any more.";
 const UNSENT: &str = "Your files were not sent";
-const MANY: &str = "These are too many files at once. Send the folders one by one, or pack them into a zip file.";
+pub const MANY: &str = "These are too many files at once. Send the folders one by one, or pack them into a zip file.";
 
 /// The window hears of moving files no more often than this.
 const PAUSE: Duration = Duration::from_millis(200);
@@ -52,6 +52,8 @@ pub fn start(app: &AppHandle, link: Link, account: Account, host: &Host) -> File
         // What waits for it can go now.
         taker.there(Some(&device));
     });
+    let shower = files.clone();
+    host.folders_go_to(move |session, out, inn| shower.looks(session, out, inn));
     let waker = files.clone();
     // Nobody can ask a phone whether it is there. But when somebody opens its list, it asks this PC.
     host.asked_by(move |device| waker.there(Some(device)));
@@ -118,6 +120,18 @@ impl Place for Shelf {
             let (app, id) = (app.clone(), id.clone());
             spawn_blocking(move || open_arrived(&app, &id).ok());
         });
+    }
+
+    fn roots(&self) -> Vec<Root> {
+        folders::roots(&self.app)
+    }
+
+    fn locked(&self) -> bool {
+        self.host.locked()
+    }
+
+    fn own(&self) -> Option<PathBuf> {
+        Some(self.app.state::<Remote>().home.data.clone())
     }
 }
 
@@ -234,7 +248,7 @@ fn reason(why: Why, pc: &str, name: &str) -> String {
     }
 }
 
-fn refusal(refused: Refused, pc: &str) -> String {
+pub fn refusal(refused: Refused, pc: &str) -> String {
     match refused {
         Refused::Unknown => STRANGE.into(),
         Refused::Many => MANY.into(),
@@ -243,7 +257,7 @@ fn refusal(refused: Refused, pc: &str) -> String {
 }
 
 /// The device that somebody wants to send something to.
-fn target(devices: Vec<Device>, id: &str) -> Answer<Device> {
+pub fn target(devices: Vec<Device>, id: &str) -> Answer<Device> {
     Ok(devices.into_iter().find(|device| device.id == id).ok_or(STRANGE)?)
 }
 
@@ -253,7 +267,7 @@ fn send(remote: &Remote, to: &Device, paths: Vec<PathBuf>) -> Answer {
 }
 
 /// The answer is the id of the batch.
-fn begin(remote: &Remote, to: &Device, paths: Vec<PathBuf>) -> Answer<String> {
+pub fn begin(remote: &Remote, to: &Device, paths: Vec<PathBuf>) -> Answer<String> {
     let sent = remote.files()?.send(&to.id, paths.into_iter().map(Thing::At).collect());
     sent.map_err(|refused| refusal(refused, &to.name))
 }

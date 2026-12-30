@@ -348,6 +348,20 @@ export const files = {
   hint: () => invoke<boolean>('files_hint'),
 }
 
+/** A file or a folder. */
+export type Item = { name: string; folder?: boolean; size: number; time: number }
+export type Folder = { items: Item[]; /** Some are missing. */ more: boolean }
+
+/** The folders of this PC and of others. A path is a list of names, and an empty one asks where one can begin. */
+export const folders = {
+  /** Without a device: of this PC. */
+  list: (device: string | null, path: string[]) => invoke<Folder>('folders_list', { device, path }),
+  /** That PC sends these things out of its folder to this one. */
+  get: (device: string, path: string[], names: string[]) => invoke<void>('folders_get', { device, path, names }),
+  /** This PC sends these things out of its folder to that one. */
+  send: (to: string, path: string[], names: string[]) => invoke<void>('folders_send', { to, path, names }),
+}
+
 /** Who used this PC. The list never leaves it. */
 export const visits = {
   status: () => invoke<Visit[]>('visits_status'),

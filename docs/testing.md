@@ -94,6 +94,11 @@ Use your own PC and phone. Use an empty document and harmless text.
     - Open the other PC, wait 15 seconds and press the three dots. The last line says whether the connection is direct.
     - If it is not, look into the log file of the PC that is controlled. The line that begins with "No direct way after" says what both sides know. Do it once more with the VPN off, if one is on.
 
+22. **Both sides in one window,** with 2.10.0 on both PCs.
+    - Press the button with the folder on the card of the other PC. Its folders are there after a moment, beside those of this PC.
+    - Copy a folder in each direction. Both land in Downloads, and nothing is missing where they came from.
+    - Lock the other PC and open another folder of it. The page says that it is locked.
+
 **Sleep while files move.** Both PCs stay awake until 60 seconds after the last byte, and the display may go dark. Windows sets limits that NodeDesk cannot change: on battery, newer laptops end this wish 5 minutes after their usual time to sleep, and a closed lid or the power button ends it always. The file then waits and goes on when the PC wakes. Nobody has tried this on a real laptop yet, so do it once on battery.
 
 For voice control, follow [its guide](voice.md) with a real headset: start, list and switch windows, cancel and save a note, pause, stop by voice.
@@ -101,6 +106,18 @@ For voice control, follow [its guide](voice.md) with a real headset: start, list
 Write each result into the table below with the date, version, devices, network and what you saw. Leave out names, addresses and pictures of private content.
 
 ## Results
+
+### 31 December 2026, version 2.10.0
+
+The folders of two PCs side by side, on one Windows 11 PC with two real copies of the app, a pretended Google account and a direct connection. Both copies have the disks of the same PC.
+
+- The places and disks of the other copy came after 0.3 seconds, and a system folder with about 4,900 things in it after 0.1 seconds.
+- A file came from the other copy and is the same as the original. A folder with 206 files went there, and each one was read again and is the same.
+- A hidden folder is not shown, and nobody gets into it by its name either.
+- The second copy without a screen of its own counts as locked and showed nothing. When the second copy was gone, the page said so.
+- Found by this trial and repaired: folders that Windows marks as part of the system, but shows in its own file window, were missing.
+
+Not tried yet: two PCs with two networks, a PC that is locked by a person, and Windows 10.
 
 ### 30 December 2026, version 2.9.0
 

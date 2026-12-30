@@ -39,6 +39,8 @@ const SESSION: &[u8] = b"nodedesk/session/1";
 const HERE: &[u8] = b"nodedesk/here/1";
 /// Brings or fetches files, without a screen.
 const POST: &[u8] = b"nodedesk/files/1";
+/// Looks into the folders of a PC, without a screen.
+const LOOK: &[u8] = b"nodedesk/look/1";
 /// Asks this device to wake a PC next to it.
 const WAKE: &[u8] = b"nodedesk/wake/1";
 
@@ -228,7 +230,7 @@ async fn bind(key: &SecretKey, net: &Net) -> Result<Endpoint, String> {
     };
     let endpoint = builder
         .secret_key(key.clone())
-        .alpns(vec![SESSION.to_vec(), HERE.to_vec(), POST.to_vec(), WAKE.to_vec()])
+        .alpns(vec![SESSION.to_vec(), HERE.to_vec(), POST.to_vec(), LOOK.to_vec(), WAKE.to_vec()])
         .transport_config(transport.build())
         .bind()
         .await

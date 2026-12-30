@@ -7,8 +7,9 @@ import { useChoices } from './lib/choices'
 import { useFullScreen, type FullScreen } from './lib/fullscreen'
 import { files, inFront, thisPc, type Remote } from './lib/remote'
 import { useShowing, useTitle } from './lib/showing'
-import { nothing, turn as next } from './lib/tabs'
+import { nothing, turn as next, type Pc } from './lib/tabs'
 import { EXIT, quitting } from './lib/words'
+import Folders from './pages/Folders'
 import Home from './pages/Home'
 import HelperSettings from './pages/HelperSettings'
 import Licences from './pages/Licences'
@@ -22,7 +23,7 @@ import { stands } from './pages/viewer/Bar'
 /** Reaching the internet takes a moment after the start. Until then it is not missing. */
 const PATIENCE = 6000
 
-type Place = 'home' | 'settings' | 'helper' | 'voice' | 'desktop' | 'visits' | 'licences'
+type Place = 'home' | 'settings' | 'helper' | 'voice' | 'desktop' | 'visits' | 'licences' | 'folders'
 
 export default function App() {
   return <><Pages /><Quit /></>
@@ -35,6 +36,8 @@ function Pages() {
   // Asked for on the start page already, so that connecting to a PC never waits for it.
   const kept = useChoices()
   const [place, setPlace] = useState<Place>('home')
+  /** The PC whose folders stand beside those of this one. */
+  const [other, setOther] = useState<Pc | null>(null)
   const home = useCallback(() => setPlace('home'), [])
   const settings = () => setPlace('settings')
 
@@ -50,8 +53,12 @@ function Pages() {
   useEffect(() => {
     if (signedIn) return
     turn({ t: 'none' })
-    setPlace(place => (place === 'settings' ? 'home' : place))
+    setPlace(place => (place === 'settings' || place === 'folders' ? 'home' : place))
   }, [signedIn])
+
+  // A PC that was removed has no folders to see.
+  const gone = place === 'folders' && !remote?.devices.some(({ id }) => id === other?.id)
+  useEffect(() => { if (gone) setPlace('home') }, [gone])
 
   /** As it is called now. */
   const name = (id: string, before: string) => remote?.devices.find(device => device.id === id)?.name ?? before
@@ -76,6 +83,7 @@ function Pages() {
       <Home
         remote={remote} offline={offline} showing={showing} onSettings={settings}
         open={open.map(({ pc }) => pc.id)} onOpen={pc => turn({ t: 'open', pc })}
+        onFolders={pc => { setOther(pc); setPlace('folders') }}
       />
     ),
     settings: () => <Settings remote={remote} onBack={home} onOpen={setPlace} />,
@@ -84,6 +92,7 @@ function Pages() {
     desktop: () => <RemoteDesktop onBack={settings} />,
     visits: () => <Visits onBack={settings} />,
     licences: () => <Licences onBack={settings} />,
+    folders: () => remote && other && <Folders pc={{ ...other, name: name(other.id, other.name) }} name={remote.name} access={remote.access} onBack={home} />,
   }
   const others = { devices: remote?.devices ?? [], connected: remote?.connected ?? [], asking: remote?.asking ?? false, offline }
   const list = <TabList tabs={named} turn={turn} others={others} />

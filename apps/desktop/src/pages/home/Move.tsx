@@ -156,7 +156,7 @@ export function usePost() {
 }
 
 /** The name of another folder for received files than Downloads. */
-function useFolder(): string | undefined {
+export function useFolder(): string | undefined {
   const [folder, setFolder] = useState<string>()
   const [tell] = useState(() => (next: { folder: string | null }) => setFolder(next.folder ?? undefined))
   useTold(choices, tell)

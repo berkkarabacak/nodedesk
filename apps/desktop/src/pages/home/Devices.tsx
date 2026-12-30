@@ -1,11 +1,11 @@
-import { Ellipsis, FileUp, Monitor, Pencil, Smartphone, Trash2 } from 'lucide-react'
+import { Ellipsis, FileUp, FolderOpen, Monitor, Pencil, Smartphone, Trash2 } from 'lucide-react'
 import { useEffect, useState, type KeyboardEvent } from 'react'
 import { useAttempt } from '../../components/attempt'
 import { Button, Dialog, field, Icon, Question, Status, Tile } from '../../components/parts'
 import { useMenu } from '../../components/Menu'
 import { devices as others, type Device, type Remote } from '../../lib/remote'
 import type { Pc } from '../../lib/tabs'
-import { answer, grey, HERE, removing, sending, standing, type Around } from '../../lib/words'
+import { answer, grey, HERE, removing, sending, sides, standing, type Around } from '../../lib/words'
 import type { Held, Move } from './Move'
 
 /** How long a device that was just added stands out. */
@@ -26,12 +26,14 @@ type Props = {
   /** The ids of the PCs that have a tab. */
   open: string[]
   onOpen: (pc: Pc) => void
+  /** Somebody wants to see the folders of this PC. */
+  onFolders: (pc: Pc) => void
   /** Somebody wants to know why files cannot go to the device with this id. */
   onWhy: (id: string) => void
 }
 
 /** The other devices of the account. */
-export function Devices({ remote: { devices, connected, asking }, offline, find, move, open, onOpen, onWhy }: Props) {
+export function Devices({ remote: { devices, connected, asking }, offline, find, move, open, onOpen, onFolders, onWhy }: Props) {
   const { rows, added } = useRows(devices)
   const [question, setQuestion] = useState<{ id: string; remove: boolean } | null>(null)
   const device = devices.find(({ id }) => id === question?.id)
@@ -57,7 +59,7 @@ export function Devices({ remote: { devices, connected, asking }, offline, find,
             <Card
               key={one.id} device={one} held={held} big={devices.length < 3} open={open.includes(one.id)}
               around={{ ...files, connected: connected.includes(one.id), added: added.includes(one), asking, offline }}
-              onOpen={() => onOpen(one)} onSend={() => move.send(one)} onWhy={() => onWhy(one.id)}
+              onOpen={() => onOpen(one)} onFolders={() => onFolders(one)} onSend={() => move.send(one)} onWhy={() => onWhy(one.id)}
               onRename={() => setQuestion({ id: one.id, remove: false })} onRemove={() => setQuestion({ id: one.id, remove: true })}
             />
           )
@@ -83,13 +85,14 @@ type CardProps = {
   /** It has a tab already. */
   open: boolean
   onOpen: () => void
+  onFolders: () => void
   onSend: () => void
   onWhy: () => void
   onRename: () => void
   onRemove: () => void
 }
 
-function Card({ device, around, held, big, open, onOpen, onSend, onWhy, onRename, onRemove }: CardProps) {
+function Card({ device, around, held, big, open, onOpen, onFolders, onSend, onWhy, onRename, onRemove }: CardProps) {
   const { id, name, platform } = device
   const [light, words] = standing(device, around)
   const why = grey(device, around) ?? undefined
@@ -125,6 +128,7 @@ function Card({ device, around, held, big, open, onOpen, onSend, onWhy, onRename
             <Button off={why} onOff={onWhy} aria-label={`Send files to ${name}`} data-do="send" onClick={onSend} className={`!px-3 ${press}`}>
               <FileUp aria-hidden="true" size={17} />Send files
             </Button>
+            {platform === 'windows' && <Icon look="plain" icon={FolderOpen} label={sides.button(name)} off={why} onOff={onWhy} data-do="folders" onClick={onFolders} className={`low:!h-9 ${big ? 'high:!h-12' : ''}`} />}
           </div>}
       {menu}
     </li>

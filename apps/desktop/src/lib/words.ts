@@ -546,6 +546,20 @@ export const letGo = (pc: string) => `Let go to send the files to ${pc}.`
 export const BESIDE = 'Let go and choose a device.'
 export const LAND = 'They land in the Downloads folder there.'
 /** After files were dropped beside the devices. */
+/** The page with the folders of two PCs. What goes wrong there is said by the native half. */
+export const sides = {
+  button: (pc: string) => `Folders of ${pc}`,
+  top: 'Choose files or folders on one side and copy them to the other. Nothing gets deleted.',
+  empty: 'This folder is empty.',
+  more: 'Only the first 5,000 are shown.',
+  closed: 'Connections to this PC are off, so nothing can come in. Turn them on in the settings.',
+}
+const places: Record<string, string> = {
+  desktop: 'Desktop', documents: 'Documents', downloads: DOWNLOADS, pictures: 'Pictures', music: 'Music', videos: 'Videos',
+}
+/** The name of a folder. Only the first one of a path has a name that nobody gave it. */
+export const place = (name: string, nth: number) => (nth ? name : places[name] ?? `Disk ${name}`)
+
 export const WHICH = 'Send to which device?'
 export const NONE = 'None of your PCs is there at the moment.'
 export const PHONE = 'Open NodeDesk on the phone. The files go as soon as it is open.'

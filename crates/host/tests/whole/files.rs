@@ -4,12 +4,15 @@
 use super::*;
 use iroh::endpoint::presets;
 use iroh::{Endpoint, SecretKey};
-use nodedesk_files::{Files, Now, Outcome, Past, Place, Stage as At, Thing, Wait};
+use nodedesk_files::{Files, Now, Outcome, Past, Place, Root, Stage as At, Thing, Wait};
 use nodedesk_wire::post::{self, Offer, Post};
 use std::collections::HashSet;
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use tokio::time::Instant as Tick;
+
+#[path = "sides.rs"]
+mod sides;
 
 const MIB: u64 = 1 << 20;
 /// Longer than anything here takes, also on a slow PC with a full disk.
@@ -25,6 +28,9 @@ struct Shelf {
     busy: Mutex<Vec<(bool, Tick)>>,
     /// What Windows would show a message about, and when.
     over: Mutex<Vec<(Past, Tick)>>,
+    /// Where others can begin to look into the folders, and the folder that nobody may see.
+    roots: Mutex<Vec<Root>>,
+    own: Mutex<Option<PathBuf>>,
 }
 
 impl Place for Shelf {
@@ -51,6 +57,18 @@ impl Place for Shelf {
 
     fn over(&self, past: &Past) {
         self.over.lock().unwrap().push((past.clone(), Tick::now()));
+    }
+
+    fn roots(&self) -> Vec<Root> {
+        self.roots.lock().unwrap().clone()
+    }
+
+    fn locked(&self) -> bool {
+        self.host.locked()
+    }
+
+    fn own(&self) -> Option<PathBuf> {
+        self.own.lock().unwrap().clone()
     }
 }
 
@@ -98,7 +116,7 @@ impl World {
         let downloads = data.join("downloads");
         fs::create_dir_all(&downloads).unwrap();
         let (host, said) = (pc.host.clone(), pc.said.clone());
-        let shelf = Arc::new(Shelf { host, downloads, busy: Mutex::default(), over: Mutex::default() });
+        let shelf = Arc::new(Shelf { host, downloads, busy: Mutex::default(), over: Mutex::default(), roots: Mutex::default(), own: Mutex::default() });
         let files = Files::start(pc.link.clone(), pc.account.clone(), &data, shelf.clone(), move |line| {
             println!("PC: {line}");
             said.lock().unwrap().push(line.into());
@@ -109,6 +127,8 @@ impl World {
             taker.came(session, out, inn);
             taker.there(Some(&device));
         });
+        let shower = files.clone();
+        pc.host.folders_go_to(move |session, out, inn| shower.looks(session, out, inn));
         let reach = Arc::new(Reach(files.clone(), Mutex::default()));
         let viewer = Viewer::open(pc.link.clone(), pc.account.clone(), Memory::open(&data), reach);
         viewer.watched(true);

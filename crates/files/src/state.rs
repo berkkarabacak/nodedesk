@@ -6,7 +6,7 @@ use crate::queue::{
     self, Cancelled, Ended, Job, Moving, Next, Order, Saved, SavedOrder, Stage, Wait, MOST_CANCELLED, TOO_LATE,
 };
 use crate::take::Progress;
-use crate::walk::{walk, Plan};
+use crate::walk::{walk_beside, Plan};
 use crate::{blocking, now, Cancel, Inner, Now, Thing, With};
 use nodedesk_wire::post::{Miss, Offer, Why};
 use nodedesk_wire::store::Store;
@@ -209,7 +209,7 @@ impl Inner {
     fn plan(&self, batch: &str, source: Source, cancel: &Cancel) -> Result<Plan, Ended> {
         let closed = Ended::over(Over::Closed);
         match source {
-            Source::Things(things) => walk(things, cancel.flag()).map_err(Ended::failed),
+            Source::Things(things) => walk_beside(things, self.place.own().as_deref(), cancel.flag()).map_err(Ended::failed),
             Source::List => Plan::load(&self.list(batch)).ok_or(closed),
             Source::Rest { id, plan, retry } => {
                 let list = self.list(&id);

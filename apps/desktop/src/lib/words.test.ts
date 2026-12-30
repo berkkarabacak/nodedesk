@@ -6,7 +6,7 @@ import {
   ALL_DEVICES, APPEARS, BESIDE, DROP, EXIT, FIND, HERE, HOME, KEYS, LAND, LID, LOOKING, LOOKS, MENU, MORE_PCS, NEWEST, NO_MORE_PCS, NO_VISITS, NONE, OLD_SOUND, PICTURES, RECEIVED, SAVE_IN, SAVE_PICTURE, SHARE, SIZES, SPEEDS, STAYS_HERE,
   TELL, UPDATES, WELCOME, WHICH,
   ago, amount, apart, asks, boards, copied, dark, finished, first, grey, helping, lastUsed, letGo, lit, more, news, next, nobody, offered, openFolder, pictureSaved, progress, quitting,
-  reachable, received, refused, removing, road, second, sending, signingIn, silent, sounds, standing, timeLeft, told, underway, unheard, visited, whereabouts, type Notice,
+  reachable, received, refused, removing, road, second, sending, sides, signingIn, silent, sounds, standing, timeLeft, told, underway, unheard, visited, whereabouts, type Notice,
 } from './words'
 
 /** The table of sentences in the contract, as this PC says them. */
@@ -105,6 +105,9 @@ describe('What the window says about a connection', () => {
     for (const way of ['direct', 'other', 'vpnHere', 'vpnThere'] as const) expect(road(way, 'Office'), way).toBe(agreed.get('way: ' + way))
     expect(whole(silent('Office'))).toBe(agreed.get('silent: the switch'))
     expect(NO_VISITS).toBe(agreed.get('visits: nobody yet'))
+    expect([sides.button('Office'), sides.top, sides.empty, sides.more, sides.closed])
+      .toEqual(['the button', 'line at the top', 'nothing in it', 'more', 'this PC is closed'].map(when => agreed.get('sides: ' + when)))
+    expect(sides.top).toMatch(/Nothing gets deleted/)
     expect(STAYS_HERE).toBe(agreed.get('visits: the list'))
     expect(SAVE_PICTURE).toBe(agreed.get('more: the button for a picture'))
     expect([UPDATES, LOOKS, NEWEST]).toEqual(['before somebody asks', 'looking', 'nothing newer'].map(when => agreed.get('update: ' + when)))

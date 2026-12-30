@@ -8,6 +8,7 @@ mod autostart;
 mod board;
 mod choices;
 mod files;
+mod folders;
 mod handover;
 mod helper;
 mod home;
@@ -95,6 +96,9 @@ fn main() {
             post::files_clear,
             post::files_open,
             post::files_quit,
+            folders::folders_list,
+            folders::folders_get,
+            folders::folders_send,
             visits::visits_status,
             visits::visits_clear,
             choices::choices_status,

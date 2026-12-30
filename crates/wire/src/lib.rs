@@ -29,6 +29,7 @@
 pub mod files;
 pub mod ground;
 pub mod h264;
+pub mod look;
 pub mod mend;
 pub mod pacer;
 pub mod post;

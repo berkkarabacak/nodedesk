@@ -7,7 +7,7 @@ import type { Channel } from '@tauri-apps/api/core'
 import { emit } from '@tauri-apps/api/event'
 import { mockIPC, mockWindows } from '@tauri-apps/api/mocks'
 import type { Board,
-  Account, Choices, Device, Helper, Here, Job, Maker, Post, PostJob, PostPast, PostWhy, Problem, Remote, RemoteEvent, ToHost, Update, Visit, Want,
+  Account, Choices, Device, Folder, Helper, Here, Item, Job, Maker, Post, PostJob, PostPast, PostWhy, Problem, Remote, RemoteEvent, ToHost, Update, Visit, Want,
 } from '../lib/remote'
 
 const daysAgo = (days: number) => Math.round(Date.now() / 1000 - days * 86_400)
@@ -179,7 +179,21 @@ const ends: Record<string, PostPast> = {
   'received-full': lost('full', { out: false, again: false }),
 }
 
+const thing = (name: string, size = 0): Item => ({ name, folder: !size, size, time: 1.79e12 })
+/** What is in the folders of every pretended PC, by their paths. */
+export const shown: Record<string, Item[]> = {
+  '': ['desktop', 'documents', 'downloads', 'pictures', 'music', 'videos', 'C:', 'D:'].map(name => thing(name)),
+  documents: [
+    thing('Letters'), thing('Taxes 2026'), thing('The minutes of all the meetings about the new offices in spring'), thing('Budget.xlsx', 48e3),
+    thing('Garden plan.pdf', 2.1e6), thing('Invoice December.pdf', 184e3),
+    thing('The minutes of the meeting about the new offices in spring, with all the changes from last week.docx', 88e3),
+  ],
+  'documents/Letters': [thing('Ada.docx', 21e3), thing('Bank.docx', 19e3)],
+  pictures: [thing('Holiday pictures'), ...Array.from({ length: 60 }, (_, n) => thing(`Picture ${n + 1}.jpg`, 3e6 + n * 1e4))],
+}
+
 export type Args = Want & {
+  path: string[]; names: string[]
   tab: number; to: string; device: string | null; folder: boolean; patch: Partial<Choices>
   id: string; name: string; pc: string | null; on: boolean; keepAwake: boolean; startWithWindows: boolean
   key: string; model: string; maker: Maker; paths: string[]; offer: number; job: Job; message: ToHost; events: Channel<RemoteEvent>; media: Channel<ArrayBuffer>
@@ -266,6 +280,9 @@ export function pretend(remote = usual, connect?: (args: Args) => Other, signing
     files_status: () => post,
     files_pick: ({ to, folder }) => give(to, folder ? { name: 'Holiday pictures', files: 48 } : { files: 3, size: 14e6 }),
     files_send: ({ to, paths }) => give(to, { name: paths.length === 1 ? paths[0].replace(/^.*[\\/]/, '') : null, files: paths.length, size: paths.length * 5e6 }),
+    folders_list: ({ path }): Folder => ({ items: shown[path.join('/')] ?? [], more: false }),
+    folders_send: ({ to, names }) => give(to, { name: names.length === 1 ? names[0] : null, files: names.length, size: names.length * 5e6 }),
+    folders_get: ({ device, names }) => give(device ?? '', { out: false, name: names.length === 1 ? names[0] : null, files: names.length, size: names.length * 5e6 }),
     files_cancel({ id }) {
       const gone = post.jobs.find(one => one.id === id)
       if (!gone) return

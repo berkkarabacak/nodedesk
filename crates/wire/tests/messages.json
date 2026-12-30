@@ -185,6 +185,15 @@
   {"to": "viewer", "since": "a newer version", "reads": {"t": "file", "id": 9, "news": {"n": "failed", "why": "failed"}}, "json": {"t": "file", "id": 9, "news": {"n": "failed", "why": "tired", "since": 4}}},
   {"to": "app", "since": "a newer version", "reads": null, "json": {"e": "weather", "sun": true}},
   {"to": "files", "since": "a newer version", "reads": null, "json": {"t": "weather", "sun": true}},
+  {"to": "folders", "since": "2.10.0", "json": {"t": "list", "n": 1}},
+  {"to": "folders", "since": "2.10.0", "json": {"t": "list", "n": 2, "path": ["documents", "Letters"]}},
+  {"to": "folders", "since": "2.10.0", "json": {"t": "want", "n": 3, "path": ["C:"], "names": ["Photos", "a.txt"]}},
+  {"to": "folders", "since": "2.10.0", "json": {"t": "folder", "n": 2, "items": [{"name": "Old", "folder": true, "size": 0, "time": 1766880000000}, {"name": "a.txt", "size": 3, "time": 0}]}},
+  {"to": "folders", "since": "2.10.0", "json": {"t": "folder", "n": 4, "items": [], "more": true}},
+  {"to": "folders", "since": "2.10.0", "json": {"t": "coming", "n": 3}},
+  {"to": "folders", "since": "2.10.0", "json": {"t": "no", "n": 5, "why": "locked"}},
+  {"to": "folders", "since": "a newer version", "reads": {"t": "no", "n": 5, "why": "failed"}, "json": {"t": "no", "n": 5, "why": "tired"}},
+  {"to": "folders", "since": "a newer version", "reads": null, "json": {"t": "weather", "sun": true}},
   {"to": "files", "since": "a newer version", "reads": {"t": "stop", "batch": "0123456789abcdef0123456789abcdef", "why": "failed"}, "json": {"t": "stop", "batch": "0123456789abcdef0123456789abcdef", "why": "tired"}},
   {"to": "files", "since": "a newer version", "reads": {"t": "offer", "batch": "0123456789abcdef0123456789abcdef", "files": 1, "bytes": 3}, "json": {"t": "offer", "batch": "0123456789abcdef0123456789abcdef", "files": 1, "bytes": 3, "colour": "green"}}
 ]

@@ -224,6 +224,28 @@ Files get a connection of their own, `nodedesk/files/1`. It needs no open screen
 
 **The log** has numbers and words like `off` for files, never a name, a path, the id of a device, the number of a batch or the text of an error of Windows.
 
+### Both sides in one window
+
+Since 2.10.0 the start page of the PC app shows the folders of this PC and of another one beside each other. Files and folders go from either side to the other. Nothing can be deleted, renamed, moved or opened there.
+
+- **A door of its own**, `nodedesk/look/1`, with one two-way stream. The guard is the same as at the door for files: only devices of the account, only while connections are on, 8 devices at most, one connection for each. A PC before 2.10.0 has no such door, and a phone refuses everybody there with `off`.
+- **Who called asks, and hears one answer to each question.** `n` is the number of the question and comes back in the answer. A question that is not known gets no answer.
+
+| Message | From | Content |
+| --- | --- | --- |
+| `list` | caller | `n`, `path`: what is in this folder. An empty `path` asks where one can begin |
+| `want` | caller | `n`, `path`, `names`: send me these things out of this folder |
+| `folder` | PC | `n`, `items` with `name`, `folder`, `size` and `time`, and `more` if some are missing |
+| `coming` | PC | `n`: they are in the list there and come through the door for files |
+| `no` | PC | `n`, `why`: `locked`, `gone`, `denied`, `many`, `busy` or `failed` |
+
+- **A path is a list of names and never a path as text.** The first one is a place where one can begin: `desktop`, `documents`, `downloads`, `music`, `pictures`, `videos`, or a disk such as `C:`. The PC looks it up in its own list. Each other name has to be the name of one thing: without `/`, `\`, `:` and control characters, not empty, not `.` and not `..`. The limits are those of the door for files.
+- **What is left out.** Links to other folders, what is hidden, and the folder in which NodeDesk keeps its own data. A path through one of them is `gone`. When somebody sends a folder with such things in it, links and the own data stay behind, and a hidden file goes along as always.
+- **While the PC is locked** it answers `locked`, because its screen shows nothing then either. Files that are on their way already go on.
+- **Files take the usual way.** `want` does the same as "Send files" at that PC: a batch to the one who asked, with all its checks, breaks and pauses. So they land in Downloads on either side, in folders that NodeDesk made, and nothing that exists is touched. Both PCs have it in "Sent and received". If connections to the asking PC are off, it does not ask, because nothing could come in.
+- At most 5,000 things of a folder are shown, folders first. The PC ends a connection after 60 seconds without a question, and the next question opens a new one. An answer may take 20 seconds.
+- The log says that a device looks at folders and how many things it wants, never a name.
+
 ## The shared clipboard
 
 What is copied on one side can be pasted on the other one while a device is connected: text up to 256 KB of UTF-8, and pictures. Files and folders can be [pasted between two PCs](#pasting-files), and there are [other ways for files](#files) too.
@@ -510,6 +532,9 @@ files_pause({ id, on })                                    // only what goes out
 files_anyway({ id })                                       // also without a direct way
 files_clear()                                              // empties the list of what is over, deletes no received file
 files_open({ id })                                         // opens the folder and marks what arrived. id null: opens Downloads
+folders_list({ device, path }): Folder                     // what is in a folder of that PC. device null: of this one. An empty path: where one can begin
+folders_get({ device, path, names })                       // that PC sends these things to this one
+folders_send({ to, path, names })                          // this PC sends them to that one
 files_quit()                                               // the answer "Quit" to the question that the event "files-quit" asks for
 ```
 
@@ -738,6 +763,20 @@ Buttons: Send files · Choose files · Choose a folder · Open folder · Open Do
 | `post: nothing to open` | It is not in Downloads any more. |
 | `post: some missing`, message of Windows | {count} files from {device}. They are in your Downloads folder. {failed} did not arrive. |
 | `post: sent`, message of Windows while the window is closed | {what} to {pc}. It is in the Downloads folder there. For several: They are in the Downloads folder there. |
+| `sides: the button` | Folders of {pc} |
+| `sides: line at the top` | Choose files or folders on one side and copy them to the other. Nothing gets deleted. |
+| `sides: nothing in it` | This folder is empty. |
+| `sides: more` | Only the first 5,000 are shown. |
+| `sides: this PC is closed` | Connections to this PC are off, so nothing can come in. Turn them on in the settings. |
+| `sides: locked` | {pc} is locked. Unlock it there to see its folders. |
+| `sides: gone` | This folder is not there any more. |
+| `sides: denied` | NodeDesk has no access to this folder. |
+| `sides: older` | NodeDesk on {pc} is older. It updates itself, and then you see its folders here. |
+| `sides: off` | Connections are turned off on {pc}. Turn them on in NodeDesk there. |
+| `sides: away` | {pc} does not answer. Check that it is on and has internet. |
+| `sides: no internet` | This PC has no internet connection. |
+| `sides: removed` | {pc} does not know this PC. Check that both are signed in with the same Google account. |
+| `sides: failed` | The folder could not be read. Try it again. |
 | `post: quit` | Quit NodeDesk? Files are still on their way. They go on when NodeDesk is open again. |
 | `post: update by hand` | Files are on their way at the moment. Try again when they are done. |
 

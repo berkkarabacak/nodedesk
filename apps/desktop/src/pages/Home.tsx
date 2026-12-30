@@ -24,9 +24,10 @@ type Props = {
   /** The ids of the PCs that have a tab. */
   open: string[]
   onOpen: (pc: Pc) => void
+  onFolders: (pc: Pc) => void
 }
 
-export default function Home({ remote, offline, showing, onSettings, open, onOpen }: Props) {
+export default function Home({ remote, offline, showing, onSettings, open, onOpen, onFolders }: Props) {
   const signedIn = remote?.account.state === 'in'
   useEffect(() => {
     if (!signedIn || !showing) return
@@ -34,7 +35,7 @@ export default function Home({ remote, offline, showing, onSettings, open, onOpe
     return () => void thisPc.looking(false).catch(() => {})
   }, [signedIn, showing])
 
-  if (remote && signedIn) return <Start remote={remote} offline={offline} onSettings={onSettings} open={open} onOpen={onOpen} />
+  if (remote && signedIn) return <Start remote={remote} offline={offline} onSettings={onSettings} open={open} onOpen={onOpen} onFolders={onFolders} />
   return (
     <div className="relative h-full overflow-y-auto px-6 pt-14">
       <ToSettings onClick={onSettings} className="absolute right-[11px] top-4 wide:right-[19px] wide:top-6 low:top-2" />
@@ -46,7 +47,7 @@ export default function Home({ remote, offline, showing, onSettings, open, onOpe
 }
 
 /** The page of somebody who is signed in. Only its middle part scrolls, so who uses this PC is always there to see. */
-function Start({ remote, offline, onSettings, open, onOpen }: Omit<Props, 'remote' | 'showing'> & { remote: Remote }) {
+function Start({ remote, offline, onSettings, open, onOpen, onFolders }: Omit<Props, 'remote' | 'showing'> & { remote: Remote }) {
   const { devices, account } = remote
   const move = useMove(remote, offline)
   const [text, setText] = useState('')
@@ -100,7 +101,7 @@ function Start({ remote, offline, onSettings, open, onOpen }: Omit<Props, 'remot
             />
             {devices.length === 0 ? <Nobody email={account.email} /> : (
               <div className="full:grid full:grid-cols-[minmax(0,1fr)_440px] full:items-start full:gap-6">
-                <Devices remote={remote} offline={offline} find={many ? text : ''} move={move} open={open} onOpen={onOpen} onWhy={id => { move.dismiss(); setAsked({ id }) }} />
+                <Devices remote={remote} offline={offline} find={many ? text : ''} move={move} open={open} onOpen={onOpen} onFolders={onFolders} onWhy={id => { move.dismiss(); setAsked({ id }) }} />
                 {move.list}
               </div>
             )}

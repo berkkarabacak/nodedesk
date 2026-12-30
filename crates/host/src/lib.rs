@@ -88,7 +88,7 @@ struct Guest {
 type Take = Arc<dyn Fn(Session, Writer, Reader) + Send + Sync>;
 type Notice = Arc<dyn Fn(&str) + Send + Sync>;
 
-/// The connections for files. They have nothing to do with those that see the screen.
+/// The connections for files, or those for looking into folders. They have nothing to do with those that see the screen.
 #[derive(Default)]
 struct Posts {
     /// Whoever takes care of them. `None`: NodeDesk is starting or closing.
@@ -132,6 +132,7 @@ struct Inner {
     /// Held while something is told, so that the newest is also the last to be heard.
     telling: Mutex<()>,
     posts: Mutex<Posts>,
+    looks: Mutex<Posts>,
 }
 
 /// Cheap to clone.
@@ -174,6 +175,7 @@ impl Host {
             changed: Box::new(changed),
             telling: Mutex::default(),
             posts: Mutex::default(),
+            looks: Mutex::default(),
         }));
         tokio::spawn(host.clone().doors());
         tokio::spawn(host.clone().follow(changes));
@@ -224,6 +226,16 @@ impl Host {
         hold(&self.0.posts).take = Some(Arc::new(take));
     }
 
+    /// The same for devices that look into the folders of this PC. Before that, their door says [`End::Closing`].
+    pub fn folders_go_to(&self, take: impl Fn(Session, Writer, Reader) + Send + Sync + 'static) {
+        hold(&self.0.looks).take = Some(Arc::new(take));
+    }
+
+    /// Windows shows its lock screen, so nobody can see anything of this PC.
+    pub fn locked(&self) -> bool {
+        self.0.desk.locked()
+    }
+
     /// Who hears which device has just asked whether this PC is there. A phone does that when its list is opened, and
     /// nothing else tells that it can be reached now. Only for devices of the account. `notice` must return quickly.
     pub fn asked_by(&self, notice: impl Fn(&str) + Send + Sync + 'static) {
@@ -264,9 +276,11 @@ impl Host {
 
     /// Says goodbye before NodeDesk closes.
     pub async fn stop(&self) {
-        let posts = std::mem::take(&mut *hold(&self.0.posts));
-        for (_, session) in posts.open {
-            session.end(End::Closing);
+        for all in [&self.0.posts, &self.0.looks] {
+            let all = std::mem::take(&mut *hold(all));
+            for (_, session) in all.open {
+                session.end(End::Closing);
+            }
         }
         // Another program may hold the file for a moment. What was turned off must stay off after a restart.
         for _ in 0..5 {
@@ -283,13 +297,15 @@ impl Host {
 
     /// Ends the running connections whose devices must not be here any more. Waits for nothing.
     fn check(&self) {
-        hold(&self.0.posts).open.retain(|(device, session)| match self.objection(device) {
-            Some(why) => {
-                session.end(why);
-                false
-            }
-            None => !session.over(),
-        });
+        for all in [&self.0.posts, &self.0.looks] {
+            hold(all).open.retain(|(device, session)| match self.objection(device) {
+                Some(why) => {
+                    session.end(why);
+                    false
+                }
+                None => !session.over(),
+            });
+        }
         for guest in hold(&self.0.guests).iter().filter(|guest| !guest.session.over()) {
             if let Some(why) = self.objection(&guest.device) {
                 guest.session.end(why);
@@ -409,7 +425,7 @@ impl Host {
         // Until the settings are read, connections only seem to be on. Whoever hears this comes again by itself.
         let known = self.0.settings.is_read();
         // Without its list this PC does not know its devices, and "removed" would end a delivery for good.
-        if !known || knock.brings_files() && !self.0.account.is_read() {
+        if !known || (knock.brings_files() || knock.looks()) && !self.0.account.is_read() {
             return knock.end(End::Closing);
         }
         // Decided before anything the device says is read.
@@ -429,7 +445,10 @@ impl Host {
             return knock.end(objection.unwrap_or(End::Closed));
         }
         if knock.brings_files() {
-            return self.take_in(knock, objection).await;
+            return self.take_in(knock, objection, &self.0.posts).await;
+        }
+        if knock.looks() {
+            return self.take_in(knock, objection, &self.0.looks).await;
         }
         if let Some(why) = objection {
             if why != End::Closing {
@@ -492,15 +511,16 @@ impl Host {
         self.count();
     }
 
-    /// Lets in a device that brings files. Whoever sees the screen does not notice.
-    async fn take_in(self, knock: Knock, objection: Option<End>) {
+    /// Lets in a device that brings files or looks into folders. Whoever sees the screen does not notice. `all`: the
+    /// others at the same door.
+    async fn take_in(&self, knock: Knock, objection: Option<End>, all: &Mutex<Posts>) {
         let device = knock.id();
         let refused = |why| {
             if why != End::Closing {
                 self.0.log.say(&format!("Files: refused a device: {why:?}"));
             }
         };
-        if let Some(why) = objection.or_else(|| hold(&self.0.posts).full(&device)) {
+        if let Some(why) = objection.or_else(|| hold(all).full(&device)) {
             refused(why);
             return knock.end(why);
         }
@@ -508,7 +528,7 @@ impl Host {
         let Ok((session, out, inn)) = knock.welcome().await else { return };
         let answer = {
             // The last look and the place in the list belong together. A device that is removed in between would stay.
-            let mut posts = hold(&self.0.posts);
+            let mut posts = hold(all);
             match (self.objection(&device).or_else(|| posts.full(&device)), posts.take.clone()) {
                 (None, Some(take)) => {
                     // The old one is often lost already, and only this side has not noticed.

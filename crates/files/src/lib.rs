@@ -14,6 +14,7 @@
 
 pub mod basket;
 pub mod check;
+pub mod look;
 pub mod names;
 pub mod nest;
 pub mod read;
@@ -26,6 +27,7 @@ mod state;
 mod take;
 mod talk;
 
+pub use look::{Blind, Folder, Root};
 pub use past::{First, Outcome, Over, Past, Reason};
 pub use queue::{Job, Stage, Wait};
 
@@ -91,6 +93,8 @@ struct Inner {
     stirred: Notify,
     /// See [`Files::far_from`].
     far: AtomicU64,
+    /// The connections for looking into the folders of other PCs, by their ids.
+    looks: Mutex<HashMap<String, Arc<tokio::sync::Mutex<Option<look::Line>>>>>,
     runtime: Handle,
 }
 
@@ -132,6 +136,19 @@ pub trait Place: Send + Sync + 'static {
     fn changed(&self);
     /// A batch is over, for the message of Windows.
     fn over(&self, past: &Past);
+    /// Where other devices can begin to look into the folders of this one. Without any, they see nothing. May wait for
+    /// the disk.
+    fn roots(&self) -> Vec<Root> {
+        vec![]
+    }
+    /// Nobody can see the screen of this device now, and nobody may look into its folders either.
+    fn locked(&self) -> bool {
+        false
+    }
+    /// The folder with the data of NodeDesk. Others do not see it, and it stays behind when a folder around it is sent.
+    fn own(&self) -> Option<PathBuf> {
+        None
+    }
 }
 
 /// Everything that a page shows.
@@ -190,6 +207,7 @@ impl Files {
             awake: Mutex::default(),
             stirred: Notify::new(),
             far: AtomicU64::new(FAR),
+            looks: Mutex::default(),
             runtime: Handle::current(),
         });
         tokio::spawn(inner.clone().look_after());
@@ -337,6 +355,7 @@ impl Files {
         for (_, _, session) in hold(&self.0.guests).iter() {
             session.end(End::Closing);
         }
+        hold(&self.0.looks).clear();
         // Each one saves its notes on its way out.
         timeout(LETTING_GO, self.0.open.subscribe().wait_for(|open| *open == 0)).await.ok();
         let inner = self.0.clone();
@@ -407,6 +426,7 @@ impl Inner {
                 session.end(End::Removed);
             }
         }
+        hold(&self.looks).retain(|id, _| device.is_some_and(|device| device != id));
     }
 
     fn turn(&self, device: &str) -> Arc<tokio::sync::Mutex<()>> {

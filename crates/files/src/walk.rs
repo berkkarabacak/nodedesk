@@ -87,7 +87,13 @@ pub struct Counts {
 /// Fails only for the whole batch. A thing that is gone is an item all the same, and so is a folder that nobody may
 /// look into. They fail when their turn comes, so that the person hears of it.
 pub fn walk(things: Vec<Thing>, stop: &AtomicBool) -> Result<Plan, Why> {
-    let mut walk = Walk { plan: Plan { entries: vec![], links: 0, open: vec![] }, waiting: 0, stop };
+    walk_beside(things, None, stop)
+}
+
+/// The same, but this folder stays behind when it is somewhere in there. A person can still choose it itself.
+pub(crate) fn walk_beside(things: Vec<Thing>, own: Option<&Path>, stop: &AtomicBool) -> Result<Plan, Why> {
+    let own = own.and_then(|own| fs::canonicalize(own).ok());
+    let mut walk = Walk { plan: Plan { entries: vec![], links: 0, open: vec![] }, waiting: 0, own, stop };
     let mut names = Names::default();
     let mut left = things.len();
     for thing in things {
@@ -126,6 +132,8 @@ struct Walk<'a> {
     plan: Plan,
     /// Known already, but not in the plan yet.
     waiting: usize,
+    /// With its real name.
+    own: Option<PathBuf>,
     stop: &'a AtomicBool,
 }
 
@@ -203,7 +211,9 @@ impl Walk<'_> {
             if about.is_symlink() {
                 links += 1;
             } else if about.is_dir() {
-                folders.push(entry.file_name());
+                if !is_own(self.own.as_deref(), &entry.path()) {
+                    folders.push(entry.file_name());
+                }
             } else if about.is_file() && !of_the_system(&about) {
                 files.push((entry.file_name(), Entry::file(None, String::new(), None, Some(&about))));
             }
@@ -229,6 +239,14 @@ pub(crate) fn size_and_time(about: &Metadata) -> (u64, u64) {
     let time = about.modified().ok().and_then(|time| time.duration_since(UNIX_EPOCH).ok());
     let time = time.and_then(|time| u64::try_from(time.as_millis()).ok()).unwrap_or(0);
     (about.len().min(MAX_SIZE), time.min(MAX_SIZE))
+}
+
+/// `own` has its real name already.
+pub(crate) fn is_own(own: Option<&Path>, path: &Path) -> bool {
+    let Some(own) = own.filter(|own| own.file_name().is_some_and(|name| path.file_name().is_some_and(|other| name.eq_ignore_ascii_case(other)))) else {
+        return false;
+    };
+    fs::canonicalize(path).is_ok_and(|path| path == own)
 }
 
 /// Such as `desktop.ini` and `Thumbs.db`: hidden, and Windows made it.

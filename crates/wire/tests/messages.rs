@@ -5,11 +5,11 @@
 //! new line. What the fields mean:
 //!
 //! - `to`: who gets it. `host` and `viewer` are messages, `app` is an event of the viewer library. `files` is what both
-//!   sides say on a connection for files.
+//!   sides say on a connection for files, and `folders` the same for looking into folders.
 //! - `since`: the first version that writes it like this. `a newer version` was made up, and then `reads` is what is
 //!   understood of it. That is `null` if the whole message has to be ignored.
 
-use nodedesk_wire::{parse, post::Post, ToHost, ToViewer};
+use nodedesk_wire::{look::Look, parse, post::Post, ToHost, ToViewer};
 use serde::{de::DeserializeOwned, Serialize};
 use serde_json::{from_str, to_value, Value};
 use std::collections::BTreeSet;
@@ -34,6 +34,7 @@ fn every_message_is_read_and_written_as_before() {
             "host" => again::<ToHost>(json),
             "viewer" => again::<ToViewer>(json),
             "files" => again::<Post>(json),
+            "folders" => again::<Look>(json),
             "app" => continue,
             to => panic!("nobody has the name {to}"),
         };
@@ -86,6 +87,14 @@ fn known_to_files(message: &Post) -> bool {
     }
 }
 
+fn known_to_folders(message: &Look) -> bool {
+    use Look::*;
+    match message {
+        List { .. } | Want { .. } | Folder { .. } | Coming { .. } | No { .. } => true,
+        Unknown => false,
+    }
+}
+
 #[test]
 fn there_is_an_example_for_every_message() {
     let examples = examples();
@@ -103,4 +112,6 @@ fn there_is_an_example_for_every_message() {
     let files = names("files", &|json| known_to_files(&parse(json.to_string().as_bytes()).unwrap()));
     let all = "failed fetch got hello offer over reads stop take welcome";
     assert_eq!(files.into_iter().collect::<Vec<_>>().join(" "), all);
+    let folders = names("folders", &|json| known_to_folders(&parse(json.to_string().as_bytes()).unwrap()));
+    assert_eq!(folders.into_iter().collect::<Vec<_>>().join(" "), "coming folder list no want");
 }

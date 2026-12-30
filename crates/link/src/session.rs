@@ -2,7 +2,7 @@
 
 use crate::ground::Seek;
 use crate::mend::{losses, Mended, Mends, Tailor};
-use crate::{parse_id, Link, Net, HERE, POST, SESSION};
+use crate::{parse_id, Link, Net, HERE, LOOK, POST, SESSION};
 use iroh::endpoint::{
     Path,
     ConnectError as Trouble, ConnectWithOptsError, ConnectingError, Connection, ConnectionError, Incoming, RecvStream,
@@ -190,6 +190,11 @@ impl Link {
         self.call(id, POST).await
     }
 
+    /// Like [`Link::post`], but at the door of a PC for looking into its folders.
+    pub async fn look(&self, id: &str) -> Result<(Session, Writer, Reader), PostError> {
+        self.call(id, LOOK).await
+    }
+
     async fn call(&self, id: &str, protocol: &[u8]) -> Result<(Session, Writer, Reader), PostError> {
         let id = parse_id(id).ok_or(PostError::Other(ConnectError::Unreachable))?;
         let connection = self.dial(id, protocol).await.map_err(|trouble| match trouble {
@@ -265,6 +270,11 @@ impl Knock {
     /// The device brings files or wants some. It does not want to see the screen, see [`Link::post`].
     pub fn brings_files(&self) -> bool {
         self.connection.alpn() == POST
+    }
+
+    /// The device wants to see the folders of this PC, see [`Link::look`].
+    pub fn looks(&self) -> bool {
+        self.connection.alpn() == LOOK
     }
 
     /// Sends the device away. For one that only asks the reason is the answer.
