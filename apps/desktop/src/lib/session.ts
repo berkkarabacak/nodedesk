@@ -11,6 +11,7 @@ import {
 } from './remote'
 import { Sound } from './sound'
 import { Pace, type Speed } from './speed'
+import type { Road } from './words'
 import { lay, moved, pull, sees, type Zoom } from './zoom'
 
 /** The window must keep its size for so long before the other PC is asked for pictures of that size. */
@@ -32,7 +33,7 @@ export type Parts = {
 }
 
 export type News =
-  | Exclude<RemoteEvent, { e: 'stats' }> | { e: 'speed'; speed: Speed } | { e: 'seen' } | { e: 'failed'; sentence: string }
+  | Exclude<RemoteEvent, { e: 'stats' }> | { e: 'speed'; speed: Speed } | { e: 'road'; road: Road } | { e: 'seen' } | { e: 'failed'; sentence: string }
   /** The person saves the files that the other PC offers. */
   | { e: 'taken' }
   /** The person wants the screens there to be black, or not any more. */
@@ -53,6 +54,7 @@ export type View = {
   /** There is a picture. */
   seen: boolean
   speed: Speed
+  road: Road
   /** The connection could not even begin. */
   failed: string | null
   /** The other PC knows what to do with files. */
@@ -92,7 +94,7 @@ export type View = {
 }
 
 export const beginning: View = {
-  link: { state: 'connecting' }, waking: false, screen: 'shown', displays: [], display: 0, seen: false, speed: 'good', failed: null,
+  link: { state: 'connecting' }, waking: false, screen: 'shown', displays: [], display: 0, seen: false, speed: 'good', road: null, failed: null,
   files: false, door: false, quiet: false, dims: false, dark: 'off', lit: null,
   check: false, devices: null, hears: false, talks: false, unheard: null, boards: 0, offer: null, taken: false, jobs: {}, admin: null, shares: true, helper: null,
 }
@@ -110,6 +112,8 @@ export function follow(view: View, news: News): View {
       return { ...view, seen: true }
     case 'speed':
       return { ...view, speed: news.speed }
+    case 'road':
+      return { ...view, road: news.road }
     case 'failed':
       return { ...view, failed: news.sentence }
     case 'files': {
@@ -273,16 +277,25 @@ export function open(otherPc: OtherPc, id: string, parts: Parts, { whole, touchp
     if (now !== speed) tell({ e: 'speed', speed: speed = now })
   }
 
+  let road: Road = null
+  function goes(now: Road) {
+    if (now !== road) tell({ e: 'road', road: road = now })
+  }
+
   function onEvent(event: RemoteEvent) {
     // The last word of an earlier connection can still arrive here.
     begun ||= event.e === 'link' && event.state === 'connecting'
     if (over || !begun) return
     // Without a connection, nobody there would hear that something was lifted.
     if (event.e === 'link' && (event.state === 'reconnecting' || event.state === 'ended')) hand.letGo()
-    if (event.e === 'stats') return quick(pace.add(event.ms))
+    if (event.e === 'stats') {
+      goes(event.direct ? 'direct' : event.detour ?? null)
+      return quick(pace.add(event.ms))
+    }
     if (event.e === 'link') {
       pace.forget()
       quick('good')
+      goes(null)
     }
     if (event.e !== 'message') return tell(event)
     const { message } = event

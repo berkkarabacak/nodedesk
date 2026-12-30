@@ -27,6 +27,7 @@
 //! what is said there.
 
 pub mod files;
+pub mod ground;
 pub mod h264;
 pub mod mend;
 pub mod pacer;
@@ -163,6 +164,8 @@ pub enum ToHost {
     Fields { on: bool },
     /// About files that were copied on one side and are pasted on the other.
     Paste { what: Paste },
+    /// The network that the viewer is in, soon after the beginning and when it changes.
+    Ground { ground: ground::Ground },
     /// Sent by a newer version. Ignore it.
     #[serde(other)]
     Unknown,
@@ -282,6 +285,8 @@ pub enum ToViewer {
     /// the viewer hears nothing at all for a few seconds, one of the two
     /// directions is blocked and a new connection is the quickest way out.
     Alive,
+    /// The network that the PC is in, soon after the beginning and when it changes.
+    Ground { ground: ground::Ground },
     #[serde(other)]
     Unknown,
 }

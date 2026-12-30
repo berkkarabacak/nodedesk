@@ -650,6 +650,9 @@ private fun Main(hands: Hands, turn: (Part) -> Unit) {
         add { Line(R.drawable.ic_help, R.string.help, it, onClick = hands.help) }
         add { Line(R.drawable.ic_settings, R.string.settings, it, onClick = hands.settings) }
     })
+    remote.road?.let {
+        Text(stringResource(it.text, remote.name), Modifier.padding(14.dp, 8.dp, 14.dp, 0.dp), roles.secondary, style = MaterialTheme.typography.labelMedium)
+    }
     Spacer(Modifier.size(8.dp))
     Line(R.drawable.ic_leave, R.string.leave, Modifier.fillMaxWidth(), roles.errorContainer, roles.onErrorContainer, model::leave)
 }

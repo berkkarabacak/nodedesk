@@ -442,7 +442,7 @@ async fn nobody_sees_the_screen_before_the_pc_knows_whether_connections_are_on()
             assert_eq!(phone.link("ended").await.as_deref(), Some("off"));
             assert_eq!(refused(&phone.link, &pc.link.id()).await, Some(End::Off));
         }
-        assert_eq!(pc.said.lock().unwrap().iter().any(|line| line == "Connected"), on);
+        assert_eq!(pc.said.lock().unwrap().iter().any(|line| line.starts_with("Connected")), on);
     }
 }
 

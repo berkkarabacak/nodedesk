@@ -1,7 +1,7 @@
 import { Camera, ChevronRight, Clipboard, Ellipsis, MonitorOff, Sparkles, Volume2, VolumeX } from 'lucide-react'
 import { Popup, usePopup } from '../../components/Menu'
 import { Halves, Icon, Toggle } from '../../components/parts'
-import { dark as darkness, KEYS, SAVE_PICTURE, SIZES } from '../../lib/words'
+import { dark as darkness, KEYS, road as goes, SAVE_PICTURE, SIZES } from '../../lib/words'
 import { useState } from 'react'
 import { sounding, type Controls } from './Bar'
 import { ClipboardPanel } from './Clipboard'
@@ -14,7 +14,7 @@ const wraps = 'space-y-1.5 px-3 pb-2.5 [&>[role=radiogroup]]:flex-wrap [&_[role=
 
 /** What is needed less often, and in a narrow window also what has no place in the bar. */
 export function More({ wide, ...controls }: Controls & { wide: boolean }) {
-  const { pc, displays, display, onDisplay, look, dark, zoom, onZoom, onKeys, onPicture, helper } = controls
+  const { pc, displays, display, onDisplay, look, dark, zoom, onZoom, onKeys, onPicture, helper, road } = controls
   const { popup, opener } = usePopup('dialog')
   const [page, setPage] = useState<'More' | 'Sound' | 'Clipboard'>('More')
   const Sound = look.sound ? Volume2 : VolumeX
@@ -77,6 +77,7 @@ export function More({ wide, ...controls }: Controls & { wide: boolean }) {
             <Sparkles aria-hidden="true" size={17} />AI helper
           </button>
         )}
+        {road && <p data-road={road} className="mt-1 border-t border-line px-3 pb-1 pt-2.5 text-note text-soft">{goes(road, pc)}</p>}
       </Popup>
     )}
   </>

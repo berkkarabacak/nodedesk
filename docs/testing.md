@@ -90,6 +90,10 @@ Use your own PC and phone. Use an empty document and harmless text.
     - Go so far from the Wi-Fi that the signal is weak, open the other PC, scroll a long page and play a film. Do it once more over mobile data.
     - The log file of the PC says after each connection how many packets were lost, and whether the way was direct.
 
+21. **The direct way,** with 2.9.0 on both PCs in the same Wi-Fi.
+    - Open the other PC, wait 15 seconds and press the three dots. The last line says whether the connection is direct.
+    - If it is not, look into the log file of the PC that is controlled. The line that begins with "No direct way after" says what both sides know. Do it once more with the VPN off, if one is on.
+
 **Sleep while files move.** Both PCs stay awake until 60 seconds after the last byte, and the display may go dark. Windows sets limits that NodeDesk cannot change: on battery, newer laptops end this wish 5 minutes after their usual time to sleep, and a closed lid or the power button ends it always. The file then waits and goes on when the PC wakes. Nobody has tried this on a real laptop yet, so do it once on battery.
 
 For voice control, follow [its guide](voice.md) with a real headset: start, list and switch windows, cancel and save a note, pause, stop by voice.
@@ -97,6 +101,17 @@ For voice control, follow [its guide](voice.md) with a real headset: start, list
 Write each result into the table below with the date, version, devices, network and what you saw. Leave out names, addresses and pictures of private content.
 
 ## Results
+
+### 30 December 2026, version 2.9.0
+
+New is what happens when two devices find no direct way. The log of one of the owner's laptops showed connections from another one in the same home that went through a forwarding server from beginning to end, up to 78 minutes, although the library looks for a direct way every minute. So something lasting was in the way. The reason is not known yet. A look at this laptop afterwards found nothing: no VPN was on, UDP worked, and its router always gave the same way out. The other laptop could not be looked at.
+
+- **Looking more often.** With two devices that can only reach each other through a real server on the internet, there were 3 looks in 30 seconds. Before, there was one a minute.
+- **The reason.** [`bad.rs`](../crates/host/tests/bad.rs) puts a pretended line with a server in between a real host and a real viewer. After 10 seconds both sides know that there is no direct way, and the log of the PC says what both know about their networks.
+- **The size of the picture.** On a link that is slow for half a minute and quick for a minute, again and again for half an hour, the picture changed its size 9 times. Before, it was about 40 times.
+- **Automatic tests:** 348 of the crates that changed, 59 of the core of the phone app, 103 of the native half and 397 of the window, all good, and those of the phone app too.
+
+Not tried: two real PCs. The first connection between them with 2.9.0 on both writes the reason into the log.
 
 ### 30 December 2026, version 2.8.0
 

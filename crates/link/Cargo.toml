@@ -17,5 +17,15 @@ nodedesk-wire = { path = "../wire" }
 noq-proto = { version = "1.7", default-features = false }
 tokio = { version = "1", features = ["macros", "net", "rt", "sync", "time"] }
 
+[target.'cfg(windows)'.dependencies.windows]
+version = "0.62.2"
+features = [
+    "Win32_Foundation",
+    "Win32_NetworkManagement_IpHelper",
+    "Win32_NetworkManagement_Ndis",
+    "Win32_Networking_WinSock",
+]
+
 [dev-dependencies]
+iroh = { version = "1.7", default-features = false, features = ["metrics"] }
 tokio = { version = "1", features = ["rt-multi-thread"] }

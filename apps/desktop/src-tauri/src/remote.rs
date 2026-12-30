@@ -1149,7 +1149,7 @@ pub mod tests {
         assert_eq!(of(Event::Link { state: Is::Ended, why: Some(Why::Off) }), Notice::Lost);
         let text = "connected \"ended\" \u{1F642}".to_string();
         assert_eq!(of(Event::Message { message: ToViewer::Clipboard { text: text.clone() } }), Notice::Copied(text));
-        assert_eq!(of(Event::Stats { fps: 60, ms: 5, direct: true, kbps: 900 }), Notice::Nothing);
+        assert_eq!(of(Event::Stats { fps: 60, ms: 5, direct: true, kbps: 900, detour: None }), Notice::Nothing);
         assert_eq!(Notice::of("damaged"), Notice::Nothing);
     }
 

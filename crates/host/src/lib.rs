@@ -474,15 +474,16 @@ impl Host {
 
     /// From the greeting of a device until it is gone.
     async fn serve(self, number: u64, device: String, session: Session, hello: serve::Greeting, ways: (Writer, Reader)) {
-        self.0.log.say(if hello.again { "Connected again" } else { "Connected" });
+        let (again, kind) = (if hello.again { " again" } else { "" }, if hello.phone { "a phone" } else { "a PC" });
+        self.0.log.say(&format!("Connected{again}: {kind}"));
         let (host, id) = (self.clone(), device.clone());
         // Saving takes a moment that the first picture should not wait for.
         tokio::task::spawn_blocking(move || host.0.account.used(&id));
-        let Inner { desk, log, helper, account, floor, .. } = &*self.0;
+        let Inner { desk, log, helper, account, floor, link, .. } = &*self.0;
         let listener = self.clone();
         let mouth = floor.mouth(number, &device, move || listener.tell());
         let door = hold(&self.0.posts).take.is_some();
-        serve::serve(desk, log, helper, &account.name(), door, &session, hello, ways, mouth).await;
+        serve::serve(desk, log, helper, &account.name(), door, &session, link, hello, ways, mouth).await;
         session.end(End::Closed);
         let (sent, lost) = session.losses();
         self.0.log.say(&format!("Packets sent: {sent}, lost on the way: {lost}"));

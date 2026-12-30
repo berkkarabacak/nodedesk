@@ -89,6 +89,7 @@ Some programs, such as the Task Manager, run with the rights of an administrator
 
 - **Google** keeps the list of your devices in your account. It can see when a device asks for the list and from which internet address. A PC also asks whenever one of your devices connects to it, so Google can tell when that happens. It does not see what your devices send.
 - **Public servers.** Two devices find each other through a public directory on the internet. If their networks do not allow a direct path, a public forwarding server passes the encrypted data on. Both are run by another company, free of charge and without a promise that they are always available. They can see the ids and internet addresses of your devices, when they are connected and how much they send. They cannot see your screen, your input, your sound, or names.
+- **Your own devices** tell each other which addresses they have in their networks and whether a VPN is on, so that NodeDesk can say why a connection is not direct. That goes over the encrypted connection, is not kept, and the log file has no address in it.
 - **The AI service that you choose** (Anthropic, OpenAI or Google) gets pictures of the screen and what you write to the AI helper, but only if you turned it on and while it works, see [below](#the-ai-helper).
 - **The makers of NodeDesk** do not see your account, your devices or what you do. NodeDesk has no server of its own and sends no usage data. Google tells them only how many requests all copies of NodeDesk make together.
 

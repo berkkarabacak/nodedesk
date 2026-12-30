@@ -220,7 +220,7 @@ export function desktop(state: string, want: Want & { events: Channel<RemoteEven
       begin()
     }, 500),
     setInterval(picture, 33),
-    setInterval(() => events.onmessage({ e: 'stats', fps: 30, ms: state === 'slow' ? 250 : 20, direct: state !== 'slow', kbps: 4000 }), 1000),
+    setInterval(() => events.onmessage({ e: 'stats', fps: 30, ms: state === 'slow' ? 250 : 20, direct: state !== 'slow', kbps: 4000, ...(state === 'slow' && { detour: 'vpnThere' }) }), 1000),
     setTimeout(() => {
       if (state === 'reconnecting') events.onmessage({ e: 'link', state })
       if (state === 'lost') events.onmessage({ e: 'link', state: 'ended', why: 'unreachable' })

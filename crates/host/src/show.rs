@@ -64,6 +64,8 @@ const QUICK_FOR: Duration = Duration::from_secs(6);
 const FAST: u32 = 4_000_000;
 /// But the picture stands still while its size changes. So that happens no more often than this.
 const CALM: Duration = Duration::from_secs(30);
+/// The longest that a small picture stays although the link has become quick.
+const LONGEST: Duration = Duration::from_secs(600);
 
 #[derive(Debug)]
 pub enum Order {
@@ -147,6 +149,8 @@ struct Fit {
     unfit: Option<Duration>,
     /// When the size changed last.
     turned: Option<Duration>,
+    /// How often the picture became small. Each time a large one waits longer, because every change can be seen.
+    falls: u32,
 }
 
 impl Fit {
@@ -162,11 +166,13 @@ impl Fit {
             return false;
         }
         let since = *self.unfit.get_or_insert(now);
-        let calm = self.turned.is_none_or(|turned| now.saturating_sub(turned) >= CALM);
+        let rest = if self.small { (CALM * 4u32.pow(self.falls.saturating_sub(1).min(3))).min(LONGEST) } else { CALM };
+        let calm = self.turned.is_none_or(|turned| now.saturating_sub(turned) >= rest);
         if !calm || now.saturating_sub(since) < time {
             return false;
         }
-        *self = Self { small: !self.small, unfit: None, turned: Some(now) };
+        let falls = self.falls + u32::from(!self.small);
+        *self = Self { small: !self.small, unfit: None, turned: Some(now), falls };
         true
     }
 }
@@ -554,7 +560,11 @@ impl Run {
         match order {
             Order::Ack(id, pace) => {
                 self.answered = id;
-                self.way = (self.show.way)();
+                let before = std::mem::replace(&mut self.way, (self.show.way)());
+                if self.way.direct && !before.direct {
+                    // This is another link. What the one before was like says nothing about it.
+                    self.fit.falls = 0;
+                }
                 self.decoder.answered(self.last_id.wrapping_sub(id) as usize, self.way.trip, Instant::now());
                 self.pacer.answered(id, self.way, pace, self.begun.elapsed());
                 self.show.delay.shown(id, Instant::now());
@@ -1315,6 +1325,20 @@ mod tests {
         }
         assert!((1..=2).contains(&turned.len()), "{turned:?}");
         assert!(turned[0] < ms(10_000) && turned.windows(2).all(|t| t[1] - t[0] >= CALM), "{turned:?}");
+    }
+
+    #[test]
+    fn a_picture_that_became_small_again_stays_small_for_longer() {
+        let (mut fit, mut turned) = (Fit::default(), vec![]);
+        // Half a minute slow, a minute quick, and so on for half an hour.
+        for n in 0..3600 {
+            let rate = if n / 2 % 90 < 30 { SLOW / 2 } else { QUICK * 3 / 2 };
+            if fit.turns(rate, true, ms(n * 500)) {
+                turned.push(n / 2);
+            }
+        }
+        let small: Vec<_> = turned.chunks(2).filter(|pair| pair.len() == 2).map(|pair| pair[1] - pair[0]).collect();
+        assert!(turned.len() <= 9 && small[0] < 60 && small.windows(2).all(|two| two[1] > two[0]), "{turned:?}");
     }
 
     #[test]

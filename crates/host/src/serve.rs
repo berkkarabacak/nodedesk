@@ -11,7 +11,8 @@ use crate::show::{Order, Pulse, Show};
 use crate::voice::{self, Mouth};
 use crate::Log;
 use nodedesk_helper::Helper;
-use nodedesk_link::{copied, pasted, Reader, Session, Writer};
+use nodedesk_link::{copied, pasted, Link, Reader, Session, Writer};
+use nodedesk_wire::ground::Watch;
 use nodedesk_wire::{
     frame, parse, Button, Display, End, Input, Pace, Quality, ToHost, ToViewer, COPIED, FILES, FIRST_COPIED,
     MAX_CLIPBOARD, PASTED, PICTURES, SOUND, VERSION, VOICE,
@@ -28,6 +29,8 @@ const GREETING: Duration = Duration::from_secs(10);
 /// When the pictures give no sign of life for this long, they hang. Opening a
 /// screen can take some seconds on a PC whose video hardware does not work.
 const HANGING: Duration = Duration::from_secs(20);
+/// So often, in seconds, this PC looks whether something about its network is different.
+const GROUND: u64 = 10;
 /// The most pictures per second for a phone.
 const PHONE: u32 = 60;
 
@@ -38,6 +41,8 @@ pub struct Greeting {
     sound: bool,
     /// It comes back by itself.
     pub again: bool,
+    /// For the log: a phone or a PC.
+    pub phone: bool,
     /// It can do files.
     files: bool,
     quality: Quality,
@@ -55,8 +60,10 @@ pub async fn greeting(inn: &mut Reader) -> Result<Greeting, End> {
     let record = timeout(GREETING, inn.next()).await.ok().and_then(Result::ok);
     match record.and_then(|record| parse(&record)) {
         Some(ToHost::Hello {
-            version: VERSION, width, height, fps, sound, again, files, quality, display, paused, copied, pastes, mends, ..
-        }) => Ok(Greeting { size: (width, height), fps, sound, again, files, quality, display, paused, copied, pastes, mends }),
+            version: VERSION, width, height, fps, sound, again, files, quality, display, paused, copied, pastes, mends, platform, ..
+        }) => Ok(Greeting {
+            size: (width, height), fps, sound, again, phone: platform == "android", files, quality, display, paused, copied, pastes, mends,
+        }),
         Some(ToHost::Hello { .. }) => Err(End::OldVersion),
         _ => Err(End::Closed),
     }
@@ -72,6 +79,7 @@ pub async fn serve(
     name: &str,
     door: bool,
     session: &Session,
+    link: &Link,
     hello: Greeting,
     (mut out, mut inn): (Writer, Reader),
     mouth: Mouth,
@@ -216,6 +224,9 @@ pub async fn serve(
     let mut second = interval(Duration::from_secs(1));
     let mut heard = session.heard();
     let mut late = Late::new(Instant::now());
+    // What both sides know about their networks, and whether they found a direct way.
+    let (begun, mut watch) = (Instant::now(), Watch::default());
+    let (mut here, mut there) = (None, None);
     loop {
         let record = tokio::select! {
             record = inn.next() => match record {
@@ -226,6 +237,23 @@ pub async fn serve(
                 let before = std::mem::replace(&mut heard, session.heard());
                 if heard != before {
                     say.send(ToViewer::Alive).ok();
+                }
+                let now = begun.elapsed();
+                let says = watch.look(session.way().direct, now);
+                if says || here.is_none() || now.as_secs() % GROUND == 0 {
+                    let ground = link.ground();
+                    if here.as_ref() != Some(&ground) {
+                        here = Some(ground.clone());
+                        say.send(ToViewer::Ground { ground }).ok();
+                    }
+                }
+                if says {
+                    let after = now.as_secs();
+                    log.say(&if watch.far() {
+                        format!("No direct way after {after} s. {}", here.clone().unwrap_or_default().compare(there.as_ref()))
+                    } else {
+                        format!("{} after {after} s", if session.way().direct { "Direct" } else { "Not direct any more" })
+                    });
                 }
                 if pulse.silent_for() > HANGING {
                     log.say("The pictures hang");
@@ -323,6 +351,7 @@ pub async fn serve(
             ToHost::Fetch { offer, file, id } => drop(counter.send(files::Order::Fetch { offer, file, id })),
             ToHost::File { id, news } if id >= FIRST_COPIED => drop(heard_of.send((id, news))),
             ToHost::File { id, news } => drop(counter.send(files::Order::News(id, news))),
+            ToHost::Ground { ground } => there = Some(ground),
             ToHost::Hello { .. } | ToHost::Display { .. } | ToHost::Clipboard { .. } | ToHost::Unknown => {}
         }
         for touch in [came, touch, clicked].into_iter().flatten() {
@@ -330,6 +359,7 @@ pub async fn serve(
         }
     }
 
+    log.say(&watch.sum());
     // Without the connection nothing blocks the threads, and without their senders they stop.
     session.end(End::Closed);
     drop((orders, touches, switch, checks, watching, place, pasting));

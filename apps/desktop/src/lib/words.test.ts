@@ -6,7 +6,7 @@ import {
   ALL_DEVICES, APPEARS, BESIDE, DROP, EXIT, FIND, HERE, HOME, KEYS, LAND, LID, LOOKING, LOOKS, MENU, MORE_PCS, NEWEST, NO_MORE_PCS, NO_VISITS, NONE, OLD_SOUND, PICTURES, RECEIVED, SAVE_IN, SAVE_PICTURE, SHARE, SIZES, SPEEDS, STAYS_HERE,
   TELL, UPDATES, WELCOME, WHICH,
   ago, amount, apart, asks, boards, copied, dark, finished, first, grey, helping, lastUsed, letGo, lit, more, news, next, nobody, offered, openFolder, pictureSaved, progress, quitting,
-  reachable, received, refused, removing, second, sending, signingIn, silent, sounds, standing, timeLeft, told, underway, unheard, visited, whereabouts, type Notice,
+  reachable, received, refused, removing, road, second, sending, signingIn, silent, sounds, standing, timeLeft, told, underway, unheard, visited, whereabouts, type Notice,
 } from './words'
 
 /** The table of sentences in the contract, as this PC says them. */
@@ -102,6 +102,7 @@ describe('What the window says about a connection', () => {
     expect(boards('Office', true).long).toBe(agreed.get('clipboard: too long, PC'))
     expect(boards('Office', true).kept).toBe(agreed.get('clipboard: private, PC'))
     for (const speed of ['slow', 'verySlow'] as const) expect(SPEEDS[speed], speed).toBe(agreed.get('speed: ' + speed))
+    for (const way of ['direct', 'other', 'vpnHere', 'vpnThere'] as const) expect(road(way, 'Office'), way).toBe(agreed.get('way: ' + way))
     expect(whole(silent('Office'))).toBe(agreed.get('silent: the switch'))
     expect(NO_VISITS).toBe(agreed.get('visits: nobody yet'))
     expect(STAYS_HERE).toBe(agreed.get('visits: the list'))

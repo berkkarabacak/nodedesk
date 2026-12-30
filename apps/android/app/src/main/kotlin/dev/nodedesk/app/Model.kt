@@ -57,6 +57,9 @@ class Remote(val id: String, val name: String) {
     var displays by mutableStateOf(emptyList<Display>())
     var display by mutableLongStateOf(0)
     var speed by mutableStateOf(Speed.Good)
+
+    /** How what is sent gets to the PC. `null` while nobody knows yet. */
+    var road by mutableStateOf<Road?>(null)
     var picture by mutableStateOf<Event.Picture?>(null)
 
     /** The PC knows what to do with files. */
@@ -165,6 +168,7 @@ class Remote(val id: String, val name: String) {
     fun forgetTimes() {
         times.clear()
         speed = Speed.Good
+        road = null
     }
 }
 
@@ -1070,7 +1074,10 @@ class Model(
                 if (event.why == Why.OldVersion) updates.sooner()
             }
             is Event.Waking -> remote.waking = remote.link == LinkState.Connecting
-            is Event.Stats -> remote.measured(event.ms)
+            is Event.Stats -> {
+                remote.measured(event.ms)
+                remote.road = event.road
+            }
             is Event.Displays -> {
                 remote.displays = event.displays
                 remote.display = event.display

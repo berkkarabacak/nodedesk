@@ -79,7 +79,7 @@ class WireTest {
             val read = event("$json")
             when {
                 // The engine answers these itself.
-                json.optJSONObject("message")?.optString("t") in listOf("file", "paste", "alive") -> assertNull("$json", read)
+                json.optJSONObject("message")?.optString("t") in listOf("file", "paste", "alive", "ground") -> assertNull("$json", read)
                 !line.has("reads") -> assertNotNull("$json", read)
                 line.isNull("reads") -> assertNull("$json", read)
                 else -> assertEquals("$json", event("${passedOn(line.getString("to"), line.getJSONObject("reads"))}"), read)
@@ -112,7 +112,9 @@ class WireTest {
         assertEquals(Event.Link(LinkState.Reconnecting, null), event("""{"e":"link","state":"reconnecting"}"""))
         assertEquals(Event.Link(LinkState.Ended, Why.EndedThere), event("""{"e":"link","state":"ended","why":"endedThere"}"""))
         assertEquals(Event.Waking, event("""{"e":"waking"}"""))
-        assertEquals(Event.Stats(35), event("""{"e":"stats","fps":30,"ms":35,"direct":true,"kbps":4000}"""))
+        assertEquals(Event.Stats(35, Road.Direct), event("""{"e":"stats","fps":30,"ms":35,"direct":true,"kbps":4000}"""))
+        fun way(detour: String) = (event("""{"e":"stats","fps":30,"ms":35,"direct":false,"kbps":4000$detour}""") as Event.Stats).road
+        assertEquals(listOf(null, Road.VpnHere, Road.VpnThere, Road.Other, Road.Other), listOf("", "vpnHere", "vpnThere", "other", "moon").map { way(if (it == "") "" else ""","detour":"$it"""") })
         val one = """[{"id":1,"name":"Built-in","width":2880,"height":1800,"primary":true}]"""
         val displays = Event.Displays(listOf(Display(1, "Built-in", 2880, 1800)), 1)
         fun said(message: String) = event("""{"e":"message","message":$message}""")

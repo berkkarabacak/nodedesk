@@ -283,7 +283,10 @@ export type Choices = {
 }
 
 /** Comes once a second. `ms`: to the other PC and back. */
-export type Stats = { fps: number; ms: number; direct: boolean; kbps: number }
+/** Why everything goes through a server, as far as that is known. */
+export type Detour = 'vpnHere' | 'vpnThere' | 'other'
+/** `detour` comes when there is still no direct way after some seconds. */
+export type Stats = { fps: number; ms: number; direct: boolean; kbps: number; detour?: Detour }
 export type RemoteEvent =
   /** The other PC does not answer and may be asleep. Everybody near it is asked to wake it now. */
   | { e: 'waking' }

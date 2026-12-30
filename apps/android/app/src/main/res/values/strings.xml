@@ -92,6 +92,10 @@
     <string name="to_computers">Back to your PCs</string>
     <string name="slow">Slow connection</string>
     <string name="very_slow">Very slow connection</string>
+    <string name="way_direct">Directly connected to %s.</string>
+    <string name="way_other">No direct way to %s. Everything goes through a server on the internet and takes longer.</string>
+    <string name="way_vpn_here">No direct way to %1$s. Everything goes through a server on the internet and takes longer. This device uses a VPN, which may be the reason.</string>
+    <string name="way_vpn_there">No direct way to %1$s. Everything goes through a server on the internet and takes longer. %1$s uses a VPN, which may be the reason.</string>
     <string name="notice_home">Go back once more to see your PCs.</string>
     <string name="notice_most">At most 4 PCs can be open. The one you have not used for the longest time is closed now.</string>
     <string name="notice_only">Only this PC is open. You can open another one from your PCs.</string>

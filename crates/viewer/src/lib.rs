@@ -20,6 +20,7 @@ pub use nodedesk_link::pasted::Fetch;
 use nodedesk_link::{copied, pasted, ConnectError, Link, Reader, Session, Writer};
 use files::{Batch, Files};
 use nodedesk_wire::files::{clean, Source, Target};
+use nodedesk_wire::ground::{self, Detour, Ground};
 use nodedesk_wire::{
     frame, parse, Button, End, Entry, FileInfo, Input, News, Pace, Picture, Quality, SoundFormat, SoundPacket, ToHost,
     ToViewer, COPIED, FILES, FIRST_COPIED, MAX_FILES, PASTED, PICTURES, SOUND, VERSION,
@@ -52,6 +53,8 @@ const NEXT_TRY: Duration = Duration::from_secs(3);
 /// After so many seconds in which the PC said nothing, a new connection is
 /// made. An old one can stay blocked for much longer than the network was gone.
 const DEAD: u32 = 4;
+/// So often, in seconds, this device looks whether something about its network is different.
+const GROUND: u64 = 10;
 
 /// Shows what arrives. Every method is called from network threads and must return quickly.
 pub trait Stage: Send + Sync + 'static {
@@ -136,8 +139,16 @@ pub enum Event {
     /// Whether the last picture of [`Viewer::copied`] can be pasted on the PC now. Nothing is said about one that
     /// something newer took the place of.
     Copied { there: bool },
-    /// Once a second while connected. `ms` is the time to the PC and back.
-    Stats { fps: u32, ms: u32, direct: bool, kbps: u32 },
+    /// Once a second while connected. `ms` is the time to the PC and back. `detour`: there is still no direct way, and
+    /// perhaps this is why.
+    Stats {
+        fps: u32,
+        ms: u32,
+        direct: bool,
+        kbps: u32,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        detour: Option<Detour>,
+    },
 }
 
 enum Order {
@@ -637,6 +648,9 @@ impl Run {
         let mut measured = Instant::now();
         // The seconds in which the PC said nothing.
         let (mut heard, mut quiet) = (session.heard(), 0);
+        // What both sides know about their networks, and whether they found a direct way.
+        let (begun, mut watch) = (Instant::now(), ground::Watch::default());
+        let (mut here, mut there) = (None::<Ground>, None);
         loop {
             tokio::select! {
                 order = self.inbox.recv() => match order {
@@ -695,6 +709,7 @@ impl Run {
                 record = inn.next() => match record {
                     Ok(record) => match parse::<ToViewer>(&record) {
                         Some(ToViewer::Alive | ToViewer::Unknown) | None => {}
+                        Some(ToViewer::Ground { ground }) => there = Some(ground),
                         Some(ToViewer::File { id, news }) if id >= FIRST_COPIED => {
                             if let Some(copies) = &copies {
                                 copies.news.send((id, news)).ok();
@@ -739,11 +754,20 @@ impl Run {
                     measured = Instant::now();
                     let per_second = |count: &AtomicU32| f64::from(count.swap(0, Relaxed)) / seconds;
                     let way = session.way();
+                    let now = begun.elapsed();
+                    if watch.look(way.direct, now) || here.is_none() || now.as_secs() % GROUND == 0 {
+                        let ground = self.viewer.0.link.ground();
+                        if here.as_ref() != Some(&ground) {
+                            here = Some(ground.clone());
+                            out.send(&frame(&ToHost::Ground { ground })).await.ok();
+                        }
+                    }
                     self.viewer.tell(Event::Stats {
                         fps: per_second(&self.viewer.0.shown).round() as u32,
                         ms: way.trip.as_millis() as u32,
                         direct: way.direct,
                         kbps: (per_second(&self.viewer.0.received) * 8.0 / 1000.0).round() as u32,
+                        detour: watch.far().then(|| here.as_ref().map_or(Detour::Other, |here| here.detour(there.as_ref()))),
                     });
                     let before = std::mem::replace(&mut heard, session.heard());
                     quiet = if heard == before && !self.wish.paused { quiet + 1 } else { 0 };
@@ -914,7 +938,7 @@ mod tests {
             Event::Files(progress),
             Event::Copied { there: true },
             Event::Waking,
-            Event::Stats { fps: 1, ms: 1, direct: true, kbps: 1 },
+            Event::Stats { fps: 1, ms: 1, direct: false, kbps: 1, detour: Some(Detour::Other) },
         ];
         for event in events {
             let event = to_value(event).unwrap();

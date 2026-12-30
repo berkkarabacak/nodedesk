@@ -1602,12 +1602,12 @@ async fn the_log_says_why_a_connection_ended() {
     };
     let mut one = phone.greet(&pc, false).await;
     assert!(one.welcomed().await);
-    last("Connected").await;
+    last("Connected: a phone").await;
     one.session.end(End::Closed);
     last("Disconnected: the other device ended it").await;
     let mut two = phone.greet(&pc, true).await;
     assert!(two.welcomed().await);
-    last("Connected again").await;
+    last("Connected again: a phone").await;
     pc.host.end_session(None).await;
     last("Disconnected: ended here, EndedThere").await;
 }

@@ -215,10 +215,14 @@ impl Screen for Page {
 }
 
 /// Shows every picture after the time that a decoder needs.
-struct Eyes(Sender<(Picture, Instant)>);
+struct Eyes(Sender<(Picture, Instant)>, Lines);
+
+type Lines = Arc<Mutex<Vec<String>>>;
 
 impl Stage for Eyes {
-    fn event(&self, _: String) {}
+    fn event(&self, event: String) {
+        self.1.lock().unwrap().push(event);
+    }
 
     fn restart(&self) {}
 
@@ -297,6 +301,9 @@ struct Took {
     kbps: u64,
     fps: u64,
     lost: (u64, u64),
+    /// The log of the PC, and what the viewer told its app.
+    said: Vec<String>,
+    events: Vec<String>,
 }
 
 impl Took {
@@ -341,11 +348,20 @@ async fn look(case: Case, film: bool, rules: Option<Rules>, time: Duration) -> T
     let phone_account = sign_in(&google, &phone_folder, &phone, "android").await;
     let pc_account = sign_in(&google, &pc_folder, &pc, "windows").await;
     let loud = std::env::var_os("LOUD").is_some();
-    let log = Log::new(move |line| if loud { println!("{}: {line}", case.name) });
+    let (said, events) = (Lines::default(), Lines::default());
+    let log = Log::new({
+        let said = said.clone();
+        move |line| {
+            said.lock().unwrap().push(line.into());
+            if loud {
+                println!("{}: {line}", case.name);
+            }
+        }
+    });
     let host = Host::start(pc.clone(), &pc_folder, pc_account, Arc::new(Pc(scene.clone())), log, |_| ());
     let (put, coming) = channel::<(Picture, Instant)>();
     let (pc_id, phone_id) = (pc.id(), phone.id());
-    let viewer = Viewer::open(phone, phone_account, Memory::open(&phone_folder), Arc::new(Eyes(put)));
+    let viewer = Viewer::open(phone, phone_account, Memory::open(&phone_folder), Arc::new(Eyes(put, events.clone())));
     spawn({
         let (scene, viewer) = (scene.clone(), viewer.clone());
         move || {
@@ -425,7 +441,8 @@ async fn look(case: Case, film: bool, rules: Option<Rules>, time: Duration) -> T
     let within: Vec<_> = seen.iter().filter(|(_, at, _)| (from..to).contains(at)).collect();
     let stops = within.windows(2).map(|two| (two[1].1 - two[0].1) / 1000).filter(|gap| *gap > 150).collect();
     let (kbps, fps) = (bytes * 8000 / (to - from), within.len() as u64 * 1_000_000 / (to - from));
-    Took { ages, clicks, stops, kbps, fps, lost }
+    let (said, events) = (said.lock().unwrap().clone(), events.lock().unwrap().clone());
+    Took { ages, clicks, stops, kbps, fps, lost, said, events }
 }
 
 /// To see how it was up to version 2.7.0.
@@ -453,6 +470,19 @@ async fn table_with_a_film() {
 #[ignore = "only prints a table"]
 async fn table_with_a_page() {
     table(false).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn both_sides_say_that_there_is_no_direct_way() {
+    let case = Case { forwarded: true, ..case("forwarded", 30.0, 12, 0.0, Event::Nothing) };
+    let took = look(case, true, None, ms(12_000)).await;
+    let about: Vec<_> = took.said.iter().filter(|line| line.contains("irect")).collect();
+    // The other side has said by then what it knows.
+    assert!(about[0].starts_with("No direct way after 1") && about[0].contains("There: "), "{about:?}");
+    assert!(about.len() == 2 && about[1].starts_with("Direct for 0 of 1"), "{about:?}");
+    let stats: Vec<_> = took.events.iter().filter(|event| event.contains(r#""e":"stats""#)).collect();
+    let far = |event: &String| event.contains(r#""detour":""#);
+    assert!(!far(stats[5]) && far(stats[stats.len() - 1]), "{stats:?}");
 }
 
 /// Up to version 2.7.0 this gave a tenth of the pictures' data, and every loss held up the pictures after it.

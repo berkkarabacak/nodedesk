@@ -75,6 +75,7 @@ const pages = [
   ['pc-clipboard-nothing', other('&other=nothing', 'Clipboard'), [[1280, 768]]],
   ['pc-clipboard-narrow', other('&other=kept', 'More&press=Clipboard'), [large, larger]],
   ['pc-slow', other('&other=slow'), [small, [1280, 768], larger]],
+  ['pc-way', other('&other=slow', 'More'), [small, [1280, 768], larger]],
   ['pc-large', other('', 'More&press=200 %'), [[1280, 768]]],
   ['pc-helper', other('&other=helper-works', 'More&press=AI helper'), [[1280, 768]]],
   ['pc-locked', other('&other=locked'), [small, larger]],

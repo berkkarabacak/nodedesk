@@ -99,6 +99,12 @@ class WordsTest {
     }
 
     @Test
+    fun everySentenceAboutTheWayIsTheOneOfTheContract() {
+        val ways = table("the ones about the way with 2.9.0").associate { (at, says) -> at to says }.filterKeys { it.startsWith("way: ") }
+        assertEquals(ways, Road.entries.associate { "way: ${it.wire}" to says(it.text).replace("%1\$s", "{pc}") })
+    }
+
+    @Test
     fun everySentenceAboutNewVersionsIsTheOneOfTheContract() {
         val offer = Newer("{version}", 23_000_000)
         fun String.gaps() = replace("23 MB", "{size}").replace("5 MB", "{bytes}")

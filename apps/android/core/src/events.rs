@@ -93,7 +93,7 @@ mod tests {
         let text = Event::Message { message: nodedesk_wire::ToViewer::Clipboard { text: "a}".into() } };
         assert!(is_clipboard(&of("a", &json(text))) && !is_clipboard(&other));
         let ended = of("a", &json(Event::Link { state: State::Ended, why: Some(Why::Closed) }));
-        let stats = json(Event::Stats { fps: 1, ms: 1, direct: true, kbps: 1 });
+        let stats = json(Event::Stats { fps: 1, ms: 1, direct: true, kbps: 1, detour: None });
         assert!(is_link(&ended) && is_end(&ended));
         assert!(is_link(&link(State::Connected)) && !is_end(&link(State::Connected)));
         assert!(!is_link(&stats) && !is_end(&stats) && !is_account(&stats));

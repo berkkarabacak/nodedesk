@@ -7,11 +7,19 @@ NodeDesk needs an internet connection on both devices. There is nothing to set u
 1. Every device has a permanent id. Your devices know the ids of each other from the list in your Google account. A public directory on the internet knows the current address for that id.
 2. Both devices try to reach each other directly, first in the same Wi-Fi, then through their routers. This works in most networks.
 3. If no direct path is possible, for example in some company or mobile networks, a public forwarding server passes the encrypted data on. This is slower.
-4. A connection that started through the server moves to the direct path as soon as one works. It also moves when the phone changes from Wi-Fi to mobile data.
+4. A connection that started through the server moves to the direct path as soon as one works. NodeDesk keeps looking for one the whole time. It also moves when the phone changes from Wi-Fi to mobile data.
 
 There are forwarding servers in Europe, America and Asia. NodeDesk measures how long each takes to answer and stays with a near one, because everything that is forwarded goes there and back. If that one does not answer, it takes another. The code is in [`near.rs`](../crates/link/src/near.rs).
 
 The directory and the forwarding servers are public ones that another company runs free of charge. They are meant for trying things out, limit how much they pass on, and promise no availability. The code that uses them is [`crates/link`](../crates/link/src/lib.rs). It can be pointed at own servers later without changing anything else.
+
+### Is my connection direct?
+
+On a PC, press the three dots over the picture. On the phone, open the menu of the toolbar. The last line says it. Two devices in the same Wi-Fi should be connected directly. If they are not, one of these is the usual reason:
+
+- **A VPN is on at one of the two devices,** often one of a company. Many of them send everything through the company or shut out the network at home. NodeDesk says so if it sees one. End the VPN while you use NodeDesk, if you may.
+- **The Wi-Fi keeps its devices apart.** Guest networks do that on purpose.
+- **A security program or a firewall** on one of the two lets nothing in that it did not ask for.
 
 ## When it does not connect
 

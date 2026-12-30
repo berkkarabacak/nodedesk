@@ -5,7 +5,7 @@ import { Button, Icon } from '../../components/parts'
 import type { View as Look } from '../../lib/choices'
 import type { Display } from '../../lib/remote'
 import type { Speed } from '../../lib/speed'
-import { EXIT, SPEEDS } from '../../lib/words'
+import { EXIT, road, SPEEDS, type Road } from '../../lib/words'
 import type { Zoom } from '../../lib/zoom'
 import { ClipboardPanel, type ClipboardControls } from './Clipboard'
 import { More } from './More'
@@ -34,6 +34,7 @@ export type Controls = {
   /** Saves what is seen now. */
   onPicture: () => void
   speed: Speed
+  road: Road
   /** Null if that PC has none. */
   helper: { open: boolean; toggle: () => void } | null
   /** Null if that PC does not know what to do with files. */
@@ -81,7 +82,7 @@ export function Bar({ tabs, controls, full, floats, shown, onFull, ...rest }: Pr
       className={`peer flex shrink-0 items-center gap-1 ${floats ? lies : stands} ${shown ? '' : 'invisible -translate-y-full'}`} {...rest}
     >
       {tabs}
-      <Slow speed={controls?.speed ?? 'good'} short={!wide} />
+      <Slow speed={controls?.speed ?? 'good'} way={controls?.road ? road(controls.road, controls.pc) : ''} short={!wide} />
       {controls && wide && controls.displays.length > 1 && (
         <Choice icon={Monitor} label="Screen" value={controls.display} options={controls.displays.map(({ id, name }) => [id, name] as const)} onChange={controls.onDisplay} />
       )}
@@ -131,8 +132,8 @@ function Panel({ label, name = label, button, children }: { label: string; name?
 }
 
 /** Says that the connection is slow, so that nobody looks for the fault in the other PC. */
-const Slow = ({ speed, short }: { speed: Speed; short: boolean }) => (
-  <p role="status" title={speed === 'good' ? undefined : SPEEDS[speed]} className={`flex shrink-0 items-center gap-1.5 text-note empty:hidden ${speed === 'verySlow' ? 'text-fail' : 'text-warn'}`}>
+const Slow = ({ speed, way, short }: { speed: Speed; way: string; short: boolean }) => (
+  <p role="status" title={speed === 'good' ? undefined : `${SPEEDS[speed]}. ${way}`.trim()} className={`flex shrink-0 items-center gap-1.5 text-note empty:hidden ${speed === 'verySlow' ? 'text-fail' : 'text-warn'}`}>
     {speed !== 'good' && <><SignalLow aria-hidden="true" size={17} /><span className={short ? 'sr-only' : 'mr-1'}>{SPEEDS[speed]}</span></>}
   </p>
 )

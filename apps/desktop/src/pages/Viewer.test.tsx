@@ -8,6 +8,7 @@ import { job, past, pretend, usual, type Args } from '../dev/pretend'
 import { useFullScreen } from '../lib/fullscreen'
 import type { Board, Choices, Files, HelperLine, HelperState, Link, ScreenState, ToHost, ToViewer, Why } from '../lib/remote'
 import type { Turn } from '../lib/tabs'
+import { road } from '../lib/words'
 import Viewer from './Viewer'
 
 // The browser of the tests has no video decoder.
@@ -388,6 +389,31 @@ describe('Another PC', () => {
     await link({ state: 'reconnecting' })
     await link({ state: 'connected' })
     expect(screen.queryByText(/low connection/)).toBeNull()
+  })
+
+  it('says how what is sent gets to the other PC, and why it takes the long way', async () => {
+    show()
+    await connect()
+    const goes = (way: object) => act(async () => last().events.onmessage({ e: 'stats', fps: 30, ms: 200, kbps: 1, direct: false, ...way }))
+    const says = () => {
+      fireEvent.click(screen.getByRole('button', { name: 'More' }))
+      const sentence = document.querySelector('[data-road]')?.textContent ?? null
+      fireEvent.click(screen.getByRole('button', { name: 'More' }))
+      return sentence
+    }
+    // Nobody wonders about the first seconds.
+    await goes({})
+    expect(says()).toBeNull()
+    for (const way of ['other', 'vpnThere'] as const) {
+      await goes({ detour: way })
+      expect(says()).toBe(road(way, 'Office'))
+    }
+    expect(screen.getByText('Slow connection').closest('p')).toHaveAttribute('title', `Slow connection. ${road('vpnThere', 'Office')}`)
+    await goes({ direct: true })
+    expect(says()).toBe(road('direct', 'Office'))
+    await link({ state: 'reconnecting' })
+    await link({ state: 'connected' })
+    expect(says()).toBeNull()
   })
 
   describe('in a narrow window', () => {

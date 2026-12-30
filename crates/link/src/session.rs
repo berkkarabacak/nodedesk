@@ -1,5 +1,6 @@
 //! An open connection between a viewer and a host.
 
+use crate::ground::Seek;
 use crate::mend::{losses, Mended, Mends, Tailor};
 use crate::{parse_id, Link, Net, HERE, POST, SESSION};
 use iroh::endpoint::{
@@ -72,6 +73,8 @@ pub struct Session {
     fate: Arc<OnceLock<String>>,
     /// Not for files, which nobody waits for one by one.
     mends: Option<Arc<Mends>>,
+    /// Only at the side that connected, because the library looks for direct ways there.
+    _seek: Option<Arc<Seek>>,
 }
 
 /// Sends records. Not cancel-safe: do not drop a `send` before it is done.
@@ -204,7 +207,9 @@ impl Link {
         let (send, receive) = connection.open_bi().await.map_err(refused)?;
         // On a slow line a voice would take everything, and no click would ever arrive.
         send.set_priority(FIRST).ok();
-        Ok(Session::new(connection, send, receive))
+        let seek = matches!(self.0.net, Net::Public).then(|| Arc::new(Seek::keep(self.endpoint(), connection.clone())));
+        let (session, writer, reader) = Session::new(connection, send, receive);
+        Ok((Session { _seek: seek, ..session }, writer, reader))
     }
 
     /// Asks a PC whether this device could control it now. [`End::Closed`] means yes, [`End::Off`] and
@@ -289,7 +294,7 @@ pub static NO_PATCHES: std::sync::atomic::AtomicBool = std::sync::atomic::Atomic
 impl Session {
     fn new(connection: Connection, send: SendStream, receive: RecvStream) -> (Self, Writer, Reader) {
         let mends = (connection.alpn() == SESSION).then(|| Mends::new(&connection));
-        let session = Self { connection, heard: Arc::default(), fate: Arc::default(), mends };
+        let session = Self { connection, heard: Arc::default(), fate: Arc::default(), mends, _seek: None };
         let reader = session.reader(receive, 0, true, MAX_MESSAGE);
         let tailor = session.mends.as_ref().map(|mends| Tailor::new(mends, &send, 0, true));
         (session, Writer(send, tailor), reader)
@@ -399,6 +404,11 @@ impl Session {
     pub async fn ended(&self) -> Option<End> {
         reason(self.connection.closed().await)
     }
+}
+
+/// No server is in between at the moment.
+pub(crate) fn is_direct(connection: &Connection) -> bool {
+    connection.paths().iter().any(|path| path.is_selected() && !forwarded(&path))
 }
 
 /// Whether a server is in between.

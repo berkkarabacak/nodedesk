@@ -1804,6 +1804,7 @@ dependencies = [
  "nodedesk-wire",
  "noq-proto",
  "tokio",
+ "windows",
 ]
 
 [[package]]

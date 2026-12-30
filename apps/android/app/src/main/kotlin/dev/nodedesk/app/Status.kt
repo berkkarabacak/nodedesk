@@ -3,6 +3,21 @@ package dev.nodedesk.app
 import androidx.annotation.StringRes
 import kotlin.math.min
 
+/** How what is sent gets to the PC. All but [Direct] go through a server, and then the name says why, if that is known. */
+enum class Road(@param:StringRes val text: Int, val wire: String) {
+    Direct(R.string.way_direct, "direct"),
+    Other(R.string.way_other, "other"),
+    VpnHere(R.string.way_vpn_here, "vpnHere"),
+    VpnThere(R.string.way_vpn_there, "vpnThere"),
+}
+
+/** [detour] is empty in the first seconds. A newer core may know more reasons. */
+fun road(direct: Boolean, detour: String): Road? {
+    if (direct) return Road.Direct
+    if (detour.isEmpty()) return null
+    return Road.entries.firstOrNull { road -> road.wire == detour } ?: Road.Other
+}
+
 /** Something that is said at the top of the picture. */
 sealed interface Sign {
     /** A sentence that disappears by itself. */

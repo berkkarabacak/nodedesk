@@ -226,7 +226,7 @@ function Connection({
   const inBar = () => !!bar.current?.contains(document.activeElement)
   // Another screen may show something when this one does not.
   const controls: Controls | null = connected && displays.length && (seen || screen !== 'shown') ? {
-    pc: pc.name, displays, display, look, zoom, speed, silences: view.quiet, sound: heard,
+    pc: pc.name, displays, display, look, zoom, speed, road: view.road, silences: view.quiet, sound: heard,
     clipboard: {
       pc: pc.name, shared, there: shares, get: otherPc.board, nth: view.boards,
       share: on => void files.attempt(() => choices.change({ clipboard: on })),

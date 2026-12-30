@@ -199,7 +199,7 @@ sealed interface Event {
     /** The answer to a new name or to removing a device. */
     data class Changed(val id: String, val problem: Problem?) : Event
     data class Link(val state: LinkState, val why: Why?) : Event
-    data class Stats(val ms: Int) : Event
+    data class Stats(val ms: Int, val road: Road?) : Event
     /**
      * `files`: the PC knows what to do with files. `microphone`: its programs can hear the one of this phone. `door`:
      * files can also come without the screen. `copied`: it takes pictures onto its clipboard. `dark`: it can make its
@@ -304,7 +304,7 @@ private fun event(it: JSONObject): Event? = when (it.getString("e")) {
         Event.Link(state, if (state == LinkState.Ended) named<Why>(it.optString("why")) ?: Why.Unreachable else null)
     }
     "waking" -> Event.Waking
-    "stats" -> Event.Stats(it.getInt("ms"))
+    "stats" -> Event.Stats(it.getInt("ms"), road(it.getBoolean("direct"), it.optString("detour")))
     "message" -> message(it.getJSONObject("message"))
     "files" -> files(it)
     "copied" -> Event.Copied(it.getBoolean("there"))

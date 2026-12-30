@@ -1,7 +1,7 @@
 // The sentences of docs/one-app.md, so that the phone and the PC say the same.
 
 import {
-  WEBSITE, type Account, type Board, type Device, type Files, type HelperLine, type HelperState, type Link, type Offer, type PostJob, type PostPast,
+  WEBSITE, type Account, type Board, type Detour, type Device, type Files, type HelperLine, type HelperState, type Link, type Offer, type PostJob, type PostPast,
   type PostWhy, type Quality, type Remote, type ScreenState, type Visit, type Why,
 } from './remote'
 import type { Speed } from './speed'
@@ -175,6 +175,14 @@ export const KEYS: [name: string, keys: string, vks: readonly number[]][] = [
   ['Show the desktop', 'Windows + D', [0x5b, 0x44]],
   ['Task manager', 'Ctrl + Shift + Esc', [0x11, 0x10, 0x1b]],
 ]
+/** How what is sent gets to the other PC. Null while nobody knows yet. */
+export type Road = 'direct' | Detour | null
+export const road = (way: Exclude<Road, null>, pc: string): string => {
+  if (way === 'direct') return `Directly connected to ${pc}.`
+  const why = { vpnHere: ' This device uses a VPN, which may be the reason.', vpnThere: ` ${pc} uses a VPN, which may be the reason.`, other: '' }[way]
+  return `No direct way to ${pc}. Everything goes through a server on the internet and takes longer.${why}`
+}
+
 export const SPEEDS: Record<Exclude<Speed, 'good'>, string> = { slow: 'Slow connection', verySlow: 'Very slow connection' }
 export const UPDATES = 'NodeDesk updates itself.'
 export const LOOKS = 'NodeDesk looks for a newer version. If there is one, it is loaded now, and that can take a few minutes.'
