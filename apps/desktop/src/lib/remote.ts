@@ -274,6 +274,7 @@ export type Choices = {
   tell: boolean
   /** Somebody closed the line about the lid. */
   lidRead: boolean
+  hearRead: boolean
   /** Of every PC that is not in `pcs`. */
   quality: Quality
   sound: boolean

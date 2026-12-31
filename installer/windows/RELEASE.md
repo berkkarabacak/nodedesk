@@ -11,6 +11,17 @@ Your PC is in the list on the phone. Tap it, and its screen appears. Do the same
 
 You need Windows 10 (64-bit, version 2004) or later and Android 9 or later. The setup is not signed yet. If Windows warns, choose **More info → Run anyway**. Android asks once whether you allow the installation. `SHA256SUMS.txt` has the checksums of both files.
 
+### New in 2.17.0
+
+**Your PC learns to hear you with one tap, and a foldable phone becomes a small laptop.**
+
+- **Set it up** (phone). If a PC cannot hear your phone yet, the phone says so once and has the button right there. The menu has it too, under **Microphone**. Then the sound check opens by itself and shows whether your voice arrives. Windows asks for one approval at the PC.
+- **The same on the PC.** The first page of NodeDesk offers it in one line that you can close.
+- **Half open, like a small laptop** (foldable phones). Put the phone on the table with the fold lying across: the picture of the PC is above the fold, a keyboard and a touchpad are below it. In **Touch** you can still tap the picture itself. Hide the keyboard, and the touchpad gets all the room.
+- **The menu on wide and on low screens:** **End connection** always stays in sight, and an unfolded phone uses its width.
+
+The button works with every PC that has 2.12.0 or newer. All of it was tried on simulated phones, not yet on a real foldable phone.
+
 ### New in 2.16.0
 
 **Your settings follow you.** Change something on one device, and your other devices have it too. A new phone or PC takes over your settings as soon as you sign in.

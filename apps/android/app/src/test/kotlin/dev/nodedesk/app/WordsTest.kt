@@ -69,6 +69,7 @@ class WordsTest {
             put("microphone: failed", says(R.string.notice_microphone_failed))
             put("microphone: not allowed", says(R.string.notice_microphone_refused))
             put("microphone: missing on the PC", says(R.string.notice_microphone_missing))
+            put("microphone: the PC can get one", says(R.string.notice_hear))
             put("speak: before it listens", says(R.string.talk_wait))
             put("speak: nothing said yet", says(R.string.talk_hint))
             put("speak: forgotten", says(R.string.notice_talk_forgotten))

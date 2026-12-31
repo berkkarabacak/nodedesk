@@ -15,6 +15,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -29,6 +30,7 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.isImeVisible
@@ -119,6 +121,9 @@ private const val LONG = 8_000L
 private const val WORDS = 4_000L
 private const val ABOUT = 8_000L
 
+/** A sentence with a button stays so long. */
+private const val OFFER = 12_000L
+
 /** A microphone that has failed is tried once more after so many milliseconds. */
 private const val REST = 2_000L
 
@@ -141,7 +146,15 @@ fun RemotePage(model: Model, remote: Remote, choose: () -> Unit, listen: () -> U
     val usable = remote.usable
     val choices = model.choices
     val hands = remember {
-        Hands(model, remote, view, { toolbar = it }, choose, speak, { toolbar = false; help = true }, { toolbar = false; settings = true }, { cards = true })
+        Hands(
+            model, remote, view,
+            {
+                toolbar = it
+                // The menu has the same button, and the sentence would lie on it.
+                if (it && model.notice == R.string.notice_hear) model.notice = null
+            },
+            choose, speak, { toolbar = false; help = true }, { toolbar = false; settings = true }, { cards = true },
+        )
     }
 
     val lying = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -152,16 +165,26 @@ fun RemotePage(model: Model, remote: Remote, choose: () -> Unit, listen: () -> U
     val waits = helper == HelperState.Paused && !(lying && view.typing)
     val bar = usable && !talking && (helper == HelperState.Working || waits)
     var room by remember { mutableStateOf(IntSize.Zero) }
-    val below = if (bar || talking && !lying) room.height else 0
-    val beside = if (talking && lying) room.width else 0
+    val lap = LocalLap.current
+    val below = if (bar || talking && !lying && !lap.on) room.height else 0
+    val beside = if (talking && lying && !lap.on) room.width else 0
 
     FullScreen()
-    Picture(view, if (view.typing) row else 0, below, beside) { about = false }
+    Picture(view, if (view.typing) row else 0, below, beside, lap.high) { about = false }
     Turned(choices.turning, remote.picture != null)
     LaunchedEffect(choices.touchpad, choices.feel, choices.actions(choices.touchpad), choices.pointerSize, choices.fills) {
         view.touchpad(choices.touchpad)
         view.choose(choices)
     }
+    val resting = usable && !talking && !settings
+    val latin = LocalConfiguration.current.locales[0].latin()
+    var hid by remember(lap.on) { mutableStateOf(false) }
+    LaunchedEffect(lap.high, resting) {
+        view.lap(lap.high)
+        // Like the keys of a laptop, they are there until the person hides them.
+        if (lap.on && resting && !hid && latin) view.type(true)
+    }
+    LaunchedEffect(view.typing) { if (lap.on && resting) hid = !view.typing }
     LaunchedEffect(Unit) {
         model.talk.type = view::say
         view.others = {
@@ -221,7 +244,8 @@ fun RemotePage(model: Model, remote: Remote, choose: () -> Unit, listen: () -> U
         if (remote.link == LinkState.Connected) remote.speed = Speed.VerySlow
     }
     LaunchedEffect(model.notice) {
-        delay(if (model.notice in longNotices) 7_000 else 3_000)
+        val long = model.notice == R.string.notice_hear
+        delay(if (long) patience?.calculateRecommendedTimeoutMillis(OFFER, containsText = true, containsControls = true) ?: OFFER else if (model.notice in longNotices) 7_000 else 3_000)
         model.notice = null
     }
     val done = {
@@ -264,23 +288,31 @@ fun RemotePage(model: Model, remote: Remote, choose: () -> Unit, listen: () -> U
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 words()
-                Signs(signs)
+                Signs(signs) {
+                    settings = false
+                    hands.hear()
+                }
             }
         }
         return DoubleTaps(shown)
     }
-    Box(Modifier.fillMaxSize().then(behind).windowInsetsPadding(WindowInsets.safeDrawing)) {
+    if (lap.on && usable && !talking) LapKeys(view, choices, lap, Modifier.then(behind))
+    // Below the fold there is only what lies on the table. The phone's own keyboard can be there too.
+    val open = if (lap.on && !(view.typing && !view.own)) Modifier.windowInsetsPadding(WindowInsets.displayCutout).padding(bottom = lap.high.asDp())
+    else Modifier.windowInsetsPadding(WindowInsets.safeDrawing)
+    Box(Modifier.fillMaxSize().then(behind).then(open)) {
         Column(Modifier.align(Alignment.BottomCenter)) {
             if (view.typing) Unfinished(view.writer.unfinished)
             if (bar) HelperBar(model, remote, Modifier.align(Alignment.CenterHorizontally).onSizeChanged { room = it }.padding(8.dp))
             val high = Modifier.onSizeChanged { row = it.height }
-            if (view.own) SeeThrough(view, choices, high.align(Alignment.CenterHorizontally)) else if (view.typing) KeyRow(view, choices.extras, high)
+            if (view.own && lap.on) Unit else if (view.own) SeeThrough(view, choices, high.align(Alignment.CenterHorizontally)) else if (view.typing) KeyRow(view, choices.extras, high)
         }
     }
     if (talking) BoxWithConstraints(Modifier.fillMaxSize().then(behind).windowInsetsPadding(WindowInsets.safeDrawing)) {
         val wide = min(340.dp * LocalDensity.current.fontScale.coerceAtLeast(1f), maxWidth * 0.45f)
         // The picture gets the rest, so that the person sees both.
-        val place = if (lying) Modifier.align(Alignment.CenterEnd).width(wide).fillMaxHeight()
+        val place = if (lap.on) Modifier.align(Alignment.BottomCenter).widthIn(max = 720.dp).fillMaxWidth().height((lap.high - lap.gap).asDp())
+        else if (lying) Modifier.align(Alignment.CenterEnd).width(wide).fillMaxHeight()
         else Modifier.align(Alignment.BottomCenter).widthIn(max = 600.dp).fillMaxWidth().fillMaxHeight(0.5f)
         HelperPanel(model, remote, maxHeight < 280.dp, listen, view::takeKeys, place.onSizeChanged { room = it }.padding(8.dp))
     }
@@ -289,7 +321,9 @@ fun RemotePage(model: Model, remote: Remote, choose: () -> Unit, listen: () -> U
         if (usable) {
             val lift = with(LocalDensity.current) { (below + if (view.typing) row else 0).toDp() }
             // The place stays free also while the microphone is off, so that nothing jumps when somebody turns it on.
-            Toolbar(hands, toolbar, spot.box.takeIf { remote.microphone }, Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = lift))
+            val free = if (lap.on) Modifier.windowInsetsPadding(WindowInsets.displayCutout).padding(bottom = (lap.high + below).asDp())
+            else Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = lift)
+            Toolbar(hands, toolbar, spot.box.takeIf { remote.microphone }, free)
         } else Cover(model, remote) { cards = true }
         // At the upper edge the small sign has the first place.
         val under = with(LocalDensity.current) { if (hears && spot.middle) spot.box.height.toDp() else 0.dp }
@@ -299,7 +333,7 @@ fun RemotePage(model: Model, remote: Remote, choose: () -> Unit, listen: () -> U
         ) {
             if (model.talk.on) TalkBar(model, remote) { view.act(Action.Enter) }
             words()
-            Signs(signs)
+            Signs(signs, hands::hear)
             FileBars(model, remote)
         }
     }
@@ -355,7 +389,7 @@ private fun FullScreen() {
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalComposeUiApi::class)
 @Composable
-private fun Picture(view: RemoteView, row: Int, below: Int, beside: Int, touched: () -> Unit) {
+private fun Picture(view: RemoteView, row: Int, below: Int, beside: Int, lap: Int, touched: () -> Unit) {
     val density = LocalDensity.current
     val direction = LocalLayoutDirection.current
     val camera = WindowInsets.displayCutout
@@ -398,9 +432,24 @@ private fun Picture(view: RemoteView, row: Int, below: Int, beside: Int, touched
             camera.getLeft(density, direction).toFloat(), camera.getTop(density).toFloat(),
             (camera.getRight(density, direction) + beside).toFloat(), (camera.getBottom(density) + below).toFloat(),
         )
+        if (lap > 0) return@AndroidView it.room(insets.copy(bottom = (lap + below).toFloat()), maxOf(lap + below, keyboard + if (it.own) 0 else row).toFloat(), 0f)
         // The picture makes no room for the see-through keyboard.
         val over = if (it.own) row else 0
         it.room(insets, (keyboard + row - over + below).toFloat(), over.toFloat())
+    }
+}
+
+/** What lies on the table while the phone is half open: the keys, if they are wanted, and the touchpad. Fingers on it reach the picture's own page behind it. */
+@Composable
+private fun LapKeys(view: RemoteView, choices: Choices, lap: Lap, modifier: Modifier) = Box(modifier.fillMaxSize(), Alignment.BottomCenter) {
+    val high = (lap.high - lap.gap).asDp()
+    Column(Modifier.fillMaxWidth().height(high).background(roles.background), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (view.own) SeeThrough(view, choices, Modifier, lapRow(high.value).dp)
+        val name = stringResource(R.string.touchpad)
+        Box(
+            Modifier.weight(1f).widthIn(max = 720.dp).fillMaxWidth().padding(12.dp).background(roles.surfaceContainerLow, MaterialTheme.shapes.large)
+                .border(1.dp, roles.outlineVariant, MaterialTheme.shapes.large).semantics { contentDescription = name },
+        )
     }
 }
 
@@ -435,7 +484,7 @@ private fun Cover(model: Model, remote: Remote, cards: () -> Unit) {
     Box(
         // The last picture stays visible.
         Modifier.fillMaxSize().background(if (remote.picture == null) roles.background else Color.Black.copy(alpha = 0.6f))
-            .pointerInput(Unit) { detectTapGestures {} }.windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp),
+            .pointerInput(Unit) { detectTapGestures {} }.windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = LocalLap.current.high.asDp()).padding(16.dp),
         Alignment.Center,
     ) {
         // Most interruptions are over in a moment.
@@ -488,9 +537,9 @@ fun sentence(remote: Remote): Int = when (remote.link) {
     }
 }
 
-/** The only place where something is said about the connection. Only the first sign has words. */
+/** The only place where something is said about the connection. Only the first sign has words. [hear]: the PC should hear this phone. */
 @Composable
-private fun Signs(signs: List<Sign>) {
+private fun Signs(signs: List<Sign>, hear: () -> Unit) {
     val link = signs.filterIsInstance<Sign.Link>().firstOrNull()
     // The PC has its tabs and fields there, so the words about the connection do not stay.
     var words by remember(link) { mutableStateOf(true) }
@@ -505,7 +554,7 @@ private fun Signs(signs: List<Sign>) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             shown.forEachIndexed { place, sign ->
                 when (sign) {
-                    is Sign.Notice -> Text(
+                    is Sign.Notice -> if (sign.text == R.string.notice_hear) Offered(sign.text, R.string.hear_set_up, Modifier.weight(1f, false), hear) else Text(
                         stringResource(sign.text),
                         Modifier.weight(1f, false).widthIn(max = 480.dp).background(roles.inverseSurface, RoundedCornerShape(24.dp)).padding(20.dp, 12.dp)
                             .semantics { liveRegion = LiveRegionMode.Polite },
@@ -516,6 +565,19 @@ private fun Signs(signs: List<Sign>) {
             }
         }
     }
+}
+
+/** A sentence with the button that helps. */
+@Composable
+private fun Offered(@StringRes text: Int, @StringRes button: Int, modifier: Modifier, click: () -> Unit) = Row(
+    modifier.widthIn(max = 480.dp).background(roles.inverseSurface, RoundedCornerShape(28.dp)).pointerInput(Unit) { detectTapGestures {} }.padding(start = 20.dp, end = 6.dp),
+    Arrangement.spacedBy(4.dp), Alignment.CenterVertically,
+) {
+    Text(
+        stringResource(text), Modifier.weight(1f, false).padding(vertical = 12.dp).semantics { liveRegion = LiveRegionMode.Polite },
+        roles.inverseOnSurface, style = MaterialTheme.typography.bodyMedium,
+    )
+    TextButton(click, Modifier.heightIn(min = 48.dp)) { Text(stringResource(button), color = roles.inversePrimary, style = MaterialTheme.typography.labelLarge) }
 }
 
 /** Taps go through it to the PC. */
@@ -708,7 +770,7 @@ fun lines(touchpad: Boolean, actions: Map<Gesture, Deed>): List<Pair<Int, Words>
 @Composable
 private fun Over(name: String, beside: () -> Unit, widest: Dp = 480.dp, content: @Composable ColumnScope.() -> Unit) = Box(
     Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)).pointerInput(Unit) { detectTapGestures { beside() } }
-        .windowInsetsPadding(WindowInsets.safeDrawing),
+        .windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = LocalLap.current.high.asDp()),
     Alignment.Center,
 ) {
     Surface(

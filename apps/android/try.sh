@@ -486,6 +486,15 @@ sees_not "Office hears you."
 step "A PC without a virtual microphone turns the speech into text itself, and gets a microphone with one tap"
 welcome='"t":"welcome","displays":[{"id":1,"name":"Built-in screen","width":2880,"height":1800,"primary":true}],"display":1,"files":true,"door":true,"copied":true,"dark":true,"check":true'
 order event '{"e":"message","message":{'"$welcome"',"cable":true,"speech":["en"]}}'
+# The picture itself offers it once.
+sees "This PC cannot hear your phone yet."
+tap "Set it up"
+hears '"t":"cable"'
+sees "Setting up the microphone. If Windows asks on Office, somebody there has to choose Yes."
+sees_not "Setting up the microphone. If Windows asks on Office, somebody there has to choose Yes."
+sees "Office hears you."
+tap "Close"
+order event '{"e":"message","message":{'"$welcome"',"cable":true,"speech":["en"]}}'
 tap "Speak to type"
 hears 'dictate 1 en'
 hears 'dictate hears'
@@ -507,12 +516,8 @@ tap "Stop"
 hears 'ears finish'
 sees_not "Tap where the text should go on Office, then speak."
 menu "Sound check"
-sees "Office needs a virtual microphone so that its programs can hear you. NodeDesk can set it up now."
-tap "Set up the microphone"
-hears '"t":"cable"'
-sees "Setting up the microphone. If Windows asks on Office, somebody there has to choose Yes."
-sees_not "Setting up the microphone. If Windows asks on Office, somebody there has to choose Yes."
-sees "Office hears you."
+sees "Programs on Office cannot hear you yet. NodeDesk can set that up now."
+sees "Set up the microphone"
 tap "Close"
 order event '{"e":"message","message":{'"$welcome"',"microphone":true}}'
 

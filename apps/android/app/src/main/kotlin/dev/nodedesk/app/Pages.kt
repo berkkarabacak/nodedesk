@@ -72,7 +72,9 @@ private fun Page(model: Model?, choose: (String?) -> Unit, listen: () -> Unit, s
             Page.Remote -> model.remote?.let {
                 key(it) {
                     Look(vibration = model.choices.vibration) {
-                        Box(Modifier.fillMaxSize().background(roles.background)) { RemotePage(model, it, { choose(it.id.takeIf { _ -> it.door }) }, listen, speak) }
+                        Box(Modifier.fillMaxSize().background(roles.background)) {
+                            CompositionLocalProvider(LocalLap provides currentLap()) { RemotePage(model, it, { choose(it.id.takeIf { _ -> it.door }) }, listen, speak) }
+                        }
                     }
                 }
             }

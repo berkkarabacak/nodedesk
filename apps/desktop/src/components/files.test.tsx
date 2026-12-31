@@ -55,7 +55,7 @@ describe('Sending files with buttons', () => {
   })
 
   it('says below the title what went wrong, until somebody has read it', async () => {
-    const { user, answers } = await show()
+    const { user, answers } = await show({ devices: [office, living] })
     answers.files_pick = () => { throw 'These are too many files at once.' }
     await user.click(button('Send files to Office PC'))
     await user.click(button('Choose files'))

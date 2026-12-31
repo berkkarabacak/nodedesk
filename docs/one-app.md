@@ -659,8 +659,8 @@ Both apps use these sentences, so that phone and PC say the same. `{pc}` is the 
 | `microphone: failed`, phone | The microphone does not work at the moment. Try again. |
 | `microphone: not allowed`, phone | NodeDesk may not use the microphone. You can allow it in the settings of Android, under Apps. |
 | `sound: older PC`, PC | NodeDesk on {pc} is older. Update it there to see and choose its devices. |
-| `sound: no virtual microphone`, PC | {pc} has no virtual microphone, so its programs cannot hear you. |
-| `cable: possible`, PC | {pc} needs a virtual microphone so that its programs can hear you. NodeDesk can set it up now. |
+| `sound: no virtual microphone`, PC | Programs on {pc} cannot hear you. |
+| `cable: possible`, PC | Programs on {pc} cannot hear you yet. NodeDesk can set that up now. |
 | `cable: working`, PC | Setting up the microphone. If Windows asks on {pc}, somebody there has to choose Yes. |
 | `cable: restart`, PC | The microphone is there after the next restart of {pc}. |
 | `cable: refused`, PC | Nobody chose Yes on {pc}, so nothing has changed. |
@@ -671,7 +671,8 @@ Both apps use these sentences, so that phone and PC say the same. `{pc}` is the 
 | `clipboard: nothing yet`, PC | Copy something on one of the two PCs. Text, pictures and files can be pasted on the other one. |
 | `clipboard: too long`, PC | This text is too long, so it cannot be pasted on {pc}. |
 | `clipboard: private`, PC | What you copied last stays on this PC. It is a password or something that NodeDesk does not know. |
-| `microphone: missing on the PC`, phone | This PC cannot hear your phone. It needs a virtual microphone for that. |
+| `microphone: missing on the PC`, phone | This PC cannot hear your phone. |
+| `microphone: the PC can get one`, phone | This PC cannot hear your phone yet. |
 | `speak: before it listens`, phone | One moment… |
 | `speak: nothing said yet`, phone | Tap where the text should go on {pc}, then speak. |
 | `speak: forgotten`, phone | Nobody has spoken for 10 minutes, so the phone has stopped listening. |
@@ -679,8 +680,8 @@ Both apps use these sentences, so that phone and PC say the same. `{pc}` is the 
 | `speak: failed`, phone | Your phone cannot turn speech into text at the moment. Try again. |
 | `speak: not allowed`, phone | The part of your phone that turns speech into text may not use the microphone. You can allow it in the settings of Android, under Apps. |
 | `speak: missing on the phone`, phone | This phone cannot turn speech into text. |
-| `sound check: none`, phone | {pc} has no virtual microphone, so its programs cannot hear you. With Speak to type, the phone types there what you say. |
-| `sound check: possible`, phone | {pc} needs a virtual microphone so that its programs can hear you. NodeDesk can set it up now. |
+| `sound check: none`, phone | Programs on {pc} cannot hear you. With Speak to type, the phone types there what you say. |
+| `sound check: possible`, phone | Programs on {pc} cannot hear you yet. NodeDesk can set that up now. |
 | `sound check: working`, phone | Setting up the microphone. If Windows asks on {pc}, somebody there has to choose Yes. |
 | `sound check: restart`, phone | The microphone is there after the next restart of {pc}. |
 | `sound check: refused`, phone | Nobody chose Yes on {pc}, so nothing has changed. |
@@ -968,7 +969,7 @@ Both ways to a right-click work in both modes: holding, and a tap with two finge
 
 **The microphone of the phone.** There is a button for it only if the PC says in `welcome` that it can use it, and that needs a virtual sound cable: a playing end and a microphone of the same virtual device. NodeDesk plays the voice into the playing end, makes that microphone the usual one of Windows, and makes other programs silent that play into the cable. Some programs have a microphone of their own in their settings and would not hear the person. So as long as the device is heard, NodeDesk switches off every other microphone that a program is listening to, and such a program goes to the usual one. A microphone stays on if a program passes on what it hears there into the cable. What was changed is in the file `microphone` in NodeDesk's folder until it is undone. If the person at the PC chooses another microphone meanwhile, it stays. The code is in `crates/controls/src/voice.rs`.
 
-**A virtual microphone for every PC.** Since 2.12.0 NodeDesk brings one along. Nothing is installed until somebody asks for it: in the settings of the PC, in the sound check of the phone, or under **Sound** of another PC. The PC says `cable: true` in `welcome` if it has none and can set one up. The device sends `cable`, and the PC answers with `cable` and a `state`: `working`, `ready`, `restart`, `refused` or `failed`. Windows asks for an approval at that PC, and nobody can give it from another device. The usual loudspeaker and microphone stay what they were. A PC sets it up only once at a time. The cable comes from another maker, whose terms ask that people can see that, so its name stands in one line of the settings. That is the only exception to the first rule of this page. The cable has its own entry in the list of apps in Windows and stays there when NodeDesk is removed (`crates/controls/src/cable.rs`).
+**A virtual microphone for every PC.** Since 2.12.0 NodeDesk brings one along. Nothing is installed until somebody asks for it: in the settings of the PC, on its first page, on the phone, or under **Sound** of another PC. Since 2.17.0 the phone offers it once for each PC with a button on the picture, unless its microphone is off, and the first page of the PC does so until somebody closes that line. The PC says `cable: true` in `welcome` if it has none and can set one up. The device sends `cable`, and the PC answers with `cable` and a `state`: `working`, `ready`, `restart`, `refused` or `failed`. Windows asks for an approval at that PC, and nobody can give it from another device. The usual loudspeaker and microphone stay what they were. A PC sets it up only once at a time. The cable comes from another maker, whose terms ask that people can see that, so its name stands in one line of the settings. That is the only exception to the first rule of this page. The cable has its own entry in the list of apps in Windows and stays there when NodeDesk is removed (`crates/controls/src/cable.rs`).
 
 **When it is on.** It goes on by itself, like the microphone of a laptop. The first time, after the help is closed, the phone says once what this means and then Android asks. Whoever gave Android's permission before, for example in 2.0.0-preview.10, is not asked and only sees the words of the sign. **Not now** and **Don't allow** count as off, and nobody is asked again by itself: the button still works, or says what to do. A question without an answer comes again. So does one whose answer has ended, for example **Only this time**. Turning it off counts for this and all later connections until the person turns it on again. Putting all settings back does not turn it on. If they were at another way before, it goes on by itself again then, with the words of its sign. The settings have two other ways: only when the button is pressed, for one connection, and only while a finger holds it. One connection lasts until somebody ends it, also when it breaks in between. The settings let Android ask too, and lead to its page if it was refused there. A gesture for the microphone only says so if the PC cannot hear a phone. It is never on without the permission of Android, while nobody sees the page of the PC, while the connection is being repaired, or while the person dictates to the phone itself. Afterwards it comes back without a word. It stays on when the PC gets locked. Whoever comes back to a locked PC is heard again once it is unlocked. If it fails, the phone tries once more after 2 seconds, then it says so and waits until the person tries it or comes back, or until there is a new link to the PC. Once it has worked for a minute, an old failure does not count any more. All of these rules are one function with a table of tests, `next` in `Microphone.kt`.
 

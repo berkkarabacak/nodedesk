@@ -47,7 +47,7 @@ let sent: ToHost[]
 let native: ReturnType<typeof pretend>
 
 const usualChoices: Choices = {
-  folder: null, tell: true, lidRead: false, quality: 'auto', sound: true, keys: true, touchpad: false, clipboard: true, menu: true, pcs: {}, together: true, mine: [],
+  folder: null, tell: true, lidRead: false, hearRead: false, quality: 'auto', sound: true, keys: true, touchpad: false, clipboard: true, menu: true, pcs: {}, together: true, mine: [],
 }
 
 const office = { id: 'office', name: 'Office' }
@@ -522,7 +522,7 @@ describe('Another PC', () => {
       await user.click(button('Sound'))
       expect(talk()).toBeDisabled()
       const status = () => panel().getByRole('status')
-      expect(status()).toHaveTextContent(/NodeDesk can set it up now/)
+      expect(status()).toHaveTextContent(/NodeDesk can set that up now/)
       await user.click(panel().getByRole('button', { name: 'Set up the microphone' }))
       expect(status()).toHaveTextContent(/somebody there has to choose Yes/)
       await waitFor(() => expect(orders()).toContainEqual({ t: 'cable' }))

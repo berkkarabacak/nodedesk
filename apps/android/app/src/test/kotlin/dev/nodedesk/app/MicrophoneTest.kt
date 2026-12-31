@@ -423,6 +423,43 @@ class MicrophoneTest {
     }
 
     @Test
+    fun aPcThatCanLearnToHearSaysSoOnceWithTheButton() {
+        val could = Event.Displays(emptyList(), 1, files = true, microphone = false, check = true, cable = true)
+        fun meet(pc: String) {
+            model.connect(pc)
+            link(LinkState.Connecting)
+            link(LinkState.Connected)
+            model.on(could)
+            model.on(Event.Picture(1920, 1080))
+        }
+        meet("a")
+        assertNull("the help may come first", model.notice)
+        model.ready()
+        assertEquals(R.string.notice_hear, model.notice)
+        engine.calls.clear()
+        model.letHear()
+        assertNull(model.notice)
+        assertTrue("the card shows how far it is", remote.checking)
+        assertEquals("one tap is enough", listOf(Say.check(true), Say.cable()), engine.calls)
+        model.letHear()
+        assertEquals("not twice", 1, engine.calls.count { it == Say.cable() })
+        model.on(Event.Cabling(Cable.Ready))
+        assertEquals("and the voice goes there at once", Mic.Starting, remote.mic)
+        model.leave()
+        meet("a")
+        model.ready()
+        assertNull("the person knows it already", model.notice)
+        assertFalse(model.switchMicrophone())
+        assertEquals("but whoever wants to be heard gets the button again", R.string.notice_hear, model.notice)
+        model.leave()
+        model.notice = null
+        model.choices.microphone = false
+        meet("a2")
+        model.ready()
+        assertNull("nobody wants to be heard", model.notice)
+    }
+
+    @Test
     fun aGestureMeansNothingForAPcThatCannotHear() {
         connect()
         works()

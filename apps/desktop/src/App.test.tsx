@@ -202,8 +202,35 @@ describe('This PC', () => {
     expect(said()).toEqual([internet])
   })
 
+  it('offers once to let programs here hear the phone', async () => {
+    const { user, asked } = await show()
+    expect(await screen.findByText(/^Programs on this PC cannot hear your phone yet/)).toBeVisible()
+    await user.click(button('Set it up'))
+    expect(asked('cable_set_up')).toHaveLength(1)
+    expect(await screen.findByText('Programs on this PC can hear your phone now.')).toBeVisible()
+    await user.click(button('Dismiss'))
+    expect(screen.queryByText(/^Programs on this PC/)).toBeNull()
+  })
+
+  it('does not offer it again after somebody closed that line, and says why it did not work', async () => {
+    const { user, asked, answers } = await show()
+    answers.cable_set_up = () => { throw 'Windows did not get your approval, so nothing has changed.' }
+    await user.click(await screen.findByRole('button', { name: 'Set it up' }))
+    expect(await screen.findByText('Windows did not get your approval, so nothing has changed.')).toBeVisible()
+    await user.click(button('Dismiss'))
+    expect(asked('choices_change')).toEqual([{ patch: { hearRead: true } }])
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Set it up' })).toBeNull())
+  })
+
+  it('offers nothing where it cannot be done, or where nobody has a phone', async () => {
+    pretend().answers.cable_status = () => 'none'
+    const { container } = render(<App />)
+    await screen.findByText('Office PC')
+    expect(container.querySelector('#news')).toBeEmptyDOMElement()
+  })
+
   it('has a place for news before there is any, so that a screen reader reads it out', async () => {
-    const { offer, container } = await show()
+    const { offer, container } = await show({ devices: usual.devices.filter(({ platform }) => platform !== 'android') })
     const place = container.querySelector('#news')!
     expect(place).toHaveAttribute('role', 'status')
     expect(place).toBeEmptyDOMElement()

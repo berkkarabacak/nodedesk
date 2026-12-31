@@ -24,6 +24,7 @@ pub struct Choices {
     folder: Option<String>,
     tell: bool,
     lid_read: bool,
+    hear_read: bool,
     quality: Quality,
     sound: bool,
     keys: bool,
@@ -42,10 +43,10 @@ static TURN: Mutex<Option<Choices>> = Mutex::new(None);
 
 impl From<Settings> for Choices {
     fn from(settings: Settings) -> Self {
-        let Settings { folder, quiet, lid_read, quality, silent, keeps_keys, touchpad, keeps_clipboard, no_menu, pcs, .. } = settings;
+        let Settings { folder, quiet, lid_read, hear_read, quality, silent, keeps_keys, touchpad, keeps_clipboard, no_menu, pcs, .. } = settings;
         let folder = folder.as_deref().map(name_of);
         let (sound, keys, clipboard) = (!silent, !keeps_keys, !keeps_clipboard);
-        Self { folder, tell: !quiet, lid_read, quality, sound, keys, touchpad, clipboard, menu: !no_menu, pcs, together: None, mine: vec![] }
+        Self { folder, tell: !quiet, lid_read, hear_read, quality, sound, keys, touchpad, clipboard, menu: !no_menu, pcs, together: None, mine: vec![] }
     }
 }
 
@@ -55,6 +56,7 @@ impl From<Settings> for Choices {
 pub struct Patch {
     tell: Option<bool>,
     lid_read: Option<bool>,
+    hear_read: Option<bool>,
     quality: Option<Quality>,
     sound: Option<bool>,
     keys: Option<bool>,
@@ -69,6 +71,7 @@ impl Patch {
     fn apply(self, settings: &mut Settings, known: impl Fn(&str) -> bool) {
         settings.quiet = self.tell.map_or(settings.quiet, |tell| !tell);
         settings.lid_read = self.lid_read.unwrap_or(settings.lid_read);
+        settings.hear_read = self.hear_read.unwrap_or(settings.hear_read);
         settings.quality = self.quality.unwrap_or(settings.quality);
         settings.silent = self.sound.map_or(settings.silent, |sound| !sound);
         settings.keeps_keys = self.keys.map_or(settings.keeps_keys, |keys| !keys);
@@ -202,19 +205,19 @@ mod tests {
     fn the_window_gets_names_and_never_a_path() {
         let start = serde_json::to_value(Choices::from(Settings::default())).unwrap();
         assert_eq!(start, json!({
-            "folder": null, "tell": true, "lidRead": false, "quality": "auto", "sound": true, "keys": true, "touchpad": false,
+            "folder": null, "tell": true, "lidRead": false, "hearRead": false, "quality": "auto", "sound": true, "keys": true, "touchpad": false,
             "clipboard": true, "menu": true, "pcs": {}, "together": null, "mine": [],
         }));
         let view = View { quality: Quality::Sharp, sound: false, silent: true };
         let mut settings = Settings::default();
         settings.folder = Some(r"C:\Users\somebody\Pictures".into());
-        (settings.quiet, settings.lid_read, settings.keeps_clipboard, settings.no_menu) = (true, true, true, true);
+        (settings.quiet, settings.lid_read, settings.hear_read, settings.keeps_clipboard, settings.no_menu) = (true, true, true, true, true);
         (settings.quality, settings.silent, settings.keeps_keys, settings.touchpad) = (Quality::Saver, true, true, true);
         settings.pcs.insert("a".into(), view);
         let chosen = serde_json::to_value(Choices::from(settings)).unwrap();
         let pcs = json!({ "a": { "quality": "sharp", "sound": false, "silent": true } });
         assert_eq!(chosen, json!({
-            "folder": "Pictures", "tell": false, "lidRead": true, "quality": "saver", "sound": false, "keys": false, "touchpad": true,
+            "folder": "Pictures", "tell": false, "lidRead": true, "hearRead": true, "quality": "saver", "sound": false, "keys": false, "touchpad": true,
             "clipboard": false, "menu": false, "pcs": pcs, "together": null, "mine": [],
         }));
     }

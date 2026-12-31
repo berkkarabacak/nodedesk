@@ -108,6 +108,17 @@ Write each result into the table below with the date, version, devices, network 
 
 ## Results
 
+### 1 January 2027, version 2.17.0
+
+**A PC that cannot hear yet, and a foldable phone that is half open.**
+
+- **Automatic tests:** those of the phone app, of the PC app and of its pages, all good.
+- **On a simulated foldable phone**, half open with the fold lying across: the keys, moving and tapping on the touchpad, tapping the picture in **Touch**, hiding the keyboard, the menu, the sound check, the cards of the open PCs and the AI helper. Closing the phone, opening it halfway and opening it fully keeps the connection.
+- **The button Set it up** on the picture and in the menu, up to "Office hears you.", with the pretended PC. The new line on the first page of the PC app in all sizes.
+- **The trial** ([`try.sh`](../apps/android/try.sh)) on a simulated phone with Android 16: all 40 steps.
+
+Not tried yet: a real foldable phone, and a real PC that has no virtual microphone.
+
 ### 31 December 2026, a simulated foldable phone (after 2.16.0)
 
 **NodeDesk on a foldable phone** with Android 16 (cover screen 1080 x 2092, inner screen 2208 x 1840), with the pretended PC.
@@ -116,7 +127,7 @@ Write each result into the table below with the date, version, devices, network 
 - **Folding and unfolding** keeps the page and the connection. Unfolding keeps the keyboard open, and folding closes it.
 - **Corrected:** in the menu, **End connection** was cut off or out of sight. It always stays at the bottom now. A wide menu has three columns.
 
-Not tried yet: a real foldable phone. Half open, NodeDesk looks the same as open.
+Not tried yet: a real foldable phone. Half open, NodeDesk looked the same as open then.
 
 ### 31 December 2026, version 2.16.0
 

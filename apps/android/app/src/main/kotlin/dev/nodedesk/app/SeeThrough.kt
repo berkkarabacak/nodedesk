@@ -96,14 +96,15 @@ val LocalSkin = compositionLocalOf<Skin?> { null }
 
 /**
  * NodeDesk's own keyboard, with the row of extra keys on top. It lies on the picture, which stays where it is. No touch
- * goes through it to the PC, also not between two keys.
+ * goes through it to the PC, also not between two keys. Below the fold it lies on nothing, and then it is solid and its
+ * rows are so [high].
  */
 @Composable
-fun SeeThrough(view: RemoteView, choices: Choices, modifier: Modifier) {
+fun SeeThrough(view: RemoteView, choices: Choices, modifier: Modifier, high: Dp? = null) {
     val feel by rememberUpdatedState(rememberBuzz())
     val typist = remember(view, choices.alphabet) { Typist(choices.alphabet, choices.feel.hold, view.keys) { feel(it) } }
-    val skin = Skin(choices.through, rowHeight(LocalWindowInfo.current.containerDpSize.height.value).dp)
-    val name = stringResource(R.string.which_through)
+    val skin = if (high != null) Skin(0f, high) else Skin(choices.through, rowHeight(LocalWindowInfo.current.containerDpSize.height.value).dp)
+    val name = stringResource(if (high != null) R.string.keyboard else R.string.which_through)
     CompositionLocalProvider(LocalSkin provides skin) {
         Column(
             modifier.widthIn(max = WIDEST.dp).fillMaxWidth().semantics { paneTitle = name }.pointerInput(Unit) { detectTapGestures {} }

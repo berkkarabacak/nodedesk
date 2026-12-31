@@ -114,7 +114,9 @@
     <string name="notice_not_dark">The PC cannot make its screen black right now.</string>
     <string name="notice_microphone_failed">The microphone does not work at the moment. Try again.</string>
     <string name="notice_microphone_refused">NodeDesk may not use the microphone. You can allow it in the settings of Android, under Apps.</string>
-    <string name="notice_microphone_missing">This PC cannot hear your phone. It needs a virtual microphone for that.</string>
+    <string name="notice_microphone_missing">This PC cannot hear your phone.</string>
+    <string name="notice_hear">This PC cannot hear your phone yet.</string>
+    <string name="hear_set_up">Set it up</string>
     <string name="notice_talk_forgotten">Nobody has spoken for 10 minutes, so the phone has stopped listening.</string>
     <string name="notice_talk_network">Your phone needs the internet to turn speech into text. Try again.</string>
     <string name="notice_talk_failed">Your phone cannot turn speech into text at the moment. Try again.</string>
@@ -290,8 +292,8 @@
     <string name="check_voice">Your voice</string>
     <string name="check_here">This phone hears</string>
     <string name="check_hears">%s hears</string>
-    <string name="check_none">%s has no virtual microphone, so its programs cannot hear you. With Speak to type, the phone types there what you say.</string>
-    <string name="check_possible">%s needs a virtual microphone so that its programs can hear you. NodeDesk can set it up now.</string>
+    <string name="check_none">Programs on %s cannot hear you. With Speak to type, the phone types there what you say.</string>
+    <string name="check_possible">Programs on %s cannot hear you yet. NodeDesk can set that up now.</string>
     <string name="check_set_up">Set up the microphone</string>
     <string name="check_working">Setting up the microphone. If Windows asks on %s, somebody there has to choose Yes.</string>
     <string name="check_restart">The microphone is there after the next restart of %s.</string>

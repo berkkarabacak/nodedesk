@@ -147,10 +147,15 @@ class Hands(
     val model: Model, val remote: Remote, val view: RemoteView,
     val menu: (Boolean) -> Unit, val choose: () -> Unit, val speak: () -> Unit, val help: () -> Unit, val settings: () -> Unit, val cards: () -> Unit,
 ) {
+    /** The keyboard makes room for a card. Below the fold it is in nobody's way. */
+    private fun aside() {
+        if (view.lap == 0) view.type(false)
+    }
+
     /** The cards of the open PCs. */
     fun pcs() {
         menu(false)
-        view.type(false)
+        aside()
         view.keep { if (model.remote === remote) cards() }
     }
 
@@ -206,10 +211,17 @@ class Hands(
         if (model.switchTalk(chosen(tongues(List(all.size()) { all[it] }), model.choices.tongue)?.toLanguageTag())) speak()
     }
 
+    /** The PC gets what it needs to hear this phone. */
+    fun hear() {
+        menu(false)
+        aside()
+        model.letHear()
+    }
+
     /** The bars for both directions of the sound. */
     fun check() {
         menu(false)
-        view.type(false)
+        aside()
         model.check(true)
     }
 }
@@ -240,7 +252,7 @@ private fun BoxWithConstraintsScope.Everything(hands: Hands, open: Boolean, sign
     // Larger letters need more room.
     val letters = LocalDensity.current.fontScale.coerceAtLeast(1f)
     // A phone that lies has little height. An unfolded one or a tablet has room for words on one line.
-    val width = if (lying) ((if (maxHeight < 480.dp) 320.dp else 400.dp) * letters).coerceAtMost(maxWidth * 0.45f) else 560.dp
+    val width = if (lying) ((if (maxHeight < 480.dp) 336.dp else 400.dp) * letters).coerceAtMost(maxWidth * 0.45f) else 560.dp
     val touched = Modifier.pointerInput(view) {
         awaitPointerEventScope {
             while (true) if (awaitPointerEvent(PointerEventPass.Initial).changes.any { it.changedToDownIgnoreConsumed() }) view.touched()
@@ -642,6 +654,8 @@ private fun Main(hands: Hands, turn: (Part) -> Unit) {
                 hands.microphone()
             }
         }
+        // Whoever looks for the microphone finds it here also before the PC has one.
+        else if (remote.cable) add { Cell(R.drawable.ic_speak_off, R.string.microphone, it, null, stringResource(R.string.hear_set_up)) { hands.check() } }
         if (remote.dims) add {
             val on = remote.dark != Dark.Off
             Cell(R.drawable.ic_dark, R.string.dark, it, on, state(on)) { model.dark(!on) }
@@ -702,8 +716,8 @@ private fun CellFace(@DrawableRes symbol: Int, name: String, modifier: Modifier,
     val back by animateColorAsState(if (on) roles.primaryContainer else roles.surfaceContainerHighest, Motion.fade(), label = "cell")
     val ink = if (on) roles.onPrimaryContainer else roles.onSurface
     Row(
-        modifier.clip(MaterialTheme.shapes.medium).background(back).then(touch).heightIn(min = 64.dp).padding(14.dp, 8.dp),
-        Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+        modifier.clip(MaterialTheme.shapes.medium).background(back).then(touch).heightIn(min = 64.dp).padding(12.dp, 8.dp),
+        Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
     ) {
         Symbol(symbol, ink, 20.dp)
         Column(Modifier.weight(1f)) {

@@ -1,10 +1,11 @@
-import { Info, Laptop, TriangleAlert, WifiOff, X, type LucideIcon } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { Info, Laptop, Mic, TriangleAlert, WifiOff, X, type LucideIcon } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useAttempt } from '../../components/attempt'
 import { useFocusKept } from '../../components/focus'
 import { Button, Icon } from '../../components/parts'
 import { useChoices } from '../../lib/choices'
-import { choices, thisPc, type Remote } from '../../lib/remote'
+import { cable, choices, thisPc, type Remote } from '../../lib/remote'
+import { HEAR } from '../../lib/words'
 import { useUpdate } from './Update'
 
 export type Line = { tone?: 'plain' | 'warn' | 'fail'; icon: LucideIcon; text: string; end?: ReactNode }
@@ -35,6 +36,7 @@ type Props = {
 export function TheOneLine({ remote, offline, problem, why, onClose }: Props) {
   const update = useUpdate()
   const lid = useLid(remote)
+  const hear = useHear(remote)
   const kept = useFocusKept()
   const line: Line | null = problem ? { tone: 'fail', icon: TriangleAlert, text: problem, end: <Dismiss onClick={onClose} /> }
     : why ? { icon: Info, text: why, end: <Dismiss onClick={onClose} /> }
@@ -42,7 +44,7 @@ export function TheOneLine({ remote, offline, problem, why, onClose }: Props) {
         tone: 'warn', icon: WifiOff,
         text: `This PC has no internet connection.${remote.access ? ' Your devices can connect again as soon as it is back.' : ''}`,
       }
-    : update ?? lid
+    : update ?? lid ?? hear
   return (
     <div role="status" id="news" className="shrink-0" {...kept}>
       {line && <div className="mb-3"><Notice {...line} /></div>}
@@ -68,6 +70,31 @@ function useLid({ access, lidSleeps }: Remote): Line | null {
       <Button look="text" busy={busy} className="!px-3 !text-accent" onClick={async () => setAsked(await attempt(thisPc.lid))}>Keep it on while plugged in</Button>
       {/* A cross that is forgotten would be worse than none. */}
       {kept && <Dismiss onClick={() => attempt(() => choices.change({ lidRead: true }))} />}
+    </>,
+  }
+}
+
+/** Programs here can only hear a phone after somebody has set that up. It is offered until the person closes it. */
+function useHear({ devices, connected }: Remote): Line | null {
+  const { problem, busy, attempt } = useAttempt()
+  const [state, setState] = useState('none')
+  const [asked, setAsked] = useState(false)
+  const kept = useChoices()
+  // The phone may have set it up itself meanwhile.
+  const here = connected.length
+  useEffect(() => void cable.status().then(setState, () => {}), [here])
+  if (asked) return { icon: Mic, text: HEAR[1], end: <Dismiss onClick={() => setAsked(false)} /> }
+  if (state !== 'possible' || !kept || kept.hearRead || !devices.some(({ platform }) => platform === 'android')) return null
+  async function setUp() {
+    if (!await attempt(cable.setUp)) return
+    setAsked(true)
+    setState('there')
+  }
+  return {
+    tone: problem ? 'fail' : 'plain', icon: Mic, text: problem || HEAR[0],
+    end: <>
+      <Button look="text" busy={busy} className="!px-3 !text-accent" onClick={setUp}>Set it up</Button>
+      <Dismiss onClick={() => attempt(() => choices.change({ hearRead: true }))} />
     </>,
   }
 }

@@ -128,14 +128,19 @@ fun ColumnScope.SoundCheck(model: Model, remote: Remote, microphone: () -> Unit,
     Column(Modifier.weight(1f, false).fadeBelow(scroll, roles.surfaceContainer).verticalScroll(scroll).padding(bottom = 16.dp), Arrangement.spacedBy(12.dp)) {
         val now = fixed ?: said
         Title(R.string.check_voice)
+        val verdict = @Composable {
+            Verdict(now, stringResource(now.says, remote.name))
+            if (now in MENDS) MainButton(R.string.check_set_up, Modifier.fillMaxWidth(), onClick = model::setUpCable)
+        }
+        // As long as nobody can be heard there, the bars say little, and on a low page the button would be out of sight.
+        if (!remote.microphone) verdict()
         // From above to below it is the way that the voice takes.
         Way {
             Lane(R.drawable.ic_phone, stringResource(R.string.check_here), null) { here }
             if (remote.checks) Lane(R.drawable.ic_pc, stringResource(R.string.check_hears, remote.name), remote.used?.microphone) { if (remote.mic == Mic.On) remote.levels.microphone else 0 }
         }
-        Verdict(now, stringResource(now.says, remote.name))
+        if (remote.microphone) verdict()
         if (now == Voice.Off) MainButton(R.string.check_turn_on, Modifier.fillMaxWidth(), quiet = true, onClick = microphone)
-        if (now in MENDS) MainButton(R.string.check_set_up, Modifier.fillMaxWidth(), onClick = model::setUpCable)
         if (now in WITHOUT && model.talk.there) MainButton(R.string.talk, Modifier.fillMaxWidth(), quiet = true, onClick = talk)
         Title(R.string.check_sound, Modifier.padding(top = 12.dp))
         Way {

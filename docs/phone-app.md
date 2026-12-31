@@ -47,6 +47,17 @@ The actions are: right-click, middle click, double-click, the phone's keyboard, 
 - **A field for trying** in the settings says what NodeDesk recognized. It works without a PC, with the same code as the picture.
 - **Below the picture**, an upright phone has a bar with the most used buttons and the toolbar. Where there is no room for it, a round button stands on the picture instead, with up to four shortcuts beside it: the keyboard, speaking and the microphone at first. The bar has the same shortcuts, so they are one tap away however the phone is held.
 
+## Half open, like a small laptop
+
+Since 2.17.0. A foldable phone that stands on the table half open, with the fold lying across, shows the picture of the PC above the fold. Below it are the keys and a touchpad.
+
+- **The keys** are those of the see-through keyboard, but solid. They are there by themselves until the person hides them, and then the touchpad gets their room. They write languages with Latin letters. Whoever has another language on the phone gets the phone's own keyboard instead, when it is asked for.
+- **Fingers below the fold** always move the pointer. Above it they do what the mode says, so in **Touch** a tap on the picture counts there.
+- **Cards and the menu** stay above the fold. The AI helper takes the place of the keys.
+- **It needs room:** at least 200 dp above the fold and 240 dp below it. With the fold upright, like a book, nothing changes.
+
+The code is in [`Lap.kt`](../apps/android/app/src/main/kotlin/dev/nodedesk/app/Lap.kt).
+
 ## Settings
 
 A short menu that fits on one screen, opened from the list of PCs, from the page for signing in and from the toolbar. Each entry opens a page of its own (since 2.14.0). Every change counts at once. Since 2.16.0 most of them also count on the person's other phones, see [shared settings](one-app.md#shared-settings). **Put everything back** brings back how it was at the start, but a microphone that was turned off stays off. What says *later* is not built yet.

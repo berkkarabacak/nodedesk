@@ -117,6 +117,14 @@ class RemoteView(context: Context, private val model: Model, private val remote:
     var rightNext by mutableStateOf(false)
         private set
 
+    /** The phone is half open and stands like a small laptop. So much of the lower edge is for the keys and the touchpad, in pixels. */
+    var lap by mutableIntStateOf(0)
+        private set
+
+    /** What the person has chosen for the picture. Below the fold every finger moves the pointer. */
+    private var pad = false
+    private var choices = model.choices
+
     private var insets = Box(0f, 0f, 0f, 0f)
     private var covered = 0f
 
@@ -158,7 +166,8 @@ class RemoteView(context: Context, private val model: Model, private val remote:
     /** How the person wants everything. It counts at once. */
     fun choose(choices: Choices) {
         gestures.feel = choices.feel
-        gestures.actions = choices.actions(choices.touchpad)
+        this.choices = choices
+        gestures.actions = choices.actions(gestures.touchpad)
         pointerSize = choices.pointerSize.dp
         if (viewport.fills != choices.fills) {
             viewport.fills = choices.fills
@@ -361,8 +370,22 @@ class RemoteView(context: Context, private val model: Model, private val remote:
     override fun dispatchTouchEvent(event: MotionEvent) = direct || super.dispatchTouchEvent(event)
 
     fun touchpad(on: Boolean) {
+        pad = on
+        mode(on)
+    }
+
+    fun lap(high: Int) {
+        if (lap == high) return
+        lap = high
+        mode(pad)
+        // The phone's keyboard would lie on the touchpad, and NodeDesk's own one is only solid there.
+        if (typing) type(false)
+    }
+
+    private fun mode(on: Boolean) {
         if (gestures.touchpad == on) return
         gestures.touchpad = on
+        gestures.actions = choices.actions(on)
         cancel()
         changed()
     }
@@ -392,11 +415,12 @@ class RemoteView(context: Context, private val model: Model, private val remote:
                 // Movements must not wait for the next picture of the phone.
                 requestUnbufferedDispatch(event)
                 lost()
+                if (lap > 0) mode(pad || event.y > height - lap)
                 landed.down(finger, true)
                 touched()
             }
             MotionEvent.ACTION_POINTER_DOWN -> {
-                landed.down(finger, lands && event.getY(at) <= height - covered)
+                landed.down(finger, lands && (lap > 0 || event.getY(at) <= height - covered))
                 touched()
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> landed.up(finger)
@@ -594,7 +618,7 @@ class RemoteView(context: Context, private val model: Model, private val remote:
         if (typing == on && !back) return
         if (on) fields.asked(SystemClock.uptimeMillis())
         typing = on
-        own = on && model.choices.keyboard == KeyboardKind.SeeThrough
+        own = on && (model.choices.keyboard == KeyboardKind.SeeThrough || lap > 0 && resources.configuration.locales[0].latin())
         mark()
         writer.forget()
         requestFocus()

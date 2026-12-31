@@ -689,6 +689,9 @@ class Model(
             ),
         )
         asksToHear = next == Next.Ask && !asking
+        // Whoever wants to be heard hears once of each PC that it cannot do that yet, with the button that changes it.
+        if (hears == Hears.ByItself && choices.microphone && remote.cable && !remote.microphone && remote.cabling == null && remote.usable && remote.ready
+            && seen && page == Page.Remote && notice == null && choices.firstTime("cable." + remote.id)) notice = R.string.notice_hear
         if (next != Next.On) mute()
         else if (remote.mic == Mic.Off) {
             remote.mic = Mic.Starting
@@ -735,7 +738,7 @@ class Model(
         when {
             remote.mic != Mic.Off -> microphone(false)
             // There is no button then, but there can be a gesture. It is no word about the other PCs.
-            !remote.microphone -> if (remote.link == LinkState.Connected) notice = R.string.notice_microphone_missing
+            !remote.microphone -> if (remote.link == LinkState.Connected) notice = if (remote.cable) R.string.notice_hear else R.string.notice_microphone_missing
             // A gesture cannot hold it, so this only says how it is meant.
             choices.hears == Hears.Held -> microphone(true)
             else -> return true
@@ -964,6 +967,14 @@ class Model(
 
     /** The PC plays a short test sound. */
     fun chime() = say(Say.chime())
+
+    /** One tap: the PC gets a virtual microphone, and the card shows how far that is and whether the voice arrives. */
+    fun letHear() {
+        val remote = remote ?: return
+        notice = null
+        check(true)
+        if (remote.cable && remote.cabling != Cable.Working) setUpCable()
+    }
 
     /** The PC gets a virtual microphone. */
     fun setUpCable() {

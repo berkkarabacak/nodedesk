@@ -254,6 +254,8 @@ export const apart = (pc: string) => `${pc} does not share its clipboard. You ca
 /** The microphone for voices from other devices, in the settings of this PC. */
 export const CABLE: Notice = ['Microphone for your devices', 'Programs on this PC can hear your phone and your other PCs with it.']
 export const CABLE_POSSIBLE = 'Programs on this PC can then hear your phone and your other PCs. Windows asks for your approval.'
+/** On the first page, until somebody closes it: before and after. */
+export const HEAR = ['Programs on this PC cannot hear your phone yet. NodeDesk can set that up, and Windows asks for your approval.', 'Programs on this PC can hear your phone now.'] as const
 /** Its licence asks for these words, so it is the only other product that is named. */
 export const CABLE_FROM = ['NodeDesk brings VB-CABLE by VB-Audio for it, a donationware. All participations are welcome:', 'www.vb-cable.com'] as const // names-ok: its licence asks for it
 
@@ -265,8 +267,8 @@ export const sounds = (pc: string) => ({
   speak: `Use my microphone on ${pc}`,
   microphoneThere: `Microphone on ${pc}`,
   mine: `Programs on ${pc} hear your microphone now.`,
-  deaf: `${pc} has no virtual microphone, so its programs cannot hear you.`,
-  possible: `${pc} needs a virtual microphone so that its programs can hear you. NodeDesk can set it up now.`,
+  deaf: `Programs on ${pc} cannot hear you.`,
+  possible: `Programs on ${pc} cannot hear you yet. NodeDesk can set that up now.`,
   setUp: 'Set up the microphone',
   cabling: {
     working: `Setting up the microphone. If Windows asks on ${pc}, somebody there has to choose Yes.`,

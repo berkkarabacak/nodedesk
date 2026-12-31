@@ -42,6 +42,8 @@ pub struct Settings {
     pub quiet: bool,
     /// The person closed the line about the lid.
     pub lid_read: bool,
+    /// The person closed the line about the microphone for the phone.
+    pub hear_read: bool,
     /// The picture of a PC for which the person has not chosen one.
     #[serde(deserialize_with = "or_usual")]
     pub quality: Quality,
