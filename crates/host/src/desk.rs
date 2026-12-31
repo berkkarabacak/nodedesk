@@ -37,6 +37,10 @@ pub trait Desk: Send + Sync + 'static {
     fn dark(&self) -> Option<Box<dyn Dark>> {
         None
     }
+    /// Gives this screen the shape of the viewer, until [`Fit`] is gone.
+    fn fit(&self, _display: u32, _wish: &Wish) -> Result<(Box<dyn Fit>, Shape), Refused> {
+        Err(Refused::Not("it cannot be changed here"))
+    }
     /// The network cards that may wake this PC, see [`nodedesk_controls::cards::wakers`].
     fn wakers(&self) -> Vec<String> {
         vec![]
@@ -167,6 +171,15 @@ pub trait Dark {
     fn holds(&self) -> bool;
 }
 
+pub use nodedesk_controls::fit::{Refused, Shape, Wish};
+
+/// See [`nodedesk_controls::fit::Fit`].
+pub trait Fit {
+    fn change(&self, wish: &Wish) -> Result<Shape, Refused>;
+    /// The screen gets its own shape back at once, and not only a while after this is dropped.
+    fn end(self: Box<Self>);
+}
+
 /// See [`nodedesk_controls::voice::Voice`].
 pub trait Voice {
     /// Is called every few milliseconds, also without samples.
@@ -203,6 +216,8 @@ pub struct ThisPc {
     own_microphone: PathBuf,
     /// Remembers which loudspeakers have to play aloud again.
     silent: PathBuf,
+    /// Remembers the size of the screen while it has another one.
+    shape: PathBuf,
     arrived: Notice,
     shares: Box<dyn Fn() -> bool + Send + Sync>,
     /// What [`Desk::wakers`] says. Asking Windows takes seconds.
@@ -222,9 +237,9 @@ impl ThisPc {
         arrived: impl Fn(&str, &[String]) + Send + Sync + 'static,
     ) -> Self {
         let awake = nodedesk_controls::awake::Awake::new();
-        let (own_microphone, silent) = (data.join("microphone"), data.join("loudspeakers"));
+        let (own_microphone, silent, shape) = (data.join("microphone"), data.join("loudspeakers"), data.join("screen"));
         let (downloads, shares, arrived) = (Box::new(downloads), Box::new(shares), Box::new(arrived));
-        let this = Self { awake, downloads, own_microphone, silent, arrived, shares, cards: Arc::default(), tools: None };
+        let this = Self { awake, downloads, own_microphone, silent, shape, arrived, shares, cards: Arc::default(), tools: None };
         this.mend();
         this.look_for_cards();
         this
@@ -247,10 +262,11 @@ impl ThisPc {
 
     /// Usually there is nothing to do. After a crash or without a headset that was in use before there may be.
     fn mend(&self) {
-        let (microphone, loudspeakers) = (self.own_microphone.clone(), self.silent.clone());
+        let (microphone, loudspeakers, shape) = (self.own_microphone.clone(), self.silent.clone(), self.shape.clone());
         std::thread::spawn(move || {
             nodedesk_controls::voice::mend(&microphone);
             nodedesk_controls::quiet::mend(&loudspeakers);
+            nodedesk_controls::fit::mend(&shape);
         });
     }
 }
@@ -305,6 +321,11 @@ impl Desk for ThisPc {
 
     fn dark(&self) -> Option<Box<dyn Dark>> {
         Some(Box::new(nodedesk_controls::dark::Dark::begin()?))
+    }
+
+    fn fit(&self, display: u32, wish: &Wish) -> Result<(Box<dyn Fit>, Shape), Refused> {
+        let (fit, shape) = nodedesk_controls::fit::Fit::begin(&self.shape, display, wish)?;
+        Ok((Box::new(fit), shape))
     }
 
     fn wakers(&self) -> Vec<String> {
@@ -568,6 +589,16 @@ impl Check for nodedesk_controls::check::Check {
 impl Quiet for nodedesk_controls::quiet::Quiet {
     fn look(&self) -> Result<(), String> {
         self.look()
+    }
+}
+
+impl Fit for nodedesk_controls::fit::Fit {
+    fn change(&self, wish: &Wish) -> Result<Shape, Refused> {
+        self.change(wish)
+    }
+
+    fn end(self: Box<Self>) {
+        (*self).end();
     }
 }
 

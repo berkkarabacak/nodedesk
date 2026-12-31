@@ -484,7 +484,7 @@ hears '"t":"check","on":false'
 sees_not "Office hears you."
 
 step "A PC without a virtual microphone turns the speech into text itself, and gets a microphone with one tap"
-welcome='"t":"welcome","displays":[{"id":1,"name":"Built-in screen","width":2880,"height":1800,"primary":true}],"display":1,"files":true,"door":true,"copied":true,"dark":true,"check":true'
+welcome='"t":"welcome","displays":[{"id":1,"name":"Built-in screen","width":2880,"height":1800,"primary":true}],"display":1,"files":true,"door":true,"copied":true,"dark":true,"check":true,"fit":true'
 order event '{"e":"message","message":{'"$welcome"',"cable":true,"speech":["en"]}}'
 # The picture itself offers it once.
 sees "This PC cannot hear your phone yet."
@@ -527,6 +527,20 @@ hears '"t":"dark","on":true'
 sees "The screen of the PC is black now. Any key pressed there shows it again."
 order event '{"e":"message","message":{"t":"dark","on":false}}'
 sees "The screen of the PC can be seen there again. Somebody pressed a key, or Windows shows its lock screen."
+
+step "The screen of the PC takes the shape of the phone"
+menu "Fit to this phone"
+tap "The screen of the PC takes a shape and a size of text that suit your phone while you are connected"
+hears '"t":"fit","on":true,"width":'
+sees "1080 × 1920"
+tap "1080 × 1920"
+hears '"size":[1080,1920]'
+tap "150 %"
+hears '"scale":150'
+tap "The screen of the PC stays as it is"
+hears '"t":"fit","on":false'
+sees_not "1080 × 1920"
+key KEYCODE_BACK
 
 step "Go to the background and back"
 key KEYCODE_HOME

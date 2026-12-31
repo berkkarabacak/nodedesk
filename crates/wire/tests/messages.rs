@@ -61,7 +61,7 @@ fn known(message: &ToHost) -> bool {
     match message {
         Hello { .. } | Ack { .. } | NeedKey | Size { .. } | Display { .. } | Pause { .. } | Sound { .. } => true,
         Quality { .. } | Input { .. } | Clipboard { .. } | Fetch { .. } | File { .. } | Helper { .. } => true,
-        Fields { .. } | Quiet { .. } | Dark { .. } | Paste { .. } | Check { .. } | Choose { .. } | Chime => true,
+        Fields { .. } | Quiet { .. } | Dark { .. } | Fit { .. } | Paste { .. } | Check { .. } | Choose { .. } | Chime => true,
         Ground { .. } | Cable => true,
         Unknown => false,
     }
@@ -72,7 +72,7 @@ fn known_to_viewer(message: &ToViewer) -> bool {
     match message {
         Welcome { .. } | Picture { .. } | Displays { .. } | Screen { .. } | Admin { .. } | Cursor { .. } => true,
         CursorShape { .. } | Clipboard { .. } | Files { .. } | File { .. } | Helper { .. } | HelperLine { .. } => true,
-        Microphone { .. } | Dark { .. } | Field { .. } | Share { .. } | Paste { .. } | Alive => true,
+        Microphone { .. } | Dark { .. } | Fit { .. } | Field { .. } | Share { .. } | Paste { .. } | Alive => true,
         Devices { .. } | Levels { .. } | Ground { .. } | Cable { .. } | Speech { .. } => true,
         Unknown => false,
     }
@@ -103,10 +103,10 @@ fn there_is_an_example_for_every_message() {
         mine.filter(|json| known(json)).map(|json| json["t"].as_str().unwrap().to_string()).collect()
     };
     let host = names("host", &|json| known(&parse(json.to_string().as_bytes()).unwrap()));
-    let all = "ack cable check chime choose clipboard dark display fetch fields file ground hello helper input needKey paste pause quality quiet size sound";
+    let all = "ack cable check chime choose clipboard dark display fetch fields file fit ground hello helper input needKey paste pause quality quiet size sound";
     assert_eq!(host.into_iter().collect::<Vec<_>>().join(" "), all);
     let viewer = names("viewer", &|json| known_to_viewer(&parse(json.to_string().as_bytes()).unwrap()));
-    let all = "admin alive cable clipboard cursor cursorShape dark devices displays field file files ground helper helperLine levels microphone paste \
+    let all = "admin alive cable clipboard cursor cursorShape dark devices displays field file files fit ground helper helperLine levels microphone paste \
                picture screen share speech welcome";
     assert_eq!(viewer.into_iter().collect::<Vec<_>>().join(" "), all);
     let files = names("files", &|json| known_to_files(&parse(json.to_string().as_bytes()).unwrap()));

@@ -1,7 +1,7 @@
 //! The threads for pointer, keyboard, clipboard and sound.
 
 use crate::delay::Delay;
-use crate::desk::{Dark, Desk, Fetch, Quiet, Sound};
+use crate::desk::{Dark, Desk, Fetch, Fit, Quiet, Refused, Sound, Wish};
 use crate::Log;
 use nodedesk_wire::{Entry, Input, SoundFormat, SoundPacket, ToViewer};
 use std::collections::VecDeque;
@@ -27,6 +27,8 @@ pub enum Touch {
     Files(Vec<Entry>, Fetch),
     /// Whether the screens of the PC should be black.
     Dark(bool),
+    /// The screen takes the shape of the viewer, or gets its own one back.
+    Fit(Option<Wish>),
     /// Whether [`Touch::Clicked`] is going to come.
     Fields(bool),
     /// The input just before was a click of the person, at this time of their viewer. They want to hear if it went
@@ -67,6 +69,8 @@ pub fn hands(
     let mut came = None;
     let mut shared = true;
     let mut dark: Option<Box<dyn Dark>> = None;
+    let mut fit: Option<(Box<dyn Fit>, Wish)> = None;
+    let mut display = display;
     let mut promise: Option<Box<dyn Send>> = None;
     while !over() {
         waiting.extend(touches.try_iter());
@@ -81,7 +85,15 @@ pub fn hands(
             Ok(Touch::Input(Input::Text { text }) | Touch::Help(Input::Text { text })) => hands.write(&text, &|| !over()),
             Ok(Touch::Input(input) | Touch::Help(input)) => hands.apply(&input),
             Ok(Touch::Came(at)) => came = Some(at),
-            Ok(Touch::Display(id)) => hands.show(id),
+            Ok(Touch::Display(id)) => {
+                hands.show(id);
+                // The screen that the person looks at now is the one that has to fit.
+                let other = std::mem::replace(&mut display, id) != id;
+                if let Some((old, wish)) = fit.take_if(|_| other) {
+                    old.end();
+                    fit = shape(&*desk, id, None, Some(wish), &say, log);
+                }
+            }
             Ok(Touch::Paste(text)) if desk.shares() => hands.paste(&text),
             Ok(Touch::Picture(png, done)) if desk.shares() => {
                 hands.paste_picture(png, Box::new(|there| _ = done.send(there)));
@@ -96,6 +108,7 @@ pub fn hands(
                 dark = if on { dark.or_else(|| desk.dark()) } else { None };
                 say.send(ToViewer::Dark { on: dark.is_some() }).ok();
             }
+            Ok(Touch::Fit(wish)) => fit = shape(&*desk, display, fit.take(), wish, &say, log),
             Ok(Touch::Fields(on)) => hands.fields(on),
             Ok(Touch::Clicked(at)) => hands.clicked(at),
             Ok(Touch::Done(done)) => drop(done.send(())),
@@ -134,6 +147,50 @@ pub fn hands(
         }
     }
     hands.release();
+}
+
+/// Gives the screen the wanted shape, and tells the viewer how it is now.
+fn shape(
+    desk: &dyn Desk,
+    display: u32,
+    fit: Option<(Box<dyn Fit>, Wish)>,
+    wish: Option<Wish>,
+    say: &UnboundedSender<ToViewer>,
+    log: &Log,
+) -> Option<(Box<dyn Fit>, Wish)> {
+    let off = |taken| drop(say.send(ToViewer::Fit { on: false, taken, size: None, scale: 0, sizes: vec![], scales: vec![] }));
+    let Some(wish) = wish else {
+        if let Some((fit, _)) = fit {
+            fit.end();
+        }
+        off(false);
+        return None;
+    };
+    let done = match fit {
+        Some((fit, _)) => match fit.change(&wish) {
+            Ok(shape) => Ok((fit, shape)),
+            Err(why) => {
+                fit.end();
+                Err(why)
+            }
+        },
+        None => desk.fit(display, &wish),
+    };
+    match done {
+        Ok((fit, now)) => {
+            log.say(&format!("Screen {display} fits the viewer: {}x{} at {} %", now.size.0, now.size.1, now.scale));
+            let (size, scale, sizes, scales) = (Some(now.size), now.scale, now.sizes, now.scales);
+            say.send(ToViewer::Fit { on: true, taken: false, size, scale, sizes, scales }).ok();
+            Some((fit, wish))
+        }
+        Err(why) => {
+            if let Refused::Not(why) = why {
+                log.say(&format!("Screen {display} cannot fit the viewer: {why}"));
+            }
+            off(why == Refused::Taken);
+            None
+        }
+    }
 }
 
 #[derive(Debug)]

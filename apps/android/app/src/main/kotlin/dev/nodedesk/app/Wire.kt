@@ -3,6 +3,10 @@ package dev.nodedesk.app
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Base64
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
 
 // The messages of crates/wire and the events of crates/viewer, as far as the app uses them.
 
@@ -48,6 +52,21 @@ enum class Quality(val wire: String) { Auto("auto"), Saver("saver"), Sharp("shar
 /** How far the virtual microphone of a PC is. [Restart]: it is there after the next start of Windows. */
 enum class Cable { Working, Ready, Restart, Refused, Failed }
 
+/** The place for the picture on this phone in its pixels, and how many of them are in an inch. */
+data class Space(val width: Int, val height: Int, val dots: Int) {
+    /** The phone was only turned, or a bar came or went. Another screen of a foldable phone is something else. */
+    fun like(other: Space): Boolean {
+        fun near(a: Int, b: Int) = abs(a - b) * 6 < max(a, b)
+        return near(max(width, height), max(other.width, other.height)) && near(min(width, height), min(other.width, other.height))
+    }
+}
+
+/** How many dots an inch of the phone really has. A few phones say nonsense there, so [usual] is what Android itself goes by. */
+fun dots(real: Float, usual: Int) = if (real > usual * 0.6f && real < usual * 1.7f) real.roundToInt() else usual
+
+/** A size that a screen of the PC can have. */
+data class Size(val width: Int, val height: Int)
+
 object Say {
     private fun message(kind: String, name: String, value: Any) =
         JSONObject().put("t", kind).put(name, value).toString()
@@ -60,6 +79,17 @@ object Say {
 
     /** The screens of the PC are black while this phone is connected. */
     fun dark(on: Boolean) = message("dark", "on", on)
+
+    /** The screen of the PC gets a size and letters that suit this [room], or what the person has chosen of them. */
+    fun fit(room: Space, size: Size? = null, scale: Int? = null): String {
+        val json = JSONObject().put("t", "fit").put("on", true).put("width", room.width).put("height", room.height).put("dots", room.dots)
+        if (size != null) json.put("size", JSONArray(listOf(size.width, size.height)))
+        if (scale != null) json.put("scale", scale)
+        return json.toString()
+    }
+
+    /** It gets its own ones back. */
+    fun unfit() = message("fit", "on", false)
 
     /** The PC says which devices for sound it uses and how loud they are, until it gets the opposite. */
     fun check(on: Boolean) = message("check", "on", on)
@@ -222,6 +252,8 @@ sealed interface Event {
         val cable: Boolean? = null,
         /** The languages that it can turn into text, with two letters each. */
         val speech: List<String>? = null,
+        /** Its screen can take another size, see [Say.fit]. */
+        val fit: Boolean? = null,
     ) : Event
 
     /** How far its virtual microphone is. */
@@ -247,6 +279,15 @@ sealed interface Event {
 
     /** The screens of the PC are black now, or they are not, although somebody wanted that. */
     data class Dark(val on: Boolean) : Event
+
+    /**
+     * The screen of the PC has this [size] now, with letters of [scale] percent, and it could have [sizes] and [scales].
+     * Not [on]: it is as always. [taken]: it has the size for another device.
+     */
+    data class Fit(
+        val on: Boolean, val taken: Boolean = false, val size: Size? = null, val scale: Int = 0,
+        val sizes: List<Size> = emptyList(), val scales: List<Int> = emptyList(),
+    ) : Event
     data class Picture(val width: Int, val height: Int) : Event
     data class Screen(val state: ScreenState) : Event
 
@@ -396,11 +437,16 @@ private fun JSONObject.time(name: String) = if (isNull(name)) null else optLong(
 
 private fun message(it: JSONObject): Event? = when (it.getString("t")) {
     "welcome" -> Event.Displays(displays(it.getJSONArray("displays")), it.getLong("display"), it.optBoolean("files"), it.optBoolean("microphone"), it.optBoolean("door"), it.optBoolean("copied"), it.optBoolean("dark"), it.optBoolean("check"),
-        it.optBoolean("cable"), it.optJSONArray("speech")?.let { all -> List(all.length()) { n -> all.getString(n) } }.orEmpty())
+        it.optBoolean("cable"), it.optJSONArray("speech")?.let { all -> List(all.length()) { n -> all.getString(n) } }.orEmpty(), it.optBoolean("fit"))
     "cable" -> Event.Cabling(Cable.entries.find { one -> one.name.lowercase() == it.getString("state") } ?: Cable.Failed)
     "speech" -> Event.Speech(it.getInt("turn"), it.optString("text"), it.optBoolean("sure"), it.optBoolean("end"))
     "microphone" -> Event.Microphone(it.getBoolean("on"))
     "dark" -> Event.Dark(it.getBoolean("on"))
+    "fit" -> Event.Fit(
+        it.getBoolean("on"), it.optBoolean("taken"), it.optJSONArray("size")?.let(::size), it.optInt("scale"),
+        it.optJSONArray("sizes")?.let { all -> List(all.length()) { n -> size(all.getJSONArray(n)) } }.orEmpty(),
+        it.optJSONArray("scales")?.let { all -> List(all.length()) { n -> all.getInt(n) } }.orEmpty(),
+    )
     "devices" -> Event.Devices(used(it.optJSONArray("speakers")), used(it.optJSONArray("microphones")))
     "levels" -> Event.Levels(it.getInt("speaker").coerceIn(0, 100), it.getInt("microphone").coerceIn(0, 100))
     "displays" -> Event.Displays(displays(it.getJSONArray("displays")), it.getLong("display"))
@@ -445,6 +491,8 @@ private fun displays(list: JSONArray) = (0 until list.length()).map { n ->
     val it = list.getJSONObject(n)
     Display(it.getLong("id"), it.getString("name"), it.getInt("width"), it.getInt("height"))
 }
+
+private fun size(it: JSONArray) = Size(it.getInt(0), it.getInt(1))
 
 private fun shape(it: JSONObject): Shape? {
     val width = it.getInt("width")

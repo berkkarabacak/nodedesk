@@ -200,6 +200,9 @@ class Choices(private val saved: SharedPreferences, usualHold: Float = 0.4f) {
     var fills by flag("fills", false)
     var turning by one("turning", Turning.Phone)
 
+    /** The screen of a PC gets a size and letters that suit this phone. Every phone is another one, so the others do not hear of it. */
+    var fits by flag("fits", false)
+
     /** The phone's screen stays on while a PC is shown. */
     var awake by flag("awake", true)
 

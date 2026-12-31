@@ -82,6 +82,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -111,8 +112,11 @@ import kotlinx.coroutines.delay
 private val longNotices = listOf(
     R.string.notice_admin, R.string.notice_admin_all, R.string.notice_microphone_failed, R.string.notice_microphone_missing, R.string.notice_microphone_refused,
     R.string.notice_apart, R.string.notice_apart_here, R.string.notice_picture, R.string.notice_picture_old,
-    R.string.notice_most, R.string.notice_dark, R.string.notice_lit, R.string.notice_talk_forgotten, R.string.notice_talk_network, R.string.notice_talk_failed, R.string.notice_talk_refused,
+    R.string.notice_most, R.string.notice_dark, R.string.notice_lit, R.string.notice_fit_taken, R.string.notice_talk_forgotten, R.string.notice_talk_network, R.string.notice_talk_failed, R.string.notice_talk_refused,
 )
+
+/** The screen of the PC jumps when it changes, so a phone that is being turned or unfolded waits so long. */
+private const val STILL = 1_000L
 
 /** After so many milliseconds without the PC the person is asked whether to try again. */
 private const val LONG = 8_000L
@@ -176,6 +180,7 @@ fun RemotePage(model: Model, remote: Remote, choose: () -> Unit, listen: () -> U
         view.touchpad(choices.touchpad)
         view.choose(choices)
     }
+    Fits(model, lap)
     val resting = usable && !talking && !settings
     val latin = LocalConfiguration.current.locales[0].latin()
     var hid by remember(lap.on) { mutableStateOf(false) }
@@ -358,6 +363,23 @@ fun RemotePage(model: Model, remote: Remote, choose: () -> Unit, listen: () -> U
         if (it) speak()
     }
     DoubleTaps(shown)
+}
+
+/** The PC hears how much place there is for its screen, but not before the phone has come to rest. */
+@Composable
+private fun Fits(model: Model, lap: Lap) {
+    val metrics = LocalResources.current.displayMetrics
+    val density = LocalDensity.current
+    val direction = LocalLayoutDirection.current
+    val camera = WindowInsets.displayCutout
+    val window = LocalWindowInfo.current.containerSize
+    val width = window.width - camera.getLeft(density, direction) - camera.getRight(density, direction)
+    val height = window.height - camera.getTop(density) - if (lap.on) lap.high else camera.getBottom(density)
+    val room = Space(width, height, dots(metrics.xdpi, metrics.densityDpi))
+    LaunchedEffect(model, room) {
+        delay(STILL)
+        if (room.width > 0 && room.height > 0) model.room(room)
+    }
 }
 
 /** The phone stays upright or lying while there is a picture, if the person wants that. */

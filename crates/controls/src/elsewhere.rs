@@ -137,6 +137,49 @@ pub mod dark {
     }
 }
 
+pub mod fit {
+    use std::path::Path;
+
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct Wish {
+        pub who: String,
+        pub room: (u32, u32),
+        pub dots: u32,
+        pub size: Option<(u32, u32)>,
+        pub scale: Option<u32>,
+    }
+
+    #[derive(Debug, Clone, PartialEq, Default)]
+    pub struct Shape {
+        pub size: (u32, u32),
+        pub scale: u32,
+        pub sizes: Vec<(u32, u32)>,
+        pub scales: Vec<u32>,
+    }
+
+    #[derive(Debug, PartialEq)]
+    pub enum Refused {
+        Taken,
+        Not(&'static str),
+    }
+
+    pub struct Fit(());
+
+    impl Fit {
+        pub fn begin(_file: &Path, _display: u32, _wish: &Wish) -> Result<(Self, Shape), Refused> {
+            Err(Refused::Not("only Windows can do that"))
+        }
+
+        pub fn change(&self, _wish: &Wish) -> Result<Shape, Refused> {
+            Err(Refused::Taken)
+        }
+
+        pub fn end(self) {}
+    }
+
+    pub fn mend(_file: &Path) {}
+}
+
 pub mod desk {
     pub fn locked() -> bool {
         false

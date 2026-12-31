@@ -1,6 +1,6 @@
 # Study: the screen of the PC fits the phone
 
-The owner asked on 1 January 2027 whether the desktop of the PC can take the size and the shape of the device that controls it, with text that stays readable, and go back to how it was at the end ([issue 86](https://github.com/berkkarabacak/nodedesk/issues/86)). This page has the answer. Nothing is built, and nothing on a PC was changed for it: Windows was only asked what it would accept.
+The owner asked on 1 January 2027 whether the desktop of the PC can take the size and the shape of the device that controls it, with text that stays readable, and go back to how it was at the end ([issue 86](https://github.com/berkkarabacak/nodedesk/issues/86)). This page has the answer. The first part, without a driver, is in 2.18.0: [what it does](one-app.md#what-people-see) and [`fit.rs`](../crates/controls/src/fit.rs). The second one, a virtual screen, is not built.
 
 ## In short
 
@@ -21,7 +21,7 @@ On the owner's laptop with a monitor of 3840 x 2160:
 
 | Phone | Today | Nearest size | Virtual screen |
 | --- | --- | --- | --- |
-| Foldable phone, open (2184 x 1968) | 62 % | 89 % (1280 x 1024) | 100 % |
+| Foldable phone, open (2184 x 1968) | 62 % | 83 % (1920 x 1440), or 89 % with the blurred 1280 x 1024 | 100 % |
 | Phone on its side (2712 x 1220) | 80 % | 80 % | 100 % |
 | Phone upright (1220 x 2712) | 25 % | 80 % (1440 x 2560, turned) | 100 % |
 
@@ -58,7 +58,7 @@ While a phone is connected, the virtual screen would be the only one, and the re
 
 - **The change itself.** The PC has to open its screen again. That takes 0.5 to 0.8 seconds on the owner's PC (eight openings in its log on 31 December 2026), plus the time Windows takes for the change, which was not measured. The picture stands still meanwhile. So NodeDesk should wait until the phone has been still for about a second.
 - **Afterwards** it gets easier, not harder. 2184 x 1968 has about half the dots of 3840 x 2160, and nothing has to be made smaller. Today 3840 x 2160 is sent as 1920 x 1080, which makes small text blurred.
-- **One limit has to move.** The automatic quality sends at most 1920 dots in width. To show each dot of a foldable phone it would have to allow 2184.
+- **One limit counts.** The automatic quality sends at most 1920 dots in width. So the PC chooses no larger size by itself, because text that is made smaller on the way gets blurred. A virtual screen with each dot of a foldable phone would have to allow 2184.
 
 ## What has to be decided well
 
@@ -67,6 +67,15 @@ While a phone is connected, the virtual screen would be the only one, and the re
 - **Several devices on one PC.** Only one can decide. The one that came first keeps the choice, the others see its shape.
 - **Going back.** NodeDesk writes down size, direction and scaling before the first change. It puts them back when the last device leaves, when NodeDesk ends, and at the next start after a crash. The microphone already works this way.
 - **After a short break** of the connection it should wait about a minute before it goes back, so that nothing jumps twice.
+
+## What the trials on a real PC showed
+
+On the owner's laptop, 1 January 2027:
+
+- **The size and the scaling change at once**, in 0.1 seconds, and 0.35 seconds when the screen is turned. A connected device had its picture again 0.8 to 1.2 seconds later.
+- **The way back can be missing.** Windows went on showing 3840 x 2160 for a monitor that was not connected any more. Any change ended at 1024 x 768 then, and the size from before could not be made again. It was not in the list any more, and what Windows had saved was 1024 x 768 all the time. So NodeDesk asks first whether Windows could make the present size again, and changes nothing if not. It goes back to the size that it has noted, never to "the saved one".
+- **Scaling has a trap.** Windows remembers the wanted step even if the present size does not allow that much, so the answer can say more than the most. Read as nonsense, the text would have stayed large at the end.
+- **Windows come back** if they are put back twice: some choose another size once more when the size of text changes. Of five, only a small one that places itself did not.
 
 ## Proposal
 

@@ -29,7 +29,7 @@ class WireTest {
     }
 
     /** The order of the fields does not matter. */
-    private fun fields(it: Any): Any = if (it is JSONObject) it.keys().asSequence().associateWith { key -> fields(it[key]) } else it
+    private fun fields(it: Any): Any = if (it is JSONObject) it.keys().asSequence().associateWith { key -> fields(it[key]) } else if (it is JSONArray) List(it.length()) { n -> fields(it.get(n)) } else it
     private fun assertJson(expected: String, actual: String) = assertEquals(fields(JSONObject(expected)), fields(JSONObject(actual)))
 
     @Test
@@ -52,6 +52,10 @@ class WireTest {
         assertJson("""{"t":"sound","on":false}""", Say.sound(false))
         assertJson("""{"t":"quiet","on":true}""", Say.quiet(true))
         assertJson("""{"t":"dark","on":true}""", Say.dark(true))
+        val room = Space(2184, 1968, 367)
+        assertJson("""{"t":"fit","on":true,"width":2184,"height":1968,"dots":367}""", Say.fit(room))
+        assertJson("""{"t":"fit","on":true,"width":2184,"height":1968,"dots":367,"size":[1920,1440],"scale":175}""", Say.fit(room, Size(1920, 1440), 175))
+        assertJson("""{"t":"fit","on":false}""", Say.unfit())
         assertJson("""{"t":"display","id":4294967295}""", Say.display(4294967295))
         assertJson("""{"t":"quality","level":"saver"}""", Say.quality(Quality.Saver))
         assertJson("""{"t":"fields","on":true}""", Say.fields(true))
@@ -92,6 +96,7 @@ class WireTest {
     private fun form(name: String, it: Any): Any = when (it) {
         is JSONObject -> it.keys().asSequence().filter { key -> key != "at" }.associateWith { key -> form(key, it[key]) }
         is Number -> "number"
+        is JSONArray -> List(it.length()) { n -> form(name, it.get(n)) }
         is String -> if (name in listOf("t", "k", "button", "level")) it else "text"
         else -> it
     }
@@ -102,7 +107,7 @@ class WireTest {
         val inputs = Button.entries.map { Input.Press(it, true) } +
             listOf(Input.Move(1, 2), Input.Nudge(1, 2), Input.Press(Button.Left, false), Input.Wheel(1, 2), Input.Key(9, true), Input.Text("a"), Input.Release)
         val said = inputs.map { it.json() } + Quality.entries.map(Say::quality) + listOf(true, false).flatMap { listOf(Say.pause(it), Say.sound(it), Say.quiet(it), Say.dark(it), Say.fields(it)) } +
-            listOf(Say.display(2), Say.clipboard("a"), Say.tell("a"), Say.goOn(), Say.stop())
+            listOf(Say.display(2), Say.clipboard("a"), Say.tell("a"), Say.goOn(), Say.stop(), Say.fit(Space(1, 2, 3)), Say.fit(Space(1, 2, 3), Size(4, 5), 100), Say.unfit())
         for (json in said) assertTrue("$json has no line in messages.json", form("", JSONObject(json)) in understood)
     }
 
@@ -120,11 +125,15 @@ class WireTest {
         val one = """[{"id":1,"name":"Built-in","width":2880,"height":1800,"primary":true}]"""
         val displays = Event.Displays(listOf(Display(1, "Built-in", 2880, 1800)), 1)
         fun said(message: String) = event("""{"e":"message","message":$message}""")
-        assertEquals(displays.copy(files = false, microphone = false, door = false, copied = false, dark = false, check = false, cable = false, speech = emptyList()), said("""{"t":"welcome","version":1,"name":"PC","displays":$one,"display":1}"""))
-        assertEquals(displays.copy(files = true, microphone = true, door = true, copied = true, dark = true, check = true, cable = true, speech = listOf("en", "it")), said("""{"t":"welcome","displays":$one,"display":1,"files":true,"microphone":true,"door":true,"copied":true,"dark":true,"check":true,"cable":true,"speech":["en","it"]}"""))
+        assertEquals(displays.copy(files = false, microphone = false, door = false, copied = false, dark = false, check = false, cable = false, speech = emptyList(), fit = false), said("""{"t":"welcome","version":1,"name":"PC","displays":$one,"display":1}"""))
+        assertEquals(displays.copy(files = true, microphone = true, door = true, copied = true, dark = true, check = true, cable = true, speech = listOf("en", "it"), fit = true), said("""{"t":"welcome","displays":$one,"display":1,"files":true,"microphone":true,"door":true,"copied":true,"dark":true,"check":true,"cable":true,"speech":["en","it"],"fit":true}"""))
         assertEquals(Event.Cabling(Cable.Ready), said("""{"t":"cable","state":"ready"}"""))
         assertEquals(Event.Cabling(Cable.Failed), said("""{"t":"cable","state":"asleep"}"""))
         assertEquals(Event.Speech(3, "Hi", sure = true, end = false), said("""{"t":"speech","turn":3,"text":"Hi","sure":true}"""))
+        val fit = Event.Fit(true, size = Size(1080, 1920), scale = 175, sizes = listOf(Size(1080, 1920), Size(720, 1280)), scales = listOf(100, 175))
+        assertEquals(fit, said("""{"t":"fit","on":true,"size":[1080,1920],"scale":175,"sizes":[[1080,1920],[720,1280]],"scales":[100,175]}"""))
+        assertEquals(Event.Fit(false), said("""{"t":"fit","on":false}"""))
+        assertEquals(Event.Fit(false, taken = true), said("""{"t":"fit","on":false,"taken":true}"""))
         assertEquals(Event.Dark(false), said("""{"t":"dark","on":false}"""))
         assertEquals(Event.Microphone(true), said("""{"t":"microphone","on":true}"""))
         assertEquals(displays, said("""{"t":"displays","displays":$one,"display":1}"""))

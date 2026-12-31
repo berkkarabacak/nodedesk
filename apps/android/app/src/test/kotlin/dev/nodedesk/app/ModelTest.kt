@@ -907,6 +907,79 @@ class ModelTest {
     }
 
     @Test
+    fun theScreenOfThePcSuitsThePhoneAsLongAsThePersonWantsIt() {
+        val (wide, high, small) = listOf(Space(2184, 1968, 367), Space(1968, 2184, 367), Space(1080, 2424, 420))
+        val pc = Event.Displays(emptyList(), 1, fit = true)
+        val now = Event.Fit(true, size = Size(1920, 1440), scale = 175, sizes = listOf(Size(1920, 1440)), scales = listOf(100, 175))
+        fun said() = engine.calls.filter { "\"fit\"" in it }.also { engine.calls.clear() }
+        fun open() {
+            model.connect("a")
+            model.on(Event.Link(LinkState.Connecting, null))
+            model.on(Event.Link(LinkState.Connected, null))
+            model.on(pc)
+        }
+        open()
+        val remote = model.remote!!
+        assertTrue(remote.fits)
+        model.room(wide)
+        assertEquals("nobody wants it", emptyList<String>(), said())
+        model.on(now)
+        assertEquals(Fitting.Off, remote.fit)
+        model.fits(true)
+        assertEquals(listOf(Say.fit(wide)), said())
+        assertEquals(Fitting.Asked, remote.fit)
+        model.on(now)
+        assertEquals(Fitting.On to now, remote.fit to remote.fitted)
+        assertNull("the person sees it", model.notice)
+
+        // What the person has chosen stays when the phone is turned, but not when it is folded.
+        model.size(Size(1600, 1200))
+        model.scale(100)
+        assertEquals(listOf(Say.fit(wide, Size(1600, 1200)), Say.fit(wide, Size(1600, 1200), 100)), said())
+        model.room(high)
+        model.room(high)
+        assertEquals(listOf(Say.fit(high, Size(1600, 1200), 100)), said())
+        model.room(small)
+        assertEquals(listOf(Say.fit(small)), said())
+
+        // The engine itself asks again after a break. At the next connection the phone does.
+        model.on(Event.Link(LinkState.Reconnecting, null))
+        model.on(Event.Link(LinkState.Connected, null))
+        model.on(pc)
+        assertEquals(emptyList<String>(), said())
+        model.leave()
+        open()
+        assertEquals(listOf(Say.fit(small)), said())
+        val next = model.remote!!
+        model.on(Event.Fit(false, taken = true))
+        assertEquals(Fitting.Off to R.string.notice_fit_taken, next.fit to model.notice)
+        model.fits(true)
+        model.on(Event.Fit(false))
+        assertEquals(R.string.notice_not_fit, model.notice)
+        model.fits(true)
+        model.on(now)
+        said()
+        model.notice = null
+        model.fits(false)
+        model.on(Event.Fit(false))
+        assertEquals(listOf(Say.unfit()), said())
+        assertNull("the person knows that", model.notice)
+        model.leave()
+        open()
+        assertEquals("off stays off", emptyList<String>(), said())
+    }
+
+    @Test
+    fun aPhoneThatWasOnlyTurnedIsStillTheSame() {
+        val room = Space(2184, 1968, 367)
+        assertTrue(room.like(Space(1968, 2184, 367)))
+        assertTrue("a bar came", room.like(Space(2184, 1880, 367)))
+        assertFalse("folded", room.like(Space(1080, 2424, 420)))
+        assertFalse("half open", room.like(Space(1968, 1080, 367)))
+        assertEquals(listOf(367, 420, 420, 420), listOf(367f to 420, 0f to 420, 72f to 420, Float.NaN to 420).map { (real, usual) -> dots(real, usual) })
+    }
+
+    @Test
     fun theLockOfThePhoneOpensBeforeAPcDoes() {
         var hasLock = true
         val model = Model(engine, google, Choices(saved), { Glass(100, 60) }, {}, true, hasLock = { hasLock }) { true }

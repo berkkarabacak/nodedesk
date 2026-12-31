@@ -4,7 +4,7 @@
 use iroh::address_lookup::memory::MemoryLookup;
 use nodedesk_account::pretend::{Fault, Server};
 use nodedesk_account::{Account, Me, State};
-use nodedesk_host::desk::{Check, Dark, Desk, Hands, Heard, Quiet, Screen, Scribe, Sound, Voice};
+use nodedesk_host::desk::{Check, Dark, Desk, Fit, Hands, Heard, Quiet, Refused, Screen, Scribe, Shape, Sound, Voice, Wish};
 use nodedesk_host::helper::{pretend, Service, MODELS};
 use nodedesk_host::{Host, Log, Status};
 use nodedesk_link::{new_key, ConnectError, Link, Net, Reader, Session, Writer};
@@ -114,6 +114,10 @@ struct Pretend {
     silent: AtomicU32,
     /// So many viewers want the screens to be black at the moment, and they are.
     dark: AtomicU32,
+    /// Every shape that a viewer wanted for a screen, and `None` when the screen got its own one back at once.
+    shapes: Mutex<Vec<(u32, Option<Wish>)>>,
+    /// Another device has the screen in its shape.
+    taken: AtomicBool,
     /// Files of a viewer that can be pasted here.
     promised: Mutex<Option<(Vec<Entry>, Fetch)>>,
     /// The network cards that may wake the PC.
@@ -237,6 +241,15 @@ impl Desk for PretendDesk {
         }
         self.0.dark.fetch_add(1, SeqCst);
         Some(Box::new(PretendDark(self.0.clone())))
+    }
+
+    fn fit(&self, display: u32, wish: &Wish) -> Result<(Box<dyn Fit>, Shape), Refused> {
+        if self.0.taken.load(SeqCst) {
+            return Err(Refused::Taken);
+        }
+        let fit = PretendFit(self.0.clone(), display);
+        let shape = fit.change(wish)?;
+        Ok((Box::new(fit), shape))
     }
 
     fn promise(&self, files: Vec<Entry>, fetch: Fetch) -> Option<Box<dyn Send>> {
@@ -593,6 +606,23 @@ impl Dark for PretendDark {
 impl Drop for PretendDark {
     fn drop(&mut self) {
         self.0.dark.fetch_sub(1, SeqCst);
+    }
+}
+
+struct PretendFit(Arc<Pretend>, u32);
+
+impl Fit for PretendFit {
+    fn change(&self, wish: &Wish) -> Result<Shape, Refused> {
+        self.0.shapes.lock().unwrap().push((self.1, Some(wish.clone())));
+        if wish.room.0 < 100 {
+            return Err(Refused::Not("it is too small"));
+        }
+        let size = wish.size.unwrap_or(wish.room);
+        Ok(Shape { size, scale: wish.scale.unwrap_or(200), sizes: vec![size, (800, 600)], scales: vec![100, 200] })
+    }
+
+    fn end(self: Box<Self>) {
+        self.0.shapes.lock().unwrap().push((self.1, None));
     }
 }
 
@@ -1113,6 +1143,71 @@ async fn choosing_a_screen_and_a_quality() {
     phone.viewer.send(ToHost::Quality { level: Quality::Saver });
     phone.all("a small picture", &[&|s| sized(s, 1280, 800)]).await;
     assert_eq!(pc.pretend.opened.lock().unwrap().last(), Some(&(1, (1280, 1280), 24)));
+}
+
+fn fit(width: u32, height: u32) -> ToHost {
+    ToHost::Fit { on: true, width, height, dots: 367, size: None, scale: None }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_screen_takes_the_shape_of_the_phone() {
+    let world = World::new().await;
+    let (pc, mut phone) = world.both().await;
+    let who = phone.link.id();
+    let wish = |width, height| Wish { who: who.clone(), room: (width, height), dots: 367, size: None, scale: None };
+    let wanted = || std::mem::take(&mut *pc.pretend.shapes.lock().unwrap());
+    let off = serde_json::json!({ "t": "fit", "on": false });
+    phone.connect(&pc);
+    assert_eq!(phone.message("welcome").await["fit"], cfg!(windows));
+    phone.viewer.send(fit(2184, 1968));
+    let sizes = [[2184, 1968], [800, 600]];
+    let now = serde_json::json!({ "t": "fit", "on": true, "size": [2184, 1968], "scale": 200, "sizes": sizes, "scales": [100, 200] });
+    assert_eq!(phone.message("fit").await, now);
+    // Turned, and then the person chooses something.
+    phone.viewer.send(fit(1968, 2184));
+    assert_eq!(phone.message("fit").await["size"], serde_json::json!([1968, 2184]));
+    let own = ToHost::Fit { on: true, width: 1968, height: 2184, dots: 367, size: Some((800, 600)), scale: Some(100) };
+    phone.viewer.send(own);
+    let chosen = phone.message("fit").await;
+    assert_eq!((&chosen["size"], &chosen["scale"]), (&serde_json::json!([800, 600]), &serde_json::json!(100)));
+    let last = Wish { size: Some((800, 600)), scale: Some(100), ..wish(1968, 2184) };
+    assert_eq!(wanted(), [(1, Some(wish(2184, 1968))), (1, Some(wish(1968, 2184))), (1, Some(last.clone()))]);
+
+    // The other screen fits then, and the first one is as before.
+    phone.viewer.send(ToHost::Display { id: 2 });
+    assert_eq!(phone.message("fit").await["on"], true);
+    assert_eq!(wanted(), [(1, None), (2, Some(last))]);
+    phone.viewer.send(ToHost::Fit { on: false, width: 0, height: 0, dots: 0, size: None, scale: None });
+    assert_eq!(phone.message("fit").await, off);
+    assert_eq!(wanted(), [(2, None)]);
+
+    // Windows refuses it, and nothing stays half done. Without a size nothing happens at all.
+    phone.viewer.send(fit(300, 300));
+    assert_eq!(phone.message("fit").await["on"], true);
+    phone.viewer.send(fit(50, 50));
+    assert_eq!(phone.message("fit").await, off);
+    assert_eq!(wanted(), [(2, Some(wish(300, 300))), (2, Some(wish(50, 50))), (2, None)]);
+    phone.viewer.send(fit(0, 900));
+    pc.pretend.taken.store(true, SeqCst);
+    phone.viewer.send(fit(300, 300));
+    assert_eq!(phone.message("fit").await, serde_json::json!({ "t": "fit", "on": false, "taken": true }));
+    assert_eq!(wanted(), []);
+}
+
+/// It would jump twice otherwise.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_lost_connection_does_not_give_the_screen_back_at_once() {
+    let world = World::new().await;
+    let (pc, mut phone) = world.both().await;
+    phone.connect(&pc);
+    phone.picture().await;
+    phone.viewer.send(fit(2184, 1968));
+    phone.message("fit").await;
+    pc.pretend.crash.store(true, SeqCst);
+    phone.link("reconnecting").await;
+    assert_eq!(phone.message("fit").await["on"], true);
+    let shapes = pc.pretend.shapes.lock().unwrap().clone();
+    assert!(shapes.len() == 2 && shapes.iter().all(|(_, wish)| wish.is_some()), "{shapes:?}");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -1720,7 +1815,7 @@ async fn the_phone_leaves_a_connection_that_went_deaf() {
     let (session, out, inn) = deaf.accept().await.unwrap().knock().await.unwrap().welcome().await.unwrap();
     let mut pc = Bare { session, out, inn };
     assert!(matches!(pc.hear().await, ToHost::Hello { again: false, .. }));
-    pc.out.send(&frame(&ToViewer::Welcome { version: VERSION, name: "PC".into(), displays: vec![], display: 1, files: false, microphone: false, door: false, copied: false, quiet: false, dark: false, check: false, mends: false, wake: vec![], cable: false, speech: vec![], marked: false })).await.unwrap();
+    pc.out.send(&frame(&ToViewer::Welcome { version: VERSION, name: "PC".into(), displays: vec![], display: 1, files: false, microphone: false, door: false, copied: false, quiet: false, dark: false, check: false, mends: false, wake: vec![], cable: false, speech: vec![], marked: false, fit: false })).await.unwrap();
     phone.link("connected").await;
     let begun = Instant::now();
     phone.viewer.send(input(Input::Release));
@@ -2681,7 +2776,7 @@ async fn bare_pc(world: &World, phone: &mut Phone, files: bool) -> (Link, Bare) 
     let (session, out, inn) = link.accept().await.unwrap().knock().await.unwrap().welcome().await.unwrap();
     let mut pc = Bare { session, out, inn };
     assert!(matches!(pc.hear().await, ToHost::Hello { files: true, .. }));
-    let welcome = ToViewer::Welcome { version: VERSION, name: "PC".into(), displays: vec![], display: 1, files, microphone: false, door: false, copied: false, quiet: false, dark: false, check: false, mends: false, wake: vec![], cable: false, speech: vec![], marked: false };
+    let welcome = ToViewer::Welcome { version: VERSION, name: "PC".into(), displays: vec![], display: 1, files, microphone: false, door: false, copied: false, quiet: false, dark: false, check: false, mends: false, wake: vec![], cable: false, speech: vec![], marked: false, fit: false };
     pc.out.send(&frame(&welcome)).await.unwrap();
     phone.message("welcome").await;
     (link, pc)

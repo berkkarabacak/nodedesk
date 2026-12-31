@@ -112,6 +112,8 @@
     <string name="notice_dark">The screen of the PC is black now. Any key pressed there shows it again.</string>
     <string name="notice_lit">The screen of the PC can be seen there again. Somebody pressed a key, or Windows shows its lock screen.</string>
     <string name="notice_not_dark">The PC cannot make its screen black right now.</string>
+    <string name="notice_fit_taken">The screen of the PC already fits another device.</string>
+    <string name="notice_not_fit">The PC cannot change its screen right now.</string>
     <string name="notice_microphone_failed">The microphone does not work at the moment. Try again.</string>
     <string name="notice_microphone_refused">NodeDesk may not use the microphone. You can allow it in the settings of Android, under Apps.</string>
     <string name="notice_microphone_missing">This PC cannot hear your phone.</string>
@@ -266,6 +268,13 @@
     <string name="touchpad">Touchpad</string>
     <string name="screens">Screens</string>
     <string name="screen_size">%1$s × %2$s</string>
+    <string name="fit">Fit to this phone</string>
+    <string name="fit_text">The screen of the PC takes a shape and a size of text that suit your phone while you are connected</string>
+    <string name="fit_off_text">The screen of the PC stays as it is</string>
+    <string name="fit_size">Size</string>
+    <string name="fit_scale">Size of text</string>
+    <string name="fit_auto">Automatic</string>
+    <string name="percent">%s %%</string>
     <string name="quality">Quality</string>
     <string name="quality_auto">Automatic</string>
     <string name="quality_auto_text">Follows your connection</string>

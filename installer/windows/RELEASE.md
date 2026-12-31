@@ -11,6 +11,17 @@ Your PC is in the list on the phone. Tap it, and its screen appears. Do the same
 
 You need Windows 10 (64-bit, version 2004) or later and Android 9 or later. The setup is not signed yet. If Windows warns, choose **More info → Run anyway**. Android asks once whether you allow the installation. `SHA256SUMS.txt` has the checksums of both files.
 
+### New in 2.18.0
+
+**The screen of your PC fits your phone.**
+
+- **Fit to this phone** (phone, in the menu while you see a PC, and in the settings under **Picture**). The screen of the PC takes the shape that suits your phone best, upright or on its side, and text there gets large enough to read. Turn the phone, fold or unfold it, and the PC follows after a second.
+- **By hand, if you like:** choose the size of the screen and the size of the text in the same place, each by itself.
+- **Everything goes back** when you turn it off, and one minute after the connection has ended: size, text and the places of the windows. This also works if NodeDesk or the PC stops in the middle.
+- **It stays on** for your next connections until you turn it off. Each phone decides for itself.
+
+It is off at first, because the screen at the PC changes too, and open windows move. Nothing has to be installed. The PC can only use sizes that its monitor knows, so narrow black edges can remain. Both devices need 2.18.0. The part for Windows was tried on a real PC, the part for the phone on simulated phones only.
+
 ### New in 2.17.0
 
 **Your PC learns to hear you with one tap, and a foldable phone becomes a small laptop.**

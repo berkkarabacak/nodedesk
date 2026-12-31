@@ -153,6 +153,23 @@ pub enum ToHost {
     /// The screens of the PC are black while this viewer is connected, and it sees the picture as always. The PC answers
     /// with [`ToViewer::Dark`].
     Dark { on: bool },
+    /// The screen of the PC takes the shape of this viewer for as long as it is connected. The PC answers with
+    /// [`ToViewer::Fit`], and puts everything back afterwards. Sent again when the viewer is turned or folded.
+    Fit {
+        on: bool,
+        /// The room that the viewer has for the picture, in its own pixels, and how many of them there are in an inch.
+        #[serde(default, skip_serializing_if = "is_zero")]
+        width: u32,
+        #[serde(default, skip_serializing_if = "is_zero")]
+        height: u32,
+        #[serde(default, skip_serializing_if = "is_zero")]
+        dots: u32,
+        /// One of [`ToViewer::Fit`]'s `sizes` and `scales`, if the person chose it. Without them the PC chooses.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        size: Option<(u32, u32)>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        scale: Option<u32>,
+    },
     Quality { level: Quality },
     Input {
         event: Input,
@@ -227,6 +244,9 @@ pub enum ToViewer {
         /// The PC knows [`look::Look::Marked`].
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         marked: bool,
+        /// The PC knows [`ToHost::Fit`].
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        fit: bool,
     },
     /// The size of every picture after this one, in pixels.
     Picture { width: u32, height: u32 },
@@ -306,6 +326,23 @@ pub enum ToViewer {
     /// take its wish back: somebody pressed a key at the PC, or Windows shows its lock or permission screen. Then the wish
     /// is over.
     Dark { on: bool },
+    /// The answer to [`ToHost::Fit`]. Without `on` the screen is as always.
+    Fit {
+        on: bool,
+        /// Another device has the screen of the PC in its own shape at the moment.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        taken: bool,
+        /// What the screen has now, and how large text and icons are in percent.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        size: Option<(u32, u32)>,
+        #[serde(default, skip_serializing_if = "is_zero")]
+        scale: u32,
+        /// What can be chosen, turned the way the viewer is held.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        sizes: Vec<(u32, u32)>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        scales: Vec<u32>,
+    },
     /// The last click of the person went into a field for text. Nothing is said about any other click, and never
     /// what the field is called or what is written in it.
     Field {

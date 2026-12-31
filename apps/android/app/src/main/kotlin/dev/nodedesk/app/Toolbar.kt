@@ -22,6 +22,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.BoxWithConstraintsScope
@@ -140,7 +141,7 @@ fun usable(tools: List<Knob>, helper: Boolean, files: Boolean, microphone: Boole
     }
 }.distinct()
 
-private enum class Part { Main, Quality, Screens }
+private enum class Part { Main, Quality, Fit, Screens }
 
 /** What the buttons do, wherever they are. */
 class Hands(
@@ -545,9 +546,9 @@ private fun Menu(hands: Hands, width: Dp, height: Dp, modifier: Modifier) {
     var part by remember { mutableStateOf(Part.Main) }
     val patience = LocalAccessibilityManager.current?.calculateRecommendedTimeoutMillis(10_000, containsControls = true) ?: 10_000
     var touched by remember { mutableStateOf(false) }
-    // It closes when nobody has touched it for a while.
+    // It closes when nobody has touched it for a while. Who tries sizes looks at each of them first.
     LaunchedEffect(part, touched) {
-        if (touched) return@LaunchedEffect
+        if (touched || part == Part.Fit) return@LaunchedEffect
         delay(patience)
         hands.menu(false)
     }
@@ -575,6 +576,16 @@ private fun Menu(hands: Hands, width: Dp, height: Dp, modifier: Modifier) {
                         for (level in Quality.entries) Option(stringResource(level.title), stringResource(level.about), model.quality == level) {
                             model.quality(level)
                             hands.menu(false)
+                        }
+                    }
+                    Part.Fit -> {
+                        Head(R.string.fit) { part = Part.Main }
+                        val on = remote.fit != Fitting.Off
+                        Option(stringResource(R.string.on), stringResource(R.string.fit_text), on) { model.fits(true) }
+                        Option(stringResource(R.string.off_short), stringResource(R.string.fit_off_text), !on) { model.fits(false) }
+                        remote.fitted?.takeIf { on }?.let { now ->
+                            Several(R.string.fit_size, now.sizes, remote.size?.let { now.size }, { stringResource(R.string.screen_size, "${it.width}", "${it.height}") }) { model.size(it) }
+                            Several(R.string.fit_scale, now.scales, remote.scale?.let { now.scale }, { stringResource(R.string.percent, "$it") }) { model.scale(it) }
                         }
                     }
                     Part.Screens -> {
@@ -660,6 +671,10 @@ private fun Main(hands: Hands, turn: (Part) -> Unit) {
             val on = remote.dark != Dark.Off
             Cell(R.drawable.ic_dark, R.string.dark, it, on, state(on)) { model.dark(!on) }
         }
+        if (remote.fits) add {
+            val on = remote.fit != Fitting.Off
+            Cell(R.drawable.ic_fit, R.string.fit, it, null, state(on), on) { turn(Part.Fit) }
+        }
         add { Cell(R.drawable.ic_quality, R.string.quality, it, null, stringResource(model.quality.title)) { turn(Part.Quality) } }
         if (remote.displays.size > 1) add {
             Cell(R.drawable.ic_screens, R.string.screens, it, null, remote.displays.find { one -> one.id == remote.display }?.name.orEmpty()) { turn(Part.Screens) }
@@ -701,14 +716,14 @@ private fun Cells(all: List<@Composable (Modifier) -> Unit>) = BoxWithConstraint
 
 /** Something with a state. [on]: `null` if it opens more to choose from. */
 @Composable
-private fun Cell(@DrawableRes symbol: Int, @StringRes name: Int, modifier: Modifier, on: Boolean?, state: String, click: () -> Unit) {
+private fun Cell(@DrawableRes symbol: Int, @StringRes name: Int, modifier: Modifier, on: Boolean?, state: String, lit: Boolean = on == true, click: () -> Unit) {
     val feel = rememberBuzz()
     val press = {
         feel(Buzz.Tap)
         click()
     }
     val touch = if (on == null) Modifier.clickable(role = Role.Button, onClick = press) else Modifier.toggleable(on, role = Role.Switch) { press() }
-    CellFace(symbol, stringResource(name), modifier, on == true, state, touch)
+    CellFace(symbol, stringResource(name), modifier, lit, state, touch)
 }
 
 @Composable
@@ -741,6 +756,29 @@ private fun Line(
 ) {
     Symbol(symbol, ink, 20.dp)
     Text(stringResource(name), color = ink, style = MaterialTheme.typography.labelLarge)
+}
+
+/** One of many short ones, or `null` for the one that the PC chooses. */
+@Composable
+private fun <T : Any> Several(@StringRes title: Int, all: List<T>, chosen: T?, name: @Composable (T) -> String, choose: (T?) -> Unit) {
+    if (all.isEmpty()) return
+    val feel = rememberBuzz()
+    Text(stringResource(title), Modifier.padding(16.dp, 12.dp, 16.dp, 6.dp), roles.secondary, style = MaterialTheme.typography.labelLarge)
+    FlowRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp).selectableGroup(), Arrangement.spacedBy(6.dp), Arrangement.spacedBy(6.dp)) {
+        for (one in listOf(null) + all) {
+            val on = one == chosen
+            Box(
+                Modifier.clip(MaterialTheme.shapes.medium).background(if (on) roles.primary else roles.surfaceContainerHighest)
+                    .selectable(on, role = Role.RadioButton) {
+                        feel(Buzz.Tap)
+                        choose(one)
+                    }.heightIn(min = 48.dp).padding(14.dp, 8.dp),
+                Alignment.Center,
+            ) {
+                Text(if (one == null) stringResource(R.string.fit_auto) else name(one), color = if (on) roles.onPrimary else roles.onSurface, style = MaterialTheme.typography.labelLarge)
+            }
+        }
+    }
 }
 
 @Composable

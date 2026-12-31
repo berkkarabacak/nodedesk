@@ -58,6 +58,10 @@ Since 2.17.0. A foldable phone that stands on the table half open, with the fold
 
 The code is in [`Lap.kt`](../apps/android/app/src/main/kotlin/dev/nodedesk/app/Lap.kt).
 
+## The PC's screen fits the phone
+
+Since 2.18.0. **Fit to this phone** in the menu, also under **Picture** in the settings. It is off at first. While it is on, every PC that knows how gets the shape of this phone when it connects, and again one second after the phone was turned or folded. Size and size of text can be chosen by hand in the same place. That choice is for one connection: it stays when the phone is turned, and it goes when the phone is folded. If another device has the screen already, or the PC cannot do it, one sentence says so. The PC's side is in [the contract](one-app.md).
+
 ## Settings
 
 A short menu that fits on one screen, opened from the list of PCs, from the page for signing in and from the toolbar. Each entry opens a page of its own (since 2.14.0). Every change counts at once. Since 2.16.0 most of them also count on the person's other phones, see [shared settings](one-app.md#shared-settings). **Put everything back** brings back how it was at the start, but a microphone that was turned off stays off. What says *later* is not built yet.

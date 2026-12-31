@@ -1,7 +1,7 @@
 //! One connected device from its greeting to the end.
 
 use crate::delay::{counts, Delay};
-use crate::desk::Desk;
+use crate::desk::{Desk, Wish};
 use crate::files;
 use crate::check;
 use crate::hands::{hands, sound, Hearing, Noise, Touch};
@@ -115,6 +115,7 @@ pub async fn serve(
         cable,
         speech: languages,
         marked: cfg!(windows),
+        fit: cfg!(windows),
     };
     if out.send(&frame(&welcome)).await.is_err() {
         return;
@@ -355,6 +356,11 @@ pub async fn serve(
             ToHost::Chime => drop(checks.send(check::Order::Chime)),
             ToHost::Cable if !setting_up.swap(true, Relaxed) => set_up_cable(desk.clone(), log.clone(), say.clone(), setting_up.clone()),
             ToHost::Dark { on } => touch = Some(Touch::Dark(on)),
+            ToHost::Fit { on: false, .. } => touch = Some(Touch::Fit(None)),
+            // Without a size there is nothing to fit.
+            ToHost::Fit { width, height, dots, size, scale, .. } if width > 0 && height > 0 => {
+                touch = Some(Touch::Fit(Some(Wish { who: session.id().to_string(), room: (width, height), dots, size, scale })));
+            }
             ToHost::Fields { on } => {
                 fields = on;
                 touch = Some(Touch::Fields(on));
@@ -363,7 +369,7 @@ pub async fn serve(
             ToHost::File { id, news } if id >= FIRST_COPIED => drop(heard_of.send((id, news))),
             ToHost::File { id, news } => drop(counter.send(files::Order::News(id, news))),
             ToHost::Ground { ground } => there = Some(ground),
-            ToHost::Hello { .. } | ToHost::Display { .. } | ToHost::Clipboard { .. } | ToHost::Cable | ToHost::Unknown => {}
+            ToHost::Hello { .. } | ToHost::Fit { .. } | ToHost::Display { .. } | ToHost::Clipboard { .. } | ToHost::Cable | ToHost::Unknown => {}
         }
         for touch in [came, touch, clicked].into_iter().flatten() {
             touches.send(touch).ok();

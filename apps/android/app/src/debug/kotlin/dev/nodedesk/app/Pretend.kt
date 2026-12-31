@@ -20,6 +20,8 @@ import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.Base64
+import kotlin.math.abs
+import kotlin.math.ln
 import kotlin.math.roundToInt
 
 /** The real engine, unless it is missing or a file asks for the pretended one. See README.md. */
@@ -358,7 +360,7 @@ object Pretend : Engine {
             open += id
             about(id, "link", "state" to "connected")
             fun message(json: String) = raw("""{"e":"message","message":$json,"pc":"$id"}""")
-            message("""{"t":"welcome","version":1,"name":"Office","displays":$DISPLAYS,"display":1,"files":true,"microphone":true,"door":true,"copied":true,"dark":true,"check":true}""")
+            message("""{"t":"welcome","version":1,"name":"Office","displays":$DISPLAYS,"display":1,"files":true,"microphone":true,"door":true,"copied":true,"dark":true,"check":true,"fit":true}""")
             message("""{"t":"picture","width":1920,"height":1200}""")
             message("""{"t":"screen","state":"shown"}""")
             message(pointer())
@@ -707,9 +709,25 @@ object Pretend : Engine {
                 "check" -> check(said.getBoolean("on"))
                 "chime" -> rings = 15
                 "cable" -> after(15000) { message("""{"t":"cable","state":"ready"}""") }
+                "fit" -> fit(said)
                 "dark" -> message("""{"t":"dark","on":${said.getBoolean("on")}}""")
             }
         }
+    }
+
+    /** Like a PC with a usual monitor. */
+    private fun fit(said: JSONObject) {
+        if (!said.getBoolean("on")) {
+            message("""{"t":"fit","on":false}""")
+            return message("""{"t":"picture","width":1920,"height":1200}""")
+        }
+        val upright = said.getInt("width") < said.getInt("height")
+        val room = said.getInt("width").toFloat() / said.getInt("height")
+        val all = listOf(1920 to 1440, 1920 to 1080, 1600 to 1200, 1280 to 1024, 1280 to 720).map { (w, h) -> if (upright) h to w else w to h }
+        val best = said.optJSONArray("size")?.let { it.getInt(0) to it.getInt(1) } ?: all.minBy { (w, h) -> abs(ln(w.toFloat() / h / room)) }
+        val sizes = all.joinToString(",") { (w, h) -> "[$w,$h]" }
+        message("""{"t":"fit","on":true,"size":[${best.first},${best.second}],"scale":${said.optInt("scale", 175)},"sizes":[$sizes],"scales":[100,125,150,175,200]}""")
+        message("""{"t":"picture","width":${best.first},"height":${best.second}}""")
     }
 
     private val steps = listOf(

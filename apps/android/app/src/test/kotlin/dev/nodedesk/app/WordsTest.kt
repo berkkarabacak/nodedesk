@@ -56,6 +56,9 @@ class WordsTest {
             remote.link = LinkState.Connected
             for (state in listOf(ScreenState.Locked, ScreenState.Off)) put("screen: ${state.wire}", says(sentence(remote.apply { screen = state })))
             put("share: off", says(R.string.notice_apart))
+            put("fit: the switch", "${says(R.string.fit)}. ${says(R.string.fit_text)}.")
+            put("fit: another device has it", says(R.string.notice_fit_taken))
+            put("fit: not possible", says(R.string.notice_not_fit))
             put("the shared clipboard, in the settings", "${says(R.string.set_clipboard)}. ${says(R.string.set_clipboard_text)}.")
             put("paste: nothing is copied", says(R.string.notice_nothing))
             put("paste: turned off on the phone", says(R.string.notice_apart_here))

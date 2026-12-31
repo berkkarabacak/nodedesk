@@ -255,7 +255,7 @@ impl Viewer {
         let run = Run {
             viewer: self.clone(),
             id: id.to_string(),
-            wish: Wish { want, quality: Quality::Auto, display: None, paused: false, quiet: false, dark: false, fields: false },
+            wish: Wish { want, quality: Quality::Auto, display: None, paused: false, quiet: false, dark: false, fit: None, fields: false },
             inbox,
             waker: None,
         };
@@ -407,6 +407,8 @@ struct Wish {
     quiet: bool,
     /// The screens of the PC are black.
     dark: bool,
+    /// The screen of the PC has the shape of this viewer. The whole [`ToHost::Fit`], or nothing.
+    fit: Option<ToHost>,
     /// It wants to hear when a click went into a field for text.
     fields: bool,
 }
@@ -421,6 +423,7 @@ impl Wish {
             ToHost::Pause { on } => self.paused = *on,
             ToHost::Quiet { on } => self.quiet = *on,
             ToHost::Dark { on } => self.dark = *on,
+            ToHost::Fit { on, .. } => self.fit = on.then(|| message.clone()),
             ToHost::Fields { on } => self.fields = *on,
             _ => {}
         }
@@ -473,6 +476,7 @@ impl Wish {
         if self.dark {
             out.push(ToHost::Dark { on: true });
         }
+        out.extend(self.fit.clone());
         if self.fields {
             out.push(ToHost::Fields { on: true });
         }
@@ -599,12 +603,12 @@ impl Run {
             Some(Ok(Err(_))) => return ended(&session).await,
             Some(Err(_)) => None,
         };
-        let Some(ToViewer::Welcome { version, name, displays, display, files, microphone, door, copied, quiet, dark, check, mends, wake, cable, speech, marked }) = welcome else {
+        let Some(ToViewer::Welcome { version, name, displays, display, files, microphone, door, copied, quiet, dark, check, mends, wake, cable, speech, marked, fit }) = welcome else {
             session.end(End::Closed);
             return Outcome::Again(Why::Unreachable);
         };
         // The numbers of the network cards stay in here.
-        let message = ToViewer::Welcome { version, name, displays, display, files, microphone, door, copied, quiet, dark, check, mends, wake: vec![], cable, speech, marked };
+        let message = ToViewer::Welcome { version, name, displays, display, files, microphone, door, copied, quiet, dark, check, mends, wake: vec![], cable, speech, marked, fit };
         if mends {
             session.mend();
         }

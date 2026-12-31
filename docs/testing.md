@@ -21,7 +21,7 @@
 [CI](../.github/workflows/ci.yml) runs them for every change. Two of its jobs are new and may fail for now without stopping a change:
 
 - **Real mouse and keyboard on Windows** clicks and types in small windows of the test on one of GitHub's PCs.
-- **Android app on a simulated phone** runs the 40 steps of [`try.sh`](../apps/android/try.sh) with a pretended PC. It looks for the saved PCs, opens one, taps in a text field, writes, turns the phone, taps and drags the shortcuts beside the round button, opens the settings, makes the shortcut Ctrl + Alt + F13 and uses it, leaves the app and comes back, breaks the connection, and goes back to the list. It also sends a file to a PC that is not open, and turns the phone meanwhile. Another app shares a file, and a PC sends one to the phone. A picture that is copied on the PC gets onto the phone's clipboard, from there back to the PC, and not at all while sharing is turned off. The list offers a newer version, nothing is loaded without a yes, and loading stops while a PC is open. The microphone has to be on only after the help, off in the background, and on again afterwards. It also taps twice quickly, taps on the picture while a finger rests on a button, moves a real mouse and turns its wheel, and looks whether a screen reader finds what is behind a card. A test keyboard in the debug app presses Shift in the middle of a word and marks text with Shift and an arrow. The letter must be large, and Shift must never stay down on the PC. It is not the keyboard of a real phone, so writing with that one is still for a person. The permission is given before. At the end it is taken away: NodeDesk's own question has to come, and after **Not now** never again. With **Unlock before connecting**, a wrong PIN must not open a PC, and the right one has to. Android's question is not part of this. It fails if something is missing or if the app crashed.
+- **Android app on a simulated phone** runs the 41 steps of [`try.sh`](../apps/android/try.sh) with a pretended PC. It looks for the saved PCs, opens one, taps in a text field, writes, turns the phone, taps and drags the shortcuts beside the round button, opens the settings, makes the shortcut Ctrl + Alt + F13 and uses it, leaves the app and comes back, breaks the connection, and goes back to the list. It also sends a file to a PC that is not open, and turns the phone meanwhile. Another app shares a file, and a PC sends one to the phone. A picture that is copied on the PC gets onto the phone's clipboard, from there back to the PC, and not at all while sharing is turned off. The list offers a newer version, nothing is loaded without a yes, and loading stops while a PC is open. The microphone has to be on only after the help, off in the background, and on again afterwards. It also taps twice quickly, taps on the picture while a finger rests on a button, moves a real mouse and turns its wheel, and looks whether a screen reader finds what is behind a card. A test keyboard in the debug app presses Shift in the middle of a word and marks text with Shift and an arrow. The letter must be large, and Shift must never stay down on the PC. It is not the keyboard of a real phone, so writing with that one is still for a person. The permission is given before. At the end it is taken away: NodeDesk's own question has to come, and after **Not now** never again. With **Unlock before connecting**, a wrong PIN must not open a PC, and the right one has to. Android's question is not part of this. It fails if something is missing or if the app crashed.
 
 These need a person, and the list below has them:
 
@@ -100,6 +100,11 @@ Use your own PC and phone. Use an empty document and harmless text.
     - Copy a folder in each direction. Both land in Downloads, and nothing is missing where they came from.
     - Lock the other PC and open another folder of it. The page says that it is locked.
 
+23. **A screen that fits,** with 2.18.0 on the PC and on the phone.
+    - Open some windows on the PC. On the phone choose **Fit to this phone** in the menu. Turn the phone, and unfold it if it can. Write down which part of the phone stays black, and whether text can be read without zooming.
+    - Turn it off. The size, the text and the windows are as before. Turn it on, end the connection and wait for a minute: the same.
+    - Turn off Wi-Fi on the phone for ten seconds. The screen of the PC does not jump.
+
 **Sleep while files move.** Both PCs stay awake until 60 seconds after the last byte, and the display may go dark. Windows sets limits that NodeDesk cannot change: on battery, newer laptops end this wish 5 minutes after their usual time to sleep, and a closed lid or the power button ends it always. The file then waits and goes on when the PC wakes. Nobody has tried this on a real laptop yet, so do it once on battery.
 
 For voice control, follow [its guide](voice.md) with a real headset: start, list and switch windows, cancel and save a note, pause, stop by voice.
@@ -107,6 +112,16 @@ For voice control, follow [its guide](voice.md) with a real headset: start, list
 Write each result into the table below with the date, version, devices, network and what you saw. Leave out names, addresses and pictures of private content.
 
 ## Results
+
+### 1 January 2027, version 2.18.0
+
+**The screen of the PC fits the phone.**
+
+- **On a real laptop** with Windows 11 and 2560 x 1440 at 125 percent: another size, turned upright, and back, with scaling and windows, in the ignored test of `crates/controls/src/fit.rs`. The program was also ended in the middle (`cargo run --example fit`): the screen had its own size again after 0.06 seconds, and its scaling too.
+- **Whole connections** between pretended devices: turning, choosing by hand, another screen, a size that Windows refuses, a second device, and a lost connection.
+- **On simulated phones** with the pretended PC: unfolded, turned, and folded on a simulated foldable phone, where the picture fills nearly everything. All 41 steps of `try.sh` worked in one run. New is the screen that takes the shape of the phone. Its first runs found that the menu closed while a person was still trying sizes; that page stays open now.
+
+Not tried yet: the phone and the real PC together, a real foldable phone, and a PC with two monitors.
 
 ### 1 January 2027, version 2.17.0
 

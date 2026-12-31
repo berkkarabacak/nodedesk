@@ -35,6 +35,8 @@ pub mod desk;
 #[cfg(windows)]
 pub mod field;
 #[cfg(windows)]
+pub mod fit;
+#[cfg(windows)]
 mod front;
 #[cfg(windows)]
 mod hurry;
@@ -64,4 +66,4 @@ mod win;
 #[cfg(not(windows))]
 mod elsewhere;
 #[cfg(not(windows))]
-pub use elsewhere::{awake, cable, cards, check, clipboard, controls, cursor, dark, desk, field, keeper, marked, pasted, quiet, sound, speech, voice};
+pub use elsewhere::{awake, cable, cards, check, clipboard, controls, cursor, dark, desk, field, fit, keeper, marked, pasted, quiet, sound, speech, voice};

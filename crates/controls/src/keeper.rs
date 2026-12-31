@@ -10,12 +10,14 @@ use std::process::{Child, Command, Stdio};
 
 /// How NodeDesk starts itself to wait for its own end, and what has to be done then with the file.
 type Mend = fn(&Path);
-const WORDS: [(&str, Mend); 2] = [(MICROPHONE, crate::voice::mend), (LOUDSPEAKERS, crate::quiet::mend)];
+const WORDS: [(&str, Mend); 3] =
+    [(MICROPHONE, crate::voice::mend), (LOUDSPEAKERS, crate::quiet::mend), (SCREEN, crate::fit::mend)];
 pub(crate) const MICROPHONE: &str = "--microphone-back";
 pub(crate) const LOUDSPEAKERS: &str = "--loudspeakers-back";
+pub(crate) const SCREEN: &str = "--screen-back";
 const NO_WINDOW: u32 = 0x0800_0000;
 
-/// Must be the first thing that a program does which uses [`crate::voice::Voice`] or [`crate::quiet::Quiet`]. True
+/// Must be the first thing that a program does which uses [`crate::voice::Voice`], [`crate::quiet::Quiet`] or [`crate::fit::Fit`]. True
 /// if this process only waits for the end of another one. That is over now, and so this one has to end too.
 pub fn keeper() -> bool {
     let mut words = std::env::args_os().skip(1);

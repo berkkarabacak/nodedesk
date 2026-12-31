@@ -37,6 +37,9 @@ class Pasting(val press: () -> Unit) {
 /** Whether the screens of the PC are black. [Asked]: it has not answered yet. */
 enum class Dark { Off, Asked, On }
 
+/** Whether the screen of the PC suits this phone. [Asked]: it has not answered yet. */
+enum class Fitting { Off, Asked, On }
+
 /** The connection to one PC. Several can be open, and the person looks at one of them. */
 class Remote(val id: String, val name: String) {
     /** The connection ended because nobody saw the app. It is made anew as soon as the person goes there. */
@@ -77,6 +80,15 @@ class Remote(val id: String, val name: String) {
 
     /** The person asks for it each time, so nothing remembers it. */
     var dark by mutableStateOf(Dark.Off)
+
+    /** The screen of the PC can take the shape of this phone, and how it is now. */
+    var fits by mutableStateOf(false)
+    var fit by mutableStateOf(Fitting.Off)
+    var fitted by mutableStateOf<Event.Fit?>(null)
+
+    /** What the person has chosen of it. The PC chooses the rest. */
+    var size by mutableStateOf<Size?>(null)
+    var scale by mutableStateOf<Int?>(null)
 
     /** The PC shares its clipboard, and it takes pictures too. */
     var shares = true
@@ -457,6 +469,8 @@ class Model(
             it.wanted = same?.lost == true && same.wanted
             it.place = same?.place
             it.small = same?.small
+            it.size = same?.size
+            it.scale = same?.scale
         }
         pcs = if (same == null) pcs + next else pcs.map { if (it === same) next else it }
         begins[id] = (begins[id] ?: 0) + 1
@@ -578,6 +592,53 @@ class Model(
         say(Say.dark(on))
     }
 
+    /** How much place the picture has on this phone. `null` as long as no PC was shown. */
+    private var room: Space? = null
+
+    /** The phone was turned or folded. */
+    fun room(now: Space) {
+        val before = room
+        if (now == before) return
+        room = now
+        for (one in pcs) {
+            // What was right for the small screen is not for the large one.
+            if (before?.like(now) == false) {
+                one.size = null
+                one.scale = null
+            }
+            if (choices.fits) fit(one)
+        }
+    }
+
+    /** The screen of the PC suits this phone, now and at the next connections. */
+    fun fits(on: Boolean) {
+        choices.fits = on
+        for (one in pcs) if (on) fit(one) else if (one.fit != Fitting.Off) {
+            one.fit = Fitting.Off
+            one.size = null
+            one.scale = null
+            engine.send(one.id, Say.unfit())
+        }
+    }
+
+    /** The person knows better. `null`: the PC chooses again. */
+    fun size(size: Size?) = remote?.let {
+        it.size = size
+        fit(it)
+    }
+
+    fun scale(scale: Int?) = remote?.let {
+        it.scale = scale
+        fit(it)
+    }
+
+    private fun fit(one: Remote) {
+        val room = room ?: return
+        if (!one.fits || one.asleep) return
+        if (one.fit == Fitting.Off) one.fit = Fitting.Asked
+        engine.send(one.id, Say.fit(room, one.size, one.scale))
+    }
+
     /** The keyboard opens by itself for a field for text. Without that the PC does not look for any. */
     fun opens(on: Boolean) {
         choices.opens = on
@@ -604,6 +665,7 @@ class Model(
         // If it goes on now, nobody has asked for that. So its sign says it in words.
         if (remote?.mic == Mic.Off) remote?.told = false
         settle()
+        fits(choices.fits)
         sayAll(Say.quality(quality))
         sayAll(Say.sound(choices.sound))
         sayAll(Say.quiet(choices.silentPc))
@@ -1156,6 +1218,11 @@ class Model(
                 event.door?.let { remote.door = it }
                 event.copied?.let { remote.takesPictures = it }
                 event.dark?.let { remote.dims = it }
+                event.fit?.let {
+                    remote.fits = it
+                    // After a break the engine asks again by itself.
+                    if (it && choices.fits && remote.fit == Fitting.Off) fit(remote)
+                }
                 event.check?.let {
                     remote.checks = it
                     // The connection is a new one, and the card is still open.
@@ -1195,6 +1262,11 @@ class Model(
             is Event.Dark -> if (remote.dark != Dark.Off) {
                 if (shown) notice = if (event.on) R.string.notice_dark else if (remote.dark == Dark.On) R.string.notice_lit else R.string.notice_not_dark
                 remote.dark = if (event.on) Dark.On else Dark.Off
+            }
+            is Event.Fit -> if (remote.fit != Fitting.Off) {
+                if (shown && !event.on) notice = if (event.taken) R.string.notice_fit_taken else R.string.notice_not_fit
+                remote.fit = if (event.on) Fitting.On else Fitting.Off
+                remote.fitted = event.takeIf { it.on }
             }
             is Event.Admin -> if (shown) notice = if (event.all) R.string.notice_admin_all else R.string.notice_admin
             is Event.Cursor -> {
