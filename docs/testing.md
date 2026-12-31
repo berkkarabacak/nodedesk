@@ -117,7 +117,12 @@ The folders of two PCs side by side, on one Windows 11 PC with two real copies o
 - The second copy without a screen of its own counts as locked and showed nothing. When the second copy was gone, the page said so.
 - Found by this trial and repaired: folders that Windows marks as part of the system, but shows in its own file window, were missing.
 
-Not tried yet: two PCs with two networks, a PC that is locked by a person, and Windows 10.
+The same day between two real laptops in one home, both with the published version, which they had installed by themselves:
+
+- As long as the other laptop had 2.9.0, the page said that it is older. After its update the folders appeared.
+- A folder of 40 MB went there in 4 seconds, directly. Two folders with 5 files and 100 MB came back, and what was sent before is still the same. A folder with a name that was taken got a new name.
+
+Not tried yet: two PCs in two networks, a PC that is locked by a person, and Windows 10.
 
 ### 30 December 2026, version 2.9.0
 
