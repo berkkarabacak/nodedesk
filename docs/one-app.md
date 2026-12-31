@@ -236,12 +236,14 @@ Since 2.10.0 the start page of the PC app shows the folders of this PC and of an
 | --- | --- | --- |
 | `list` | caller | `n`, `path`: what is in this folder. An empty `path` asks where one can begin |
 | `want` | caller | `n`, `path`, `names`: send me these things out of this folder |
+| `marked` | caller | `n`: send me what somebody has marked there (since 2.13.0) |
 | `folder` | PC | `n`, `items` with `name`, `folder`, `size` and `time`, and `more` if some are missing |
 | `coming` | PC | `n`: they are in the list there and come through the door for files |
 | `no` | PC | `n`, `why`: `locked`, `gone`, `denied`, `many`, `busy` or `failed` |
 
 - **A path is a list of names and never a path as text.** The first one is a place where one can begin: `desktop`, `documents`, `downloads`, `music`, `pictures`, `videos`, or a disk such as `C:`. The PC looks it up in its own list. Each other name has to be the name of one thing: without `/`, `\`, `:` and control characters, not empty, not `.` and not `..`. The limits are those of the door for files.
 - **What is left out.** Links to other folders, what is hidden, and the folder in which NodeDesk keeps its own data. A path through one of them is `gone`. When somebody sends a folder with such things in it, links and the own data stay behind, and a hidden file goes along as always.
+- **Get files.** The bar over the picture of another PC has a button for it if that PC says `marked: true` in `welcome`. Somebody clicks a file there, or several, and then the button here. The PC looks into the window of the Explorer that is in front, or at the desktop if that is in front, and sends what is marked in it as with `want`. It takes the paths from Windows and never from the caller. What is no file, links, whole disks and everything in the folder with NodeDesk's own data are left out. If nothing is left, or if another program is in front, the answer is `gone`.
 - **While the PC is locked** it answers `locked`, because its screen shows nothing then either. Files that are on their way already go on.
 - **Files take the usual way.** `want` does the same as "Send files" at that PC: a batch to the one who asked, with all its checks, breaks and pauses. So they land in Downloads on either side, in folders that NodeDesk made, and nothing that exists is touched. Both PCs have it in "Sent and received". If connections to the asking PC are off, it does not ask, because nothing could come in.
 - At most 5,000 things of a folder are shown, folders first. The PC ends a connection after 60 seconds without a question, and the next question opens a new one. An answer may take 20 seconds.
@@ -775,6 +777,11 @@ Buttons: Send files · Choose files · Choose a folder · Open folder · Open Do
 | `post: nothing to open` | It is not in Downloads any more. |
 | `post: some missing`, message of Windows | {count} files from {device}. They are in your Downloads folder. {failed} did not arrive. |
 | `post: sent`, message of Windows while the window is closed | {what} to {pc}. It is in the Downloads folder there. For several: They are in the Downloads folder there. |
+| `marked: the button` | Get files. What is marked there comes to this PC. |
+| `marked: nothing` | No file is marked on {pc}. Click one there, in a folder or on the desktop, then choose Get files again. |
+| `marked: locked` | {pc} is locked. Unlock it there to get files. |
+| `marked: older` | NodeDesk on {pc} is older. It updates itself, and then this works. |
+| `marked: failed` | {pc} could not send the files. Try it again. |
 | `sides: the button` | Folders of {pc} |
 | `sides: line at the top` | Choose files or folders on one side and copy them to the other. Nothing gets deleted. |
 | `sides: nothing in it` | This folder is empty. |

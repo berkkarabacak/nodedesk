@@ -446,6 +446,11 @@ impl Remote {
         Ok(&self.engine()?.files)
     }
 
+    /// Others may connect to this PC, so files can come in.
+    pub fn open_to_others(&self) -> Answer<bool> {
+        Ok(self.engine()?.host.status().access)
+    }
+
     /// The other devices of the account.
     pub fn devices(&self) -> Vec<Device> {
         self.member.get().map(|member| member.account.devices()).unwrap_or_default()

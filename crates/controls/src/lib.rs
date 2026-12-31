@@ -41,6 +41,8 @@ mod hurry;
 #[cfg(windows)]
 pub mod keeper;
 #[cfg(windows)]
+pub mod marked;
+#[cfg(windows)]
 mod out;
 #[cfg(windows)]
 pub mod pasted;
@@ -62,4 +64,4 @@ mod win;
 #[cfg(not(windows))]
 mod elsewhere;
 #[cfg(not(windows))]
-pub use elsewhere::{awake, cable, cards, check, clipboard, controls, cursor, dark, desk, field, keeper, pasted, quiet, sound, speech, voice};
+pub use elsewhere::{awake, cable, cards, check, clipboard, controls, cursor, dark, desk, field, keeper, marked, pasted, quiet, sound, speech, voice};

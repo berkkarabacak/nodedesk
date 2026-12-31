@@ -77,6 +77,30 @@ async fn a_pc_sees_the_folders_of_another_one_and_gets_things_from_there() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_pc_gets_what_is_marked_on_another_one() {
+    let world = World::new().await;
+    let (a, b, root) = world.sides().await;
+    let marked = |paths: &[PathBuf]| *b.shelf.marked.lock().unwrap() = paths.to_vec();
+    let get = async || timeout(LATE, a.files.fetch_marked(&b.id())).await.unwrap();
+    let gone = Err(Blind::No(No::Gone));
+    assert_eq!(get().await, gone);
+    // What belongs to NodeDesk stays, and so does what is not there or not a thing in a folder.
+    marked(&[root.join("own"), root.join("own/key"), root.join("nothing"), "b.txt".into(), root.ancestors().last().unwrap().into()]);
+    assert_eq!(get().await, gone);
+    marked(&[root.join("Trips"), root.join("b.txt"), root.join("own")]);
+    b.pc.pretend.locked.store(true, SeqCst);
+    assert_eq!(get().await, Err(Blind::No(No::Locked)));
+    b.pc.pretend.locked.store(false, SeqCst);
+    assert!(b.files.now().jobs.is_empty() && b.files.now().past.is_empty());
+
+    get().await.unwrap();
+    later("it is there", || a.shelf.over.lock().unwrap().first().map(|_| ())).await;
+    assert_eq!(a.landed(), ["Trips", "b.txt"]);
+    assert!(is_film(&a.at("Trips/2025/lake.jpg"), 3 * MIB) && root.join("b.txt").exists());
+    tells_nothing(&world, &[&a, &b]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn nobody_gets_anywhere_else() {
     let world = World::new().await;
     let (a, b, root) = world.sides().await;

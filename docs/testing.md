@@ -108,6 +108,16 @@ Write each result into the table below with the date, version, devices, network 
 
 ## Results
 
+### 31 December 2026, version 2.13.0
+
+**Get files:** one click brings what is marked on the other PC. On one Windows 11 PC.
+
+- **A real window of the Explorer:** the marked file was found, with an umlaut and a space in its name. The desktop can be asked too.
+- **Two devices with a pretended Google account:** a folder and a file arrived whole. Nothing came from a locked PC, from the folder with NodeDesk's own data, or if nothing was marked.
+- **Automatic tests:** those of all parts that changed, 411 of the window of the PC app, all good.
+
+Not tried yet: two real PCs, a window with several tabs, and Windows 10.
+
 ### 31 December 2026, version 2.12.0
 
 A microphone for every PC, and speech that the PC turns into text. On a simulated phone with Android 16 and one Windows 11 PC. Nobody spoke, all voices came from a computer.

@@ -1,7 +1,7 @@
-import { Camera, ChevronRight, Clipboard, Ellipsis, MonitorOff, Sparkles, Volume2, VolumeX } from 'lucide-react'
+import { Camera, ChevronRight, Clipboard, Ellipsis, FileDown, MonitorOff, Sparkles, Volume2, VolumeX } from 'lucide-react'
 import { Popup, usePopup } from '../../components/Menu'
 import { Halves, Icon, Toggle } from '../../components/parts'
-import { dark as darkness, KEYS, road as goes, SAVE_PICTURE, SIZES } from '../../lib/words'
+import { dark as darkness, GET, KEYS, road as goes, SAVE_PICTURE, SIZES } from '../../lib/words'
 import { useState } from 'react'
 import { sounding, type Controls } from './Bar'
 import { ClipboardPanel } from './Clipboard'
@@ -14,7 +14,7 @@ const wraps = 'space-y-1.5 px-3 pb-2.5 [&>[role=radiogroup]]:flex-wrap [&_[role=
 
 /** What is needed less often, and in a narrow window also what has no place in the bar. */
 export function More({ wide, ...controls }: Controls & { wide: boolean }) {
-  const { pc, displays, display, onDisplay, look, dark, zoom, onZoom, onKeys, onPicture, helper, road } = controls
+  const { pc, displays, display, onDisplay, look, dark, zoom, onZoom, onKeys, onPicture, onGet, helper, road } = controls
   const { popup, opener } = usePopup('dialog')
   const [page, setPage] = useState<'More' | 'Sound' | 'Clipboard'>('More')
   const Sound = look.sound ? Volume2 : VolumeX
@@ -55,6 +55,11 @@ export function More({ wide, ...controls }: Controls & { wide: boolean }) {
         <button type="button" onClick={() => { popup.onClose(); onPicture() }} className={row}>
           <Camera aria-hidden="true" size={17} />{SAVE_PICTURE}
         </button>
+        {!wide && onGet && (
+          <button type="button" aria-description={GET[1]} onClick={() => { popup.onClose(); onGet() }} className={row}>
+            <FileDown aria-hidden="true" size={17} />{GET[0]}
+          </button>
+        )}
         {!wide && <>
           <button type="button" onClick={() => setPage('Sound')} className={row}>
             <Sound aria-hidden="true" size={17} /><span className="flex-1">{sounding(controls)}</span>

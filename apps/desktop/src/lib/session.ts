@@ -61,6 +61,8 @@ export type View = {
   files: boolean
   /** It also takes them without an open screen. */
   door: boolean
+  /** It sends what is marked there when somebody asks. */
+  marks: boolean
   /** It can turn its loudspeakers off. */
   quiet: boolean
   /** It can make its screens black. */
@@ -98,7 +100,7 @@ export type View = {
 
 export const beginning: View = {
   link: { state: 'connecting' }, waking: false, screen: 'shown', displays: [], display: 0, seen: false, speed: 'good', road: null, failed: null,
-  files: false, door: false, quiet: false, dims: false, dark: 'off', lit: null,
+  files: false, door: false, marks: false, quiet: false, dims: false, dark: 'off', lit: null,
   check: false, devices: null, hears: false, cable: false, cabling: null, talks: false, unheard: null, boards: 0, offer: null, taken: false, jobs: {}, admin: null, shares: true, helper: null,
 }
 
@@ -158,8 +160,8 @@ export function follow(view: View, news: News): View {
       if (!('displays' in message)) return view
       const { displays, display } = message
       if (message.t !== 'welcome') return { ...view, displays, display }
-      const { files = false, door = false, quiet = false, dark: dims = false, check = false, microphone: hears = false, cable = false } = message
-      return { ...view, displays, display, files, door, quiet, dims, check, hears, cable, cabling: null }
+      const { files = false, door = false, quiet = false, dark: dims = false, check = false, microphone: hears = false, cable = false, marked: marks = false } = message
+      return { ...view, displays, display, files, door, marks, quiet, dims, check, hears, cable, cabling: null }
     }
     default:
       return view

@@ -114,6 +114,7 @@ pub async fn serve(
         wake,
         cable,
         speech: languages,
+        marked: cfg!(windows),
     };
     if out.send(&frame(&welcome)).await.is_err() {
         return;

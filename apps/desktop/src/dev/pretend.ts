@@ -284,6 +284,7 @@ export function pretend(remote = usual, connect?: (args: Args) => Other, signing
     folders_list: ({ path }): Folder => ({ items: shown[path.join('/')] ?? [], more: false }),
     folders_send: ({ to, names }) => give(to, { name: names.length === 1 ? names[0] : null, files: names.length, size: names.length * 5e6 }),
     folders_get: ({ device, names }) => give(device ?? '', { out: false, name: names.length === 1 ? names[0] : null, files: names.length, size: names.length * 5e6 }),
+    folders_marked: ({ device }) => give(device ?? '', { out: false, name: 'Letter.txt', files: 1, size: 5e6 }),
     files_cancel({ id }) {
       const gone = post.jobs.find(one => one.id === id)
       if (!gone) return

@@ -20,6 +20,9 @@ pub enum Look {
     },
     /// Caller: send me these things out of this folder.
     Want { n: u32, path: Vec<String>, names: Vec<String> },
+    /// Caller: send me what somebody has marked in the window in front or on the desktop. Only a PC that says `marked` in
+    /// [`Welcome`](crate::ToViewer::Welcome) knows this.
+    Marked { n: u32 },
     /// PC: that is in it.
     Folder {
         n: u32,
@@ -56,7 +59,7 @@ pub struct Item {
 pub enum No {
     /// The PC is locked, and its screen shows nothing then either.
     Locked,
-    /// It is not there, or it is nothing that is shown.
+    /// It is not there, or it is nothing that is shown. After [`Look::Marked`]: nothing is marked.
     Gone,
     Denied,
     /// These are too many at once.

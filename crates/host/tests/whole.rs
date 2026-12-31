@@ -1720,7 +1720,7 @@ async fn the_phone_leaves_a_connection_that_went_deaf() {
     let (session, out, inn) = deaf.accept().await.unwrap().knock().await.unwrap().welcome().await.unwrap();
     let mut pc = Bare { session, out, inn };
     assert!(matches!(pc.hear().await, ToHost::Hello { again: false, .. }));
-    pc.out.send(&frame(&ToViewer::Welcome { version: VERSION, name: "PC".into(), displays: vec![], display: 1, files: false, microphone: false, door: false, copied: false, quiet: false, dark: false, check: false, mends: false, wake: vec![], cable: false, speech: vec![] })).await.unwrap();
+    pc.out.send(&frame(&ToViewer::Welcome { version: VERSION, name: "PC".into(), displays: vec![], display: 1, files: false, microphone: false, door: false, copied: false, quiet: false, dark: false, check: false, mends: false, wake: vec![], cable: false, speech: vec![], marked: false })).await.unwrap();
     phone.link("connected").await;
     let begun = Instant::now();
     phone.viewer.send(input(Input::Release));
@@ -2681,7 +2681,7 @@ async fn bare_pc(world: &World, phone: &mut Phone, files: bool) -> (Link, Bare) 
     let (session, out, inn) = link.accept().await.unwrap().knock().await.unwrap().welcome().await.unwrap();
     let mut pc = Bare { session, out, inn };
     assert!(matches!(pc.hear().await, ToHost::Hello { files: true, .. }));
-    let welcome = ToViewer::Welcome { version: VERSION, name: "PC".into(), displays: vec![], display: 1, files, microphone: false, door: false, copied: false, quiet: false, dark: false, check: false, mends: false, wake: vec![], cable: false, speech: vec![] };
+    let welcome = ToViewer::Welcome { version: VERSION, name: "PC".into(), displays: vec![], display: 1, files, microphone: false, door: false, copied: false, quiet: false, dark: false, check: false, mends: false, wake: vec![], cable: false, speech: vec![], marked: false };
     pc.out.send(&frame(&welcome)).await.unwrap();
     phone.message("welcome").await;
     (link, pc)

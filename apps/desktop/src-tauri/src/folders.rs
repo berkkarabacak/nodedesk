@@ -10,6 +10,8 @@ use tauri::async_runtime::spawn_blocking;
 use tauri::{AppHandle, Manager, State};
 use windows_sys::Win32::Storage::FileSystem::{GetDiskFreeSpaceExW, GetDriveTypeW, GetLogicalDrives};
 
+/// The page with both sides says the same.
+const SHUT: &str = "Connections to this PC are off, so nothing can come in. Turn them on in the settings.";
 /// What `GetDriveTypeW` says about disks that somebody can take out, those inside, and those in the network.
 const DISKS: [u32; 3] = [2, 3, 4];
 const REMOVABLE: u32 = 2;
@@ -89,6 +91,29 @@ pub async fn folders_get(remote: State<'_, Remote>, device: String, path: Vec<St
     files.fetch(&device.id, path, names).await.map_err(|why| blind(why, &device.name))
 }
 
+/// Why nothing comes that is marked on another PC.
+fn unmarked(why: Blind, pc: &str) -> String {
+    match why {
+        Blind::Older => format!("NodeDesk on {pc} is older. It updates itself, and then this works."),
+        Blind::No(No::Gone) => format!("No file is marked on {pc}. Click one there, in a folder or on the desktop, then choose Get files again."),
+        Blind::No(No::Locked) => format!("{pc} is locked. Unlock it there to get files."),
+        Blind::No(No::Denied | No::Failed) => format!("{pc} could not send the files. Try it again."),
+        why => blind(why, pc),
+    }
+}
+
+/// The other PC sends what somebody has marked there to this one.
+#[tauri::command]
+pub async fn folders_marked(remote: State<'_, Remote>, device: String) -> Answer {
+    // Nothing could come in, and it would wait there for days.
+    if !remote.open_to_others()? {
+        return Err(SHUT.into());
+    }
+    let files = remote.files()?.clone();
+    let device = target(remote.devices(), &device)?;
+    files.fetch_marked(&device.id).await.map_err(|why| unmarked(why, &device.name))
+}
+
 /// This PC sends these things out of its folder to another one.
 #[tauri::command]
 pub async fn folders_send(remote: State<'_, Remote>, to: String, path: Vec<String>, names: Vec<String>) -> Answer {
@@ -109,9 +134,13 @@ mod tests {
             let text = blind(Blind::No(why), "{pc}");
             assert!(CONTRACT.contains(&text.replace("waiting for this PC", "waiting for {pc}")), "{text}");
             assert!(CONTRACT.contains(&unread(why)), "{why:?}");
+            let text = unmarked(Blind::No(why), "{pc}");
+            assert!(CONTRACT.contains(&text.replace("waiting for this PC", "waiting for {pc}")), "{text}");
         }
+        assert!(CONTRACT.contains(SHUT));
         for why in [Blind::Away, Blind::NoInternet, Blind::Off, Blind::Older, Blind::Removed] {
             assert!(CONTRACT.contains(&blind(why, "{pc}")), "{why:?}");
+            assert!(CONTRACT.contains(&unmarked(why, "{pc}")), "{why:?}");
         }
     }
 

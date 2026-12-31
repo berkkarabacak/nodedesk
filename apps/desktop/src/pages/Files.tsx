@@ -5,7 +5,7 @@ import { Button, Icon } from '../components/parts'
 import { SendTo } from '../components/SendTo'
 import { Strip, Strips } from '../components/Strip'
 import { useHeld } from '../lib/drop'
-import { files, type Files as Moving, type OtherPc } from '../lib/remote'
+import { files, folders, type Files as Moving, type OtherPc } from '../lib/remote'
 import type { News, View } from '../lib/session'
 import type { Pc } from '../lib/tabs'
 import { copied, DROP, LAND, offered, progress } from '../lib/words'
@@ -73,6 +73,8 @@ export function useFiles({ pc, otherPc, front, view, tell, folder, few }: Props)
     can,
     attempt,
     pick: () => (older ? send(otherPc.pick) : setAsking(true)),
+    /** Brings what is marked there. Null if it does not know how. */
+    get: can && !older && view.marks ? () => send(() => folders.marked(pc.id)) : null,
     held: can && !!held,
     question: can && asking && (
       <SendTo pc={pc.name} inside onClose={() => setAsking(false)} onChoose={folders => { setAsking(false); send(() => files.pick(pc.id, folders)) }} />

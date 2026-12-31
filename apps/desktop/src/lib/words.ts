@@ -560,6 +560,8 @@ export const letGo = (pc: string) => `Let go to send the files to ${pc}.`
 export const BESIDE = 'Let go and choose a device.'
 export const LAND = 'They land in the Downloads folder there.'
 /** After files were dropped beside the devices. */
+/** The button for what is marked on the other PC. What goes wrong is said by the native half. */
+export const GET: Notice = ['Get files', 'What is marked there comes to this PC.']
 /** The page with the folders of two PCs. What goes wrong there is said by the native half. */
 export const sides = {
   button: (pc: string) => `Folders of ${pc}`,

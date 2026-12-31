@@ -133,6 +133,15 @@ impl Files {
         }
     }
 
+    /// Another PC sends what somebody has marked there to this device.
+    pub async fn fetch_marked(&self, device: &str) -> Result<(), Blind> {
+        match self.0.ask(device, false, |n| Look::Marked { n }).await? {
+            Look::Coming { .. } => Ok(()),
+            Look::No { why, .. } => Err(Blind::No(why)),
+            _ => Err(Blind::No(No::Failed)),
+        }
+    }
+
     /// A device that the door of this PC has let in for looking into its folders. Returns at once.
     pub fn looks(&self, session: Session, out: Writer, inn: Reader) {
         let files = self.clone();
@@ -161,18 +170,23 @@ impl Files {
                     Ok(Folder { items, more }) => Look::Folder { n, items, more },
                     Err(why) => Look::No { n, why },
                 },
-                Some(Look::Want { n, path, names }) => {
-                    let found = blocking(move || if there.place.locked() { Err(No::Locked) } else { there.things(&path, &names) });
-                    match found.await.unwrap_or(Err(No::Failed)).and_then(|paths| self.give(with, paths)) {
-                        Ok(()) => Look::Coming { n },
-                        Err(why) => Look::No { n, why },
-                    }
-                }
+                Some(Look::Want { n, path, names }) => self.answer(with, n, move || there.things(&path, &names)).await,
+                Some(Look::Marked { n }) => self.answer(with, n, move || there.marked()).await,
                 _ => continue,
             };
             if !matches!(timeout(ANSWER, out.send(&frame(&answer))).await, Ok(Ok(()))) {
                 return;
             }
+        }
+    }
+
+    /// Sends what `find` finds. It may wait for the disk.
+    async fn answer(&self, with: &With, n: u32, find: impl FnOnce() -> Result<Vec<PathBuf>, No> + Send + 'static) -> Look {
+        let there = self.0.clone();
+        let found = blocking(move || if there.place.locked() { Err(No::Locked) } else { find() }).await;
+        match found.unwrap_or(Err(No::Failed)).and_then(|paths| self.give(with, paths)) {
+            Ok(()) => Look::Coming { n },
+            Err(why) => Look::No { n, why },
         }
     }
 
@@ -273,6 +287,22 @@ impl Inner {
         }
         let at = self.find(path)?;
         names.iter().map(|name| self.step(&at, name).map(|(path, _)| path)).collect()
+    }
+
+    /// What somebody has marked on this PC. They see it there, so it may be hidden, but nothing of NodeDesk goes along.
+    fn marked(&self) -> Result<Vec<PathBuf>, No> {
+        let own = self.place.own().and_then(|own| fs::canonicalize(own).ok());
+        // A whole disk has no name.
+        let mut paths: Vec<_> = self.place.marked().into_iter().filter(|path| path.is_absolute() && path.file_name().is_some()).collect();
+        paths.retain(|path| {
+            let there = fs::symlink_metadata(path).is_ok_and(|about| !about.is_symlink());
+            there && own.as_ref().is_none_or(|own| fs::canonicalize(path).is_ok_and(|path| !path.starts_with(own)))
+        });
+        match paths.len() {
+            0 => Err(No::Gone),
+            many if many > MAX_ITEMS as usize => Err(No::Many),
+            _ => Ok(paths),
+        }
     }
 
     /// The folder with this path.

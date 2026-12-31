@@ -126,6 +126,10 @@ impl Place for Shelf {
         folders::roots(&self.app)
     }
 
+    fn marked(&self) -> Vec<PathBuf> {
+        nodedesk_controls::marked::marked()
+    }
+
     fn locked(&self) -> bool {
         self.host.locked()
     }

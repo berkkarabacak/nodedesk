@@ -11,6 +11,16 @@ Your PC is in the list on the phone. Tap it, and its screen appears. Do the same
 
 You need Windows 10 (64-bit, version 2004) or later and Android 9 or later. The setup is not signed yet. If Windows warns, choose **More info → Run anyway**. Android asks once whether you allow the installation. `SHA256SUMS.txt` has the checksums of both files.
 
+### New in 2.13.0
+
+**Get a file from the other PC with one click.** You see the screen of another PC and want a file from there? Click the file, then press the new button **Get files** in the bar at the top. It lands in the Downloads folder of the PC in front of you.
+
+- **Several files and whole folders** work too, from a folder window or from the desktop.
+- **No menu and no copying.** The right-click menu, and copying there and pasting here, still work as before.
+- **It tells you what is wrong** if nothing is marked.
+
+Both PCs need 2.13.0. PCs with 2.1.1 or newer update themselves. Nothing has changed on the phone. This was tried with automatic tests and a real folder window of Windows 11, not yet between two real PCs.
+
 ### New in 2.12.0
 
 **Every PC can hear your phone now.** Programs on a PC only hear a phone through a virtual microphone, and until now you had to have one already. NodeDesk brings one along and sets it up with one button: in **Settings → This PC**, or from the phone in **Sound check**.

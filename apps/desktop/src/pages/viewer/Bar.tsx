@@ -1,11 +1,11 @@
-import { Clipboard, FileUp, Maximize, Mic, Minimize, Monitor, SignalLow, Volume2, VolumeX, type LucideIcon } from 'lucide-react'
+import { Clipboard, FileDown, FileUp, Maximize, Mic, Minimize, Monitor, SignalLow, Volume2, VolumeX, type LucideIcon } from 'lucide-react'
 import { useSyncExternalStore, type ComponentProps, type MouseEvent, type ReactNode } from 'react'
 import { Popup, useMenu, usePopup } from '../../components/Menu'
 import { Button, Icon } from '../../components/parts'
 import type { View as Look } from '../../lib/choices'
 import type { Display } from '../../lib/remote'
 import type { Speed } from '../../lib/speed'
-import { EXIT, road, SPEEDS, type Road } from '../../lib/words'
+import { EXIT, GET, road, SPEEDS, type Road } from '../../lib/words'
 import type { Zoom } from '../../lib/zoom'
 import { ClipboardPanel, type ClipboardControls } from './Clipboard'
 import { More } from './More'
@@ -39,6 +39,8 @@ export type Controls = {
   helper: { open: boolean; toggle: () => void } | null
   /** Null if that PC does not know what to do with files. */
   onSend: (() => void) | null
+  /** Null if that PC cannot say what is marked there. */
+  onGet: (() => void) | null
 }
 
 type Props = Omit<ComponentProps<'nav'>, 'children'> & {
@@ -87,6 +89,7 @@ export function Bar({ tabs, controls, full, floats, shown, onFull, ...rest }: Pr
         <Choice icon={Monitor} label="Screen" value={controls.display} options={controls.displays.map(({ id, name }) => [id, name] as const)} onChange={controls.onDisplay} />
       )}
       {controls?.onSend && <Icon icon={FileUp} label="Send files" onClick={controls.onSend} />}
+      {controls?.onGet && wide && <Icon icon={FileDown} label={GET[0]} aria-description={GET[1]} onClick={controls.onGet} />}
       {controls && (wide || speaks(controls.sound)) && (
         <Panel label="Sound" name={sounding(controls)} button={<Sounding {...controls} />}><SoundPanel {...controls} /></Panel>
       )}

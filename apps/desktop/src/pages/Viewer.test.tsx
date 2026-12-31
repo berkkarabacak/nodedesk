@@ -433,6 +433,7 @@ describe('Another PC', () => {
       await user.click(button('More'))
       expect(more().getByRole('radio', { name: 'Screen 1' })).toHaveFocus()
       await user.click(more().getByRole('radio', { name: 'Screen 2' }))
+      expect(more().queryByRole('button', { name: 'Get files' })).toBeNull()
       await user.click(more().getByRole('button', { name: 'Sound' }))
       const hear = within(screen.getByRole('dialog', { name: 'Sound' })).getByRole('switch', { name: 'Hear Office here' })
       expect(hear).toHaveFocus()
@@ -970,6 +971,22 @@ describe('Another PC', () => {
       expect(screen.queryByText(/^Let go/)).toBeNull()
       expect(asked('computer_give')).toEqual([])
       expect(asked('computer_pick')).toEqual([])
+    })
+
+    it('gets what is marked on the other PC, or says why not', async () => {
+      knows()
+      const { user } = show()
+      await connect()
+      await welcome()
+      noButton('Get files')
+      await message({ t: 'welcome', displays, display: 1, files: true, door: true, marked: true })
+      native.answers.folders_marked = () => {}
+      await user.click(button('Get files'))
+      expect(asked('folders_marked')).toEqual([{ device: 'office' }])
+      expect(lines()).toEqual([])
+      native.answers.folders_marked = () => { throw 'No file is marked on Office.' }
+      await user.click(button('Get files'))
+      await waitFor(() => expect(lines()).toEqual(['No file is marked on Office.']))
     })
 
     it('says what went wrong until somebody has read it', async () => {

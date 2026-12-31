@@ -90,7 +90,7 @@ fn known_to_files(message: &Post) -> bool {
 fn known_to_folders(message: &Look) -> bool {
     use Look::*;
     match message {
-        List { .. } | Want { .. } | Folder { .. } | Coming { .. } | No { .. } => true,
+        List { .. } | Want { .. } | Marked { .. } | Folder { .. } | Coming { .. } | No { .. } => true,
         Unknown => false,
     }
 }
@@ -113,5 +113,5 @@ fn there_is_an_example_for_every_message() {
     let all = "failed fetch got hello offer over reads stop take welcome";
     assert_eq!(files.into_iter().collect::<Vec<_>>().join(" "), all);
     let folders = names("folders", &|json| known_to_folders(&parse(json.to_string().as_bytes()).unwrap()));
-    assert_eq!(folders.into_iter().collect::<Vec<_>>().join(" "), "coming folder list no want");
+    assert_eq!(folders.into_iter().collect::<Vec<_>>().join(" "), "coming folder list marked no want");
 }

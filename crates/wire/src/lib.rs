@@ -224,6 +224,9 @@ pub enum ToViewer {
         /// The languages that the PC can turn into text, with two letters each, see [`SPEECH`].
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         speech: Vec<String>,
+        /// The PC knows [`look::Look::Marked`].
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        marked: bool,
     },
     /// The size of every picture after this one, in pixels.
     Picture { width: u32, height: u32 },

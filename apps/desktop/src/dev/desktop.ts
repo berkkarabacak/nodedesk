@@ -213,7 +213,7 @@ export function desktop(state: string, want: Want & { events: Channel<RemoteEven
       if (state === 'asleep') return events.onmessage({ e: 'link', state: 'ended', why: 'unreachable' })
       if (why) return events.onmessage({ e: 'link', state: 'ended', why })
       events.onmessage({ e: 'link', state: 'connected' })
-      tell({ t: 'welcome', displays: screens, display: 1, files: true, door: state !== 'older', quiet: state !== 'older', dark: state !== 'older', check: state !== 'older', microphone: state !== 'older' && state !== 'deaf', cable: state === 'deaf' })
+      tell({ t: 'welcome', displays: screens, display: 1, files: true, door: state !== 'older', quiet: state !== 'older', dark: state !== 'older', check: state !== 'older', microphone: state !== 'older' && state !== 'deaf', cable: state === 'deaf', marked: state !== 'older' })
       tell(arrow())
       tell({ t: 'cursor', ...scene.at, shown: true })
       now(state === 'helper-off' ? 'off' : 'ready')

@@ -159,7 +159,7 @@ impl Visit {
     async fn welcome(&mut self) {
         let displays = vec![Display { id: 1, name: "One".into(), width: 1000, height: 1000, primary: true }];
         let name = "Laptop".into();
-        let welcome = ToViewer::Welcome { version: VERSION, name, displays, display: 1, files: false, microphone: false, door: false, copied: false, quiet: false, dark: false, check: false, mends: false, wake: vec![], cable: false, speech: vec![] };
+        let welcome = ToViewer::Welcome { version: VERSION, name, displays, display: 1, files: false, microphone: false, door: false, copied: false, quiet: false, dark: false, check: false, mends: false, wake: vec![], cable: false, speech: vec![], marked: false };
         self.out.send(&frame(&welcome)).await.unwrap();
     }
 }

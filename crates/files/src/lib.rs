@@ -141,6 +141,10 @@ pub trait Place: Send + Sync + 'static {
     fn roots(&self) -> Vec<Root> {
         vec![]
     }
+    /// What somebody has marked here, in the window in front or on the desktop. May wait for Windows.
+    fn marked(&self) -> Vec<PathBuf> {
+        vec![]
+    }
     /// Nobody can see the screen of this device now, and nobody may look into its folders either.
     fn locked(&self) -> bool {
         false

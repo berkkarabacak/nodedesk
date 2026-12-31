@@ -31,6 +31,7 @@ struct Shelf {
     /// Where others can begin to look into the folders, and the folder that nobody may see.
     roots: Mutex<Vec<Root>>,
     own: Mutex<Option<PathBuf>>,
+    marked: Mutex<Vec<PathBuf>>,
 }
 
 impl Place for Shelf {
@@ -61,6 +62,10 @@ impl Place for Shelf {
 
     fn roots(&self) -> Vec<Root> {
         self.roots.lock().unwrap().clone()
+    }
+
+    fn marked(&self) -> Vec<PathBuf> {
+        self.marked.lock().unwrap().clone()
     }
 
     fn locked(&self) -> bool {
@@ -116,7 +121,7 @@ impl World {
         let downloads = data.join("downloads");
         fs::create_dir_all(&downloads).unwrap();
         let (host, said) = (pc.host.clone(), pc.said.clone());
-        let shelf = Arc::new(Shelf { host, downloads, busy: Mutex::default(), over: Mutex::default(), roots: Mutex::default(), own: Mutex::default() });
+        let shelf = Arc::new(Shelf { host, downloads, busy: Mutex::default(), over: Mutex::default(), roots: Mutex::default(), own: Mutex::default(), marked: Mutex::default() });
         let files = Files::start(pc.link.clone(), pc.account.clone(), &data, shelf.clone(), move |line| {
             println!("PC: {line}");
             said.lock().unwrap().push(line.into());

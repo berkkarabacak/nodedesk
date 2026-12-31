@@ -258,6 +258,7 @@ function Connection({
     }),
     helper: helper && { open: helperOpen, toggle: () => { setHelperOpen(!helperOpen); if (helperOpen) back() } },
     onSend: files.can ? files.pick : null,
+    onGet: files.get,
   } : null
   return (
     <div

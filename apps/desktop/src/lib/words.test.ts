@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { job, past, usual } from '../dev/pretend'
 import type { Account, Device, Files, HelperLine, HelperState, Link, PostJob, PostPast, PostWhy, Problem, Trouble, Why } from './remote'
 import {
-  ALL_DEVICES, APPEARS, BESIDE, DROP, EXIT, FIND, HERE, HOME, KEYS, LAND, LID, LOOKING, LOOKS, MENU, MORE_PCS, NEWEST, NO_MORE_PCS, NO_VISITS, NONE, OLD_SOUND, PICTURES, RECEIVED, SAVE_IN, SAVE_PICTURE, SHARE, SIZES, SPEEDS, STAYS_HERE,
+  ALL_DEVICES, GET, APPEARS, BESIDE, DROP, EXIT, FIND, HERE, HOME, KEYS, LAND, LID, LOOKING, LOOKS, MENU, MORE_PCS, NEWEST, NO_MORE_PCS, NO_VISITS, NONE, OLD_SOUND, PICTURES, RECEIVED, SAVE_IN, SAVE_PICTURE, SHARE, SIZES, SPEEDS, STAYS_HERE,
   TELL, UPDATES, WELCOME, WHICH,
   ago, amount, apart, asks, boards, copied, dark, finished, first, grey, helping, lastUsed, letGo, lit, more, news, next, nobody, offered, openFolder, pictureSaved, progress, quitting,
   reachable, received, refused, removing, road, second, sending, sides, signingIn, silent, sounds, standing, timeLeft, told, underway, unheard, visited, whereabouts, type Notice,
@@ -109,6 +109,7 @@ describe('What the window says about a connection', () => {
     expect(NO_VISITS).toBe(agreed.get('visits: nobody yet'))
     expect([sides.button('Office'), sides.top, sides.empty, sides.more, sides.closed])
       .toEqual(['the button', 'line at the top', 'nothing in it', 'more', 'this PC is closed'].map(when => agreed.get('sides: ' + when)))
+    expect(whole(GET)).toBe(agreed.get('marked: the button'))
     expect(sides.top).toMatch(/Nothing gets deleted/)
     expect(STAYS_HERE).toBe(agreed.get('visits: the list'))
     expect(SAVE_PICTURE).toBe(agreed.get('more: the button for a picture'))

@@ -99,6 +99,7 @@ fn main() {
             post::files_quit,
             folders::folders_list,
             folders::folders_get,
+            folders::folders_marked,
             folders::folders_send,
             visits::visits_status,
             visits::visits_clear,

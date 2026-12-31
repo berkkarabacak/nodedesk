@@ -94,7 +94,7 @@ Up to eight of your devices can use the same PC at the same time, for example yo
 | Send files to a PC | **Send files** on the card of the PC, or in its menu. While you control it, **Send files** in the toolbar | Drop them on the name of the PC, or choose **Send files** there. While you control it, drop them on the picture |
 | Send photos and files from another app | **Share** in the gallery or any other app, then **NodeDesk**, then the PC | |
 | Send files to your phone | | **Send files** on the card of the phone, or drop them on its name. Then open NodeDesk on the phone |
-| Get files from the PC you control | Copy them on that PC, for example with Ctrl+C. Then tap **Save** in the bar that appears | The same, or paste them into a folder |
+| Get files from the PC you control | Copy them on that PC, for example with Ctrl+C. Then tap **Save** in the bar that appears | Click them there, then press **Get files** in the bar at the top. Or copy them there and paste them into a folder here |
 | Send files without opening NodeDesk | | Right-click them in Windows and choose the other PC or the phone. Windows 11 shows this under **Show more options** |
 | Copy and paste between two PCs | | Ctrl+C on one of them, Ctrl+V in a folder of the other one, in both directions, while you control it. Up to 2,000 files and folders at a time |
 

@@ -151,9 +151,10 @@ export type ToViewer =
   /**
    * `files` is missing if the other PC cannot do anything with files. With `door` they need no open screen. With `quiet`
    * it can turn its loudspeakers off, and with `dark` its screens. With `check` it says how loud its sound is, and with
-   * `microphone` its programs can hear the microphone here. `cable` they could, after `cable`.
+   * `microphone` its programs can hear the microphone here. `cable` they could, after `cable`. With `marked` it sends
+   * what is marked there.
    */
-  | { t: 'welcome'; displays: Display[]; display: number; files?: boolean; door?: boolean; quiet?: boolean; dark?: boolean; check?: boolean; microphone?: boolean; cable?: boolean }
+  | { t: 'welcome'; displays: Display[]; display: number; files?: boolean; door?: boolean; quiet?: boolean; dark?: boolean; check?: boolean; microphone?: boolean; cable?: boolean; marked?: boolean }
   | { t: 'displays'; displays: Display[]; display: number }
   | ({ t: 'files' } & Offer)
   | { t: 'screen'; state: ScreenState }
@@ -364,6 +365,8 @@ export const folders = {
   list: (device: string | null, path: string[]) => invoke<Folder>('folders_list', { device, path }),
   /** That PC sends these things out of its folder to this one. */
   get: (device: string, path: string[], names: string[]) => invoke<void>('folders_get', { device, path, names }),
+  /** That PC sends what somebody has marked there, in the window in front or on the desktop. */
+  marked: (device: string) => invoke<void>('folders_marked', { device }),
   /** This PC sends these things out of its folder to that one. */
   send: (to: string, path: string[], names: string[]) => invoke<void>('folders_send', { to, path, names }),
 }

@@ -163,7 +163,7 @@ class WordsTest {
 
     /** Those of the table about files that only a PC says: it sends to phones, has folders and is dropped on. The page for shared files has no table. */
     private fun onlyOnAPc(at: String) = listOf("choose", "held", "dropped", "on the card", "list, empty", "nothing to open", "some missing", "quit", "update by hand")
-        .any { at.startsWith("post: $it") } || at.startsWith("sides: ") || ", message of Windows" in at || ", for a phone" in at
+        .any { at.startsWith("post: $it") } || at.startsWith("sides: ") || at.startsWith("marked: ") || ", message of Windows" in at || ", for a phone" in at
 
     @Test
     fun everySentenceAboutFilesIsTheOneOfTheContract() {

@@ -21,6 +21,12 @@ pub mod cards {
     }
 }
 
+pub mod marked {
+    pub fn marked() -> Vec<std::path::PathBuf> {
+        vec![]
+    }
+}
+
 pub mod pasted {
     use nodedesk_wire::files::Target;
     use nodedesk_wire::Entry;
