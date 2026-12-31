@@ -9,8 +9,7 @@ const repo = 'https://github.com/berkkarabacak/nodedesk'
 const version = '2.11.0'
 const release = `${repo}/releases/download/v${version}/`
 const windows = release + 'NodeDesk-Setup-x64.exe'
-// There is no phone app of 2.1 yet.
-const android = repo + '/releases/download/v2.0.0-preview.14/NodeDesk-Android.apk'
+const android = release + 'NodeDesk-Android.apk'
 const docs = repo + '/blob/main/docs/'
 const links = [['Setup guide', '#setup'], ['Downloads', '#downloads'], ['FAQ', '#faq']]
 

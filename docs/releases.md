@@ -86,7 +86,7 @@ The alias has to be `nodedesk`, and the file and the key have the same password.
    ```
 
    It needs no key, because everything is signed already. The phone app reads the list only in versions that have the page **New versions**.
-8. **Update the website last.** Change `version` in [`website/src/pages/Home.tsx`](../website/src/pages/Home.tsx) and push to `main`. The website is only replaced if that version is published. If you pushed the change earlier, run **Deploy website to GitHub Pages** again after publishing. Then run **Check the public download** on GitHub.
+8. **Update the website last.** Change `version` in [`website/src/pages/Home.tsx`](../website/src/pages/Home.tsx) commit it, and run `sh website/publish.sh`. It builds the page on this PC and uploads it to the branch `gh-pages`, which GitHub Pages shows. It stops if that version is not published. A minute later run `TEST_TAG=v<version> node installer/check-download.mjs`.
 
 If something is wrong with a version, stop the installed copies from taking it first. In Git Bash:
 
