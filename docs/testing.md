@@ -113,6 +113,7 @@ Write each result into the table below with the date, version, devices, network 
 **The same settings on all devices**, kept in the Google account of the person.
 
 - **Automatic tests:** those of the account with a program that pretends to be Google (two devices that change something at the same time, a damaged file, a file that is too large, turning it off, signing out), of the engine's part for the phone, of the phone app, of the PC app and of its pages, all good.
+- **Two copies of the real Windows app** with the pretended Google: the second one takes over the settings when it signs in, the first one gets what only the second one had, later changes come back, and a copy that is turned off keeps its own.
 - **Looked at** the new switch on both, and at the menu **More** with shortcuts from a phone.
 - **The trial** ([`try.sh`](../apps/android/try.sh)) on a simulated phone with Android 16: all 40 steps. The new one takes over a shortcut of another phone and turns the sharing off and on.
 

@@ -706,7 +706,7 @@ object Pretend : Engine {
                 "fields" -> fields = said.getBoolean("on")
                 "check" -> check(said.getBoolean("on"))
                 "chime" -> rings = 15
-                "cable" -> after(6000) { message("""{"t":"cable","state":"ready"}""") }
+                "cable" -> after(15000) { message("""{"t":"cable","state":"ready"}""") }
                 "dark" -> message("""{"t":"dark","on":${said.getBoolean("on")}}""")
             }
         }
