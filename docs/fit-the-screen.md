@@ -1,0 +1,74 @@
+# Study: the screen of the PC fits the phone
+
+The owner asked on 1 January 2027 whether the desktop of the PC can take the size and the shape of the device that controls it, with text that stays readable, and go back to how it was at the end ([issue 86](https://github.com/berkkarabacak/nodedesk/issues/86)). This page has the answer. Nothing is built, and nothing on a PC was changed for it: Windows was only asked what it would accept.
+
+## In short
+
+| Wish | With what Windows already has | With a virtual screen of our own |
+| --- | --- | --- |
+| Follow connecting, turning, folding | Yes, to the nearest size that the monitor knows | Yes, to any size |
+| No black bars | Fewer, but not gone | Gone |
+| Size of text and icons | Yes | Yes |
+| Change both by hand | Yes | Yes |
+| Back as it was | Yes | Yes, the real screen is not touched |
+| Something to install | Nothing | A small driver that comes with NodeDesk, one approval by an administrator |
+
+So most of it works without a driver. Only the exact shape needs one.
+
+## How much of the phone's screen is used
+
+On the owner's laptop with a monitor of 3840 x 2160:
+
+| Phone | Today | Nearest size | Virtual screen |
+| --- | --- | --- | --- |
+| Foldable phone, open (2184 x 1968) | 62 % | 89 % (1280 x 1024) | 100 % |
+| Phone on its side (2712 x 1220) | 80 % | 80 % | 100 % |
+| Phone upright (1220 x 2712) | 25 % | 80 % (1440 x 2560, turned) | 100 % |
+
+Nearest sizes come from the list of the monitor, so another PC gives other numbers. The owner's PC has 19 sizes and accepts them turned upright too. It refuses every size that is not in the list. The phone's own bars and cut-outs are not counted.
+
+## What Windows allows
+
+- **Resolution.** [`ChangeDisplaySettingsEx`](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-changedisplaysettingsexw) changes size and direction at once, for sizes of the list. A change that is not saved is undone by asking for the saved one. It needs no administrator.
+- **Sizes outside the list.** The makers of graphics cards have functions of their own for that. People report that NVIDIA's [only works after the same size was added by hand](https://forums.developer.nvidia.com/t/nvapi-disp-trycustomdisplay-works-only-after-custom-resolution-added-in-nvidia-control-panel/368658), and Intel says that built-in screens [cannot do it at all](https://www.intel.com/content/www/us/en/support/articles/000098340/graphics.html). Not a base to build on.
+- **Scaling.** Windows has no official function to change it. The one that its own settings page uses has been [worked out by others](https://github.com/imniko/SetDPI/blob/master/DpiHelper.h). Reading with it works on the owner's PC: 175 percent now, 150 recommended, 350 at most. Microsoft may change it, so NodeDesk has to check each time and leave the scaling alone if the answer looks wrong. It should count at once without signing out, but some older programs stay blurred until they are started again. That was not tried.
+
+## Which scaling
+
+The phone knows its real size and how dense its dots are. An 8-inch screen with 2184 x 1968 has about 367 dots per inch, a monitor at 100 percent has 96. A phone is held about half as far away as a monitor, so half the difference is right:
+
+`scaling = dots per inch / 96 x 0.55`, then the nearest step of Windows.
+
+| Screen | By this formula | Room that is left |
+| --- | --- | --- |
+| Foldable phone, open | 200 % (210) | 1092 x 984 |
+| Phone, 6.7 inches | 250 % (255) | 1085 x 488 |
+
+The second row shows the limit: many windows need a height of about 600. So the shorter side should keep at least 600, and the phone gets 200 percent (1356 x 610). The factor and the limit are a first guess, only a person with the phone in the hand can judge them.
+
+## A virtual screen
+
+Windows has a kind of driver for this that runs [outside the core of Windows](https://learn.microsoft.com/en-us/windows-hardware/drivers/display/indirect-display-driver-model-overview) and tells Windows itself which sizes its screen has. The list can be [changed while it runs](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/iddcx/nf-iddcx-iddcxmonitorupdatemodes). That was only read, not tried.
+
+It is the same driver that [the picture with the lid closed](virtual-screen.md) needs. The ways to get one, the signature and the safety are written there. So one driver would solve both. The hard part is not the code but the signature: free from a foundation, if it accepts NodeDesk, or for money from Microsoft.
+
+While a phone is connected, the virtual screen would be the only one, and the real one goes dark. Otherwise windows could open where the phone does not see them.
+
+## Speed
+
+- **The change itself.** The PC has to open its screen again. That takes 0.5 to 0.8 seconds on the owner's PC (eight openings in its log on 31 December 2026), plus the time Windows takes for the change, which was not measured. The picture stands still meanwhile. So NodeDesk should wait until the phone has been still for about a second.
+- **Afterwards** it gets easier, not harder. 2184 x 1968 has about half the dots of 3840 x 2160, and nothing has to be made smaller. Today 3840 x 2160 is sent as 1920 x 1080, which makes small text blurred.
+- **One limit has to move.** The automatic quality sends at most 1920 dots in width. To show each dot of a foldable phone it would have to allow 2184.
+
+## What has to be decided well
+
+- **Windows move.** After each change of size Windows arranges the open windows anew, and they do not always go back to their places. That is the biggest price, so it needs a switch, and it must never happen because of a short turn of the phone.
+- **Somebody sits at the PC.** The change is seen there too. If the PC is being used, NodeDesk should ask first or leave it.
+- **Several devices on one PC.** Only one can decide. The one that came first keeps the choice, the others see its shape.
+- **Going back.** NodeDesk writes down size, direction and scaling before the first change. It puts them back when the last device leaves, when NodeDesk ends, and at the next start after a crash. The microphone already works this way.
+- **After a short break** of the connection it should wait about a minute before it goes back, so that nothing jumps twice.
+
+## Proposal
+
+1. **Without a driver, for all PCs.** "Fit to this phone" in the menu: nearest size, turned with the phone, scaling by the formula, both to be changed by hand, everything back at the end. No cost, nothing to install. First a trial on one PC: does the scaling change at once, how long does it take, and do the windows come back.
+2. **Then the exact shape**, with the virtual screen. It needs the owner's yes for the signature, because that needs an account and a section about it on the home page.
