@@ -1,4 +1,4 @@
-//! Asks Windows for the rights to turn this on or off. Windows then asks the person at this PC.
+//! Asks Windows for the rights to change something on this PC. Windows then asks the person at this PC.
 
 use crate::place::Trouble;
 use crate::rights::person;
@@ -9,9 +9,17 @@ use windows::Win32::System::Threading::{GetExitCodeProcess, WaitForSingleObject,
 use windows::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW};
 use windows::Win32::UI::WindowsAndMessaging::SW_HIDE;
 
+/// Sets up the virtual microphone, see [`crate::cable`]. `program` as in [`change`].
+pub fn set_up_cable(program: &Path) -> Result<(), Trouble> {
+    run(program, "cable")
+}
+
 /// Runs `program`, which is `nodedesk-admin.exe` as it came with NodeDesk, and waits until it is done.
 pub fn change(program: &Path, on: bool) -> Result<(), Trouble> {
-    let words = if on { format!("on {}", person().ok_or(Trouble::Other)?) } else { "off".into() };
+    if on { run(program, &format!("on {}", person().ok_or(Trouble::Other)?)) } else { run(program, "off") }
+}
+
+fn run(program: &Path, words: &str) -> Result<(), Trouble> {
     let (file, words) = (HSTRING::from(program), HSTRING::from(words));
     let mut what = SHELLEXECUTEINFOW {
         cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,

@@ -245,6 +245,14 @@ private fun everyday(model: Model, text: Texts, hears: (Hears) -> Unit, allow: (
                 ),
                 choices.hears, hears,
             )
+            choice(
+                text(R.string.set_writes), text(R.string.set_writes_text),
+                listOf(
+                    Choice(Writes.Pc, text(R.string.writes_pc), text(R.string.writes_pc_text)),
+                    Choice(Writes.Phone, text(R.string.writes_phone), text(R.string.writes_phone_text)),
+                ),
+                choices.writes,
+            ) { choices.writes = it }
             // The button on the page of a PC does the same. But whoever looks for the reason looks here.
             if (choices.refused) link(text(R.string.microphone_refused), text(R.string.microphone_refused_text), R.drawable.ic_outside, onClick = allow)
             else if (choices.hears == Hears.ByItself && !choices.microphone)

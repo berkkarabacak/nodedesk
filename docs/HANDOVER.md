@@ -1,6 +1,6 @@
 # Handover
 
-**31 December 2026 · version 2.11.0 · test release, open to every Google account**
+**31 December 2026 · version 2.12.0 · test release, open to every Google account**
 
 NodeDesk 2 is one app on the PC and one app on the phone, and people sign in to both with their Google account. Everything that version 1 needed around it is gone: other programs, a private network, services with administrator rights. Read [one app on each device](one-app.md) for the rules and the structure, and [testing](testing.md#results) for what was really tried.
 
@@ -32,7 +32,7 @@ The other goal is to use a PC by talking to it. [Voice control](voice.md) covers
 7. **The lock screen.** NodeDesk runs without administrator rights. So a phone cannot unlock Windows, answer permission questions, or connect after a restart before somebody signed in. The optional part for programs that run as administrator does not help here, because it runs for a person who is signed in. Programs of this kind solve it with a background service that one administrator approval installs. It should be optional, start with the lock screen, and leave permission questions out until somebody has thought about programs on the PC that would misuse it.
 8. **Own servers for finding and forwarding.** The public ones are free, limited and without a promise. Everything about them is in [`crates/link`](../crates/link/src/lib.rs).
 9. **A page that controls a PC from a browser.** The owner asked for a plan on 25 December 2026: [here it is](browser.md). The trial on one PC is done: a browser is as quick as the app. The next step is the real page, and it needs a yes first.
-10. **A microphone for every PC.** Windows needs a virtual microphone for this. Where there is one already, NodeDesk uses it for the phone since 2.0.0-preview.10. Everywhere else it means a driver with a signature from Microsoft, see [the plan for the phone app](phone-app.md#the-microphone-and-skydive). Between two PCs, Windows Remote Desktop does it.
+10. **A microphone for every PC.** Windows needs a virtual microphone for this. Where there is one already, NodeDesk uses it for the phone since 2.0.0-preview.10. Everywhere else NodeDesk sets up a ready-made one with one button since 2.12.0. Its setup was not tried on a PC without it yet, because the owner's laptop has one already. A driver of its own would need a signature from Microsoft. Between two PCs, Windows Remote Desktop does it.
 11. **iPhone and Mac.** `crates/link` and `crates/viewer` have nothing in them that belongs to Windows or Android.
 
 ## Version 1

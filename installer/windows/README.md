@@ -17,6 +17,7 @@ The result is in `installer/windows/dist`: the setup file, its checksum, its ver
 | --- | --- |
 | [`build.ps1`](build.ps1) | Collects everything, builds the setup file and checks it |
 | [`voice.ps1`](voice.ps1) | Downloads the speech parts, compares their checksums and compiles the voice helper. With `-SelfTest` it also tries it, without a sound |
+| [`speech.ps1`](speech.ps1) | Downloads what turns speech into text and the virtual microphone, compares their checksums and builds the program for the first one. `NODEDESK_DOWNLOADS` can name a folder with files that were loaded before |
 | [`bundle.json`](bundle.json), [`hooks.nsh`](hooks.nsh), [`english.nsh`](english.nsh), [`side.bmp`](side.bmp) | What the setup does, says and shows |
 | [`SOURCES.txt`](SOURCES.txt), [`Voice-Apache-2.0.txt`](Voice-Apache-2.0.txt) | Come with the setup, together with the licences of all libraries |
 | [`RELEASE.md`](RELEASE.md) | Release notes for the PC and the phone |

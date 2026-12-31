@@ -100,6 +100,8 @@ export type ToHost =
   | { t: 'choose'; kind: 'speaker' | 'microphone'; id: string }
   /** It plays two short tones. */
   | { t: 'chime' }
+  /** It gets a virtual microphone. Windows may ask somebody there first. */
+  | { t: 'cable' }
   | { t: 'quality'; level: Quality }
   | { t: 'input'; event: Input }
   | { t: 'helper'; order: Order }
@@ -119,6 +121,9 @@ export type Offer = {
   /** There were too many. */
   more?: boolean
 }
+
+/** How far the virtual microphone of a PC is. `restart`: it is there after the next start of Windows. */
+export type CableState = 'working' | 'ready' | 'restart' | 'refused' | 'failed'
 
 /** A loudspeaker or a microphone of the other PC. `used`: by all programs that have none of their own. */
 export type SoundDevice = { id: string; name: string; used: boolean }
@@ -146,9 +151,9 @@ export type ToViewer =
   /**
    * `files` is missing if the other PC cannot do anything with files. With `door` they need no open screen. With `quiet`
    * it can turn its loudspeakers off, and with `dark` its screens. With `check` it says how loud its sound is, and with
-   * `microphone` its programs can hear the microphone here.
+   * `microphone` its programs can hear the microphone here. `cable` they could, after `cable`.
    */
-  | { t: 'welcome'; displays: Display[]; display: number; files?: boolean; door?: boolean; quiet?: boolean; dark?: boolean; check?: boolean; microphone?: boolean }
+  | { t: 'welcome'; displays: Display[]; display: number; files?: boolean; door?: boolean; quiet?: boolean; dark?: boolean; check?: boolean; microphone?: boolean; cable?: boolean }
   | { t: 'displays'; displays: Display[]; display: number }
   | ({ t: 'files' } & Offer)
   | { t: 'screen'; state: ScreenState }
@@ -163,6 +168,7 @@ export type ToViewer =
   | ({ t: 'helperLine' } & HelperLine)
   /** Its programs hear the microphone here now. Or they do not any more, although somebody wanted that. */
   | { t: 'microphone'; on: boolean }
+  | { t: 'cable'; state: CableState }
   | { t: 'devices'; speakers: SoundDevice[]; microphones: SoundDevice[] }
   /** From 0 to 100. */
   | { t: 'levels'; speaker: number; microphone: number }
@@ -419,6 +425,14 @@ export const admin = {
   status: () => invoke<boolean>('admin_status'),
   /** Windows asks the person at this PC first. */
   change: (on: boolean) => invoke<void>('admin_change', { on }),
+}
+
+/** The virtual microphone of this PC, for the voices from other devices. */
+export const cable = {
+  /** `none`: there is none, and NodeDesk cannot set one up. */
+  status: () => invoke<'there' | 'possible' | 'none'>('cable_status'),
+  /** Windows asks the person at this PC first. */
+  setUp: () => invoke<void>('cable_set_up'),
 }
 
 /** The PC in this tab. What concerns it waits for nothing that another PC does. */

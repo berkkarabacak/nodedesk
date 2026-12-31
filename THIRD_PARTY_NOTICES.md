@@ -50,6 +50,40 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
+## Speak to type
+
+- [tinyasr](https://github.com/dkaraush/tinyasr), GPL-3.0-or-later, turns speech into text on the PC. Its source is in [`crates/speech/tinyasr`](crates/speech/tinyasr), unchanged.
+- Its model for English, Spanish, Italian and Portuguese was trained mostly on [YODAS v3](https://huggingface.co/datasets/espnet/yodas3) by ESPnet, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). The page of that collection names where each part comes from.
+- [Silero VAD](https://github.com/snakers4/silero-vad) finds out when somebody speaks:
+
+```text
+MIT License
+
+Copyright (c) 2020-present Silero Team
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## Virtual microphone
+
+The setup file for Windows brings VB-CABLE by VB-Audio along, as it came. The origin of VB-CABLE: [www.vb-cable.com](https://www.vb-cable.com). VB-CABLE is a donationware, all participations are welcome. It is a program of its own, not a part of NodeDesk and not free software. Nothing of it is installed until somebody presses the button for the microphone and Windows gets the approval of the person. [The page of its maker](https://vb-audio.com/Services/licensing.htm) allows bringing the unchanged pack along with another app and installing it from there (read on 31 December 2026). Whoever uses it at work needs a licence of the maker. It has its own entry in the list of apps in Windows and stays if NodeDesk is removed.
+
 ## Offline voice control
 
 - [Vosk API](https://github.com/alphacep/vosk-api) 0.3.45 and [small US English model 0.15](https://alphacephei.com/vosk/models), Apache-2.0. Model copyright 2020 Alpha Cephei Inc. The Windows setup preserves the model README and includes the [license](installer/windows/Voice-Apache-2.0.txt).

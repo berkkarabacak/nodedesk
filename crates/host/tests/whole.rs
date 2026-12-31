@@ -4,7 +4,7 @@
 use iroh::address_lookup::memory::MemoryLookup;
 use nodedesk_account::pretend::{Fault, Server};
 use nodedesk_account::{Account, Me, State};
-use nodedesk_host::desk::{Check, Dark, Desk, Hands, Quiet, Screen, Sound, Voice};
+use nodedesk_host::desk::{Check, Dark, Desk, Hands, Heard, Quiet, Screen, Scribe, Sound, Voice};
 use nodedesk_host::helper::{pretend, Service, MODELS};
 use nodedesk_host::{Host, Log, Status};
 use nodedesk_link::{new_key, ConnectError, Link, Net, Reader, Session, Writer};
@@ -12,7 +12,7 @@ use nodedesk_screen::{Encoded, Part, ScreenError, Still};
 use nodedesk_viewer::{Fetch, Here, Job, Memory, Other, Stage, Viewer, Want};
 use nodedesk_wire::files::{Landing, Source, Target};
 use nodedesk_wire::{
-    frame, parse, Area, Button, Display, End, Entry, FileHead, FileInfo, Input, News, Paste, Picture, Quality, SoundDevice, SoundFormat, SoundKind, SoundPacket,
+    frame, parse, Area, Button, Cable, Display, End, Entry, FileHead, FileInfo, Input, News, Paste, Picture, Quality, SoundDevice, SoundFormat, SoundKind, SoundPacket,
     Order as Task, ToHost, ToViewer, Trouble, FILES, VERSION,
     VOICE,
 };
@@ -94,6 +94,12 @@ struct Pretend {
     deaf: AtomicBool,
     /// The virtual microphone stops working.
     broken: AtomicBool,
+    /// Nobody at the PC approves a virtual microphone.
+    refuses: AtomicBool,
+    /// What was turned into text: the language and the samples of each time.
+    speech: Mutex<Vec<(String, Vec<i16>)>>,
+    /// So many are being turned into text at the moment.
+    scribes: AtomicU32,
     /// What the programs hear: the samples per second and the samples of each time that the microphone was on.
     heard: Mutex<Vec<(u32, Vec<i16>)>>,
     /// So many voices are open at the moment.
@@ -253,6 +259,33 @@ impl Desk for PretendDesk {
         assert_eq!(self.0.voices.fetch_add(1, SeqCst), 0, "only one at a time");
         self.0.heard.lock().unwrap().push((rate, vec![]));
         Ok(Box::new(PretendVoice(self.0.clone())))
+    }
+
+    fn wants_cable(&self) -> bool {
+        self.0.deaf.load(SeqCst)
+    }
+
+    fn set_up_cable(&self) -> (Cable, &'static str) {
+        std::thread::sleep(Duration::from_millis(100));
+        if self.0.refuses.load(SeqCst) {
+            return (Cable::Refused, "nobody approved it");
+        }
+        self.0.deaf.store(false, SeqCst);
+        (Cable::Ready, "it is there")
+    }
+
+    fn languages(&self) -> Vec<String> {
+        vec!["en".into(), "it".into(), "xx".into()]
+    }
+
+    fn scribe(&self, language: &str, heard: Box<dyn Fn(Heard) + Send>) -> Result<Box<dyn Scribe>, String> {
+        if language == "xx" {
+            return Err("damaged".into());
+        }
+        self.0.scribes.fetch_add(1, SeqCst);
+        self.0.speech.lock().unwrap().push((language.into(), vec![]));
+        heard(Heard::Ready);
+        Ok(Box::new(PretendScribe(self.0.clone(), heard)))
     }
 
     fn check(&self) -> Result<Box<dyn Check>, String> {
@@ -476,6 +509,30 @@ impl Hands for PretendHands {
 
     fn release(&mut self) {
         self.0.released.fetch_add(1, SeqCst);
+    }
+}
+
+/// Understands how many samples there were. Italian makes it crash.
+struct PretendScribe(Arc<Pretend>, Box<dyn Fn(Heard) + Send>);
+
+impl Scribe for PretendScribe {
+    fn hear(&mut self, samples: &[i16]) {
+        let mut all = self.0.speech.lock().unwrap();
+        let (language, said) = all.last_mut().unwrap();
+        said.extend(samples);
+        (self.1)(if language == "it" { Heard::End(Some("crashed".into())) } else { Heard::Perhaps(said.len().to_string()) });
+    }
+
+    fn finish(&mut self) {
+        let count = self.0.speech.lock().unwrap().last().unwrap().1.len();
+        (self.1)(Heard::Sure(format!("All {count}.")));
+        (self.1)(Heard::End(None));
+    }
+}
+
+impl Drop for PretendScribe {
+    fn drop(&mut self) {
+        self.0.scribes.fetch_sub(1, SeqCst);
     }
 }
 
@@ -1663,7 +1720,7 @@ async fn the_phone_leaves_a_connection_that_went_deaf() {
     let (session, out, inn) = deaf.accept().await.unwrap().knock().await.unwrap().welcome().await.unwrap();
     let mut pc = Bare { session, out, inn };
     assert!(matches!(pc.hear().await, ToHost::Hello { again: false, .. }));
-    pc.out.send(&frame(&ToViewer::Welcome { version: VERSION, name: "PC".into(), displays: vec![], display: 1, files: false, microphone: false, door: false, copied: false, quiet: false, dark: false, check: false, mends: false, wake: vec![] })).await.unwrap();
+    pc.out.send(&frame(&ToViewer::Welcome { version: VERSION, name: "PC".into(), displays: vec![], display: 1, files: false, microphone: false, door: false, copied: false, quiet: false, dark: false, check: false, mends: false, wake: vec![], cable: false, speech: vec![] })).await.unwrap();
     phone.link("connected").await;
     let begun = Instant::now();
     phone.viewer.send(input(Input::Release));
@@ -2349,6 +2406,78 @@ async fn hears(pc: &Pc, yes: bool) {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn the_pc_turns_speech_into_text() {
+    let world = World::new().await;
+    let (pc, mut phone) = world.both().await;
+    phone.connect(&pc);
+    assert_eq!(phone.message("welcome").await["speech"], serde_json::json!(["en", "it", "xx"]));
+    phone.picture().await;
+
+    let mut speech = phone.viewer.dictate(1, "en");
+    assert_eq!(phone.message("speech").await, serde_json::json!({"t": "speech", "turn": 1}));
+    let said: Vec<i16> = (0..3200).map(|n| n - 1600).collect();
+    // Also what is said all at once arrives completely.
+    said.chunks(320).for_each(|part| assert!(speech.say(part)));
+    let mut last = phone.message("speech").await;
+    while last["text"] != "3200" {
+        last = phone.message("speech").await;
+    }
+    drop(speech);
+    assert_eq!(phone.message("speech").await, serde_json::json!({"t": "speech", "turn": 1, "text": "All 3200.", "sure": true}));
+    assert_eq!(phone.message("speech").await, serde_json::json!({"t": "speech", "turn": 1, "end": true}));
+    assert_eq!(*pc.pretend.speech.lock().unwrap(), [("en".to_string(), said)]);
+    until("nobody writes any more", || (pc.pretend.scribes.load(SeqCst) == 0).then_some(())).await;
+
+    // A program that crashes, one that does not start, and a language that nobody has.
+    for (turn, language, says_ready) in [(2, "it", true), (3, "xx", false), (4, "de", false)] {
+        let mut speech = phone.viewer.dictate(turn, language);
+        if says_ready {
+            assert_eq!(phone.message("speech").await, serde_json::json!({"t": "speech", "turn": turn}));
+        }
+        speech.say(&[1; 320]);
+        assert_eq!(phone.message("speech").await, serde_json::json!({"t": "speech", "turn": turn, "end": true}), "{language}");
+    }
+
+    // The next one takes the place of the one before, and nobody goes on writing behind the back of the person.
+    let first = phone.viewer.dictate(5, "en");
+    assert_eq!(phone.message("speech").await["turn"], 5);
+    let second = phone.viewer.dictate(6, "en");
+    while phone.message("speech").await["turn"] != 6 {}
+    until("only one writes", || (pc.pretend.scribes.load(SeqCst) == 1).then_some(())).await;
+    drop(first);
+    phone.viewer.send(ToHost::Pause { on: true });
+    until("nobody writes in the background", || (pc.pretend.scribes.load(SeqCst) == 0).then_some(())).await;
+    drop(second);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pc_gets_a_virtual_microphone_when_the_phone_asks() {
+    let world = World::new().await;
+    let (pc, mut phone) = world.both().await;
+    pc.pretend.deaf.store(true, SeqCst);
+    pc.pretend.refuses.store(true, SeqCst);
+    phone.connect(&pc);
+    let welcome = phone.message("welcome").await;
+    assert_eq!((welcome["cable"].as_bool(), welcome["microphone"].as_bool()), (Some(true), None));
+    phone.picture().await;
+    let voice = phone.viewer.speak(16_000);
+    until("nobody can listen", || (!voice.say(&[1])).then_some(())).await;
+
+    phone.viewer.send(ToHost::Cable);
+    assert_eq!(phone.message("cable").await["state"], "working");
+    assert_eq!(phone.message("cable").await["state"], "refused");
+    pc.pretend.refuses.store(false, SeqCst);
+    phone.viewer.send(ToHost::Cable);
+    phone.viewer.send(ToHost::Cable);
+    assert_eq!(phone.message("cable").await["state"], "working");
+    assert_eq!(phone.message("cable").await["state"], "ready");
+    // Without connecting again.
+    let voice = phone.viewer.speak(16_000);
+    assert_eq!(phone.message("microphone").await["on"], true);
+    assert!(voice.say(&[1]));
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn programs_on_the_pc_hear_the_microphone_of_the_phone() {
     let world = World::new().await;
     let (pc, mut phone) = world.both().await;
@@ -2552,7 +2681,7 @@ async fn bare_pc(world: &World, phone: &mut Phone, files: bool) -> (Link, Bare) 
     let (session, out, inn) = link.accept().await.unwrap().knock().await.unwrap().welcome().await.unwrap();
     let mut pc = Bare { session, out, inn };
     assert!(matches!(pc.hear().await, ToHost::Hello { files: true, .. }));
-    let welcome = ToViewer::Welcome { version: VERSION, name: "PC".into(), displays: vec![], display: 1, files, microphone: false, door: false, copied: false, quiet: false, dark: false, check: false, mends: false, wake: vec![] };
+    let welcome = ToViewer::Welcome { version: VERSION, name: "PC".into(), displays: vec![], display: 1, files, microphone: false, door: false, copied: false, quiet: false, dark: false, check: false, mends: false, wake: vec![], cable: false, speech: vec![] };
     pc.out.send(&frame(&welcome)).await.unwrap();
     phone.message("welcome").await;
     (link, pc)

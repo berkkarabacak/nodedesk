@@ -59,15 +59,19 @@ pub fn program() -> Option<PathBuf> {
 }
 
 fn folder(person: &str) -> Option<PathBuf> {
+    Some(programs()?.join("NodeDesk Admin").join(person))
+}
+
+/// Where Windows has its programs. Only an administrator can change something there.
+pub(crate) fn programs() -> Option<PathBuf> {
     // The settings of the person could name another folder, so Windows itself is asked.
     // SAFETY: the text is copied before it goes away.
-    let programs = unsafe {
+    unsafe {
         let text = SHGetKnownFolderPath(&FOLDERID_ProgramFiles, KF_FLAG_DEFAULT, None::<HANDLE>).ok()?;
         let programs = text.to_string().ok();
         CoTaskMemFree(Some(text.0.cast()));
-        PathBuf::from(programs?)
-    };
-    Some(programs.join("NodeDesk Admin").join(person))
+        Some(PathBuf::from(programs?))
+    }
 }
 
 fn task(person: &str) -> String {
@@ -125,8 +129,16 @@ fn remove(person: &str) -> io::Result<()> {
     tasks(["/End", "/TN", &task(person)]).ok();
     tasks(["/Delete", "/F", "/TN", &task(person)]).ok();
     let folder = folder(person).ok_or(io::ErrorKind::NotFound)?;
+    clear(&folder)?;
+    // Stays if somebody else on this PC uses it.
+    folder.parent().map(fs::remove_dir);
+    Ok(())
+}
+
+/// Removes the folder with everything in it, if it is there.
+pub(crate) fn clear(folder: &Path) -> io::Result<()> {
     let mut tries = 0;
-    while let Err(error) = fs::remove_dir_all(&folder) {
+    while let Err(error) = fs::remove_dir_all(folder) {
         if error.kind() == io::ErrorKind::NotFound {
             break;
         }
@@ -137,8 +149,6 @@ fn remove(person: &str) -> io::Result<()> {
         }
         thread::sleep(Duration::from_millis(100));
     }
-    // Stays if somebody else on this PC uses it.
-    folder.parent().map(fs::remove_dir);
     Ok(())
 }
 

@@ -60,7 +60,14 @@ The microphone of the phone goes through the same connection as the picture, if 
 - **The levels under Sound.** While somebody looks at them, NodeDesk opens the microphone of both PCs to measure how loud it is. The other PC sends only that number, not what it hears. **Sound check** on the phone does the same with the phone and the PC.
 - **Afterwards** the PC gets its own microphone back, also if NodeDesk crashes: a second small process of NodeDesk waits for that.
 
-**Speak to type** on the phone works in another way. The speech service of the phone, usually the one of Google, turns the words into text, and its own rules and settings decide whether the sound leaves the phone for that. Since 2.11.0 NodeDesk opens the microphone for that itself on Android 13 and newer and gives the sound to that service only. It is in memory for 30 seconds at most, and never in a file. NodeDesk gets the text, types it on the PC through the same encrypted connection, and writes it down nowhere. The phone listens only while the bar for it is on the page. It stops with **Stop**, when the page is left, when the connection breaks, and after 10 minutes without a word.
+**Speak to type** on the phone works in another way, and you choose in the settings of the phone who turns your words into text:
+
+- **NodeDesk on the PC** (since 2.12.0). Your voice goes to that PC through the same encrypted connection as everything else. A small part of NodeDesk there turns it into text, without the internet, and sends the text back to the phone. The sound is only in memory and gone at once. Neither the sound nor the text is written down.
+- **This phone.** The speech service of the phone, usually the one of Google, turns the words into text, and its own rules and settings decide whether the sound leaves the phone for that. Since 2.11.0 NodeDesk opens the microphone for that itself on Android 13 and newer and gives the sound to that service only. It is in memory for 30 seconds at most, and never in a file. NodeDesk gets the text, types it on the PC through the same encrypted connection, and writes it down nowhere. It is also used when the PC does not know your language or cannot do it.
+
+The phone listens only while the bar for it is on the page. It stops with **Stop**, when the page is left, when the connection breaks, and after 10 minutes without a word.
+
+**The virtual microphone** (since 2.12.0). A PC needs one so that its programs can hear a phone. NodeDesk brings it along, from another maker, and installs it only after somebody pressed the button for it and Windows got an approval at that PC. It is a driver, so it runs with all rights. NodeDesk compares its files with their checksums first, in a folder that only an administrator can change, and Windows checks the signature. It can be removed under **Windows Settings → Apps**, where it has its own entry.
 
 ## Programs that run as administrator
 

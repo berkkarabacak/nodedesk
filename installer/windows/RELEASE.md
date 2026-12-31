@@ -11,6 +11,24 @@ Your PC is in the list on the phone. Tap it, and its screen appears. Do the same
 
 You need Windows 10 (64-bit, version 2004) or later and Android 9 or later. The setup is not signed yet. If Windows warns, choose **More info → Run anyway**. Android asks once whether you allow the installation. `SHA256SUMS.txt` has the checksums of both files.
 
+### New in 2.12.0
+
+**Every PC can hear your phone now.** Programs on a PC only hear a phone through a virtual microphone, and until now you had to have one already. NodeDesk brings one along and sets it up with one button: in **Settings → This PC**, or from the phone in **Sound check**.
+
+- **Windows asks once** whether you allow it, and somebody has to choose **Yes** at that PC. Some PCs need a restart after that.
+- Nothing is installed as long as nobody presses the button. If the PC has a virtual microphone already, NodeDesk uses that one.
+- It is VB-CABLE by VB-Audio, a donationware. All participations are welcome: [www.vb-cable.com](https://www.vb-cable.com). It is free for private use. At work you need a licence of its maker. <!-- names-ok: its licence asks for it -->
+- It has its own entry in the list of apps in Windows, and stays there if you remove NodeDesk.
+
+**Speak to type is better, and you choose who listens.** In the settings of the phone, under **Speak to type**:
+
+- **NodeDesk on the PC** turns your words into text, on the PC itself and without the internet. In our test with recorded computer voices it got half as many words wrong as the speech service of the phone. It knows English, Spanish, Italian and Portuguese. If you speak another language, or the PC cannot do it, your phone helps out by itself.
+- **This phone** uses its own speech service, as before.
+
+The new version begins with **NodeDesk on the PC**. The PC and the phone both need 2.12.0. The setup file is larger, because it contains what turns speech into text.
+
+This was tried with a simulated phone and computer voices, not yet with a real voice. The new microphone could not be set up for a test yet, because the laptop that we use has one already.
+
 ### New in 2.11.0
 
 **Speak to type stays on until you turn it off.** Tap it, talk as long as you like, and tap it again. Until now the phone stopped listening after each short pause and began again, often with a beep, and a sentence could get lost.
@@ -360,7 +378,7 @@ You can click and type in programs such as the Task Manager, if you turn it on.
 Please know this before you turn it on:
 
 - It is off by default. A small part of NodeDesk then runs as administrator while a device is connected.
-- Other programs in your Windows account could misuse that part to get the same rights. So turn it on only if you need it. [What you give up](https://github.com/berkkarabacak/nodedesk/blob/v2.11.0/docs/security.md#programs-that-run-as-administrator)
+- Other programs in your Windows account could misuse that part to get the same rights. So turn it on only if you need it. [What you give up](https://github.com/berkkarabacak/nodedesk/blob/v2.12.0/docs/security.md#programs-that-run-as-administrator)
 - The AI helper does not get these rights. The lock screen and permission questions of Windows stay out of reach.
 - It needs a Windows account that is an administrator itself. Turning it off removes the part again, and so does uninstalling NodeDesk.
 
@@ -380,7 +398,7 @@ Please know this before you turn it on:
 
 - You use your own account at the AI service and pay for what the helper does. A task with 20 steps costs roughly 2 to 65 US cents, depending on the model. After each task the helper tells you about how much it was.
 - While it works, pictures of the whole screen go to the AI service. At any other time none do. [Privacy](https://berkkarabacak.github.io/nodedesk/privacy.html#helper)
-- It can make mistakes, and websites, mails or documents can try to trick it. It is told to ask before it sends, buys, deletes or installs something and never to type passwords, but that is not certain. Close what it must not see or touch, and watch it. [What to think of](https://github.com/berkkarabacak/nodedesk/blob/v2.11.0/docs/security.md#the-ai-helper)
+- It can make mistakes, and websites, mails or documents can try to trick it. It is told to ask before it sends, buys, deletes or installs something and never to type passwords, but that is not certain. Close what it must not see or touch, and watch it. [What to think of](https://github.com/berkkarabacak/nodedesk/blob/v2.12.0/docs/security.md#the-ai-helper)
 - It cannot use the lock screen, permission questions or programs that run as administrator.
 - Both devices need 2.0.0-preview.5 or later. With an older one everything else works as before, and the button for the helper is not there.
 
@@ -423,10 +441,9 @@ The first one needs 2.0.0-preview.4 or later on the PC that you control, the oth
 
 - Use the lock screen or answer permission questions of Windows. After a restart, somebody has to sign in to Windows once.
 - Show different things to devices that use the same PC at the same time. They share its screens and its pointer.
-- Send your voice as sound to a PC that has no virtual microphone. **Speak to type** works there.
 
 ### Tested so far
 
 Signing in with Google, controlling a laptop from an Android phone and from another laptop, and sound work with real devices. The new things since 2.0.0-preview.11 were tried with automatic tests and a simulated phone, not yet with a real one. That includes **Speak to type**: a real voice on a real phone is still to be tried. Files were tried between two copies of the real Windows app on one laptop, and between a simulated phone and a pretended PC, in both directions. The tabs were tried in the real Windows app with two pretended PCs, and several devices on one PC with the real Windows app and three pretended devices. Pasting files and the entry in the menu of Windows were tried with the real parts of Windows on one laptop. No sleeping PC has been woken for real yet. Between real devices none of this has been tried yet. The AI helper was tried on the real screen of a laptop, but with a program that pretends to be the AI service, not yet with a real AI. The part for programs that run as administrator was tried with the mouse and the keyboard in the real Task Manager of a laptop, but not yet from another device. So begin with something harmless, and [tell us](https://github.com/berkkarabacak/nodedesk/issues) if something is odd. Mobile data, Windows 10, older Android versions and several screens have not been tried yet.
 
-Please try it once before you rely on it far from home. [Connections](https://github.com/berkkarabacak/nodedesk/blob/v2.11.0/docs/networking.md) helps if something does not work.
+Please try it once before you rely on it far from home. [Connections](https://github.com/berkkarabacak/nodedesk/blob/v2.12.0/docs/networking.md) helps if something does not work.

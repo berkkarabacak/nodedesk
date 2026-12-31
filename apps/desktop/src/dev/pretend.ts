@@ -214,6 +214,7 @@ export function pretend(remote = usual, connect?: (args: Args) => Other, signing
   let voice = { phase: 'idle', message: '' }
   let lastPc: string | null = null
   let admin = false
+  let cable = 'possible'
   let hinted = false
   let helper: Helper = { on: false, model: models.anthropic[0].id, makers: makers.map(id => ({ id, key: false, models: models[id] })) }
   const keep = (id: Maker | undefined, key: boolean) => helper.makers.map(maker => (maker.id === id ? { ...maker, key } : maker))
@@ -359,6 +360,12 @@ export function pretend(remote = usual, connect?: (args: Args) => Other, signing
     admin_change({ on }) {
       if (refuse) throw 'Windows did not get your approval, so nothing has changed.'
       admin = on
+    },
+    cable_status: () => cable,
+    async cable_set_up() {
+      await new Promise(done => setTimeout(done, 300))
+      if (refuse) throw 'Windows did not get your approval, so nothing has changed.'
+      cable = 'there'
     },
     rdp_remembered: () => lastPc,
     rdp_remember: ({ pc }) => void (lastPc = pc),

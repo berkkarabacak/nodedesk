@@ -506,6 +506,26 @@ describe('Another PC', () => {
       expect(spoke()).toEqual([])
     })
 
+    it('gives the other PC a virtual microphone', async () => {
+      const { user } = show()
+      await connect()
+      await message({ ...there, microphone: false, cable: true })
+      await user.click(button('Sound'))
+      expect(talk()).toBeDisabled()
+      const status = () => panel().getByRole('status')
+      expect(status()).toHaveTextContent(/NodeDesk can set it up now/)
+      await user.click(panel().getByRole('button', { name: 'Set up the microphone' }))
+      expect(status()).toHaveTextContent(/somebody there has to choose Yes/)
+      await waitFor(() => expect(orders()).toContainEqual({ t: 'cable' }))
+      await message({ t: 'cable', state: 'refused' })
+      expect(status()).toHaveTextContent(/nothing has changed/)
+      expect(panel().getByRole('button', { name: 'Set up the microphone' })).toBeEnabled()
+      await message({ t: 'cable', state: 'restart' })
+      expect(panel().queryByRole('button', { name: 'Set up the microphone' })).toBeNull()
+      await message({ t: 'cable', state: 'ready' })
+      expect(talk()).toBeEnabled()
+    })
+
     it('lets the programs there hear the microphone here, until somebody turns it off', async () => {
       const { user, showing } = show()
       await connect()

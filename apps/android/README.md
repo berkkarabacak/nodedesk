@@ -78,6 +78,7 @@ send event '{"e":"link","state":"reconnecting"}'                             # t
 send event '{"e":"message","message":{"t":"microphone","on":false}}'          # the microphone does not work. The app tries once more
 send copy '640 480'     # somebody copies a picture of this size on the PC
 send speak 'Good morning.'   # what the person says after "Speak to type". With … at the end it never becomes certain, !Network ends it
+send event '{"e":"message","message":{"t":"welcome","displays":[],"display":1,"check":true,"cable":true,"speech":["en"]}}'   # a PC without a virtual microphone that turns speech into text itself. speak then goes to it
 adb shell "run-as dev.nodedesk.app touch files/ears"   # before the start: "Speak to type" uses the real speech service of the phone
 adb push voice.pcm /data/local/tmp/voice && adb shell "run-as dev.nodedesk.app cp /data/local/tmp/voice files/voice"   # with files/ears: this voice in place of the microphone. 16-bit samples, 16,000 a second, one channel
 send arrives no             # the voice does not arrive on the PC, for the sound check

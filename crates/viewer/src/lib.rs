@@ -7,12 +7,14 @@
 mod files;
 mod memory;
 mod overview;
+mod speech;
 mod voice;
 mod wake;
 
 pub use files::{Going, Job, Progress};
 pub use memory::{Last, Memory};
 pub use overview::{Here, Other, Overview};
+pub use speech::Speech;
 pub use voice::Voice;
 
 use nodedesk_account::Account;
@@ -22,7 +24,7 @@ use files::{Batch, Files};
 use nodedesk_wire::files::{clean, Source, Target};
 use nodedesk_wire::ground::{self, Detour, Ground};
 use nodedesk_wire::{
-    frame, parse, Button, End, Entry, FileInfo, Input, News, Pace, Picture, Quality, SoundFormat, SoundPacket, ToHost,
+    frame, parse, Button, Cable, End, Entry, FileInfo, Input, News, Pace, Picture, Quality, SoundFormat, SoundPacket, ToHost,
     ToViewer, COPIED, FILES, FIRST_COPIED, MAX_FILES, PASTED, PICTURES, SOUND, VERSION,
 };
 use overview::Watch;
@@ -157,6 +159,7 @@ enum Order {
     Save(u32),
     Stop(Job),
     Speak(voice::Words),
+    Dictate(speech::Said),
     Copied(Option<Arc<[u8]>>),
     Offer(Option<Vec<PathBuf>>),
     Leave,
@@ -319,6 +322,14 @@ impl Viewer {
         let (voice, words) = voice::pair(rate);
         self.order(Order::Speak(words));
         voice
+    }
+
+    /// The PC turns what is said from now on into text and answers with [`ToViewer::Speech`] and this number. The one
+    /// before ends at once.
+    pub fn dictate(&self, turn: u32, language: &str) -> Speech {
+        let (speech, said) = speech::pair(turn, language);
+        self.order(Order::Dictate(said));
+        speech
     }
 
     /// The picture with this id is on the screen, and so is everything before it.
@@ -553,7 +564,7 @@ impl Run {
                         Batch::new(&self.viewer, Job::Send).add(files.iter().map(|file| (file.name.as_str(), file.size)));
                     }
                     Some(Order::Copied(Some(_))) => self.viewer.tell(Event::Copied { there: false }),
-                    Some(Order::Save(_) | Order::Stop(_) | Order::Speak(_) | Order::Copied(None) | Order::Offer(_)) => {}
+                    Some(Order::Save(_) | Order::Stop(_) | Order::Speak(_) | Order::Dictate(_) | Order::Copied(None) | Order::Offer(_)) => {}
                     Some(Order::Leave) | None => return None,
                 },
             }
@@ -588,12 +599,12 @@ impl Run {
             Some(Ok(Err(_))) => return ended(&session).await,
             Some(Err(_)) => None,
         };
-        let Some(ToViewer::Welcome { version, name, displays, display, files, microphone, door, copied, quiet, dark, check, mends, wake }) = welcome else {
+        let Some(ToViewer::Welcome { version, name, displays, display, files, microphone, door, copied, quiet, dark, check, mends, wake, cable, speech }) = welcome else {
             session.end(End::Closed);
             return Outcome::Again(Why::Unreachable);
         };
         // The numbers of the network cards stay in here.
-        let message = ToViewer::Welcome { version, name, displays, display, files, microphone, door, copied, quiet, dark, check, mends, wake: vec![] };
+        let message = ToViewer::Welcome { version, name, displays, display, files, microphone, door, copied, quiet, dark, check, mends, wake: vec![], cable, speech };
         if mends {
             session.mend();
         }
@@ -632,10 +643,12 @@ impl Run {
         inn: &mut Reader,
         (files, copies, pasting): (Option<Files>, Option<Copies>, mpsc::UnboundedSender<pasted::Order>),
         mut said: mpsc::UnboundedReceiver<ToHost>,
-        microphone: bool,
+        mut microphone: bool,
     ) -> Outcome {
         // The microphone of this device, as long as it is on.
         let mut speaking: Option<Helper> = None;
+        // What the PC turns into text at the moment.
+        let mut dictating: Option<Helper> = None;
         // The files that the PC offers at the moment.
         let mut offer: Option<(u32, Vec<FileInfo>)> = None;
         // When the person last pressed the left button, on the clock of `at`.
@@ -657,7 +670,7 @@ impl Run {
                     Some(Order::Say(message)) => {
                         self.wish.note(&message);
                         if self.wish.paused {
-                            speaking = None;
+                            (speaking, dictating) = (None, None);
                         }
                         if let ToHost::Input { event: Input::Button { button: Button::Left, down: true }, at } = message {
                             clicked = Some(at);
@@ -694,6 +707,12 @@ impl Run {
                         drop(speaking.take());
                         if microphone && !self.wish.paused {
                             speaking = Some(Helper(tokio::spawn(words.send(session.clone()))));
+                        }
+                    }
+                    Some(Order::Dictate(said)) => {
+                        drop(dictating.take());
+                        if !self.wish.paused {
+                            dictating = Some(Helper(tokio::spawn(said.send(session.clone()))));
                         }
                     }
                     Some(Order::Leave) | None => {
@@ -739,6 +758,9 @@ impl Run {
                         Some(message) => {
                             if message == (ToViewer::Microphone { on: false }) {
                                 speaking = None;
+                            }
+                            if message == (ToViewer::Cable { state: Cable::Ready }) {
+                                microphone = true;
                             }
                             if message == (ToViewer::Dark { on: false }) {
                                 // Somebody at the PC wants to see it. That also counts after a break.

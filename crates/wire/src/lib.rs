@@ -19,6 +19,11 @@
 //!   with one channel and without a config. Then come [`SoundPacket`]s of plain
 //!   samples, signed, with 16 bits, the low byte first. There may be holes of
 //!   any length between them;
+//! - a one-way stream with speech that the PC turns into text, viewer to host, if
+//!   the PC knows the language. The first byte is [`SPEECH`] and the first record a
+//!   [`SpeechHead`]. Then come [`SoundPacket`]s as for the voice, but without holes.
+//!   The end of the stream is the end of the speech. The answers are
+//!   [`ToViewer::Speech`];
 //! - one-way streams that hold nothing but their first byte, [`MARK`]. The
 //!   viewer sees from them whether its voice gets through. Every version reads
 //!   past kinds of streams that it does not know.
@@ -61,6 +66,8 @@ pub const MARK: u8 = 5;
 pub const COPIED: u8 = 6;
 /// First byte of the one-way stream of a file that somebody pastes, in either direction, see [`Paste`].
 pub const PASTED: u8 = 7;
+/// First byte of the one-way stream with speech that the PC turns into text, see [`SpeechHead`].
+pub const SPEECH: u8 = 8;
 /// So many files and folders can be pasted at once. For more there is the other way, see [`post`].
 pub const MAX_PASTED: usize = 2000;
 /// The largest copied picture, in bytes of PNG.
@@ -167,6 +174,8 @@ pub enum ToHost {
     Paste { what: Paste },
     /// The network that the viewer is in, soon after the beginning and when it changes.
     Ground { ground: ground::Ground },
+    /// The PC gets a virtual microphone, if it has said that it can. It answers with [`ToViewer::Cable`].
+    Cable,
     /// Sent by a newer version. Ignore it.
     #[serde(other)]
     Unknown,
@@ -209,6 +218,12 @@ pub enum ToViewer {
         /// The network cards that can wake the PC when it sleeps, twelve hexadecimal digits each. The viewer keeps them.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         wake: Vec<String>,
+        /// The PC has no virtual microphone yet and knows [`ToHost::Cable`].
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        cable: bool,
+        /// The languages that the PC can turn into text, with two letters each, see [`SPEECH`].
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        speech: Vec<String>,
     },
     /// The size of every picture after this one, in pixels.
     Picture { width: u32, height: u32 },
@@ -259,6 +274,22 @@ pub enum ToViewer {
     /// The programs on the PC hear the microphone of the viewer now. Or they do not although the viewer did not
     /// turn it off, because something went wrong. Then the viewer turns it off too.
     Microphone { on: bool },
+    /// How far the virtual microphone is that [`ToHost::Cable`] wants. After `ready` the viewer may speak.
+    Cable { state: Cable },
+    /// What the PC understands of a [`SPEECH`] stream. The first one, without anything, says that it listens.
+    Speech {
+        /// The number from [`SpeechHead`].
+        turn: u32,
+        /// It takes the place of the text before that was not sure.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        text: String,
+        /// The text will not change any more. The next one goes behind it.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        sure: bool,
+        /// There will be no more. If the viewer is still speaking, something has gone wrong.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        end: bool,
+    },
     /// The loudspeakers and microphones of the PC, at the beginning of [`ToHost::Check`] and after every change.
     Devices {
         #[serde(default)]
@@ -604,6 +635,36 @@ pub struct SoundFormat {
     pub channels: u32,
     /// The AAC AudioSpecificConfig in base64. Empty for plain samples.
     pub config: String,
+}
+
+/// The first record of a stream of the kind [`SPEECH`]. Its samples have one channel and 16 000 a second.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SpeechHead {
+    /// The viewer counts, so that it knows what an answer is about.
+    pub turn: u32,
+    /// One of those in [`ToViewer::Welcome`].
+    pub language: String,
+}
+
+/// How many samples a second a stream of the kind [`SPEECH`] has.
+pub const SPEECH_RATE: u32 = 16_000;
+
+/// How far a virtual microphone is, see [`ToHost::Cable`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Cable {
+    /// Windows sets it up, or asks the person at the PC first.
+    Working,
+    /// Programs can hear the viewer from now on.
+    Ready,
+    /// It is there after the PC was restarted.
+    Restart,
+    /// Nobody at the PC has said yes.
+    Refused,
+    /// It did not work. A newer version may know more reasons.
+    #[serde(other)]
+    Failed,
 }
 
 /// One AAC frame without any header, or some plain samples.

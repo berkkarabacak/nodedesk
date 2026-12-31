@@ -17,6 +17,8 @@ pub enum Copied {
 #[cfg(windows)]
 pub mod awake;
 #[cfg(windows)]
+pub mod cable;
+#[cfg(windows)]
 pub mod cards;
 #[cfg(windows)]
 pub mod check;
@@ -51,6 +53,8 @@ pub mod quiet;
 #[cfg(windows)]
 pub mod sound;
 #[cfg(windows)]
+pub mod speech;
+#[cfg(windows)]
 pub mod voice;
 #[cfg(windows)]
 mod win;
@@ -58,4 +62,4 @@ mod win;
 #[cfg(not(windows))]
 mod elsewhere;
 #[cfg(not(windows))]
-pub use elsewhere::{awake, cards, check, clipboard, controls, cursor, dark, desk, field, keeper, pasted, quiet, sound, voice};
+pub use elsewhere::{awake, cable, cards, check, clipboard, controls, cursor, dark, desk, field, keeper, pasted, quiet, sound, speech, voice};

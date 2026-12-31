@@ -381,7 +381,11 @@ impl Remote {
         let downloads = move || app.state::<Remote>().home.downloads(&app);
         let app = self.app.clone();
         let shares = move || app.state::<Remote>().home.shares_clipboard();
-        let desk = Arc::new(ThisPc::new(&self.home.data, downloads, shares, arrived));
+        let desk = ThisPc::new(&self.home.data, downloads, shares, arrived);
+        let desk = Arc::new(match crate::cable::tools() {
+            Some(tools) => desk.with_tools(tools),
+            None => desk,
+        });
         let log = Log::new(log::say);
         let host = Host::start(link.clone(), &self.home.data, account.clone(), desk, log, changed);
         host.keep_awake(host.keeps_awake());

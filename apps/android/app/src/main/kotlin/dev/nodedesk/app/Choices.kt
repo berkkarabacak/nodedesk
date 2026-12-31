@@ -212,6 +212,9 @@ class Choices(private val saved: SharedPreferences, usualHold: Float = 0.4f) {
     /** Which of the phone's languages the person speaks when the phone writes it, such as `en`. Empty: the first one. */
     var tongue by spoken
 
+    /** What turns the speech into text. */
+    var writes by one("writes", Writes.Pc)
+
     // The toolbar
 
     private var bar by some("tools", FIRST_TOOLS)

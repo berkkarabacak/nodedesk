@@ -3,13 +3,15 @@
 use nodedesk_screen::{Encoded, Part, ScreenError, Still};
 use nodedesk_controls::clipboard::Copied;
 use nodedesk_wire::files::{Landing, Target};
-use nodedesk_wire::{Display, Entry, Input, SoundDevice, SoundFormat, SoundKind, SoundPacket, ToViewer, MAX_CLIPBOARD};
+use nodedesk_wire::{Cable, Display, Entry, Input, SoundDevice, SoundFormat, SoundKind, SoundPacket, ToViewer, MAX_CLIPBOARD};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 /// Brings what is in the file with this number into the place, as soon as somebody pastes it.
 pub type Fetch = Box<dyn Fn(u32, Box<dyn Target>) + Send + Sync>;
+
+pub use nodedesk_controls::speech::Heard;
 
 /// Called from several threads. What it hands out stays on the thread that asked for it.
 pub trait Desk: Send + Sync + 'static {
@@ -43,6 +45,24 @@ pub trait Desk: Send + Sync + 'static {
     fn microphone(&self) -> bool;
     /// While this exists, they hear what is played into it in place of the PC's own microphone.
     fn voice(&self, rate: u32) -> Result<Box<dyn Voice>, String>;
+    /// It has no virtual microphone, and [`Self::set_up_cable`] may help.
+    fn wants_cable(&self) -> bool {
+        false
+    }
+    /// Gives this PC a virtual microphone. Waits until that is done, and Windows may ask the person at the PC first.
+    /// Returns also what to say in the log.
+    fn set_up_cable(&self) -> (Cable, &'static str) {
+        (Cable::Failed, "this PC cannot do that")
+    }
+    /// What [`Self::scribe`] knows, with two letters each.
+    fn languages(&self) -> Vec<String> {
+        vec![]
+    }
+    /// Turns speech in one of these languages into text. `heard` is called on another thread, and the last thing that it
+    /// hears is the end.
+    fn scribe(&self, _language: &str, _heard: Box<dyn Fn(Heard) + Send>) -> Result<Box<dyn Scribe>, String> {
+        Err("This PC cannot turn speech into text.".into())
+    }
     /// Its loudspeakers and microphones, and how loud they are.
     fn check(&self) -> Result<Box<dyn Check>, String> {
         Err("This PC cannot look at its sound.".into())
@@ -157,6 +177,13 @@ pub trait Voice {
     }
 }
 
+/// See [`nodedesk_controls::speech::Speech`]. It stops at once when it is dropped.
+pub trait Scribe: Send {
+    fn hear(&mut self, samples: &[i16]);
+    /// The person has stopped speaking.
+    fn finish(&mut self);
+}
+
 /// See [`nodedesk_controls::check::Check`].
 pub trait Check {
     /// The loudspeakers and the microphones.
@@ -180,6 +207,8 @@ pub struct ThisPc {
     shares: Box<dyn Fn() -> bool + Send + Sync>,
     /// What [`Desk::wakers`] says. Asking Windows takes seconds.
     cards: Arc<Mutex<Vec<String>>>,
+    /// The folder with the other programs of NodeDesk.
+    tools: Option<PathBuf>,
 }
 
 impl ThisPc {
@@ -195,10 +224,17 @@ impl ThisPc {
         let awake = nodedesk_controls::awake::Awake::new();
         let (own_microphone, silent) = (data.join("microphone"), data.join("loudspeakers"));
         let (downloads, shares, arrived) = (Box::new(downloads), Box::new(shares), Box::new(arrived));
-        let this = Self { awake, downloads, own_microphone, silent, arrived, shares, cards: Arc::default() };
+        let this = Self { awake, downloads, own_microphone, silent, arrived, shares, cards: Arc::default(), tools: None };
         this.mend();
         this.look_for_cards();
         this
+    }
+
+    /// `folder` has the other programs of NodeDesk: `nodedesk-admin.exe` and what lies in `Cable` and `Speech`.
+    #[must_use]
+    pub fn with_tools(mut self, folder: PathBuf) -> Self {
+        self.tools = Some(folder);
+        self
     }
 
     fn look_for_cards(&self) {
@@ -283,6 +319,24 @@ impl Desk for ThisPc {
 
     fn voice(&self, rate: u32) -> Result<Box<dyn Voice>, String> {
         Ok(Box::new(nodedesk_controls::voice::Voice::open(rate, &self.own_microphone)?))
+    }
+
+    fn wants_cable(&self) -> bool {
+        self.tools.as_ref().is_some_and(|tools| nodedesk_controls::cable::possible(&tools.join("nodedesk-admin.exe")))
+    }
+
+    fn set_up_cable(&self) -> (Cable, &'static str) {
+        let Some(tools) = &self.tools else { return (Cable::Failed, "its files are not there") };
+        nodedesk_controls::cable::set_up(&tools.join("nodedesk-admin.exe"))
+    }
+
+    fn languages(&self) -> Vec<String> {
+        self.tools.as_ref().map(|tools| nodedesk_controls::speech::languages(&tools.join("Speech"))).unwrap_or_default()
+    }
+
+    fn scribe(&self, language: &str, heard: Box<dyn Fn(Heard) + Send>) -> Result<Box<dyn Scribe>, String> {
+        let folder = self.tools.as_ref().ok_or("its files are not there")?.join("Speech");
+        Ok(Box::new(nodedesk_controls::speech::Speech::begin(&folder, language, heard)?))
     }
 
     fn check(&self) -> Result<Box<dyn Check>, String> {
@@ -488,6 +542,16 @@ impl Voice for nodedesk_controls::voice::Voice {
 
     fn moved(&mut self) -> bool {
         self.moved()
+    }
+}
+
+impl Scribe for nodedesk_controls::speech::Speech {
+    fn hear(&mut self, samples: &[i16]) {
+        self.hear(samples);
+    }
+
+    fn finish(&mut self) {
+        self.finish();
     }
 }
 

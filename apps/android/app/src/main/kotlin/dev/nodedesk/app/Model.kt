@@ -87,6 +87,13 @@ class Remote(val id: String, val name: String) {
 
     /** Programs on the PC can hear the microphone of this phone. */
     var microphone by mutableStateOf(false)
+
+    /** They could, if the PC gets a virtual microphone, and how far that is. */
+    var cable by mutableStateOf(false)
+    var cabling by mutableStateOf<Cable?>(null)
+
+    /** The languages that it can turn into text, with two letters each. */
+    var speech = emptyList<String>()
     var mic by mutableStateOf(Mic.Off)
 
     /** The PC can say which loudspeaker and microphone it uses, and how loud they are. It does so while the sound check is open. */
@@ -384,6 +391,7 @@ class Model(
         updates.busy(next.link != LinkState.Ended)
         open(Page.Remote)
         engine.front(next.id)
+        talk.reaches(next.id, next.speech)
     }
 
     /** Counts how often the person went to a PC. */
@@ -482,6 +490,7 @@ class Model(
             asksToHear = false
             notice = null
             engine.front(null)
+            talk.reaches("", emptyList())
         }
         pcs -= one
         engine.disconnect(one.id)
@@ -926,6 +935,12 @@ class Model(
     /** The PC plays a short test sound. */
     fun chime() = say(Say.chime())
 
+    /** The PC gets a virtual microphone. */
+    fun setUpCable() {
+        remote?.cabling = Cable.Working
+        say(Say.cable())
+    }
+
     /** See [Engine.level]. */
     fun level(microphone: Boolean) = engine.level(microphone)
 
@@ -1084,6 +1099,14 @@ class Model(
                 remote.display = event.display
                 event.files?.let { remote.files = it }
                 event.microphone?.let { remote.microphone = it }
+                event.cable?.let {
+                    remote.cable = it
+                    remote.cabling = null
+                }
+                event.speech?.let {
+                    remote.speech = it
+                    if (remote === this.remote) talk.reaches(remote.id, it)
+                }
                 event.door?.let { remote.door = it }
                 event.copied?.let { remote.takesPictures = it }
                 event.dark?.let { remote.dims = it }
@@ -1112,6 +1135,15 @@ class Model(
                     if (remote.failures < TRIES) remote.rests = true else if (shown) notice = R.string.notice_microphone_failed
                     settle()
                 }
+            is Event.Cabling -> {
+                remote.cabling = event.state
+                if (event.state == Cable.Ready) {
+                    remote.cable = false
+                    remote.microphone = true
+                    settle()
+                }
+            }
+            is Event.Speech -> if (remote === this.remote) talk.heard(event)
             is Event.Devices -> remote.used = event
             is Event.Levels -> remote.levels = event
             is Event.Dark -> if (remote.dark != Dark.Off) {

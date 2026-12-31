@@ -56,6 +56,18 @@ interface Engine {
     /** The PC hears the microphone of this phone, or not. If that ends for another reason, a message says so. */
     fun microphone(pc: String, on: Boolean)
 
+    /**
+     * The PC turns what [say] says from now on into text and answers with [Event.Speech]. [turn]: a new number each time.
+     * [language]: with two letters, one of those that the PC knows. The time before ends at once.
+     */
+    fun dictate(pc: String, turn: Int, language: String) {}
+
+    /** The next samples as in [Tape]. Never waits. `false` if nobody gets them any more. Called on another thread. */
+    fun say(turn: Int, piece: ByteArray): Boolean = false
+
+    /** The person has stopped, and the last words may come. */
+    fun said(turn: Int) {}
+
     /** How loud the microphone of this phone was at most since the last time somebody asked, or what it plays: 0 to 100. */
     fun level(microphone: Boolean): Int
 
@@ -157,6 +169,9 @@ object Core : Engine {
     external override fun giveAnyway(id: String)
     external override fun clearFiles()
     external override fun microphone(pc: String, on: Boolean)
+    external override fun dictate(pc: String, turn: Int, language: String)
+    external override fun say(turn: Int, piece: ByteArray): Boolean
+    external override fun said(turn: Int)
     external override fun level(microphone: Boolean): Int
     external override fun metered(on: Boolean)
     external override fun share(on: Boolean)

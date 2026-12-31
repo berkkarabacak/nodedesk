@@ -266,6 +266,30 @@ describe('The version', () => {
   })
 })
 
+describe('The microphone for other devices', () => {
+  it('is set up with one button, and its maker is named', async () => {
+    const { user, asked } = await show()
+    await user.click(button('Settings'))
+    expect(await screen.findByText(/Windows asks for your approval\.$/)).toBeVisible()
+    expect(screen.getByRole('link', { name: 'www.vb-cable.com' })).toHaveAttribute('href', 'https://www.vb-cable.com') // names-ok: its licence asks for it
+    await user.click(button('Set up'))
+    expect(await screen.findByText(/can hear your phone and your other PCs with it/)).toBeVisible()
+    expect(asked('cable_set_up')).toHaveLength(1)
+    expect(screen.queryByRole('button', { name: 'Set up' })).toBeNull()
+  })
+
+  it('says so when nobody has approved it', async () => {
+    pretend(usual, undefined, null, true)
+    render(<App />)
+    const user = userEvent.setup()
+    await screen.findByRole('heading', { level: 1 })
+    await user.click(button('Settings'))
+    await user.click(await screen.findByRole('button', { name: 'Set up' }))
+    expect(await screen.findByText('Windows did not get your approval, so nothing has changed.')).toBeVisible()
+    expect(button('Set up')).toBeEnabled()
+  })
+})
+
 describe('Programs that run as administrator', () => {
   const reaching = () => screen.getByRole('switch', { name: 'Control programs that run as administrator' })
 

@@ -7,7 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import java.util.Locale
 
-// The person speaks, the phone turns that into text, and the text is typed on the PC. The PC needs nothing for that.
+// The person speaks, the phone or NodeDesk on the PC turns that into text, and the text is typed on the PC.
 
 /** Why the phone has stopped to listen. */
 enum class Deaf {
@@ -43,7 +43,7 @@ interface Hearing {
     fun over(why: Deaf?)
 }
 
-/** What turns speech into text on this phone. */
+/** What turns speech into text. */
 interface Ears {
     /** There is something that can do it. */
     val there: Boolean
@@ -59,6 +59,15 @@ interface Ears {
 
     /** Between two times of listening: something was said that has to be listened to first. */
     val more: Boolean get() = false
+
+    /** So long the last words may need after [finish], in milliseconds. */
+    val patience: Long get() = LAST_WORDS
+
+    /** The person looks at this PC now. It can turn speech in these [languages] into text itself, see [PcEars]. */
+    fun reaches(pc: String, languages: List<String>) {}
+
+    /** What the PC says about it. */
+    fun heard(event: Event.Speech) {}
 }
 
 /** For a phone that cannot do it. */
@@ -110,6 +119,10 @@ class Talk(private val ears: Ears, private val clock: Clock) {
     private var between = false
 
     val there get() = ears.there
+
+    /** See [Ears.reaches]. */
+    fun reaches(pc: String, languages: List<String>) = ears.reaches(pc, languages)
+    fun heard(event: Event.Speech) = ears.heard(event)
     private var language: String? = null
     private var fails = 0
     private var heardAt = 0L
@@ -144,7 +157,7 @@ class Talk(private val ears: Ears, private val clock: Clock) {
         if (!ready || between && !ears.more) return end(null)
         stopping = true
         val again = later
-        val last = clock.later(LAST_WORDS) { end(null) }
+        val last = clock.later(ears.patience) { end(null) }
         later = { again(); last() }
         ears.finish()
     }

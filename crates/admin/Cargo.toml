@@ -12,6 +12,7 @@ name = "nodedesk-admin"
 path = "src/main.rs"
 
 [target.'cfg(windows)'.dependencies]
+sha2 = "0.10"
 windows-core = "0.62.2"
 
 [target.'cfg(windows)'.dependencies.windows]

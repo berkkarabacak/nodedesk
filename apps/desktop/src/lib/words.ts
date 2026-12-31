@@ -243,6 +243,12 @@ export const refused = (all = false) => all
 /** What is copied does not go over, because somebody wanted it so at the PC. */
 export const apart = (pc: string) => `${pc} does not share its clipboard. You can change that in NodeDesk on the PC, under Settings.`
 
+/** The microphone for voices from other devices, in the settings of this PC. */
+export const CABLE: Notice = ['Microphone for your devices', 'Programs on this PC can hear your phone and your other PCs with it.']
+export const CABLE_POSSIBLE = 'Programs on this PC can then hear your phone and your other PCs. Windows asks for your approval.'
+/** Its licence asks for these words, so it is the only other product that is named. */
+export const CABLE_FROM = ['NodeDesk brings VB-CABLE by VB-Audio for it, a donationware. All participations are welcome:', 'www.vb-cable.com'] as const // names-ok: its licence asks for it
+
 /** For the sound of both PCs. */
 export const sounds = (pc: string) => ({
   hear: `Hear ${pc} here`,
@@ -252,6 +258,14 @@ export const sounds = (pc: string) => ({
   microphoneThere: `Microphone on ${pc}`,
   mine: `Programs on ${pc} hear your microphone now.`,
   deaf: `${pc} has no virtual microphone, so its programs cannot hear you.`,
+  possible: `${pc} needs a virtual microphone so that its programs can hear you. NodeDesk can set it up now.`,
+  setUp: 'Set up the microphone',
+  cabling: {
+    working: `Setting up the microphone. If Windows asks on ${pc}, somebody there has to choose Yes.`,
+    restart: `The microphone is there after the next restart of ${pc}.`,
+    refused: `Nobody chose Yes on ${pc}, so nothing has changed.`,
+    failed: `The microphone could not be set up on ${pc}.`,
+  },
   problems: {
     refused: 'Windows does not let NodeDesk use the microphone. Allow it in the Windows settings, under Privacy & security.',
     none: 'This PC has no microphone. Plug one in, and it is used at once.',

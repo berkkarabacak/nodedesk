@@ -41,8 +41,13 @@ fun installs(real: Installs, reply: (Reply) -> Unit): Installs = if (!Pretend.on
 /** With the pretended engine nobody has to speak, unless a file asks for the real speech service. */
 fun ears(context: Context): Ears {
     if (Pretend.on && !Pretend.listens) return PretendEars
+    return PhoneEars(context, sound(context))
+}
+
+/** The microphone, or a file in its place. */
+fun sound(context: Context): () -> Sound? {
     val voice = File(context.filesDir, "voice")
-    return if (voice.exists()) PhoneEars(context) { FileSound(voice) } else PhoneEars(context)
+    return if (voice.exists()) ({ FileSound(voice) }) else PhoneSound::open
 }
 
 /** A voice out of a file, as fast as somebody would speak, and silence after it. */
@@ -459,6 +464,42 @@ object Pretend : Engine {
         after(100, ::measure)
     }
 
+    /** Office turns speech into text. 0 while it does not. */
+    @Volatile private var turn = 0
+    private var pieces = 0
+
+    override fun dictate(pc: String, turn: Int, language: String) {
+        log("dictate $pc $language")
+        pieces = 0
+        this.turn = turn
+    }
+
+    override fun say(turn: Int, piece: ByteArray): Boolean {
+        if (++pieces == 10) log("dictate hears")
+        return turn == this.turn
+    }
+
+    override fun said(turn: Int) {
+        log("dictate said")
+        after(300) { if (turn == this.turn) heard("!") }
+    }
+
+    /** What the PC understands, as [PretendEars.say]. Nobody dictates to it if this returns `false`. */
+    fun heard(text: String): Boolean {
+        val turn = turn
+        if (turn == 0) return false
+        fun tells(text: String, sure: Boolean, end: Boolean) =
+            message(JSONObject().put("t", "speech").put("turn", turn).put("text", text).put("sure", sure).put("end", end).toString())
+        if (text.startsWith("!")) {
+            this.turn = 0
+            tells("", sure = false, end = true)
+        } else {
+            tells(text.removeSuffix("…"), sure = false, end = false)
+            if (!text.endsWith("…")) after(700) { tells(text, sure = true, end = false) }
+        }
+        return true
+    }
+
     override fun metered(on: Boolean) = log("metered $on")
 
     override fun share(on: Boolean) {
@@ -646,6 +687,7 @@ object Pretend : Engine {
                 "fields" -> fields = said.getBoolean("on")
                 "check" -> check(said.getBoolean("on"))
                 "chime" -> rings = 15
+                "cable" -> after(6000) { message("""{"t":"cable","state":"ready"}""") }
                 "dark" -> message("""{"t":"dark","on":${said.getBoolean("on")}}""")
             }
         }
@@ -822,7 +864,7 @@ class Orders : BroadcastReceiver() {
         intent.getStringExtra("person")?.let { File(context.filesDir, "person").writeText(it) }
         intent.getStringExtra("event")?.let(Pretend::raw)
         intent.getStringExtra("copy")?.let(Pretend::copy)
-        intent.getStringExtra("speak")?.let(PretendEars::say)
+        intent.getStringExtra("speak")?.let { if (!Pretend.heard(it)) PretendEars.say(it) }
         intent.getStringExtra("arrives")?.let { Pretend.arrives = it == "yes" }
         intent.getStringExtra("ms")?.let { Pretend.ms = it.toInt() }
         intent.getStringExtra("type")?.let(PretendKeyboard::write)

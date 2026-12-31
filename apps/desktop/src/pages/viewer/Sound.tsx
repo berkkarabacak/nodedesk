@@ -79,7 +79,7 @@ const Part = ({ title, icon: Symbol, on, onChange, off, children }: PartProps) =
 
 /** Which loudspeakers and microphones both PCs use, and whether something arrives. */
 export function SoundPanel({ pc, look, onLook, sound, silences }: Pick<Controls, 'pc' | 'look' | 'onLook' | 'sound' | 'silences'>) {
-  const { checks, hears, there, here, chosen, choose, level, talks, talk, problem, chime, watch } = sound
+  const { checks, hears, cable, cabling, setUp, there, here, chosen, choose, level, talks, talk, problem, chime, watch } = sound
   const words = sounds(pc)
   const [quiet, why] = silent(pc)
   useEffect(() => {
@@ -113,7 +113,10 @@ export function SoundPanel({ pc, look, onLook, sound, silences }: Pick<Controls,
       )}
     </Part>
     <Part title={words.speak} icon={Mic} on={talks && hears} off={!hears} onChange={talk}>
-      {!hears && <p className="text-note text-soft">{words.deaf}</p>}
+      {!hears && <p role="status" className="text-note text-soft">{cabling && cabling !== 'ready' ? words.cabling[cabling] : cable ? words.possible : words.deaf}</p>}
+      {!hears && cable && cabling !== 'restart' && (
+        <Button busy={cabling === 'working'} onClick={setUp} className="!h-9 !px-3">{words.setUp}</Button>
+      )}
       {problem ? <p role="alert" className="text-note text-warn">{words.problems[problem]}</p> : line('here', 'microphone', 'Microphone here')}
       {checks && line('there', 'microphone', words.microphoneThere, talks && hears ? words.mine : undefined)}
       {checks && talks && hears && <p className="text-note text-soft">{words.mine}</p>}

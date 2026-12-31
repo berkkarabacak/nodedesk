@@ -14,8 +14,8 @@ import { fileURLToPath } from 'node:url'
 const [app, out, maven] = process.argv.slice(2)
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const apps = {
-  windows: { crate: 'apps/desktop/src-tauri', target: 'x86_64-pc-windows-msvc', npm: 'apps/desktop' },
-  android: { crate: 'apps/android/core', target: 'aarch64-linux-android' },
+  windows: { crates: ['apps/desktop/src-tauri', 'crates/admin', 'crates/speech'], target: 'x86_64-pc-windows-msvc', npm: 'apps/desktop' },
+  android: { crates: ['apps/android/core'], target: 'aarch64-linux-android' },
 }
 if (!apps[app] || !out) throw new Error('Usage: node installer/licences.mjs windows|android <file>')
 
@@ -54,7 +54,7 @@ function texts(folder) {
   return found
 }
 
-function rust({ crate, target }) {
+function rust(crate, target) {
   const data = JSON.parse(execFileSync('cargo', [
     'metadata', '--format-version', '1', '--locked', '--filter-platform', target,
     '--manifest-path', join(root, crate, 'Cargo.toml'),
@@ -95,8 +95,10 @@ function kotlin(list) {
   })
 }
 
+// Several programs can contain the same library.
+const crates = new Map(apps[app].crates.flatMap(crate => rust(crate, apps[app].target)).map(l => [`${l.name} ${l.version}`, l]))
 const libraries = [
-  ...rust(apps[app]),
+  ...crates.values(),
   ...(apps[app].npm ? npm(apps[app].npm) : []),
   ...(maven ? kotlin(maven) : []),
 ].sort((a, b) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version))

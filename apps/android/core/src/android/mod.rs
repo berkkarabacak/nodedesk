@@ -23,7 +23,7 @@ use jni::{jni_sig, jni_str, Env, EnvUnowned, JavaVM, Outcome};
 use nodedesk_account::Google;
 use nodedesk_files::Thing;
 use nodedesk_link::Net;
-use nodedesk_viewer::{Event, Job, Stage, Viewer, Want};
+use nodedesk_viewer::{Event, Job, Speech, Stage, Viewer, Want};
 use nodedesk_wire::files::{clean, Source, Target};
 use nodedesk_wire::{parse, Picture, SoundFormat, SoundPacket, ToHost, ToViewer};
 use picture::PictureDecoder;
@@ -69,6 +69,9 @@ static MIC: LazyLock<Sender<Option<String>>> = LazyLock::new(|| {
     let speak = |pc: &str, rate| viewer(pc).map(|viewer| viewer.speak(rate));
     worker("nodedesk-mic", SOUND_PRIORITY, move |orders| mic::run(&orders, speak, deaf))
 });
+
+/// What the PC turns into text at the moment, and the number that the app gave it.
+static SPEECH: Mutex<Option<(jint, Speech)>> = Mutex::new(None);
 
 /// Starts a thread that works on orders as long as the app runs.
 fn worker<T: Send + 'static>(name: &str, priority: i32, work: impl FnOnce(Receiver<T>) + Send + 'static) -> Sender<T> {
@@ -619,6 +622,35 @@ extern "system" fn Java_dev_nodedesk_app_Core_microphone<'l>(env: EnvUnowned<'l>
         MIC.send((on != 0).then_some(pc)).ok();
         Ok(())
     });
+}
+
+#[no_mangle]
+extern "system" fn Java_dev_nodedesk_app_Core_dictate<'l>(
+    env: EnvUnowned<'l>, _: JObject<'l>, pc: JString<'l>, turn: jint, language: JString<'l>,
+) {
+    with_app(env, |app, env| {
+        let viewer = app.viewer(&pc.try_to_string(env)?);
+        let language = language.try_to_string(env)?;
+        *hold(&SPEECH) = viewer.map(|viewer| (turn, viewer.dictate(turn.unsigned_abs(), &language)));
+        Ok(())
+    });
+}
+
+/// `piece` are samples with 16 bits, the low byte first. Returns a truth value: somebody gets them.
+#[no_mangle]
+extern "system" fn Java_dev_nodedesk_app_Core_say<'l>(env: EnvUnowned<'l>, _: JObject<'l>, turn: jint, piece: JByteArray<'l>) -> u8 {
+    call(env, |env| {
+        let bytes = env.convert_byte_array(&piece)?;
+        let samples: Vec<i16> = bytes.as_chunks().0.iter().map(|sample| i16::from_le_bytes(*sample)).collect();
+        let mut speech = hold(&SPEECH);
+        let taken = speech.as_mut().is_some_and(|(now, speech)| *now == turn && speech.say(&samples));
+        Ok(u8::from(taken))
+    })
+}
+
+#[no_mangle]
+extern "system" fn Java_dev_nodedesk_app_Core_said<'l>(_: EnvUnowned<'l>, _: JObject<'l>, turn: jint) {
+    hold(&SPEECH).take_if(|(now, _)| *now == turn);
 }
 
 /// `microphone` is a truth value, see `look`. Otherwise it is about what the phone plays.

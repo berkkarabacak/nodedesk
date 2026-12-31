@@ -61,6 +61,7 @@ class WireTest {
         assertJson("""{"t":"helper","order":{"k":"stop"}}""", Say.stop())
         assertJson("""{"t":"check","on":true}""", Say.check(true))
         assertJson("""{"t":"chime"}""", Say.chime())
+        assertJson("""{"t":"cable"}""", Say.cable())
     }
 
     @Test
@@ -118,8 +119,11 @@ class WireTest {
         val one = """[{"id":1,"name":"Built-in","width":2880,"height":1800,"primary":true}]"""
         val displays = Event.Displays(listOf(Display(1, "Built-in", 2880, 1800)), 1)
         fun said(message: String) = event("""{"e":"message","message":$message}""")
-        assertEquals(displays.copy(files = false, microphone = false, door = false, copied = false, dark = false, check = false), said("""{"t":"welcome","version":1,"name":"PC","displays":$one,"display":1}"""))
-        assertEquals(displays.copy(files = true, microphone = true, door = true, copied = true, dark = true, check = true), said("""{"t":"welcome","displays":$one,"display":1,"files":true,"microphone":true,"door":true,"copied":true,"dark":true,"check":true}"""))
+        assertEquals(displays.copy(files = false, microphone = false, door = false, copied = false, dark = false, check = false, cable = false, speech = emptyList()), said("""{"t":"welcome","version":1,"name":"PC","displays":$one,"display":1}"""))
+        assertEquals(displays.copy(files = true, microphone = true, door = true, copied = true, dark = true, check = true, cable = true, speech = listOf("en", "it")), said("""{"t":"welcome","displays":$one,"display":1,"files":true,"microphone":true,"door":true,"copied":true,"dark":true,"check":true,"cable":true,"speech":["en","it"]}"""))
+        assertEquals(Event.Cabling(Cable.Ready), said("""{"t":"cable","state":"ready"}"""))
+        assertEquals(Event.Cabling(Cable.Failed), said("""{"t":"cable","state":"asleep"}"""))
+        assertEquals(Event.Speech(3, "Hi", sure = true, end = false), said("""{"t":"speech","turn":3,"text":"Hi","sure":true}"""))
         assertEquals(Event.Dark(false), said("""{"t":"dark","on":false}"""))
         assertEquals(Event.Microphone(true), said("""{"t":"microphone","on":true}"""))
         assertEquals(displays, said("""{"t":"displays","displays":$one,"display":1}"""))

@@ -269,6 +269,10 @@ class TalkTest {
     @Test
     fun theCheckSaysWhatIsMissing() {
         assertEquals(Voice.None, voice(can = false, Mic.Off, checks = true))
+        assertEquals(Voice.Possible, voice(can = false, Mic.Off, checks = true, cable = true))
+        val states = mapOf(Cable.Working to Voice.Working, Cable.Restart to Voice.Restart, Cable.Refused to Voice.Refused, Cable.Failed to Voice.Failed)
+        for ((state, says) in states) assertEquals(says, voice(can = false, Mic.Off, checks = true, cable = true, state))
+        assertEquals(Voice.Off, voice(can = true, Mic.Off, checks = true, cable = false, Cable.Ready))
         assertEquals(Voice.Off, voice(can = true, Mic.Off, checks = true))
         assertEquals(Voice.Starting, voice(can = true, Mic.Starting, checks = true))
         assertEquals(Voice.Older, voice(can = true, Mic.On, checks = false))

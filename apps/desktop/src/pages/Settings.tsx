@@ -6,8 +6,8 @@ import { useFocusKept } from '../components/focus'
 import { Fold, Group, Row, Way } from '../components/Group'
 import { Button, Halves, Page, Question, Switch } from '../components/parts'
 import { useChoices } from '../lib/choices'
-import { account, admin, choices, helper, PRIVACY, thisPc, update, type Choices, type Remote } from '../lib/remote'
-import { DOWNLOADS, LID, LOOKS, MENU, NEWEST, PICTURES, reachable, received, SAVE_IN, SHARE, TELL, UPDATES } from '../lib/words'
+import { account, admin, cable, choices, helper, PRIVACY, thisPc, update, type Choices, type Remote } from '../lib/remote'
+import { CABLE, CABLE_FROM, CABLE_POSSIBLE, DOWNLOADS, LID, LOOKS, MENU, NEWEST, PICTURES, reachable, received, SAVE_IN, SHARE, TELL, UPDATES } from '../lib/words'
 import { LID_DONE } from './home/Notice'
 import { useUpdate } from './home/Update'
 
@@ -103,6 +103,7 @@ function ThisPc({ remote, kept: chosen }: { remote: Remote; kept?: Choices | nul
           label="Control programs that run as administrator" hint="For windows such as the Task Manager. Windows asks for your approval here."
           on={reaching} change={async on => (on ? setAsked(true) : reach(false))}
         />
+        <Microphone />
       </Fold>
       {asked && (
         <Question
@@ -112,6 +113,25 @@ function ThisPc({ remote, kept: chosen }: { remote: Remote; kept?: Choices | nul
         />
       )}
     </div>
+  )
+}
+
+/** What programs here hear the voices of other devices with. */
+function Microphone() {
+  const { problem, busy, attempt } = useAttempt()
+  const [state, setState] = useState('none')
+  const look = () => cable.status().then(setState, () => {})
+  useEffect(() => void look(), [])
+  if (state === 'none') return null
+  return (
+    <Row
+      inside title={CABLE[0]}
+      text={<>
+        <Says problem={problem}>{state === 'there' ? CABLE[1] : CABLE_POSSIBLE}</Says>{' '}
+        {CABLE_FROM[0]} <a href={`https://${CABLE_FROM[1]}`} target="_blank" rel="noreferrer" className={link}>{CABLE_FROM[1]}</a>.
+      </>}
+      end={state === 'possible' && <Button busy={busy} onClick={() => attempt(cable.setUp).finally(look)}>Set up</Button>}
+    />
   )
 }
 

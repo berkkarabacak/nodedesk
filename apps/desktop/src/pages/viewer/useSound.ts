@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, useSyncExternalStore, type RefObject } from 'react'
 import { choose, chosen, devices, onChoice, type Device, type Kind } from '../../lib/devices'
 import { inOrder, Microphone, problemOf, RATE, type Problem } from '../../lib/microphone'
-import type { OtherPc, SoundDevice } from '../../lib/remote'
+import type { CableState, OtherPc, SoundDevice } from '../../lib/remote'
 import type { open, News, View } from '../../lib/session'
 
 export type Place = 'here' | 'there'
@@ -11,6 +11,10 @@ export type SoundControls = {
   checks: boolean
   /** Its programs can hear the microphone here. */
   hears: boolean
+  /** They could, if it gets a virtual microphone, and how far that is. */
+  cable: boolean
+  cabling: CableState | null
+  setUp: () => void
   /** Null until it has said so. */
   there: Record<Kind, SoundDevice[]> | null
   here: Record<Kind, Device[]>
@@ -49,7 +53,7 @@ export function useSound({ session, otherPc, view, tell, live }: Around): SoundC
   const [plugged, setPlugged] = useState(0)
   const speakerHere = useSyncExternalStore(onChoice, kept('speaker'))
   const microphoneHere = useSyncExternalStore(onChoice, kept('microphone'))
-  const { check: checks, hears, talks } = view
+  const { check: checks, hears, cable, cabling, talks } = view
 
   useEffect(() => {
     if (!watched || !live || !checks) return
@@ -109,7 +113,7 @@ export function useSound({ session, otherPc, view, tell, live }: Around): SoundC
   }, [speaks, microphone, otherPc, tell])
 
   return {
-    checks, hears, talks, problem, here, watch,
+    checks, hears, cable, cabling, talks, problem, here, watch,
     there: view.devices,
     chosen: { speaker: speakerHere, microphone: microphoneHere },
     choose: useCallback((place, kind, id) => {
@@ -121,6 +125,10 @@ export function useSound({ session, otherPc, view, tell, live }: Around): SoundC
       return session.current?.level(place, kind) ?? 0
     }, [microphone, session]),
     talk: useCallback((on: boolean) => tell({ e: 'talk', on }), [tell]),
+    setUp: useCallback(() => {
+      tell({ e: 'message', message: { t: 'cable', state: 'working' } })
+      session.current?.send({ t: 'cable' })
+    }, [session, tell]),
     chime: useCallback(() => session.current?.send({ t: 'chime' }), [session]),
   }
 }

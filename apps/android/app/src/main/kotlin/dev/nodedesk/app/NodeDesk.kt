@@ -82,6 +82,9 @@ class NodeDesk : Application() {
     private val pictures = Pictures(this)
     private val reading = Executors.newSingleThreadExecutor()
 
+    private fun talk(engine: Engine, choices: Choices, clock: Clock) =
+        Talk(BothEars(ears(this), PcEars(engine, sound(this)) { main.post(it) }) { choices.writes }, clock)
+
     override fun onCreate() {
         super.onCreate()
         val engine = engine(this) ?: return
@@ -94,7 +97,7 @@ class NodeDesk : Application() {
         this.installer = installer
         val clock = PhoneClock(main)
         val updates = Updates(engine, choices, installs(installer, reply), clock)
-        val model = Model(engine, google, choices, ::glass, ::copy, savesFiles, updates, ::hasLock, Talk(ears(this), clock), Carrying(messenger, clock)) { checkSelfPermission(RECORD_AUDIO) == PERMISSION_GRANTED }
+        val model = Model(engine, google, choices, ::glass, ::copy, savesFiles, updates, ::hasLock, talk(engine, choices, clock), Carrying(messenger, clock)) { checkSelfPermission(RECORD_AUDIO) == PERMISSION_GRANTED }
         engine.listen { json -> told(json)?.let { main.post { model.on(it.event, it.pc) } } }
         this.model = model
         val first = connectivity.activeNetwork

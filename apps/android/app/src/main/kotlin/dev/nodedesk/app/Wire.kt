@@ -45,6 +45,9 @@ fun Input.json(): String = when (this) {
 
 enum class Quality(val wire: String) { Auto("auto"), Saver("saver"), Sharp("sharp") }
 
+/** How far the virtual microphone of a PC is. [Restart]: it is there after the next start of Windows. */
+enum class Cable { Working, Ready, Restart, Refused, Failed }
+
 object Say {
     private fun message(kind: String, name: String, value: Any) =
         JSONObject().put("t", kind).put(name, value).toString()
@@ -61,6 +64,9 @@ object Say {
     /** The PC says which devices for sound it uses and how loud they are, until it gets the opposite. */
     fun check(on: Boolean) = message("check", "on", on)
     fun chime() = JSONObject().put("t", "chime").toString()
+
+    /** The PC gets a virtual microphone. Windows may ask the person there first. */
+    fun cable() = JSONObject().put("t", "cable").toString()
     fun display(id: Long) = message("display", "id", id)
     fun quality(level: Quality) = message("quality", "level", level.wire)
     fun clipboard(text: String) = message("clipboard", "text", text)
@@ -209,7 +215,20 @@ sealed interface Event {
         val displays: List<Display>, val display: Long, val files: Boolean? = null, val microphone: Boolean? = null,
         val door: Boolean? = null, val copied: Boolean? = null, val dark: Boolean? = null,
         val check: Boolean? = null,
+        /** It has no virtual microphone, but can get one, see [Say.cable]. */
+        val cable: Boolean? = null,
+        /** The languages that it can turn into text, with two letters each. */
+        val speech: List<String>? = null,
     ) : Event
+
+    /** How far its virtual microphone is. */
+    data class Cabling(val state: Cable) : Event
+
+    /**
+     * What the PC has understood since [Engine.dictate] with this [turn]. It takes the place of the text before that was
+     * not [sure]. [end]: nothing more comes.
+     */
+    data class Speech(val turn: Int, val text: String, val sure: Boolean, val end: Boolean) : Event
 
     /** The loudspeaker and the microphone that programs on the PC use, as Windows calls them. */
     data class Devices(val speaker: String?, val microphone: String?) : Event
@@ -372,7 +391,10 @@ private const val LAST_TIME = 0xFFFF_FFFFL
 private fun JSONObject.time(name: String) = if (isNull(name)) null else optLong(name, -1).takeIf { it in 0..LAST_TIME }
 
 private fun message(it: JSONObject): Event? = when (it.getString("t")) {
-    "welcome" -> Event.Displays(displays(it.getJSONArray("displays")), it.getLong("display"), it.optBoolean("files"), it.optBoolean("microphone"), it.optBoolean("door"), it.optBoolean("copied"), it.optBoolean("dark"), it.optBoolean("check"))
+    "welcome" -> Event.Displays(displays(it.getJSONArray("displays")), it.getLong("display"), it.optBoolean("files"), it.optBoolean("microphone"), it.optBoolean("door"), it.optBoolean("copied"), it.optBoolean("dark"), it.optBoolean("check"),
+        it.optBoolean("cable"), it.optJSONArray("speech")?.let { all -> List(all.length()) { n -> all.getString(n) } }.orEmpty())
+    "cable" -> Event.Cabling(Cable.entries.find { one -> one.name.lowercase() == it.getString("state") } ?: Cable.Failed)
+    "speech" -> Event.Speech(it.getInt("turn"), it.optString("text"), it.optBoolean("sure"), it.optBoolean("end"))
     "microphone" -> Event.Microphone(it.getBoolean("on"))
     "dark" -> Event.Dark(it.getBoolean("on"))
     "devices" -> Event.Devices(used(it.optJSONArray("speakers")), used(it.optJSONArray("microphones")))

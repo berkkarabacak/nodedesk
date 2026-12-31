@@ -275,3 +275,43 @@ pub mod quiet {
 
     pub fn mend(_file: &Path) {}
 }
+
+pub mod cable {
+    use nodedesk_wire::Cable;
+    use std::path::Path;
+
+    pub fn possible(_program: &Path) -> bool {
+        false
+    }
+
+    pub fn set_up(_program: &Path) -> (Cable, &'static str) {
+        (Cable::Failed, "not supported here")
+    }
+}
+
+pub mod speech {
+    use std::path::Path;
+
+    pub enum Heard {
+        Ready,
+        Perhaps(String),
+        Sure(String),
+        End(Option<String>),
+    }
+
+    pub struct Speech(());
+
+    impl Speech {
+        pub fn begin(_folder: &Path, _language: &str, _heard: impl Fn(Heard) + Send + 'static) -> Result<Self, String> {
+            Err("not supported here".into())
+        }
+
+        pub fn hear(&mut self, _samples: &[i16]) {}
+
+        pub fn finish(&mut self) {}
+    }
+
+    pub fn languages(_folder: &Path) -> Vec<String> {
+        vec![]
+    }
+}

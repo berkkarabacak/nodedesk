@@ -213,7 +213,7 @@ export function desktop(state: string, want: Want & { events: Channel<RemoteEven
       if (state === 'asleep') return events.onmessage({ e: 'link', state: 'ended', why: 'unreachable' })
       if (why) return events.onmessage({ e: 'link', state: 'ended', why })
       events.onmessage({ e: 'link', state: 'connected' })
-      tell({ t: 'welcome', displays: screens, display: 1, files: true, door: state !== 'older', quiet: state !== 'older', dark: state !== 'older', check: state !== 'older', microphone: state !== 'older' && state !== 'deaf' })
+      tell({ t: 'welcome', displays: screens, display: 1, files: true, door: state !== 'older', quiet: state !== 'older', dark: state !== 'older', check: state !== 'older', microphone: state !== 'older' && state !== 'deaf', cable: state === 'deaf' })
       tell(arrow())
       tell({ t: 'cursor', ...scene.at, shown: true })
       now(state === 'helper-off' ? 'off' : 'ready')
@@ -237,6 +237,7 @@ export function desktop(state: string, want: Want & { events: Channel<RemoteEven
       if (message.t === 'dark') tell(message)
       if (message.t === 'check') check(message.on)
       if (message.t === 'chime') chimed = Date.now()
+      if (message.t === 'cable') setTimeout(() => tell({ t: 'cable', state: 'ready' }), 1500)
       if (message.t === 'choose') {
         const list = message.kind === 'speaker' ? 'speakers' : 'microphones'
         sound[list] = sound[list].map(one => ({ ...one, used: one.id === message.id }))

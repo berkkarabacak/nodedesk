@@ -48,6 +48,13 @@ private const val COUNTS = 6_000L
 enum class Voice(@param:StringRes val says: Int) {
     /** The PC has no virtual microphone. */
     None(R.string.check_none),
+
+    /** But it can get one, and how far that is. */
+    Possible(R.string.check_possible),
+    Working(R.string.check_working),
+    Restart(R.string.check_restart),
+    Refused(R.string.check_refused),
+    Failed(R.string.check_failed),
     Off(R.string.check_off),
     Starting(R.string.talk_wait),
 
@@ -57,6 +64,12 @@ enum class Voice(@param:StringRes val says: Int) {
     Arrives(R.string.check_arrives),
     Lost(R.string.check_lost),
 }
+
+/** The PC can get a virtual microphone, or somebody can try that again. */
+private val MENDS = setOf(Voice.Possible, Voice.Refused, Voice.Failed)
+
+/** The programs do not hear the person, but what they say can be typed. */
+private val WITHOUT = setOf(Voice.None, Voice.Lost, Voice.Restart, Voice.Refused, Voice.Failed)
 
 /** Listens to both ends: how loud it is here and how loud it gets there. */
 class Proof {
@@ -77,8 +90,14 @@ class Proof {
 }
 
 /** What there is to say without listening, or `null` if both ends can be compared. */
-fun voice(can: Boolean, mic: Mic, checks: Boolean): Voice? = when {
-    !can -> Voice.None
+fun voice(can: Boolean, mic: Mic, checks: Boolean, cable: Boolean = false, cabling: Cable? = null): Voice? = when {
+    !can -> when (cabling) {
+        Cable.Working -> Voice.Working
+        Cable.Restart -> Voice.Restart
+        Cable.Refused -> Voice.Refused
+        Cable.Failed -> Voice.Failed
+        Cable.Ready, null -> if (cable) Voice.Possible else Voice.None
+    }
     mic == Mic.Off -> Voice.Off
     mic == Mic.Starting -> Voice.Starting
     !checks -> Voice.Older
@@ -90,7 +109,7 @@ fun voice(can: Boolean, mic: Mic, checks: Boolean): Voice? = when {
 fun ColumnScope.SoundCheck(model: Model, remote: Remote, microphone: () -> Unit, talk: () -> Unit, close: () -> Unit) {
     var here by remember { mutableIntStateOf(0) }
     var plays by remember { mutableIntStateOf(0) }
-    val fixed = voice(remote.microphone, remote.mic, remote.checks)
+    val fixed = voice(remote.microphone, remote.mic, remote.checks, remote.cable, remote.cabling)
     var said by remember { mutableStateOf(Voice.Speak) }
     LaunchedEffect(fixed) {
         val proof = Proof()
@@ -116,7 +135,8 @@ fun ColumnScope.SoundCheck(model: Model, remote: Remote, microphone: () -> Unit,
         }
         Verdict(now, stringResource(now.says, remote.name))
         if (now == Voice.Off) MainButton(R.string.check_turn_on, Modifier.fillMaxWidth(), quiet = true, onClick = microphone)
-        if ((now == Voice.None || now == Voice.Lost) && model.talk.there) MainButton(R.string.talk, Modifier.fillMaxWidth(), quiet = true, onClick = talk)
+        if (now in MENDS) MainButton(R.string.check_set_up, Modifier.fillMaxWidth(), onClick = model::setUpCable)
+        if (now in WITHOUT && model.talk.there) MainButton(R.string.talk, Modifier.fillMaxWidth(), quiet = true, onClick = talk)
         Title(R.string.check_sound, Modifier.padding(top = 12.dp))
         Way {
             if (remote.checks) Lane(R.drawable.ic_pc, stringResource(R.string.check_plays, remote.name), remote.used?.speaker) { remote.levels.speaker }
@@ -155,12 +175,12 @@ private fun Lane(@DrawableRes symbol: Int, name: String, device: String?, level:
 private fun Verdict(voice: Voice, text: String) {
     val meaning = when (voice) {
         Voice.Arrives -> States.online
-        Voice.Lost, Voice.None -> States.warning
+        Voice.Lost, Voice.None, Voice.Possible, Voice.Restart, Voice.Refused, Voice.Failed -> States.warning
         else -> null
     }
     val symbol = when (voice) {
         Voice.Arrives -> R.drawable.ic_check
-        Voice.Lost, Voice.None, Voice.Older -> R.drawable.ic_problem
+        Voice.Lost, Voice.None, Voice.Older, Voice.Possible, Voice.Restart, Voice.Refused, Voice.Failed -> R.drawable.ic_problem
         Voice.Off -> R.drawable.ic_speak_off
         else -> R.drawable.ic_speak
     }

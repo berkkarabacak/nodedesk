@@ -13,6 +13,7 @@ mod serve;
 mod settings;
 mod show;
 mod check;
+mod speech;
 mod voice;
 
 pub use nodedesk_helper as helper;

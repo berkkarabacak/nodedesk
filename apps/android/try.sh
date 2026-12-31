@@ -468,6 +468,39 @@ tap "Close"
 hears '"t":"check","on":false'
 sees_not "Office hears you."
 
+step "A PC without a virtual microphone turns the speech into text itself, and gets a microphone with one tap"
+welcome='"t":"welcome","displays":[{"id":1,"name":"Built-in screen","width":2880,"height":1800,"primary":true}],"display":1,"files":true,"door":true,"copied":true,"dark":true,"check":true'
+order event '{"e":"message","message":{'"$welcome"',"cable":true,"speech":["en"]}}'
+tap "Speak to type"
+hears 'dictate 1 en'
+hears 'dictate hears'
+order speak 'Good…'
+sees "Good"
+order speak 'Good evening.'
+hears '"k":"text","text":"Good evening. "'
+tap "Stop"
+hears 'dictate said'
+sees_not "Tap where the text should go on Office, then speak."
+# The PC cannot do it after all. The phone goes on without a word.
+tap "Speak to type"
+hears 'dictate 1 en'
+order speak '!'
+hears 'ears '
+order speak 'Good night.'
+hears '"k":"text","text":"Good night. "'
+tap "Stop"
+hears 'ears finish'
+sees_not "Tap where the text should go on Office, then speak."
+menu "Sound check"
+sees "Office needs a virtual microphone so that its programs can hear you. NodeDesk can set it up now."
+tap "Set up the microphone"
+hears '"t":"cable"'
+sees "Setting up the microphone. If Windows asks on Office, somebody there has to choose Yes."
+sees_not "Setting up the microphone. If Windows asks on Office, somebody there has to choose Yes."
+sees "Office hears you."
+tap "Close"
+order event '{"e":"message","message":{'"$welcome"',"microphone":true}}'
+
 step "The screens of the PC are black until somebody presses a key there"
 menu "Black screen there"
 hears '"t":"dark","on":true'

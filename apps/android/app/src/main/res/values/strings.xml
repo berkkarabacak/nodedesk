@@ -295,6 +295,12 @@
     <string name="check_here">This phone hears</string>
     <string name="check_hears">%s hears</string>
     <string name="check_none">%s has no virtual microphone, so its programs cannot hear you. With Speak to type, the phone types there what you say.</string>
+    <string name="check_possible">%s needs a virtual microphone so that its programs can hear you. NodeDesk can set it up now.</string>
+    <string name="check_set_up">Set up the microphone</string>
+    <string name="check_working">Setting up the microphone. If Windows asks on %s, somebody there has to choose Yes.</string>
+    <string name="check_restart">The microphone is there after the next restart of %s.</string>
+    <string name="check_refused">Nobody chose Yes on %s, so nothing has changed.</string>
+    <string name="check_failed">The microphone could not be set up on %s. With Speak to type, what you say is typed there.</string>
     <string name="check_off">The microphone of your phone is off.</string>
     <string name="check_turn_on">Turn the microphone on</string>
     <string name="check_older">NodeDesk on %s is older. Update it there to see whether your voice arrives.</string>
@@ -625,6 +631,12 @@
     <string name="hears_switched_text">With its button, for one connection</string>
     <string name="hears_held">Only while I hold the button</string>
     <string name="hears_held_text">It goes off when I lift my finger</string>
+    <string name="set_writes">Speak to type</string>
+    <string name="set_writes_text">What turns your words into text</string>
+    <string name="writes_pc">NodeDesk on the PC</string>
+    <string name="writes_pc_text">Works without the internet. It knows English, Spanish, Italian and Portuguese. For other languages your phone does it.</string>
+    <string name="writes_phone">This phone</string>
+    <string name="writes_phone_text">Its own speech service, in all its languages</string>
     <string name="microphone_refused">NodeDesk may not use the microphone</string>
     <string name="microphone_refused_text">You can allow it in the settings of Android.</string>
     <string name="microphone_again">Turn the microphone on again</string>

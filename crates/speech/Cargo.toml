@@ -1,0 +1,19 @@
+[package]
+name = "nodedesk-speech"
+version = "2.0.0"
+description = "Turns speech into text on this PC, for nodedesk-controls"
+authors = ["NodeDesk contributors"]
+edition = "2021"
+license = "GPL-3.0-only"
+publish = false
+
+[dependencies]
+sha2 = "0.10"
+tinyasr = { path = "tinyasr" }
+
+[profile.release]
+panic = "abort"
+codegen-units = 1
+lto = true
+opt-level = 3
+strip = true

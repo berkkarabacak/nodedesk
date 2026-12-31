@@ -6,7 +6,7 @@ import { read } from './media'
 import { Pictures } from './pictures'
 import { Pointer } from './pointer'
 import {
-  sentence, type Display, type Files, type HelperLine, type HelperState, type Job, type Link, type Offer, type OtherPc,
+  sentence, type CableState, type Display, type Files, type HelperLine, type HelperState, type Job, type Link, type Offer, type OtherPc,
   type RemoteEvent, type ScreenState, type SoundDevice, type ToHost,
 } from './remote'
 import { Sound } from './sound'
@@ -75,6 +75,9 @@ export type View = {
   devices: Record<Kind, SoundDevice[]> | null
   /** Its programs can hear the microphone here. */
   hears: boolean
+  /** They could, if it gets a virtual microphone, and how far that is. */
+  cable: boolean
+  cabling: CableState | null
   /** The person wants that. */
   talks: boolean
   /** They did not hear it, although the person wanted that. A new one each time. */
@@ -96,7 +99,7 @@ export type View = {
 export const beginning: View = {
   link: { state: 'connecting' }, waking: false, screen: 'shown', displays: [], display: 0, seen: false, speed: 'good', road: null, failed: null,
   files: false, door: false, quiet: false, dims: false, dark: 'off', lit: null,
-  check: false, devices: null, hears: false, talks: false, unheard: null, boards: 0, offer: null, taken: false, jobs: {}, admin: null, shares: true, helper: null,
+  check: false, devices: null, hears: false, cable: false, cabling: null, talks: false, unheard: null, boards: 0, offer: null, taken: false, jobs: {}, admin: null, shares: true, helper: null,
 }
 
 export function follow(view: View, news: News): View {
@@ -143,6 +146,7 @@ export function follow(view: View, news: News): View {
         return message.on ? { ...view, dark: 'on' } : { ...view, dark: 'off', lit: { was: view.dark === 'on' } }
       }
       if (message.t === 'devices') return { ...view, devices: { speaker: message.speakers, microphone: message.microphones } }
+      if (message.t === 'cable') return { ...view, cabling: message.state, hears: view.hears || message.state === 'ready' }
       if (message.t === 'microphone') return message.on || !view.talks ? view : { ...view, talks: false, unheard: {} }
       if (message.t === 'admin') return { ...view, admin: message }
       if (message.t === 'share') return { ...view, shares: message.on }
@@ -154,8 +158,8 @@ export function follow(view: View, news: News): View {
       if (!('displays' in message)) return view
       const { displays, display } = message
       if (message.t !== 'welcome') return { ...view, displays, display }
-      const { files = false, door = false, quiet = false, dark: dims = false, check = false, microphone: hears = false } = message
-      return { ...view, displays, display, files, door, quiet, dims, check, hears }
+      const { files = false, door = false, quiet = false, dark: dims = false, check = false, microphone: hears = false, cable = false } = message
+      return { ...view, displays, display, files, door, quiet, dims, check, hears, cable, cabling: null }
     }
     default:
       return view

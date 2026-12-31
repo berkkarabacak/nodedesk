@@ -4,6 +4,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod admin;
+mod cable;
 mod autostart;
 mod board;
 mod choices;
@@ -110,6 +111,8 @@ fn main() {
             helper::helper_forget,
             admin::admin_status,
             admin::admin_change,
+            cable::cable_status,
+            cable::cable_set_up,
             rdp::rdp_connect,
             rdp::rdp_settings,
             rdp::rdp_remembered,

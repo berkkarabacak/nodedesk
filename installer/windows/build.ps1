@@ -38,12 +38,15 @@ function Test-Installation {
 
     Install
     foreach ($file in @('nodedesk.exe', 'payload/LICENSE', 'payload/THIRD_PARTY_NOTICES.md', 'payload/LIBRARIES.txt', 'payload/SOURCES.txt', 'payload/nodedesk-admin.exe',
-        'payload/Voice/NodeDesk.Voice.exe', 'payload/Voice/libvosk.dll', 'payload/Voice/model/am/final.mdl', 'payload/Voice/Voice-Apache-2.0.txt')) {
+        'payload/Voice/NodeDesk.Voice.exe', 'payload/Voice/libvosk.dll', 'payload/Voice/model/am/final.mdl', 'payload/Voice/Voice-Apache-2.0.txt',
+        'payload/Speech/nodedesk-speech.exe', 'payload/Speech/languages.tzf', 'payload/Speech/voices.onnx', 'payload/Cable/readme.txt')) {
         if (!(Test-Path -LiteralPath "$target/$file" -PathType Leaf)) { throw "$file is missing after the installation." }
     }
     Push-Location "$target/payload/Voice"
     try { & ./NodeDesk.Voice.exe --self-test } finally { Pop-Location }
     if ($LASTEXITCODE -ne 0) { throw 'Voice control does not work after the installation.' }
+    $null = cmd.exe /c "`"$target\payload\Speech\nodedesk-speech.exe`" en < NUL"
+    if ($LASTEXITCODE -ne 0) { throw 'Turning speech into text does not work after the installation.' }
 
     $first = Start-Process -FilePath "$target/nodedesk.exe" -PassThru
     Wait-Until 'NodeDesk is online' { (Test-Path -LiteralPath $log) -and (Select-String -LiteralPath $log -Pattern '  Online$' -Quiet) }
@@ -90,6 +93,7 @@ $null = New-Item -ItemType Directory -Path $stage
 $null = New-Item -ItemType Directory -Path $out -Force
 try {
     & "$PSScriptRoot/voice.ps1" -Destination "$stage/Voice"
+    & "$PSScriptRoot/speech.ps1" -Stage $stage
     Copy-Item -LiteralPath "$root/LICENSE", "$root/LICENSE-EXCEPTION.md", "$root/THIRD_PARTY_NOTICES.md", "$PSScriptRoot/SOURCES.txt" -Destination $stage
     Add-Content -LiteralPath "$stage/SOURCES.txt" -Encoding ascii -Value "https://github.com/berkkarabacak/nodedesk/tree/$commit"
     Push-Location "$root/crates/admin"
@@ -104,9 +108,9 @@ try {
 } finally { Remove-Item -LiteralPath $stage -Recurse -Force }
 Copy-Item -LiteralPath $built -Destination $setup -Force
 
-# Smaller means that voice control is missing, larger that something came along that does not belong there.
+# Smaller means that something for speech is missing, larger that something came along that does not belong there.
 $size = (Get-Item -LiteralPath $setup).Length
-if ($size -lt 40MB -or $size -gt 60MB) { throw "The setup file has an unexpected size of $size bytes." }
+if ($size -lt 75MB -or $size -gt 100MB) { throw "The setup file has an unexpected size of $size bytes." }
 if ($SmokeTest) { Test-Installation }
 
 $version | Set-Content -LiteralPath "$out/VERSION.txt" -Encoding ascii

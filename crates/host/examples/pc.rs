@@ -1,6 +1,6 @@
 //! A PC for trying out viewers, without the NodeDesk window.
 //!
-//!     cargo run --example pc -- <folder> --google <address> --person <e-mail address> [--real] [--port 5599]
+//!     cargo run --example pc -- <folder> --google <address> --person <e-mail address> [--real] [--speech <folder>] [--port 5599]
 //!         [--helper <address>] [--name <name>]
 //!
 //! It signs in as this person at the pretended Google at this address, which is
@@ -24,12 +24,14 @@
 //!   `files/<path>|<path>` (somebody copies these files), `picture/<path>` (or this PNG), `press` (a key there), `dark` (whether its screens are black)
 //!
 //! Files from a viewer go to `<folder>/downloads`, never to the real Downloads folder, and a copied picture to
-//! `<folder>/pasted.png`. What the person at the
-//! viewer says goes to `<folder>/voice.wav`, a new file each time, or with `--real` to the programs of this PC.
+//! `<folder>/pasted.png`. What the person at the viewer
+//! says goes to `<folder>/voice.wav`, a new file each time, or with `--real` to the programs of this PC. `--speech` names
+//! the folder with `nodedesk-speech.exe` and its models, and then the pretended PC turns speech into text too.
 
 mod shared;
 
-use nodedesk_host::desk::{only_waits, Check, Dark, Desk, Hands, Screen, Sound, ThisPc, Voice};
+use nodedesk_host::desk::{only_waits, Check, Dark, Desk, Hands, Scribe, Screen, Sound, ThisPc, Voice};
+use nodedesk_controls::speech;
 use nodedesk_host::helper::{Service, MODELS};
 use nodedesk_host::{Host, Log};
 use nodedesk_screen::{Encoded, Part, ScreenError, Still};
@@ -73,6 +75,8 @@ struct Pretend {
     files: Option<Vec<PathBuf>>,
     picture: Option<Vec<u8>>,
     dark: bool,
+    /// Here is what turns speech into text.
+    speech: Option<PathBuf>,
 }
 
 type Shared = Arc<Mutex<Pretend>>;
@@ -191,6 +195,15 @@ impl Desk for PretendDesk {
         println!("the microphone is on, {rate} samples per second");
         let file = self.0.lock().unwrap().folder.join("voice.wav");
         Ok(Box::new(PretendVoice { file, rate, samples: vec![] }))
+    }
+
+    fn languages(&self) -> Vec<String> {
+        self.0.lock().unwrap().speech.as_ref().map(|folder| speech::languages(folder)).unwrap_or_default()
+    }
+
+    fn scribe(&self, language: &str, heard: Box<dyn Fn(speech::Heard) + Send>) -> Result<Box<dyn Scribe>, String> {
+        let folder = self.0.lock().unwrap().speech.clone().ok_or("no --speech")?;
+        Ok(Box::new(speech::Speech::begin(&folder, language, heard)?))
     }
 
     fn locked(&self) -> bool {
@@ -481,6 +494,7 @@ async fn main() -> Fallible<()> {
     let (link, account) = enter(&mut args, &folder, &name, "windows").await?;
     let shared = Shared::default();
     shared.lock().unwrap().folder = folder.clone();
+    shared.lock().unwrap().speech = take(&mut args, "--speech").map(PathBuf::from);
     let desk: Arc<dyn Desk> = if real {
         let downloads = folder.join("downloads");
         Arc::new(ThisPc::new(&folder, move || downloads.clone(), || true, |device, names| println!("notice about files from {device}: {names:?}")))
