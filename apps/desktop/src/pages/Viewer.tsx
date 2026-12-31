@@ -60,7 +60,7 @@ export default function Viewer({ kept, ...props }: Props) {
     <div inert={!props.front} className={`absolute inset-0 bg-ground ${props.front ? '' : 'invisible'}`}>
       <Connection
         key={attempt} {...props} otherPc={otherPc} ready={known || late} look={{ ...viewOf(kept, props.pc.id), ...own }}
-        touchpad={kept?.touchpad === true} shared={kept ? kept.clipboard : null} folder={kept?.folder ?? undefined}
+        mine={kept?.mine ?? []} touchpad={kept?.touchpad === true} shared={kept ? kept.clipboard : null} folder={kept?.folder ?? undefined}
         onLook={change => setOwn({ ...own, ...change })} onAgain={() => setAttempt(attempt + 1)}
       />
     </div>
@@ -72,6 +72,7 @@ type ConnectionProps = Omit<Props, 'kept'> & {
   /** Nothing begins before this. */
   ready: boolean
   look: Look
+  mine: Choices['mine']
   touchpad: boolean
   /** This PC shares its clipboard. Null if that is not known. */
   shared: boolean | null
@@ -82,7 +83,7 @@ type ConnectionProps = Omit<Props, 'kept'> & {
 
 function Connection({
   tab, pc, front, showing, tabs, several, screen: { full, finger, whole, toggle }, barOpen, onBar, turn, otherPc,
-  ready, look, touchpad, shared, folder, onLook, onAgain,
+  ready, look, mine, touchpad, shared, folder, onLook, onAgain,
 }: ConnectionProps) {
   const bar = useRef<HTMLElement>(null)
   const room = useRef<HTMLDivElement>(null)
@@ -244,6 +245,7 @@ function Connection({
       void files.attempt(() => choices.change({ pcs: { [pc.id]: { ...look, ...change } } }))
     },
     onZoom: setZoom,
+    mine,
     onKeys(keys) {
       const press = (down: boolean) => (vk: number) => session.current?.send({ t: 'input', event: { k: 'key', vk, down } })
       keys.forEach(press(true))

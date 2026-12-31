@@ -197,6 +197,11 @@ export const lit = (pc: string, was: boolean) => was
 /** `folder` is where this PC saves files. */
 export const pictureSaved = (name: string, folder = DOWNLOADS) => `${name} is in your ${folder} folder.`
 
+/** The account keeps the settings. */
+export const TOGETHER: Notice = [
+  'Same settings on all devices',
+  'Your settings and shortcuts are kept in your Google account. Microphone, sound, clipboard and who may connect stay as they are on each device.',
+]
 /** What NodeDesk did last, for somebody who looks for a fault. */
 export const REPORT: Notice = ['Save a report', 'What NodeDesk did last, if something does not work. Without names, addresses or anything you typed. It stays on this PC.']
 

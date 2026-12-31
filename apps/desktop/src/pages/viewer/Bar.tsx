@@ -3,7 +3,7 @@ import { useSyncExternalStore, type ComponentProps, type MouseEvent, type ReactN
 import { Popup, useMenu, usePopup } from '../../components/Menu'
 import { Button, Icon } from '../../components/parts'
 import type { View as Look } from '../../lib/choices'
-import type { Display } from '../../lib/remote'
+import type { Choices, Display } from '../../lib/remote'
 import type { Speed } from '../../lib/speed'
 import { EXIT, GET, road, SPEEDS, type Road } from '../../lib/words'
 import type { Zoom } from '../../lib/zoom'
@@ -31,6 +31,8 @@ export type Controls = {
   onZoom: (zoom: Zoom) => void
   /** Presses these keys together on the other PC. */
   onKeys: (keys: readonly number[]) => void
+  /** The shortcuts that the person has made on a phone. */
+  mine: Choices['mine']
   /** Saves what is seen now. */
   onPicture: () => void
   speed: Speed

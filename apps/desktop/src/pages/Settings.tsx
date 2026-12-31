@@ -7,7 +7,7 @@ import { Fold, Group, Row, Way } from '../components/Group'
 import { Button, Halves, Page, Question, Switch } from '../components/parts'
 import { useChoices } from '../lib/choices'
 import { account, admin, cable, choices, files, helper, PRIVACY, thisPc, update, type Choices, type Remote } from '../lib/remote'
-import { CABLE, CABLE_FROM, CABLE_POSSIBLE, DOWNLOADS, LID, LOOKS, MENU, NEWEST, PICTURES, pictureSaved, reachable, received, REPORT, SAVE_IN, SHARE, TELL, UPDATES } from '../lib/words'
+import { CABLE, CABLE_FROM, CABLE_POSSIBLE, DOWNLOADS, LID, LOOKS, MENU, NEWEST, PICTURES, pictureSaved, reachable, received, REPORT, SAVE_IN, SHARE, TELL, TOGETHER, UPDATES } from '../lib/words'
 import { LID_DONE } from './home/Notice'
 import { useUpdate } from './home/Update'
 
@@ -28,7 +28,7 @@ export default function Settings({ remote, onBack, onOpen }: Props) {
   return (
     <Page title="Settings" onBack={onBack}>
       <div className="space-y-2">
-        {remote?.account.state === 'in' && <Account email={remote.account.email} />}
+        {remote?.account.state === 'in' && <Account email={remote.account.email} together={kept?.together ?? null} />}
         {remote && <ThisPc remote={remote} kept={kept} />}
         {kept && <Received kept={kept} />}
         {kept && <OtherPc kept={kept} />}
@@ -47,12 +47,13 @@ export default function Settings({ remote, onBack, onOpen }: Props) {
   )
 }
 
-function Account({ email }: { email: string | null }) {
+function Account({ email, together }: { email: string | null; together: boolean | null }) {
   const [asked, setAsked] = useState(false)
   return (
     <section aria-label="Account">
       <Group>
         <Row icon={User} title={email ?? 'Your Google account'} text="Signed in with Google." end={<Button onClick={() => setAsked(true)}>Sign out</Button>} />
+        {together !== null && <Setting label={TOGETHER[0]} hint={TOGETHER[1]} on={together} change={choices.together} />}
       </Group>
       {asked && (
         <Question

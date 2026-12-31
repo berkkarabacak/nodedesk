@@ -755,6 +755,28 @@ finds "This phone"
 tap "This phone"
 tap "Light"
 sees "Like the phone"
+hears 'keepSettings {"phone.shade":"Light"}'
+alive
+
+step "Another phone has made a shortcut, and this one stops taking part"
+order settings '{"mine":"[{\"id\":7,\"name\":\"Mail\",\"keys\":[17,124]}]","phone.shade":"Dark"}'
+key KEYCODE_BACK
+finds "Touch and pointer"
+tap "Touch and pointer"
+finds "My shortcuts"
+tap "My shortcuts"
+sees "Mail"
+key KEYCODE_BACK
+sees "My shortcuts"
+key KEYCODE_BACK
+finds "Account and phones"
+tap "Account and phones"
+finds "Same settings on all devices"
+tap "Same settings on all devices"
+hears 'shareSettings false'
+tap "Same settings on all devices"
+hears 'shareSettings true'
+[ "$(count 'keepSettings {"phone.shade"')" = 0 ] || fail "it said again what it had just heard"
 alive
 
 echo "Everything worked."

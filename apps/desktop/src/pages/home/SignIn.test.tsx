@@ -30,7 +30,7 @@ describe('Signing in', () => {
   it('is one button, and the browser does the rest', async () => {
     const { user, asked, change } = await show(out())
     expect(title()).toHaveTextContent('See and control your PCs from anywhere')
-    expect(screen.getByText('NodeDesk sees only your e-mail address and its own list of your devices. Nothing else in your Google account.')).toBeVisible()
+    expect(screen.getByText('NodeDesk sees only your e-mail address, its own list of your devices and your NodeDesk settings. Nothing else in your Google account.')).toBeVisible()
     await user.click(button('Sign in with Google'))
     expect(asked('account_sign_in')).toHaveLength(1)
     expect(title()).toHaveTextContent('Continue in your browser')

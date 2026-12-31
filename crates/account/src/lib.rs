@@ -7,6 +7,7 @@ mod browser;
 mod google;
 mod http;
 mod list;
+mod shared;
 #[cfg(feature = "pretend")]
 pub mod pretend;
 
@@ -18,6 +19,7 @@ use google::{File, Trouble, Web};
 use list::{describe, Leaving, Saved};
 use nodedesk_wire::store::Store;
 use ring::digest::{digest, SHA256};
+use shared::Shared;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::VecDeque;
@@ -150,6 +152,8 @@ struct Inner {
     web: Web,
     tokens: Arc<dyn Tokens>,
     saved: Store<Saved>,
+    /// The settings of the person.
+    shared: Store<Shared>,
     moment: Mutex<Moment>,
     /// Held while something at Google is read and changed, so that nothing comes in between.
     turn: Turn<()>,
@@ -178,6 +182,8 @@ struct Moment {
     newcomers: Vec<Device>,
     /// Files that were deleted here. Google may still show them for a moment.
     gone: Vec<String>,
+    /// The files with settings that the last look has found, until somebody has read them.
+    settings: Option<Vec<File>>,
 }
 
 impl Account {
@@ -190,6 +196,7 @@ impl Account {
             web: Web::new(google),
             tokens,
             saved: Store::open(&folder.join("account.json")),
+            shared: Store::open(&folder.join("shared.json")),
             moment: Mutex::default(),
             turn: Turn::new(()),
             changed: watch::Sender::new(()),
@@ -276,7 +283,7 @@ impl Account {
         self.knows(id)
     }
 
-    /// Tells after every change of the status, the name or the devices.
+    /// Tells after every change of the status, the name, the devices or the settings.
     pub fn changes(&self) -> watch::Receiver<()> {
         self.inner.changed.subscribe()
     }
@@ -573,7 +580,9 @@ impl Inner {
     async fn look(&self) -> Result<(), Problem> {
         let known = self.known()?;
         let files = self.files().await?;
-        self.follow(&files, known).await
+        self.follow(&files, known).await?;
+        self.moment().settings = Some(shared::among(&files));
+        Ok(())
     }
 
     /// The file with the entry of this device. To be read before the first question, and fails if this device is
@@ -666,6 +675,8 @@ impl Inner {
         moment.problem = problem;
         moment.late = false;
         moment.newcomers.clear();
+        moment.settings = None;
+        self.shared.change(|shared| *shared = shared.alone());
         self.saved.change(|saved| saved.leaving = leaving(std::mem::take(saved)));
     }
 
@@ -732,8 +743,10 @@ async fn keep_up(account: Arc<Inner>) {
         }
         last = Some(Instant::now());
         account.saved.settle();
-        failed = if account.look_and_follow().await { 0 } else { (failed + 1).min(20) };
+        let seen_all = account.look_and_follow().await;
+        // Whoever waits for a new device does not wait for the settings too.
         account.looks.send_modify(|looks| *looks = looks.wrapping_add(1));
+        failed = if account.follow_settings().await && seen_all { 0 } else { (failed + 1).min(20) };
     }
 }
 

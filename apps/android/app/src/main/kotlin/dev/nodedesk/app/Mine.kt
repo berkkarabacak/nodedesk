@@ -5,7 +5,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.text.BreakIterator
 
-// Shortcuts that people make themselves. Their names stay on this phone: neither the PC nor a log ever gets one.
+// Shortcuts that people make themselves. Their names are only in the account of the person: neither the PC that is used nor a log ever gets one.
 
 const val MOST_MINE = 20
 

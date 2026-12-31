@@ -94,6 +94,7 @@ struct Kept {
     id: String,
     owner: String,
     properties: Map<String, Value>,
+    content: String,
     modified: usize,
     made: Instant,
 }
@@ -164,10 +165,29 @@ impl Server {
         world.files.iter().filter(|file| file.owner == person).map(|file| file.properties.clone().into()).collect()
     }
 
+    /// What is in the files with settings of this person.
+    pub fn settings(&self, person: &str) -> Vec<String> {
+        let world = lock(&self.world);
+        world.files.iter().filter(|file| file.owner == person && !file.content.is_empty()).map(|file| file.content.clone()).collect()
+    }
+
+    /// Puts a file with settings into the hidden folder of this person.
+    pub fn add_settings(&self, person: &str, content: &str) {
+        let mut world = lock(&self.world);
+        world.create(person, &json!({ "properties": { "what": "settings" } }));
+        if let Some(file) = world.files.last_mut() {
+            file.content = content.into();
+        }
+    }
+
     /// Puts any file into the hidden folder of this person.
     pub fn add(&self, person: &str, properties: Value) {
         lock(&self.world).create(person, &json!({ "properties": properties }));
     }
+}
+
+fn time(modified: usize) -> String {
+    format!("2026-01-01T00:{:02}:{:02}.000Z", modified / 60 % 60, modified % 60)
 }
 
 fn lock(world: &Mutex<World>) -> MutexGuard<'_, World> {
@@ -232,7 +252,12 @@ async fn receive(mut stream: TcpStream, world: Arc<Mutex<World>>) {
     if request.path != "/pretend" && lock(&world).loses() {
         return;
     }
-    let text = if reply.is_null() { String::new() } else { reply.to_string() };
+    let text = match reply {
+        Value::Null => String::new(),
+        // What is in a file.
+        Value::String(content) => content,
+        reply => reply.to_string(),
+    };
     let answer = async {
         // The network of Android's emulator swallows the last letter if this side is the first one to close.
         if write(&mut stream, status, "application/json", &more, &text).await {
@@ -271,7 +296,7 @@ impl World {
         if request.get("end").is_some() {
             self.passes.clear();
         }
-        let show = |file: &Kept| json!({ "id": file.id, "owner": file.owner, "properties": file.properties });
+        let show = |file: &Kept| json!({ "id": file.id, "owner": file.owner, "properties": file.properties, "content": file.content });
         let files: Vec<_> = self.files.iter().map(show).collect();
         (FINE, json!({ "person": self.person, "asked": self.asked, "files": files }))
     }
@@ -331,10 +356,14 @@ impl World {
     }
 
     fn files(&mut self, method: &str, path: &str, person: &str, request: &Request, body: &[u8]) -> Reply {
-        let one = path.strip_prefix("/files/");
+        let one = path.strip_prefix("/files/").or(path.strip_prefix("/upload/"));
         let at = one.and_then(|id| self.files.iter().position(|file| file.id == id && file.owner == person));
+        let text = String::from_utf8_lossy(body).into_owned();
         let body: Value = serde_json::from_slice(body).unwrap_or_default();
         match (method, path, at) {
+            ("POST", "/upload", _) if request.get("uploadType") == Some("multipart") => self.make(person, &text),
+            ("PATCH", _, Some(at)) if path.starts_with("/upload/") => self.write(at, text),
+            ("GET", _, Some(at)) if request.get("alt") == Some("media") => (FINE, self.files[at].content.clone().into()),
             ("GET", "/about", _) => (FINE, json!({ "user": { "emailAddress": person } })),
             ("GET", "/files", _) => self.list(person, request),
             ("POST", "/files", _) if body["parents"] == json!(["appDataFolder"]) => self.create(person, &body),
@@ -361,8 +390,7 @@ impl World {
         let shown = |file: &&Kept| file.owner == person && file.made.elapsed() >= late;
         let all: Vec<_> = self.files.iter().filter(shown).collect();
         let show = |file: &&Kept| {
-            let time = format!("2026-01-01T00:{:02}:{:02}.000Z", file.modified / 60 % 60, file.modified % 60);
-            json!({ "id": file.id, "properties": file.properties, "modifiedTime": time })
+            json!({ "id": file.id, "properties": file.properties, "modifiedTime": time(file.modified) })
         };
         let some: Vec<_> = all.iter().skip(begin).take(AT_A_TIME).map(show).collect();
         let next = begin + some.len();
@@ -376,8 +404,28 @@ impl World {
     fn create(&mut self, person: &str, body: &Value) -> Reply {
         let id = self.fresh("file");
         let made = Instant::now();
-        self.files.push(Kept { id, owner: person.into(), properties: Map::new(), modified: 0, made });
+        self.files.push(Kept { id, owner: person.into(), properties: Map::new(), content: String::new(), modified: 0, made });
         self.change(self.files.len() - 1, body)
+    }
+
+    /// A file with something in it: first what it is, then the content.
+    fn make(&mut self, person: &str, both: &str) -> Reply {
+        let boundary = both.lines().next().unwrap_or("-");
+        let parts: Vec<_> = both.split(boundary).filter_map(|part| Some(part.split_once("\r\n\r\n")?.1.trim_end())).collect();
+        let [what, content] = parts[..] else { return wrong("400 Bad Request", "badContent") };
+        let what: Value = serde_json::from_str(what).unwrap_or_default();
+        if what["parents"] != json!(["appDataFolder"]) {
+            return wrong("403 Forbidden", "insufficientFilePermissions");
+        }
+        self.create(person, &what);
+        self.write(self.files.len() - 1, content.into())
+    }
+
+    fn write(&mut self, at: usize, content: String) -> Reply {
+        self.count += 1;
+        let file = &mut self.files[at];
+        (file.content, file.modified) = (content, self.count);
+        (FINE, json!({ "id": file.id, "modifiedTime": time(file.modified) }))
     }
 
     fn change(&mut self, at: usize, body: &Value) -> Reply {

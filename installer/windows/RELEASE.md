@@ -11,6 +11,18 @@ Your PC is in the list on the phone. Tap it, and its screen appears. Do the same
 
 You need Windows 10 (64-bit, version 2004) or later and Android 9 or later. The setup is not signed yet. If Windows warns, choose **More info → Run anyway**. Android asks once whether you allow the installation. `SHA256SUMS.txt` has the checksums of both files.
 
+### New in 2.16.0
+
+**Your settings follow you.** Change something on one device, and your other devices have it too. A new phone or PC takes over your settings as soon as you sign in.
+
+- **What goes along:** your own shortcuts and gestures, the quality of the picture, the look, the keyboard, the pointer and the buttons of the toolbar. Phones share with phones, and PCs with PCs.
+- **Your shortcuts also on the PC.** What you made on the phone is in the menu **More** when you control one PC from another.
+- **What stays on each device:** whether others may connect, administrator rights, the lock, the clipboard, microphone and sound.
+- **Where it is:** in the hidden folder of your own Google account that already holds the list of your devices. There is no server of NodeDesk, and nothing new to allow. Pictures of the screen, files, typed text and keys of AI services are never in it.
+- **Turning it off:** **Same settings on all devices**, in **Account**, on each device by itself.
+
+All devices need 2.16.0 for this. It was tried with automatic tests and a program that pretends to be Google, not yet with real devices.
+
 ### New in 2.15.0
 
 Four small things that make every day easier.
@@ -453,7 +465,7 @@ The first one needs 2.0.0-preview.4 or later on the PC that you control, the oth
 
 ### New in version 2
 
-- All devices that are signed in with your Google account see each other. The list of them is in a hidden folder of your own account. NodeDesk sees only this folder and your e-mail address there. There is no server of NodeDesk.
+- All devices that are signed in with your Google account see each other. The list of them and your settings are in a hidden folder of your own account. NodeDesk sees only this folder and your e-mail address there. There is no server of NodeDesk.
 - Everything is in NodeDesk itself: the picture, sound, pointer, keyboard and clipboard. Connections are encrypted and go straight from device to device where the networks allow it.
 - It works at home and from anywhere else, also over mobile data.
 - NodeDesk starts with Windows and stays next to the clock. Its icon changes and a message appears when a device connects or is added, so nobody watches you without your knowing.

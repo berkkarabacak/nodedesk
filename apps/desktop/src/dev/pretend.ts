@@ -236,6 +236,7 @@ export function pretend(remote = usual, connect?: (args: Args) => Other, signing
   const visit = (next: Visit[]) => emit('visits-changed', visits = next)
   let choices: Choices = {
     folder: null, tell: true, lidRead: false, quality: 'auto', sound: true, keys: true, touchpad: false, clipboard: true, menu: true, pcs: {},
+    together: true, mine: [{ name: 'Dictate', keys: [17, 18, 124] }, { name: 'Focus', keys: [126] }],
   }
   const choose = (patch: Partial<Choices>) => {
     choices = { ...choices, ...patch, pcs: { ...choices.pcs, ...patch.pcs } }
@@ -278,6 +279,7 @@ export function pretend(remote = usual, connect?: (args: Args) => Other, signing
     choices_status: () => choices,
     choices_change: ({ patch }) => choose(patch),
     choices_folder: () => choose({ folder: 'Pictures' }),
+    choices_together: ({ on }) => choose({ together: on }),
     files_status: () => post,
     files_pick: ({ to, folder }) => give(to, folder ? { name: 'Holiday pictures', files: 48 } : { files: 3, size: 14e6 }),
     files_send: ({ to, paths }) => give(to, { name: paths.length === 1 ? paths[0].replace(/^.*[\\/]/, '') : null, files: paths.length, size: paths.length * 5e6 }),

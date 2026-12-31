@@ -19,6 +19,8 @@ class FakeEngine(private val account: String) : Engine {
     /** What went to one of the open PCs, with its id in front. */
     val to = mutableListOf<String>()
     var front: String? = null
+    var settings = "{}"
+    override fun settings() = settings
     private fun call(pc: String, what: String) {
         to += "$pc $what"
         call(what)
@@ -668,6 +670,20 @@ class ModelTest {
         Model(engine, google, Choices(saved), { Glass(100, 60) }, {}, true) { true }.connect("a")
         assertEquals("connect a 100 100 60 false", engine.calls[0])
         assertTrue(engine.calls[1].contains("saver"))
+    }
+
+    @Test
+    fun whatAnotherPhoneHasChosenGoesToTheOpenPc() {
+        model.connect("a")
+        link(LinkState.Connected)
+        engine.calls.clear()
+        engine.settings = """{"on":true,"all":{"phone.quality":"sharp","phone.opens":false,"phone.shade":"Light"}}"""
+        model.on(Event.Settings)
+        assertEquals(listOf(Say.quality(Quality.Sharp), Say.fields(false)), engine.calls)
+        assertEquals(Shade.Light, model.choices.shade)
+        engine.calls.clear()
+        model.on(Event.Settings)
+        assertEquals("it is the same", emptyList<String>(), engine.calls)
     }
 
     @Test

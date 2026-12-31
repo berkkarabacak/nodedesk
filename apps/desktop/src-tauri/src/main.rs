@@ -23,6 +23,7 @@ mod rightclick;
 mod signin;
 mod single;
 mod toast;
+mod together;
 mod tray;
 mod update;
 mod vault;
@@ -107,6 +108,7 @@ fn main() {
             choices::choices_status,
             choices::choices_change,
             choices::choices_folder,
+            choices::choices_together,
             helper::helper_status,
             helper::helper_start,
             helper::helper_settings,

@@ -30,12 +30,12 @@
   <p>You sign in with Google so that your devices find each other. NodeDesk asks for one permission: to keep its own data in your Google Drive. With it NodeDesk gets</p>
   <ul>
     <li><strong>the e-mail address of the account</strong>, to show you which account is signed in,</li>
-    <li><strong>one hidden folder that belongs to NodeDesk</strong>. NodeDesk writes the list of your devices there: for each device its name, its public id, whether it is a PC or a phone, the version of NodeDesk, and a short number that tells whether NodeDesk was installed there before.</li>
+    <li><strong>one hidden folder that belongs to NodeDesk</strong>. NodeDesk writes the list of your devices there: for each device its name, its public id, whether it is a PC or a phone, the version of NodeDesk, and a short number that tells whether NodeDesk was installed there before. Your settings and the shortcuts that you make are there too, so that all your devices have the same. You can turn that off on each device.</li>
   </ul>
   <p>NodeDesk cannot see your files, mail, contacts or anything else in the account.</p>
 
   <h2>Where it is kept, and who gets it</h2>
-  <p>The list is in your own Google account, and a copy of it is on each of your devices, together with the e-mail address. What keeps a PC signed in is in the Windows Credential Manager. Each device also remembers when it last used another one, when it last reached each of your PCs, and whether that PC could be used then. To wake a PC that sleeps, it also keeps the numbers of the network cards of that PC. A PC keeps a list of which of your devices used it, when and for how long. All this stays on the device, and the device forgets it when it signs out. Nobody else gets any of this. It is not sold, not used for ads and not used to train AI models, and no person reads it.</p>
+  <p>The list and the settings are in your own Google account, and a copy of them is on each of your devices, together with the e-mail address. What keeps a PC signed in is in the Windows Credential Manager. Each device also remembers when it last used another one, when it last reached each of your PCs, and whether that PC could be used then. To wake a PC that sleeps, it also keeps the numbers of the network cards of that PC. A PC keeps a list of which of your devices used it, when and for how long. All this stays on the device, and the device forgets it when it signs out. Nobody else gets any of this. It is not sold, not used for ads and not used to train AI models, and no person reads it.</p>
   <p>The use of information received from Google follows the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
 
   <h2>What goes between your devices</h2>
@@ -69,7 +69,7 @@
 
   <h2>What others can see</h2>
   <ul>
-    <li><strong>Google</strong> keeps the list, and sees when a device asks for it and from which internet address. A PC also asks whenever one of your devices connects to it.</li>
+    <li><strong>Google</strong> keeps the list and the settings, and sees when a device asks for them and from which internet address. A PC also asks whenever one of your devices connects to it.</li>
     <li><strong>Public servers of another company</strong> help two devices find each other and pass the encrypted data on if there is no direct way. They see the ids and internet addresses of your devices, when they are connected and how much they send. They cannot see your screen, your input, your sound or names.</li>
     <li><strong>The makers of NodeDesk</strong> see only how many requests all copies of NodeDesk make together. Google counts them.</li>
     <li><strong>Anthropic, OpenAI or Google</strong> as an AI service sees something only if you turn on the <a href="#helper">AI helper</a>.</li>

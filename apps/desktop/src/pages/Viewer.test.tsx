@@ -47,7 +47,7 @@ let sent: ToHost[]
 let native: ReturnType<typeof pretend>
 
 const usualChoices: Choices = {
-  folder: null, tell: true, lidRead: false, quality: 'auto', sound: true, keys: true, touchpad: false, clipboard: true, menu: true, pcs: {},
+  folder: null, tell: true, lidRead: false, quality: 'auto', sound: true, keys: true, touchpad: false, clipboard: true, menu: true, pcs: {}, together: true, mine: [],
 }
 
 const office = { id: 'office', name: 'Office' }
@@ -348,6 +348,14 @@ describe('Another PC', () => {
       expect(screen.queryByRole('dialog')).toBeNull()
       expect(field()).toHaveFocus()
       await waitFor(() => expect(keys()).toEqual([[0x12, true], [0x09, true], [0x09, false], [0x12, false]]))
+    })
+
+    it('shortcuts that the person has made on a phone', async () => {
+      const { user } = show({ mine: [{ name: 'Dictate', keys: [17, 124] }] })
+      await connect()
+      await user.click(button('More'))
+      await user.click(more().getByRole('button', { name: 'Dictate' }))
+      await waitFor(() => expect(keys()).toEqual([[17, true], [124, true], [124, false], [17, false]]))
     })
 
     it('the size of the picture, and the other PC sends as many pixels as are shown', async () => {

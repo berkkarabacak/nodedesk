@@ -14,7 +14,7 @@ const wraps = 'space-y-1.5 px-3 pb-2.5 [&>[role=radiogroup]]:flex-wrap [&_[role=
 
 /** What is needed less often, and in a narrow window also what has no place in the bar. */
 export function More({ wide, ...controls }: Controls & { wide: boolean }) {
-  const { pc, displays, display, onDisplay, look, dark, zoom, onZoom, onKeys, onPicture, onGet, helper, road } = controls
+  const { pc, displays, display, onDisplay, look, dark, zoom, onZoom, onKeys, mine, onPicture, onGet, helper, road } = controls
   const { popup, opener } = usePopup('dialog')
   const [page, setPage] = useState<'More' | 'Sound' | 'Clipboard'>('More')
   const Sound = look.sound ? Volume2 : VolumeX
@@ -42,10 +42,10 @@ export function More({ wide, ...controls }: Controls & { wide: boolean }) {
         <div role="group" aria-label="Keys" className={wraps}>
           <p aria-hidden="true" className={title}>Keys</p>
           <div className="flex flex-wrap gap-1.5">
-            {KEYS.map(([name, keys, vks]) => (
+            {[...KEYS, ...mine.map(({ name, keys }): (typeof KEYS)[number] => [name, 'Your own shortcut', keys])].map(([name, keys, vks], at) => (
               <button
-                key={name} type="button" title={keys} aria-description={keys} onClick={() => { popup.onClose(); onKeys(vks) }}
-                className="h-8 rounded-key border border-line px-2.5 text-note hover:bg-top"
+                key={at} type="button" title={keys} aria-description={keys} onClick={() => { popup.onClose(); onKeys(vks) }}
+                className="h-8 max-w-full truncate rounded-key border border-line px-2.5 text-note hover:bg-top"
               >
                 {name}
               </button>

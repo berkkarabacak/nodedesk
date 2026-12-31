@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.edit
+import org.json.JSONObject
 import kotlin.math.roundToLong
 import kotlin.reflect.KProperty
 
@@ -28,6 +29,20 @@ val THROUGH = 0f..1f
 /** What everything begins with that says what was explained already. That is no choice, so it is never put back. */
 private const val KNOWS = "knows."
 
+/** This phone knows the settings of the others. */
+private const val JOINED = "joined"
+
+/**
+ * What is the same on all phones of the person. The rest is about this phone: its microphone and loudspeaker, its lock, its
+ * clipboard, and where the round button has room. Whoever got into the account could change what is here, so nothing may be
+ * in it that protects a phone.
+ */
+private val SHARED = setOf(
+    "touchpad", "pointerSpeed", "faster", "pointerSize", "hold", "slip", "scrollSpeed", "scrollReversed", "touchActions", "padActions",
+    "vibration", "quality", "thrifty", "fills", "turning", "awake", "opens", "keyboard", "through", "alphabet", "extraKeys",
+    "tools", "shortcuts", "buttonSize", "buttonRight", "shade", "wallpaper",
+)
+
 /** The name of a choice that is not saved any more. */
 private const val ONCE_HELD = "microphoneHeld"
 
@@ -38,41 +53,70 @@ private const val ONCE_HELD = "microphoneHeld"
 class Choices(private val saved: SharedPreferences, usualHold: Float = 0.4f) {
     private val all = mutableListOf<Kept<*>>()
 
-    /** One choice. What is saved but makes no sense counts as not chosen. */
-    private inner class Kept<T>(
-        private val name: String, private val start: T,
-        private val read: SharedPreferences.(String) -> T?, private val write: SharedPreferences.Editor.(String, T) -> Unit,
-    ) {
-        var now by mutableStateOf(if (saved.contains(name)) runCatching { saved.read(name) }.getOrNull() ?: start else start)
+    /** Hears of every change that also counts on the other phones of the person: its name there and the value, or `null` if it was put back. */
+    var tell: (Map<String, Any?>) -> Unit = {}
+
+    /**
+     * One choice. What is saved but makes no sense counts as not chosen. It is saved as [show] says, which is a truth value,
+     * a Float, a text or nothing, and [read] understands that again.
+     */
+    private inner class Kept<T>(private val name: String, private val start: T, private val read: (Any) -> T?, private val show: (T) -> Any?) {
+        var now by mutableStateOf(if (saved.contains(name)) saved.all[name]?.let(::understood) ?: start else start)
+
+        /** What it is called in the account of the person. `null`: it is only about this phone. */
+        val shared = if (name == "mine") name else "phone.$name".takeIf { name in SHARED }
 
         init {
             all += this
         }
 
+        private fun understood(value: Any) = runCatching { read(value) }.getOrNull()
+
         operator fun getValue(owner: Any?, property: KProperty<*>) = now
         operator fun setValue(owner: Any?, property: KProperty<*>, value: T) {
             now = value
-            saved.edit { write(name, value) }
+            saved.edit { save(this) }
+            if (shared != null) tell(mapOf(shared to show(value)))
+        }
+
+        fun save(editor: SharedPreferences.Editor) {
+            when (val value = show(now)) {
+                is Boolean -> editor.putBoolean(name, value)
+                is Float -> editor.putFloat(name, value)
+                else -> editor.putString(name, value as String?)
+            }
         }
 
         fun back(editor: SharedPreferences.Editor) {
             now = start
             editor.remove(name)
         }
+
+        /** What the person has chosen here, or `null`. */
+        val chosen get() = if (saved.contains(name)) show(now) else null
+
+        /** Another phone says so. What only a newer version understands changes nothing. */
+        fun take(value: Any, editor: SharedPreferences.Editor) {
+            if (value == JSONObject.NULL) return back(editor)
+            now = understood(value) ?: return
+            save(editor)
+        }
     }
 
-    private fun flag(name: String, start: Boolean) = Kept(name, start, { getBoolean(it, start) }, { key, on -> putBoolean(key, on) })
+    private fun flag(name: String, start: Boolean) = Kept(name, start, { it as? Boolean }, { it })
 
     private fun number(name: String, start: Float, range: ClosedFloatingPointRange<Float>) =
-        Kept(name, start, { getFloat(it, start).takeIf { value -> value in range } }, { key, value -> putFloat(key, value) })
+        Kept(name, start, { (it as? Number)?.toFloat()?.takeIf { value -> value in range } }, { it })
 
     private inline fun <reified T : Enum<T>> one(name: String, start: T, crossinline called: (T) -> String = { it.name }) =
-        Kept(name, start, { enumValues<T>().find { one -> called(one) == getString(it, null) } }, { key, value -> putString(key, called(value)) })
+        Kept(name, start, { enumValues<T>().find { one -> called(one) == it } }, { called(it) })
+
+    private fun <T> words(name: String, start: T, read: (String) -> T?, show: (T) -> String) = Kept(name, start, { (it as? String)?.let(read) }, show)
 
     /** Names that this version does not know are skipped. */
-    private inline fun <reified T : Enum<T>> some(name: String, start: List<T>) = Kept(
-        name, start, { key -> getString(key, null)?.split(',')?.mapNotNull { word -> enumValues<T>().find { it.name == word } }?.distinct() },
-        { key, value -> putString(key, value.joinToString(",") { it.name }) },
+    private inline fun <reified T : Enum<T>> some(name: String, start: List<T>) = words(
+        name, start, { it.split(',').mapNotNull { word -> enumValues<T>().find { one -> one.name == word } }.distinct() },
+        { all -> all.joinToString(",") { it.name } },
     )
 
     // Fingers
@@ -95,7 +139,7 @@ class Choices(private val saved: SharedPreferences, usualHold: Float = 0.4f) {
 
     val feel get() = Feel(pointerSpeed, faster, scrollSpeed, scrollReversed, (hold * 1000).roundToLong(), slip)
 
-    private val own: Kept<List<Mine>> = Kept("mine", emptyList(), { getString(it, null)?.let(::mineOf) }, { key, all -> putString(key, json(all)) })
+    private val own: Kept<List<Mine>> = words("mine", emptyList(), ::mineOf, ::json)
 
     /** The shortcuts that the person has made. */
     var mine by own
@@ -119,12 +163,14 @@ class Choices(private val saved: SharedPreferences, usualHold: Float = 0.4f) {
     }
 
     /** What gestures do that the person has changed, such as `Hold=Keyboard`. What this version does not know counts as not changed. */
-    private var touchActions by changes("touchActions")
-    private var padActions by changes("padActions")
+    private val touching = changes("touchActions")
+    private val padding = changes("padActions")
+    private var touchActions by touching
+    private var padActions by padding
 
-    private fun changes(name: String): Kept<Map<Gesture, String>> = Kept(name, emptyMap(), { getString(it, null)?.let(::read) }, { key, map ->
-        putString(key, map.entries.joinToString(",") { (gesture, deed) -> "${gesture.name}=$deed" })
-    })
+    private fun changes(name: String): Kept<Map<Gesture, String>> = words(name, emptyMap(), ::read) { map ->
+        map.entries.joinToString(",") { (gesture, deed) -> "${gesture.name}=$deed" }
+    }
 
     private fun read(text: String): Map<Gesture, String> = text.split(',').mapNotNull { pair ->
         Gesture.entries.find { it.name == pair.substringBefore('=') }?.to(pair.substringAfter('=', ""))
@@ -213,7 +259,7 @@ class Choices(private val saved: SharedPreferences, usualHold: Float = 0.4f) {
     /** The person said no when Android asked about the microphone. After that only the person begins with it again. */
     var refused by refusal
 
-    private val spoken: Kept<String> = Kept("tongue", "", { getString(it, null) }, { key, value -> putString(key, value) })
+    private val spoken: Kept<String> = words("tongue", "", { it }, { it })
 
     /** Which of the phone's languages the person speaks when the phone writes it, such as `en`. Empty: the first one. */
     var tongue by spoken
@@ -231,9 +277,8 @@ class Choices(private val saved: SharedPreferences, usualHold: Float = 0.4f) {
         bar = all
     }
 
-    private var quick by Kept(
-        "shortcuts", FIRST_SHORTCUTS.map { it.saved }, { getString(it, null)?.split(',')?.distinct() }, { key, all -> putString(key, all.joinToString(",")) },
-    )
+    private val beside: Kept<List<String>> = words("shortcuts", FIRST_SHORTCUTS.map { it.saved }, { it.split(',').distinct() }, { it.joinToString(",") })
+    private var quick by beside
 
     /** What stands beside the round button, the nearest first. */
     val shortcuts: List<Knob> get() = quick.mapNotNull { name -> (SHORTCUTS + mine).find { it.saved == name } }.take(MOST_SHORTCUTS)
@@ -255,7 +300,7 @@ class Choices(private val saved: SharedPreferences, usualHold: Float = 0.4f) {
     /** NodeDesk looks by itself whether there is a newer version. */
     var news by flag("news", true)
 
-    private fun mark(name: String): Kept<String?> = Kept(name, null, { getString(it, null) }, { key, value -> putString(key, value) })
+    private fun mark(name: String): Kept<String?> = Kept(name, null, { it as? String }, { it })
     private val was = mark("news.was")
     private val quiet = mark("news.quiet")
 
@@ -270,7 +315,49 @@ class Choices(private val saved: SharedPreferences, usualHold: Float = 0.4f) {
      * shortcuts that the person has made stay in their list, and whoever said no to the microphone is not heard because
      * of this. What is known about versions is no choice. The lock goes only when somebody opens it.
      */
-    fun putBack() = saved.edit { (all - setOf(own, wants, refusal, was, quiet, lock)).forEach { it.back(this) } }
+    fun putBack() {
+        val these = all - setOf(own, wants, refusal, was, quiet, lock)
+        saved.edit { these.forEach { it.back(this) } }
+        tell(these.mapNotNull { it.shared }.associateWith { null })
+    }
+
+    /** What the others have chosen was taken over at least once. */
+    val joined get() = saved.contains(JOINED)
+
+    /**
+     * Takes over what the person has chosen on the other phones. `null`: they do not know each other now, for example because
+     * nobody is signed in. What the others have not heard of yet goes to [tell].
+     */
+    fun take(theirs: JSONObject?) {
+        if (theirs == null) return saved.edit { remove(JOINED) }
+        val first = !joined
+        if (first) saved.edit { putBoolean(JOINED, true) }
+        // Two phones may both have a first shortcut. The first time none of them gets lost.
+        val both = if (first && !theirs.isNull("mine")) together(mineOf(theirs.getString("mine"))) else null
+        val news = all.filter { it.shared != null && !theirs.has(it.shared) && it.chosen != null }.associate { it.shared!! to it.chosen }
+        saved.edit { for (one in all) if (one.shared != null && theirs.has(one.shared)) one.take(theirs.get(one.shared), this) }
+        if (both != null) mine = both
+        if (news.isNotEmpty()) tell(news)
+    }
+
+    /** [theirs] and after them those of this phone, or `null` if these are among them. What names one of them here still finds it. */
+    private fun together(theirs: List<Mine>): List<Mine>? {
+        val moved = mutableMapOf<String, String>()
+        var next = (theirs + mine).maxOfOrNull { it.id } ?: 0
+        val new = mine.mapNotNull { one ->
+            val same = theirs.find { it.copy(id = one.id) == one }
+            val now = same ?: one.copy(id = ++next)
+            moved[one.saved] = now.saved
+            now.takeIf { same == null }
+        }.take((MOST_MINE - theirs.size).coerceAtLeast(0))
+        saved.edit {
+            // Only on this phone. If the others have chosen something for the same, that counts.
+            for (one in listOf(touching, padding)) if (one.chosen != null) one.now = one.now.mapValues { moved[it.value] ?: it.value }
+            if (beside.chosen != null) beside.now = beside.now.map { moved[it] ?: it }
+            listOf(touching, padding, beside).filter { it.chosen != null }.forEach { it.save(this) }
+        }
+        return (theirs + new).takeIf { new.isNotEmpty() }
+    }
 
     private val mode get() = if (touchpad) "touchpad" else "touch"
 

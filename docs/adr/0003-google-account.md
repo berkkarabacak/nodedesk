@@ -14,6 +14,7 @@ NodeDesk has no server, and a free project should not have to run one that every
 
 - People sign in with Google. NodeDesk asks for one permission, `drive.appdata`: a hidden folder of its own in the Google Drive of the person.
 - The list of devices is in this folder, one empty file for each device ([`crates/account`](../../crates/account/src/lib.rs)). There is no server of NodeDesk.
+- Since 2.16.0 the settings that are the same on all devices are in one more file there, for the same reasons ([shared settings](../one-app.md#shared-settings)).
 - A PC lets in exactly the ids that are in the list. The connection itself does not change: encrypted from device to device, and Google is not part of it.
 - There is no second way in, also not for people without a Google account.
 

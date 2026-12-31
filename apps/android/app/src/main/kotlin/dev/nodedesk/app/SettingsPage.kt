@@ -202,6 +202,7 @@ private fun AccountPage(model: Model, account: Event.Account, back: () -> Unit) 
                 said(account.email ?: text(R.string.account), text(R.string.account_name, account.name)) { Image(painterResource(R.drawable.google), null, Modifier.size(20.dp)) }
             }
             if (phones.isNotEmpty()) Group(text(R.string.phones)) { for (phone in phones) row(phone.id) { PhoneRow(model, phone, it) } }
+            if (account.state == AccountState.In) Group { switch(text(R.string.set_together), text(R.string.set_together_text), model.together.on, model.together::turn) }
             if (account.state == AccountState.In) Group {
                 link(text(R.string.sign_out), text(R.string.sign_out_text), R.drawable.ic_leave, bad = true) { question = true }
             }

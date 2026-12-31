@@ -12,6 +12,16 @@ interface Engine {
     )
     fun listen(listener: Listener?)
     fun account(): String
+
+    /**
+     * The settings that are the same on all devices of the person, at this very moment: `on` says whether this phone takes
+     * part, and `all` is `null` until those of the account are known. An event settings says that they are different.
+     */
+    fun settings(): String = "{}"
+
+    /** The person has changed these, as a JSON object. `null` in it is one that was put back. Takes a few milliseconds. */
+    fun keepSettings(changes: String) {}
+    fun shareSettings(on: Boolean) {}
     fun signIn()
     fun signOut()
     fun look(yes: Boolean)
@@ -148,6 +158,9 @@ object Core : Engine {
     )
     external override fun listen(listener: Listener?)
     external override fun account(): String
+    external override fun settings(): String
+    external override fun keepSettings(changes: String)
+    external override fun shareSettings(on: Boolean)
     external override fun signIn()
     external override fun signOut()
     external override fun look(yes: Boolean)

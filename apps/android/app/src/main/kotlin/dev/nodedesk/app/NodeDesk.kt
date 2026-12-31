@@ -97,9 +97,10 @@ class NodeDesk : Application() {
         this.installer = installer
         val clock = PhoneClock(main)
         val updates = Updates(engine, choices, installs(installer, reply), clock)
-        val model = Model(engine, google, choices, ::glass, ::copy, savesFiles, updates, ::hasLock, talk(engine, choices, clock), Carrying(messenger, clock)) { checkSelfPermission(RECORD_AUDIO) == PERMISSION_GRANTED }
+        val model = Model(engine, google, choices, ::glass, ::copy, savesFiles, updates, ::hasLock, talk(engine, choices, clock), Carrying(messenger, clock), clock) { checkSelfPermission(RECORD_AUDIO) == PERMISSION_GRANTED }
         engine.listen { json -> told(json)?.let { main.post { model.on(it.event, it.pc) } } }
         this.model = model
+        model.on(Event.Settings)
         val first = connectivity.activeNetwork
         val networks = Networks<Network, List<Any?>>(first, engine::networkChanged)
         this.networks = networks

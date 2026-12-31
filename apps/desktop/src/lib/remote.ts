@@ -287,6 +287,10 @@ export type Choices = {
   menu: boolean
   /** Picture and sound of each PC for which somebody chose something, by its id. */
   pcs: Record<string, { quality: Quality; sound: boolean; silent?: boolean }>
+  /** This PC has the same settings as the others of the account. Null while nobody is signed in. */
+  together: boolean | null
+  /** The shortcuts that the person has made on a phone. */
+  mine: { name: string; keys: number[] }[]
 }
 
 /** Comes once a second. `ms`: to the other PC and back. */
@@ -385,9 +389,10 @@ export const choices = {
   status: () => invoke<Choices>('choices_status'),
   onChange: (tell: (choices: Choices) => void) => listen<Choices>('choices-changed', event => tell(event.payload)),
   /** `pcs` only needs the PCs that are different now. */
-  change: (patch: Partial<Omit<Choices, 'folder'>>) => forThisPc<void>('choices_change', { patch }),
+  change: (patch: Partial<Omit<Choices, 'folder' | 'together' | 'mine'>>) => forThisPc<void>('choices_change', { patch }),
   /** Asks for another folder in a window of Windows. */
   folder: () => invoke<void>('choices_folder'),
+  together: (on: boolean) => forThisPc<void>('choices_together', { on }),
 }
 
 export const update = {

@@ -23,6 +23,8 @@ pub struct Google {
     page: String,
     token: String,
     files: String,
+    /// Where the content of a file goes.
+    upload: String,
     about: String,
 }
 
@@ -32,6 +34,7 @@ impl Google {
             page: "https://accounts.google.com/o/oauth2/v2/auth".into(),
             token: "https://oauth2.googleapis.com/token".into(),
             files: "https://www.googleapis.com/drive/v3/files".into(),
+            upload: "https://www.googleapis.com/upload/drive/v3/files".into(),
             about: "https://www.googleapis.com/drive/v3/about".into(),
         }
     }
@@ -43,6 +46,7 @@ impl Google {
             page: format!("{address}/page"),
             token: format!("{address}/token"),
             files: format!("{address}/files"),
+            upload: format!("{address}/upload"),
             about: format!("{address}/about"),
         }
     }
@@ -195,6 +199,28 @@ impl Web {
         }
     }
 
+    /// Makes a file with something in it.
+    pub async fn make(&self, token: &str, properties: &Value, text: &str) -> Answer<File> {
+        let file = json!({ "name": "settings", "parents": ["appDataFolder"], "properties": properties });
+        let query = [("uploadType", "multipart"), ("fields", "id,modifiedTime")];
+        let request = self.to(Method::POST, &self.google.upload, &query)?.bearer_auth(token);
+        // JSON has no line that begins with this.
+        let part = "--part\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n";
+        let both = format!("{part}{file}\r\n{part}{text}\r\n--part--\r\n");
+        ask(request.header("Content-Type", "multipart/related; boundary=part").body(both)).await
+    }
+
+    /// Puts something else into a file.
+    pub async fn write(&self, token: &str, file: &str, text: &str) -> Answer<File> {
+        let address = format!("{}/{}", self.google.upload, plain(file)?);
+        let request = self.to(Method::PATCH, &address, &[("uploadType", "media"), ("fields", "id,modifiedTime")])?;
+        ask(request.bearer_auth(token).header("Content-Type", "application/json").body(text.to_string())).await
+    }
+
+    pub async fn content(&self, token: &str, file: &str) -> Answer<Vec<u8>> {
+        send(self.to(Method::GET, &self.file(file)?, &[("alt", "media")])?.bearer_auth(token)).await
+    }
+
     pub async fn exists(&self, token: &str, file: &str) -> Answer<bool> {
         let request = self.to(Method::GET, &self.file(file)?, &[("fields", "id")])?;
         match ask::<File>(request.bearer_auth(token)).await {
@@ -204,10 +230,14 @@ impl Web {
     }
 
     fn file(&self, id: &str) -> Answer<String> {
-        // The id came from Google or from a file on this disk and becomes a part of an address.
-        let plain = !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
-        plain.then(|| format!("{}/{id}", self.google.files)).ok_or(Trouble::Missing)
+        Ok(format!("{}/{}", self.google.files, plain(id)?))
     }
+}
+
+/// The id of a file came from Google or from a file on this disk and becomes a part of an address.
+fn plain(id: &str) -> Answer<&str> {
+    let plain = !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+    plain.then_some(id).ok_or(Trouble::Missing)
 }
 
 pub(crate) fn client() -> Option<Client> {

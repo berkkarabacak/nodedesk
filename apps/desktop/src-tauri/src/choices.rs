@@ -3,12 +3,14 @@
 use crate::files::{ask, Wish};
 use crate::home::{name_of, Settings, View};
 use crate::remote::{Answer, Remote};
-use crate::rightclick;
+use crate::{rightclick, together};
+use crate::together::Mine;
 use nodedesk_wire::Quality;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs::File;
 use std::path::Path;
+use std::sync::{Mutex, PoisonError};
 use tauri::async_runtime::spawn_blocking;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 
@@ -29,14 +31,21 @@ pub struct Choices {
     clipboard: bool,
     menu: bool,
     pcs: BTreeMap<String, View>,
+    /// Whether this PC has the same settings as the others. `None` while nobody is signed in.
+    together: Option<bool>,
+    /// The shortcuts that the person has made on a phone.
+    mine: Vec<Mine>,
 }
+
+/// So that nothing older takes the place of what the person changes at the same moment. Holds what the window heard last.
+static TURN: Mutex<Option<Choices>> = Mutex::new(None);
 
 impl From<Settings> for Choices {
     fn from(settings: Settings) -> Self {
         let Settings { folder, quiet, lid_read, quality, silent, keeps_keys, touchpad, keeps_clipboard, no_menu, pcs, .. } = settings;
         let folder = folder.as_deref().map(name_of);
         let (sound, keys, clipboard) = (!silent, !keeps_keys, !keeps_clipboard);
-        Self { folder, tell: !quiet, lid_read, quality, sound, keys, touchpad, clipboard, menu: !no_menu, pcs }
+        Self { folder, tell: !quiet, lid_read, quality, sound, keys, touchpad, clipboard, menu: !no_menu, pcs, together: None, mine: vec![] }
     }
 }
 
@@ -71,16 +80,62 @@ impl Patch {
 }
 
 fn change(app: &AppHandle, change: impl FnOnce(&mut Settings)) -> Answer {
-    let home = &app.state::<Remote>().home;
-    let saved = home.change(change);
+    let mut turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let remote = app.state::<Remote>();
+    let before = remote.home.settings();
+    let saved = remote.home.change(change);
+    if let Some(account) = remote.account() {
+        account.keep(together::changed(&before, &remote.home.settings()));
+    }
     // Until the next start it counts also if it could not be saved.
-    app.emit("choices-changed", Choices::from(home.settings())).ok();
+    say(app, &remote, &mut turn);
     saved.map_err(|_| UNSAVED.into())
+}
+
+fn now(remote: &Remote) -> Choices {
+    let account = remote.account();
+    let mine = together::mine(account.and_then(|account| account.settings()).as_ref());
+    Choices { together: account.and_then(together::on), mine, ..Choices::from(remote.home.settings()) }
+}
+
+/// Tells the window if anything is different.
+fn say(app: &AppHandle, remote: &Remote, told: &mut Option<Choices>) {
+    let now = now(remote);
+    if told.as_ref() != Some(&now) {
+        app.emit("choices-changed", &now).ok();
+        *told = Some(now);
+    }
+}
+
+/// Something about the account is different. Perhaps another PC of the person has changed a setting.
+pub fn look(app: &AppHandle) {
+    let mut turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let remote = app.state::<Remote>();
+    if let Some((account, all)) = remote.account().and_then(|account| Some((account, account.settings()?))) {
+        let before = remote.home.settings();
+        let mut after = before.clone();
+        together::take(&mut after, &all);
+        if after != before {
+            remote.home.change(|settings| together::take(settings, &all)).ok();
+        }
+        account.keep(together::missing(&after, &all));
+    }
+    say(app, &remote, &mut turn);
+}
+
+/// The person wants the same settings on all PCs, or others on this one.
+#[tauri::command]
+pub async fn choices_together(app: AppHandle, remote: State<'_, Remote>, on: bool) -> Answer {
+    if let Some(account) = remote.account() {
+        account.share(on);
+    }
+    look(&app);
+    Ok(())
 }
 
 #[tauri::command]
 pub async fn choices_status(remote: State<'_, Remote>) -> Answer<Choices> {
-    Ok(remote.home.settings().into())
+    Ok(now(&remote))
 }
 
 #[tauri::command]
@@ -148,7 +203,7 @@ mod tests {
         let start = serde_json::to_value(Choices::from(Settings::default())).unwrap();
         assert_eq!(start, json!({
             "folder": null, "tell": true, "lidRead": false, "quality": "auto", "sound": true, "keys": true, "touchpad": false,
-            "clipboard": true, "menu": true, "pcs": {},
+            "clipboard": true, "menu": true, "pcs": {}, "together": null, "mine": [],
         }));
         let view = View { quality: Quality::Sharp, sound: false, silent: true };
         let mut settings = Settings::default();
@@ -160,7 +215,7 @@ mod tests {
         let pcs = json!({ "a": { "quality": "sharp", "sound": false, "silent": true } });
         assert_eq!(chosen, json!({
             "folder": "Pictures", "tell": false, "lidRead": true, "quality": "saver", "sound": false, "keys": false, "touchpad": true,
-            "clipboard": false, "menu": false, "pcs": pcs,
+            "clipboard": false, "menu": false, "pcs": pcs, "together": null, "mine": [],
         }));
     }
 

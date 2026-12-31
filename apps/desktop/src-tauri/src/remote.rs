@@ -7,7 +7,7 @@ use crate::home::Home;
 use crate::signin::{sentence, Membership};
 use crate::vault::{Vault, KEY};
 use crate::visits::{self, Book};
-use crate::{autostart, files, helper, key, log, post, rightclick, toast, tray, window};
+use crate::{autostart, choices, files, helper, key, log, post, rightclick, toast, tray, window};
 use nodedesk_account::{Device, Problem, Safe, State as Signed, Status as Account};
 use nodedesk_controls::pasted::Promise;
 use nodedesk_controls::{clipboard, desk};
@@ -219,6 +219,7 @@ fn tell(app: &AppHandle, inbox: Receiver<Option<nodedesk_host::Status>>) {
         }
         // Whoever is here now stands directly in the menu of files.
         rightclick::refresh(app);
+        choices::look(app);
         for id in visits.begin(&status.host.connected, Instant::now()) {
             let title = format!("{} connected to this PC", status.guest(id));
             toast::show(app, &title, "It can see and control this PC until it leaves.");
@@ -424,6 +425,11 @@ impl Remote {
         self.refresh();
         choices_can_be_read(&self.home.data)?;
         Link::open(&key, Net::Public).await
+    }
+
+    /// There as soon as the key of this PC is.
+    pub fn account(&self) -> Option<&nodedesk_account::Account> {
+        self.member.get().map(|member| &member.account)
     }
 
     fn member(&self) -> Answer<&Membership> {

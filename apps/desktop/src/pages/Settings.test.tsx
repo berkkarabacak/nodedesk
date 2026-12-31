@@ -30,6 +30,17 @@ describe('Settings', () => {
     expect(asked('remote_access')).toEqual([{ on: false }])
   })
 
+  it('are the same on all devices until somebody turns that off', async () => {
+    const { user, asked } = await show()
+    await user.click(button('Settings'))
+    const same = within(screen.getByRole('region', { name: 'Account' })).getByRole('switch', { name: 'Same settings on all devices' })
+    expect(same).toBeChecked()
+    expect(same).toHaveAccessibleDescription(/^Your settings and shortcuts are kept in your Google account\./)
+    await user.click(same)
+    expect(asked('choices_together')).toEqual([{ on: false }])
+    await waitFor(() => expect(same).not.toBeChecked())
+  })
+
   it('sign out after a question that says what it means', async () => {
     const { user, asked } = await show()
     await user.click(button('Settings'))
@@ -75,7 +86,8 @@ describe('The groups of the settings', () => {
     expect(button(/^This PC ?Your devices can connect$/)).toBeVisible()
     await user.click(button('Files'))
     expect(button(/^Files ?Files you receive are in Pictures\.$/)).toBeVisible()
-    expect(screen.queryByRole('switch')).toBeNull()
+    // Only the one of the account, which is always open.
+    expect(screen.getAllByRole('switch')).toEqual([row('Same settings on all devices')])
   })
 
   it('change how another PC is seen, heard and used', async () => {

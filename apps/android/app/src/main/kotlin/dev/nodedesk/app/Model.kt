@@ -204,6 +204,7 @@ class Model(
     val talk: Talk = Talk(NoEars, NoClock),
     /** Files go on while nobody sees the app. */
     val carrying: Carrying = Carrying(NoPorter, NoClock),
+    clock: Clock = NoClock,
     /** Android lets NodeDesk use the microphone. */
     private val mayHear: () -> Boolean,
 ) {
@@ -548,6 +549,16 @@ class Model(
         val before = quality
         change()
         if (quality != before) sayAll(Say.quality(quality))
+    }
+
+    /** The settings that are the same on all phones of the person. */
+    val together = Together(engine, choices, clock, ::taken)
+
+    /** Another phone may have changed something that an open PC has to know. */
+    private fun taken(change: () -> Unit) {
+        val opens = choices.opens
+        anew(change)
+        if (choices.opens != opens) sayAll(Say.fields(choices.opens))
     }
 
     fun sound(on: Boolean) {
@@ -989,6 +1000,7 @@ class Model(
     /** Nobody sees the app any more. */
     fun away() {
         seen = false
+        together.flush()
         look()
         share()
         settle()
@@ -1076,6 +1088,7 @@ class Model(
             }
             is Event.Post -> on(event)
             is Event.News -> updates.on(event)
+            is Event.Settings -> together.look()
             else -> pcs.find { it.id == pc && !it.asleep }?.let { on(it, event) }
         }
     }

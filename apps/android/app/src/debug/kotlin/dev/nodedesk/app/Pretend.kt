@@ -189,6 +189,25 @@ object Pretend : Engine {
         this.listener = listener
         thread.post(::post)
     }
+    /** What the other phones have chosen, and whether this one takes part. */
+    private val shared = mutableMapOf<String, Any>()
+    private var together = true
+    override fun settings() = JSONObject().put("on", together).put("all", if (together && state == "in") JSONObject(shared.toMap()) else JSONObject.NULL).toString()
+    override fun keepSettings(changes: String) {
+        log("keepSettings $changes")
+        if (together && state == "in") share(JSONObject(changes))
+    }
+    override fun shareSettings(on: Boolean) {
+        log("shareSettings $on")
+        together = on
+        raw("""{"e":"settings"}""")
+    }
+
+    /** Another phone has changed these. */
+    fun share(changes: JSONObject) {
+        for (name in changes.keys()) shared[name] = changes[name]
+        raw("""{"e":"settings"}""")
+    }
     override fun look(yes: Boolean) = log("look $yes")
     override fun refresh() {
         log("refresh")
@@ -864,6 +883,7 @@ class Orders : BroadcastReceiver() {
         intent.getStringExtra("person")?.let { File(context.filesDir, "person").writeText(it) }
         intent.getStringExtra("event")?.let(Pretend::raw)
         intent.getStringExtra("copy")?.let(Pretend::copy)
+        intent.getStringExtra("settings")?.let { Pretend.share(JSONObject(it)) }
         intent.getStringExtra("speak")?.let { if (!Pretend.heard(it)) PretendEars.say(it) }
         intent.getStringExtra("arrives")?.let { Pretend.arrives = it == "yes" }
         intent.getStringExtra("ms")?.let { Pretend.ms = it.toInt() }

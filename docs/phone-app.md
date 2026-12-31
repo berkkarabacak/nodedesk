@@ -49,11 +49,11 @@ The actions are: right-click, middle click, double-click, the phone's keyboard, 
 
 ## Settings
 
-A short menu that fits on one screen, opened from the list of PCs, from the page for signing in and from the toolbar. Each entry opens a page of its own (since 2.14.0). Every change counts at once and stays on this phone. **Put everything back** brings back how it was at the start, but a microphone that was turned off stays off. What says *later* is not built yet.
+A short menu that fits on one screen, opened from the list of PCs, from the page for signing in and from the toolbar. Each entry opens a page of its own (since 2.14.0). Every change counts at once. Since 2.16.0 most of them also count on the person's other phones, see [shared settings](one-app.md#shared-settings). **Put everything back** brings back how it was at the start, but a microphone that was turned off stays off. What says *later* is not built yet.
 
 | Page | What can be chosen |
 | --- | --- |
-| Account | Who is signed in, the other phones of the account, signing out |
+| Account | Who is signed in, the other phones of the account, whether all devices have the same settings (since 2.16.0), signing out |
 | Touch and pointer | Mode, the field for trying, the action of each gesture, the list of one's own shortcuts. Speed and size of the pointer, whether fast movements go further. Speed and direction of scrolling. How long to hold (0.25 to 1.5 seconds, at first as everywhere on the phone), how far a finger may slip |
 | Keyboard and clipboard | Sharing the clipboard. The phone's own one or a see-through one on the picture (since 2.1.0), with its letters and how much one sees through it. Opens by itself or not, which extra keys. *Later:* one's own shortcuts there too |
 | Sound and microphone | Sound. Whether the loudspeakers of the PC are off meanwhile. The microphone is on by itself, only when the person turns it on, or only while a button is held |

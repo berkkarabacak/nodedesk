@@ -23,7 +23,7 @@ private data class Down(val finger: Int, val x: Double, val y: Double) : HandSte
 private data class Slide(val finger: Int, val x: Double, val y: Double, val time: Int) : HandStep
 
 /** All fingers that are down move in the same way. */
-private data class Together(val dx: Double, val dy: Double, val time: Int) : HandStep
+private data class BothMove(val dx: Double, val dy: Double, val time: Int) : HandStep
 private data class Up(val finger: Int) : HandStep
 private data class Wait(val time: Int) : HandStep
 
@@ -146,7 +146,7 @@ private class Play(hand: Hand, every: Int = 16, private val dp: Float = 1f, priv
                 touch()
             }
             is Slide -> fingers[step.finger]?.let { from -> slide(step.time) { part -> fingers[step.finger] = from + (at(step.x, step.y) - from) * part } }
-            is Together -> fingers.toMap().let { from ->
+            is BothMove -> fingers.toMap().let { from ->
                 if (from.isNotEmpty()) slide(step.time) { part -> for ((finger, place) in from) fingers[finger] = place + at(step.dx, step.dy) * part }
             }
             is Up -> if (fingers.remove(step.finger) != null) {
@@ -362,7 +362,7 @@ class GesturesPropertyTest {
         }
         when (nextInt(4)) {
             0 -> add(Wait(nextInt(700)))
-            1 -> add(Together(within(-300.0, 300.0), within(-300.0, 300.0), nextInt(16, 500)))
+            1 -> add(BothMove(within(-300.0, 300.0), within(-300.0, 300.0), nextInt(16, 500)))
             2 -> place().let { (x, y) -> add(Slide(nextInt(count), x, y, nextInt(16, 500))) }
             else -> {
                 add(Slide(0, exact(x - within(0.0, 300.0)), y, nextInt(16, 300)))
@@ -382,7 +382,7 @@ class GesturesPropertyTest {
         when (nextInt(9)) {
             0, 1, 2 -> Down(finger, x, y)
             3 -> Slide(finger, x, y, nextInt(400))
-            4 -> Together(within(-200.0, 200.0), within(-200.0, 200.0), nextInt(400))
+            4 -> BothMove(within(-200.0, 200.0), within(-200.0, 200.0), nextInt(400))
             5, 6 -> Up(finger)
             7 -> Wait(nextInt(1300))
             else -> listOf(Cut, Turn, Keyboard(700.0), Keyboard(0.0)).random(this)
@@ -414,7 +414,7 @@ class GesturesPropertyTest {
     @Test
     fun twoFingersSwipeOnceOrScrollButNeverBoth() = many(5, ROUNDS / 5, { hand ->
         broken(hand) ?: Play(hand).run {
-            val way = hand.script.filterIsInstance<Together>().first()
+            val way = hand.script.filterIsInstance<BothMove>().first()
             val means = if (abs(way.dx) < abs(way.dy)) emptyList() else listOf(hand.actions[if (way.dx < 0) Gesture.TwoLeft else Gesture.TwoRight])
             val wheel = sent.map { it.what }.filterIsInstance<Input.Wheel>()
             when {
@@ -427,14 +427,14 @@ class GesturesPropertyTest {
     }) {
         val (x, y) = within(300.0, 600.0) to within(TOP + 90, BOTTOM - 90)
         val (far, little) = within(60.0, 280.0) * (if (nextBoolean()) 1 else -1) to within(-0.5, 0.5)
-        val first = if (nextBoolean()) Together(exact(far), exact(far * little), nextInt(40, 400)) else Together(exact(far * little), exact(far), nextInt(40, 400))
+        val first = if (nextBoolean()) BothMove(exact(far), exact(far * little), nextInt(40, 400)) else BothMove(exact(far * little), exact(far), nextInt(40, 400))
         Hand(nextBoolean(), buildList {
             add(Down(0, x, y))
             add(Wait(nextInt(60)))
             add(Down(1, exact(x + within(60.0, 100.0)), exact(y + within(-60.0, 60.0))))
             add(first)
             // Whatever they do afterwards, it is the same movement.
-            if (nextBoolean()) add(Together(within(-200.0, 200.0), within(-200.0, 200.0), nextInt(400)))
+            if (nextBoolean()) add(BothMove(within(-200.0, 200.0), within(-200.0, 200.0), nextInt(400)))
             for (finger in listOf(0, 1).shuffled(this@many)) {
                 add(Up(finger))
                 add(Wait(nextInt(80)))
@@ -547,7 +547,7 @@ class GesturesPropertyTest {
     @Test
     fun everyGestureWorksInBothModes() {
         fun hold(time: Int) = listOf(Down(0, 500.0, 1000.0), Wait(time), Up(0))
-        fun swipe(x: Double, y: Double) = List(3) { Down(it, 400.0 + it * 90, 1000.0) } + Together(x, y, 100) + List(3) { Up(it) }
+        fun swipe(x: Double, y: Double) = List(3) { Down(it, 400.0 + it * 90, 1000.0) } + BothMove(x, y, 100) + List(3) { Up(it) }
         fun tap(count: Int) = List(count) { Down(it, 400.0 + it * 90, 1000.0) } + Wait(60) + List(count) { Up(it) }
         val left = "Left clicks"
         for (touchpad in listOf(false, true)) for ((script, means) in listOf(
@@ -568,8 +568,8 @@ class GesturesPropertyTest {
         fun did(touchpad: Boolean, vararg script: HandStep) = Play(Hand(touchpad, script.toList())).run { did.last() to buttons }
         val (one, two) = Down(0, 450.0, 1000.0) to Down(1, 550.0, 1000.0)
         for (touchpad in listOf(false, true)) {
-            assertEquals("$touchpad", Did.Scroll to emptyList<Any>(), did(touchpad, one, two, Together(0.0, 100.0, 200)))
-            assertEquals("$touchpad", Did.Scroll to emptyList<Any>(), did(touchpad, one, two, Together(100.0, 0.0, 200)))
+            assertEquals("$touchpad", Did.Scroll to emptyList<Any>(), did(touchpad, one, two, BothMove(0.0, 100.0, 200)))
+            assertEquals("$touchpad", Did.Scroll to emptyList<Any>(), did(touchpad, one, two, BothMove(100.0, 0.0, 200)))
             assertEquals("$touchpad", Did.Zoom to emptyList<Any>(), did(touchpad, one, two, Slide(1, 800.0, 1000.0, 200)))
         }
         assertEquals(Did.Drag to listOf("Left drags"), did(false, one, Wait(500), Slide(0, 600.0, 1100.0, 200)))

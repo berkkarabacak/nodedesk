@@ -55,7 +55,7 @@ export function SignIn({ now }: { now: Account }) {
       <p className="mt-6 flex items-start gap-2.5 px-5 text-note text-quiet low:mt-4">
         <ShieldCheck aria-hidden="true" size={16} className="mt-px shrink-0" />
         <span>
-          NodeDesk sees only your e-mail address and its own list of your devices. Nothing else in your Google account.{' '}
+          NodeDesk sees only your e-mail address, its own list of your devices and your NodeDesk settings. Nothing else in your Google account.{' '}
           <a href={PRIVACY} target="_blank" rel="noreferrer" className="text-accent underline-offset-2 hover:underline">Privacy</a>
         </span>
       </p>

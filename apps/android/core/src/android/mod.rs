@@ -347,6 +347,28 @@ extern "system" fn Java_dev_nodedesk_app_Core_account<'l>(env: EnvUnowned<'l>, _
 }
 
 #[no_mangle]
+extern "system" fn Java_dev_nodedesk_app_Core_settings<'l>(env: EnvUnowned<'l>, _: JObject<'l>) -> JString<'l> {
+    call(env, |env| env.new_string(APP.get().map_or("{}".into(), |app| app.settings())))
+}
+
+#[no_mangle]
+extern "system" fn Java_dev_nodedesk_app_Core_keepSettings<'l>(env: EnvUnowned<'l>, _: JObject<'l>, changes: JString<'l>) {
+    with_app(env, |app, env| {
+        app.keep_settings(serde_json::from_str(&changes.try_to_string(env)?).unwrap_or_default());
+        Ok(())
+    });
+}
+
+/// `on` is a truth value, see `look`.
+#[no_mangle]
+extern "system" fn Java_dev_nodedesk_app_Core_shareSettings<'l>(env: EnvUnowned<'l>, _: JObject<'l>, on: u8) {
+    with_app(env, |app, _| {
+        app.share_settings(on != 0);
+        Ok(())
+    });
+}
+
+#[no_mangle]
 extern "system" fn Java_dev_nodedesk_app_Core_signIn<'l>(env: EnvUnowned<'l>, _: JObject<'l>) {
     with_app(env, |app, _| {
         app.sign_in();

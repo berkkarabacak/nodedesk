@@ -61,6 +61,21 @@ There is no server of NodeDesk. The list of devices is in the Google account of 
 
 Whoever gets into the Google account of the person can add a device and control the PCs. This is the price of having no codes. `docs/security.md` says so and recommends two-step verification.
 
+## Shared settings
+
+Since 2.16.0. Whoever signs in on another device finds their own settings there. There is no server for this either: they are in one more file in the hidden folder. Its `properties` are `{"what":"settings"}`, and older versions skip it, because it has no `id`. Its content is JSON: `{"phone.touchpad":{"value":false,"at":1798700000000}, …}`. `at` is the time of the change in milliseconds since 1970, and `null` as a value means that the person has put it back. `crates/account/src/shared.rs` does it.
+
+- **The newest change of each setting counts.** Every device keeps all of them with their times in `shared.json`. It reads the file when the list says that it is another one, takes what is newer, and writes the file if it lacks something. If two devices write at the same time, one of them overwrites the other, but whoever was overwritten still has its change and writes it again after the next look. A change is always newer than the value it takes the place of, whatever the clocks say. Of two values from the same moment the one in the account counts.
+- **Two files** can come from two devices that began at the same time. All take the one whose id comes first in the alphabet and delete the others after they have taken over what is in them.
+- **When.** After every look at the list, see above: a change goes out within seconds, and other devices have it as soon as somebody looks at their list, on a PC after five minutes at the latest. A change without a network waits in `shared.json`.
+- **Something goes wrong**, for example because the Google account is full: the log says so and the device tries again. The person hears nothing, and signing in and connecting work as before.
+- **Names.** `phone.…` counts on phones, `pc.…` on PCs, `mine` on both: the person's own shortcuts. The rest of the name is that of the setting on that kind of device. A device leaves alone what it does not know. A value that makes no sense to it changes nothing there. The file has at most 200 settings and 64 KB, and a larger one is not touched.
+- **What stays on each device.** Everything that protects it, because whoever gets into the account could change the shared ones: whether others may connect, administrator rights, the clipboard, the phone's lock, the folder for received files and messages about them. Also what belongs to the device itself: microphone, loudspeaker, speech, and the place of the round button.
+- **What is never in it.** Pictures of a screen, files, typed or copied text, keys of AI services. The names of the person's own shortcuts are in it, but no PC that is controlled and no log ever gets one.
+- **A device joins.** What the account knows counts. What it does not know and the person has chosen on this device goes there. Shortcuts that people made on two phones before are put together, and gestures and buttons still find theirs.
+- **Off.** "Same settings on all devices" is on. Whoever turns it off on a device keeps its settings as they are, and from then on they go nowhere. Turned on again, the device joins like a new one.
+- **Signing out** leaves the settings on the device and in the account. `shared.json` is emptied.
+
 ## Link
 
 - Each installation makes one permanent Ed25519 key. Its public half is the device's id. Connections are QUIC with TLS 1.3 between these keys. They go directly between the devices when the networks allow it. Otherwise a public forwarding server passes on data it cannot read. Each device stays with a server that is near, measured by the time it needs to answer.
@@ -565,9 +580,12 @@ type Choices = {
   menu: boolean                                            // the menu of files and folders in Windows has an entry for sending them
   clipboard: boolean                                       // shared with devices that are connected and with the PC in front. See "The shared clipboard"
   pcs: { [id: string]: { quality: 'auto' | 'saver' | 'sharp'; sound: boolean; silent?: true } }   // of each PC for which somebody chose something. Its quality is from older versions and does not count
+  together: boolean | null                                 // the same settings as the other PCs. null: signed out. Since 2.16.0
+  mine: { name: string; keys: number[] }[]                 // the shortcuts that the person made on a phone
 }
 choices_status(): Choices                                  // also sent as the event "choices-changed" with a Choices
 choices_change({ patch })                                  // everything but the folder, and of pcs only those that are different now
+choices_together({ on })                                   // sent again as "choices-changed"
 choices_folder()                                           // asks for another folder in a window of Windows. Counts for the next files
 ```
 

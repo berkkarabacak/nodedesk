@@ -13,7 +13,7 @@
     <string name="sign_in_text">Sign in with the same Google account on all your devices. They find each other by themselves.</string>
     <string name="sign_in">Sign in with Google</string>
     <string name="step_pc_text">Install NodeDesk on your PC too, and sign in there.</string>
-    <string name="sign_in_sees">NodeDesk sees only your e-mail address and its own list of your devices. Nothing else in your Google account.</string>
+    <string name="sign_in_sees">NodeDesk sees only your e-mail address, its own list of your devices and your NodeDesk settings. Nothing else in your Google account.</string>
     <string name="signing_in">Signing in…</string>
     <string name="out_cancelled">You are not signed in yet.</string>
     <string name="out_ended">Google asks you to sign in again.</string>
@@ -455,7 +455,7 @@
     <string name="mine_full">These are the most that you can have.</string>
     <string name="mine_one">Shortcut</string>
     <string name="mine_name">Name</string>
-    <string name="mine_name_text">It stays on this phone. Without a name it is called like its keys.</string>
+    <string name="mine_name_text">The PC that you use does not get it. Without a name it is called like its keys.</string>
     <string name="mine_keys">Keys</string>
     <string name="mine_key">Key</string>
     <string name="mine_choose">Choose a key</string>
@@ -709,6 +709,8 @@
     <string name="account">Signed in with Google</string>
     <string name="account_name">Your other devices call this phone %s.</string>
     <string name="sign_out">Sign out</string>
+    <string name="set_together">Same settings on all devices</string>
+    <string name="set_together_text">Your settings and shortcuts are kept in your Google account. Microphone, sound, clipboard and lock stay as they are on each device.</string>
     <string name="sign_out_text">Only on this phone</string>
     <string name="sign_out_title">Sign out on this phone?</string>
     <string name="sign_out_question">It cannot connect to your PCs until you sign in again. Your other devices stay signed in.</string>

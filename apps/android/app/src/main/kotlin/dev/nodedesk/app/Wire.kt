@@ -202,6 +202,9 @@ sealed interface Event {
         val asking: Boolean = false,
     ) : Event
 
+    /** [Engine.settings] says something else now. */
+    data object Settings : Event
+
     /** The answer to a new name or to removing a device. */
     data class Changed(val id: String, val problem: Problem?) : Event
     data class Link(val state: LinkState, val why: Why?) : Event
@@ -317,6 +320,7 @@ private fun event(it: JSONObject): Event? = when (it.getString("e")) {
         val devices = (0 until list.length()).map { n -> device(list.getJSONObject(n)) }.distinctBy { it.id }
         Event.Account(state, it.text("email"), problem(it), it.getString("name"), devices, it.optBoolean("asking"))
     }
+    "settings" -> Event.Settings
     "changed" -> Event.Changed(it.getString("id"), problem(it))
     "link" -> named<LinkState>(it.getString("state"))?.let { state ->
         // A reason that only a newer version knows still ends the connection.

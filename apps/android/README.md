@@ -77,6 +77,7 @@ send event '{"e":"message","message":{"t":"files","offer":1,"files":[{"name":"re
 send event '{"e":"link","state":"reconnecting"}'                             # the connection is lost. connected brings it back
 send event '{"e":"message","message":{"t":"microphone","on":false}}'          # the microphone does not work. The app tries once more
 send copy '640 480'     # somebody copies a picture of this size on the PC
+send settings '{"phone.shade":"Light"}'   # another phone of the person has changed this, null puts it back
 send speak 'Good morning.'   # what the person says after "Speak to type". With … at the end it never becomes certain, !Network ends it
 send event '{"e":"message","message":{"t":"welcome","displays":[],"display":1,"check":true,"cable":true,"speech":["en"]}}'   # a PC without a virtual microphone that turns speech into text itself. speak then goes to it
 adb shell "run-as dev.nodedesk.app touch files/ears"   # before the start: "Speak to type" uses the real speech service of the phone

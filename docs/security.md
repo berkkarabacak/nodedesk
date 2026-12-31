@@ -83,6 +83,7 @@ Some programs, such as the Task Manager, run with the rights of an administrator
 
 - NodeDesk asks Google for one permission: to keep its own data in your Google Drive. With it NodeDesk sees one hidden folder that belongs to it and the e-mail address of the account, and nothing else: no files, no mail, no contacts. It shows the address and keeps it only on your devices. You can [take the permission back](https://myaccount.google.com/connections) at any time. Then all your devices are signed out.
 - The hidden folder holds the list of your devices: for each one its name, its public id, whether it is a PC or a phone, the version of NodeDesk, and a short number that tells whether NodeDesk was installed there before.
+- Since 2.16.0 it also holds your settings and shortcuts, so that all your devices have the same. Nothing that protects a device is in it: whether others may connect, administrator rights, the clipboard and the lock of the phone are set on each device alone. So whoever gets into the account cannot change those from there. You can turn it off on each device under **Account**.
 - On a PC you sign in with your own browser, so NodeDesk never sees your password. What Google gives NodeDesk for later is kept in the Windows Credential Manager. On a phone Android itself asks Google, and NodeDesk keeps nothing.
 - If a PC cannot reach Google, the last list counts. So your devices can still connect then, and a device that was removed in the meantime can too until the PC is back online.
 

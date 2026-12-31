@@ -12,8 +12,8 @@ use nodedesk_link::{id_of, Link, Net};
 use nodedesk_viewer::{Event, Job, Memory, Overview, Stage, Viewer, Want};
 use nodedesk_wire::files::Source;
 use nodedesk_wire::ToHost;
-use serde_json::json;
-use std::collections::HashMap;
+use serde_json::{json, Value};
+use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
@@ -110,7 +110,9 @@ impl App {
                 version: env!("CARGO_PKG_VERSION").into(),
                 machine: machine.clone(),
             };
-            (Account::open(folder, me, google.clone(), tokens.clone(), say), Memory::open(folder))
+            let account = Account::open(folder, me, google.clone(), tokens.clone(), say);
+            self.runtime.spawn(settings_change(account.clone(), self.outside.stage.clone()));
+            (account, Memory::open(folder))
         });
         Ok((key, known))
     }
@@ -171,6 +173,29 @@ impl App {
             },
         };
         serde_json::to_string(&Event::Account(overview)).unwrap_or_default()
+    }
+
+    /// The settings that are the same on all devices of the person: whether this phone takes part, and all of them.
+    /// These are `null` until those of the account are known. It is what counts at this very moment.
+    pub fn settings(&self) -> String {
+        match self.account.get() {
+            Some((account, _)) if account.is_read() => json!({ "on": account.shares(), "all": account.settings() }).to_string(),
+            // Nobody can tell yet, and that is not the same as signed out.
+            _ => "{}".into(),
+        }
+    }
+
+    /// The person has changed these. `null` is one that was put back.
+    pub fn keep_settings(&self, changes: BTreeMap<String, Value>) {
+        if let Some((account, _)) = self.account.get() {
+            account.keep(changes);
+        }
+    }
+
+    pub fn share_settings(&self, on: bool) {
+        if let Some((account, _)) = self.account.get() {
+            account.share(on);
+        }
     }
 
     /// The person has allowed it, so there is a token now.
@@ -342,6 +367,18 @@ impl App {
 }
 
 /// Tells what became of a change to another device.
+/// Only says that they are different. The app asks for them when it gets to that, and so it never sees old ones.
+async fn settings_change(account: Account, stage: Arc<dyn Stage>) {
+    let (mut changes, mut before) = (account.changes(), (account.shares(), account.settings()));
+    while changes.changed().await.is_ok() {
+        let now = (account.shares(), account.settings());
+        if now != before {
+            stage.event(json!({ "e": "settings" }).to_string());
+        }
+        before = now;
+    }
+}
+
 fn answer(stage: &dyn Stage, id: &str, done: Result<(), Problem>) {
     stage.event(json!({ "e": "changed", "id": id, "problem": done.err() }).to_string());
 }
@@ -670,6 +707,30 @@ mod tests {
         for folder in [folder, home] {
             std::fs::remove_dir_all(folder).ok();
         }
+    }
+
+    #[test]
+    fn a_phone_has_the_settings_of_the_others() {
+        let folder = folder("settings");
+        let runtime = Builder::new_multi_thread().worker_threads(1).enable_all().build().unwrap();
+        let server = runtime.block_on(Server::start(0)).unwrap();
+        let _inside = runtime.enter();
+        server.add_settings("ann@example.com", r#"{"phone.touchpad":{"value":false,"at":5}}"#);
+        let (app, events) = phone(&folder, server.google());
+        let settings = || serde_json::from_str::<Value>(&app.settings()).unwrap();
+        assert_eq!(settings(), json!({ "on": true, "all": null }));
+        app.sign_in();
+        next(&events, "settings");
+        assert_eq!(settings(), json!({ "on": true, "all": { "phone.touchpad": false } }));
+        // The app knows at once what it has changed itself, and hears nothing about it.
+        app.keep_settings([("mine".to_string(), json!("[]")), ("phone.touchpad".into(), Value::Null)].into());
+        let all = json!({ "mine": "[]", "phone.touchpad": null });
+        assert_eq!(settings()["all"], all);
+        app.share_settings(false);
+        next(&events, "settings");
+        assert_eq!(settings(), json!({ "on": false, "all": null }));
+        app.sign_out();
+        std::fs::remove_dir_all(&folder).ok();
     }
 
     #[test]
