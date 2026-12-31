@@ -8,6 +8,7 @@ import org.junit.Test
 import java.util.Locale
 
 private class FakeEars(override var there: Boolean = true) : Ears {
+    override var more = false
     val calls = mutableListOf<String>()
     lateinit var hearing: Hearing
     override fun begin(language: String?, hearing: Hearing) {
@@ -45,8 +46,9 @@ class TalkTest {
         assertEquals(listOf("Hello world. "), typed)
         assertEquals("", talk.words)
         ears.hearing.over(null)
-        assertFalse(talk.ready)
+        assertTrue("nobody notices that it begins anew", talk.on && talk.ready && talk.loud == 1f)
         clock.pass(1000)
+        assertTrue(talk.on && talk.ready)
         assertEquals(listOf("begin en-US", "begin en-US"), ears.calls)
         ears.hearing.certain("Again")
         assertEquals(listOf("Hello world. ", "Again "), typed)
@@ -73,6 +75,19 @@ class TalkTest {
         ears.hearing.partly("and that")
         ears.hearing.over(Deaf.Network)
         assertEquals(listOf("this one ", "and that "), typed)
+    }
+
+    /** The speech service of many phones does this when it gets the sound from us. */
+    @Test
+    fun anEmptyEndDoesNotThrowTheSentenceAway() {
+        talk.begin(null)
+        ears.hearing.ready()
+        ears.hearing.partly("the whole sentence")
+        ears.hearing.certain("")
+        assertEquals(listOf("the whole sentence "), typed)
+        ears.hearing.over(null)
+        assertEquals(listOf("the whole sentence "), typed)
+        assertTrue(talk.on)
     }
 
     @Test
@@ -118,6 +133,37 @@ class TalkTest {
         assertFalse(talk.on)
         clock.pass(60_000)
         assertEquals("it does not begin again by itself", 2, begun)
+    }
+
+    @Test
+    fun stopBetweenTwoSentencesStillTypesWhatWasSaid() {
+        talk.begin(null)
+        ears.hearing.ready()
+        ears.hearing.over(null)
+        ears.more = true
+        talk.stop()
+        assertTrue(talk.on)
+        clock.pass(100)
+        assertEquals("the service gets the rest", 2, begun)
+        ears.hearing.certain("The rest.")
+        ears.hearing.over(null)
+        assertFalse(talk.on)
+        assertEquals(listOf("The rest. "), typed)
+        clock.pass(60_000)
+        assertEquals(2, begun)
+    }
+
+    @Test
+    fun oneThatNeverEndsIsNotForgottenEither() {
+        talk.begin(null)
+        ears.hearing.ready()
+        clock.pass(FORGOTTEN - 1000)
+        ears.hearing.certain("Still here.")
+        clock.pass(FORGOTTEN - 1000)
+        assertTrue(talk.on)
+        clock.pass(1000)
+        assertFalse(talk.on)
+        assertEquals(listOf<Int?>(R.string.notice_talk_forgotten), ends)
     }
 
     @Test
@@ -170,7 +216,7 @@ class TalkTest {
         assertEquals(R.string.notice_talk_failed, end(Deaf.Other, FAILS))
         assertEquals(R.string.notice_talk_refused, end(Deaf.Refused, 1))
         assertEquals(R.string.notice_no_speech, end(Deaf.Unable, 1))
-        assertEquals(R.string.notice_talk_forgotten, end(Deaf.Quiet, 13))
+        assertEquals(R.string.notice_talk_forgotten, end(Deaf.Quiet, 60))
     }
 
     @Test

@@ -41,8 +41,6 @@
     <string name="here_unknown">Checking…</string>
     <string name="here_no_seen">Offline · last online %s</string>
     <string name="here_seen">Last online %s</string>
-    <string name="used">Used %s</string>
-    <string name="used_never">Not used yet</string>
     <!-- These go on in the sentences above. -->
     <string name="ago_now">just now</string>
     <plurals name="ago_minutes">
@@ -119,7 +117,7 @@
     <string name="notice_microphone_failed">The microphone does not work at the moment. Try again.</string>
     <string name="notice_microphone_refused">NodeDesk may not use the microphone. You can allow it in the settings of Android, under Apps.</string>
     <string name="notice_microphone_missing">This PC cannot hear your phone. It needs a virtual microphone for that.</string>
-    <string name="notice_talk_forgotten">Nobody has spoken for 2 minutes, so the phone has stopped listening.</string>
+    <string name="notice_talk_forgotten">Nobody has spoken for 10 minutes, so the phone has stopped listening.</string>
     <string name="notice_talk_network">Your phone needs the internet to turn speech into text. Try again.</string>
     <string name="notice_talk_failed">Your phone cannot turn speech into text at the moment. Try again.</string>
     <string name="notice_talk_refused">The part of your phone that turns speech into text may not use the microphone. You can allow it in the settings of Android, under Apps.</string>
@@ -288,6 +286,7 @@
     <string name="talk">Speak to type</string>
     <string name="talk_hint">Tap where the text should go on %s, then speak.</string>
     <string name="talk_wait">One moment…</string>
+    <string name="phones_text">Rename or remove a phone of your account.</string>
     <string name="talk_stop">Stop</string>
     <string name="talk_language">Language: %s</string>
     <string name="sound">Sound</string>

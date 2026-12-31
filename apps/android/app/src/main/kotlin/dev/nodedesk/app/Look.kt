@@ -314,12 +314,12 @@ fun Modifier.fadeBelow(scroll: ScrollState, color: Color) = drawWithContent {
 /**
  * One page with its title. It stays narrow enough to read on wide screens. The
  * content goes on behind the bar at the bottom, so it ends `bottom` above the edge.
- * A [large] title shrinks when the page is scrolled.
+ * A [large] title shrinks when the page is scrolled. On the [first] page it shares the line with the buttons.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun Sheet(
-    title: String, back: (() -> Unit)? = null, corner: @Composable RowScope.() -> Unit = {}, width: Dp = 600.dp, large: Boolean = true,
+    title: String, back: (() -> Unit)? = null, corner: @Composable RowScope.() -> Unit = {}, width: Dp = 600.dp, large: Boolean = true, first: Boolean = false,
     content: @Composable ColumnScope.(bottom: Dp) -> Unit,
 ) {
     // The keyboard is mostly for the dialogs, so the page behind them does not move. A page with a field makes room itself.
@@ -327,7 +327,7 @@ fun Sheet(
     val room = LocalRoom.current
     val sign = LocalSign.current
     // That title has a fixed height, which very large letters do not fit in.
-    val shrinks = large && !room.low && !room.large
+    val shrinks = large && !first && !room.low && !room.large
     val bar = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val scroll = if (shrinks) Modifier.nestedScroll(bar.nestedScrollConnection) else Modifier
     Box(Modifier.fillMaxSize().windowInsetsPadding(edges.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)), Alignment.TopCenter) {
@@ -339,11 +339,11 @@ fun Sheet(
                 navigationIcon = { if (back != null) SymbolButton(R.drawable.ic_back, stringResource(R.string.back), back) },
                 actions = { corner(); sign() }, windowInsets = WindowInsets(0), scrollBehavior = bar,
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = roles.background, scrolledContainerColor = roles.background),
-            ) else Row(beside.fillMaxWidth().padding(horizontal = 4.dp).heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+            ) else Row(beside.fillMaxWidth().padding(horizontal = 4.dp).heightIn(min = if (first && !room.low) 80.dp else 56.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (back != null) SymbolButton(R.drawable.ic_back, stringResource(R.string.back), back)
                 Text(
                     title, Modifier.weight(1f).padding(start = if (back == null) 12.dp else 4.dp).semantics { heading() },
-                    roles.onSurface, style = MaterialTheme.typography.titleLarge,
+                    roles.onSurface, style = if (first && !room.low) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge,
                 )
                 corner()
                 sign()

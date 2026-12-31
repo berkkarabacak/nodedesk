@@ -4,6 +4,7 @@ import android.app.DownloadManager
 import android.content.Intent
 import android.widget.Toast
 import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -181,11 +182,8 @@ private fun OpenDownloads(past: Given) {
     }) { Text(stringResource(R.string.post_open)) }
 }
 
-@Composable
-fun SentTitle(model: Model, modifier: Modifier) = Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-    GroupTitle(stringResource(if (model.post.past.all { it.out }) R.string.post_sent else R.string.post_sent_received), Modifier.weight(1f))
-    TextButton(model::clearFiles) { Text(stringResource(R.string.find_clear)) }
-}
+@StringRes
+fun sentName(past: List<Given>) = if (past.all { it.out }) R.string.post_sent else R.string.post_sent_received
 
 @Composable
 fun SentRow(model: Model, past: Given, now: Long, shape: Shape, modifier: Modifier) = Surface(modifier.fillMaxWidth(), shape, roles.surfaceContainer) {

@@ -216,12 +216,13 @@ chooses "$file"
 hears 'giveFiles 1 1 20'
 # Asked when files move for the first time. Before Android 13 nobody has to allow it.
 [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" -lt 33 ] || tap "Allow"
-sees "Sent"
+tap "Sent"
 sees "$file to Office"
 [ "$(count 'giveFiles')" = 1 ] || fail "the file was sent more than once"
 [ "$(count '^connect ')" = 0 ] || fail "sending a file has opened the PC"
 tap "Clear"
 hears 'clearFiles'
+sees "Connect to Office" # A page with nothing to show closes by itself.
 sees_not "Sent"
 
 step "Another app shares the file, and one tap sends it"
@@ -240,9 +241,9 @@ adb shell rm -f "/sdcard/Download/$file"
 
 step "A PC sends a file to this phone"
 order scene comes
+tap "Sent and received"
 sees "Boarding pass.pdf from Office"
 sees "Open Downloads"
-sees "Sent and received"
 tap "Clear"
 sees_not "Sent and received"
 order scene some
@@ -574,7 +575,7 @@ hears 'disconnect 1'
 sees_not "Open"
 alive
 
-step "The list tells about a new version, and nothing is loaded before the person says so"
+step "A dot tells about a new version, and nothing is loaded before the person says so"
 order newer half
 tap "Settings"
 finds "New versions"
@@ -583,24 +584,36 @@ sees "You have the newest version."
 tap "Look now"
 sees "There is a new version"
 key KEYCODE_BACK
-sees "Version 2.9.0 is available"
+sees_not "There is a new version"
 key KEYCODE_BACK
 sees "Settings. There is a new version."
+sees_not "There is a new version"
+tap "Settings. There is a new version."
+sees "Version 2.9.0 is available"
+tap "New versions"
 finds "Update"
 tap "Update"
 sees "Let NodeDesk update itself"
 tap "Not now"
 sees_not "Let NodeDesk update itself"
 [ "$(count 'fetchNews')" = 0 ] || fail "something was loaded without a yes"
+key KEYCODE_BACK
+sees "Version 2.9.0 is available"
+key KEYCODE_BACK
+sees "Connect to Office"
 # Many Androids end the app when it gets the permission. Then people open it again, and it has to be there again.
 adb shell "run-as $app sh -c 'echo some half > files/pretend'"
 adb shell appops set $app REQUEST_INSTALL_PACKAGES allow
 sleep 2
 start
+tap "Settings. There is a new version."
+tap "New versions"
 finds "Update"
 tap "Update"
 hears 'fetchNews'
 sees "Loading the new version"
+key KEYCODE_BACK
+key KEYCODE_BACK
 
 step "Loading a new version stops for a PC and goes on after it"
 finds "Connect to Office"
@@ -610,12 +623,13 @@ sees "Screen of Office"
 order event '{"e":"link","state":"ended","why":"off"}'
 hears 'fetchNews'
 tap "Back to your PCs"
+tap "Settings. There is a new version."
+tap "New versions"
 finds "Cancel"
 tap "Cancel"
 hears 'stopNews true'
-finds "Later"
-tap "Later"
-sees_not "There is a new version"
+key KEYCODE_BACK
+key KEYCODE_BACK
 sees "Settings. There is a new version."
 alive
 

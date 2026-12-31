@@ -699,7 +699,7 @@ class UpdatesTest {
         model.on(Event.Link(LinkState.Ended, Why.OldVersion))
         calls()
         model.updateNow()
-        assertEquals(Page.Home, model.page)
+        assertEquals(Page.Settings, model.page)
         assertTrue(model.toNews)
         assertEquals(listOf("load"), calls())
         updates.cancel()

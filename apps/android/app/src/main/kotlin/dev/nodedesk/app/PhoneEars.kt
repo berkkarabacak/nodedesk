@@ -4,7 +4,11 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.media.AudioFormat
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.ParcelFileDescriptor
 import android.speech.RecognitionListener
 import android.speech.RecognitionService
 import android.speech.RecognizerIntent
@@ -24,11 +28,32 @@ private val GOOD = listOf("com.google.android.googlequicksearchbox", "com.google
 /** In which order the services of a phone are tried. The one that the phone would take itself has no number before the others. */
 fun <T> sorted(services: List<T>, app: (T) -> String): List<T> = services.sortedBy { GOOD.indexOf(app(it)).takeIf { at -> at >= 0 } ?: GOOD.size }
 
-/** One way to listen. [long]: many sentences in a row without a gap. Only newer phones can do that, and not all of them. */
-private class Way(val service: ComponentName?, val long: Boolean)
+/** Somebody has spoken for so many milliseconds, and the service has understood nothing: it does not get our sound. */
+private const val DEAF = 1_500
 
-/** The service for speech that is on this phone. NodeDesk does not keep or send any sound itself. */
-class PhoneEars(private val context: Context) : Ears {
+/** The same while it does not even end. It may only be slow. */
+private const val STUCK = 6_000
+
+/**
+ * One way to listen. [tape]: NodeDesk takes up the sound itself and passes it on, so nothing is lost and nothing is
+ * heard when the service begins anew. [long]: many sentences in a row without a gap. Only newer phones can do these,
+ * and not all of them.
+ */
+private class Way(val service: ComponentName?, val tape: Boolean, val long: Boolean)
+
+/**
+ * The service for speech that is on this phone. NodeDesk keeps the sound only in memory, for the moment until the service
+ * has it, and sends it nowhere itself. [open] opens the microphone.
+ */
+class PhoneEars(private val context: Context, private val open: () -> Sound? = PhoneSound::open) : Ears {
+    private val main = Handler(Looper.getMainLooper())
+    private val hush = Hush(context)
+
+    /** From the first tap to the second, whatever the service does. */
+    private var tape: Tape? = null
+    private var hearing: Hearing? = null
+    private var pipe: ParcelFileDescriptor? = null
+
     /** `null` until somebody wants to speak: the person can install or remove a service at any time. */
     private var ways: List<Way>? = null
     private var way = 0
@@ -54,7 +79,9 @@ class PhoneEars(private val context: Context) : Ears {
 
     private fun ways(): List<Way> {
         val services = sorted(services()) { it.packageName }.ifEmpty { listOf(null) }
-        return services.flatMap { if (Build.VERSION.SDK_INT >= 33) listOf(Way(it, true), Way(it, false)) else listOf(Way(it, false)) }
+        if (Build.VERSION.SDK_INT < 33) return services.map { Way(it, tape = false, long = false) }
+        // The sound that we take up ourselves first, with every service. It is the only way without a gap and without a beep.
+        return listOf(true, false).flatMap { tape -> services.flatMap { listOf(Way(it, tape, true), Way(it, tape, false)) } }
     }
 
     override fun begin(language: String?, hearing: Hearing) {
@@ -62,16 +89,53 @@ class PhoneEars(private val context: Context) : Ears {
         spoken = language
         val ways = ways ?: ways().also { ways = it }
         val now = ways[way]
-        if (!again) close()
+        this.hearing = hearing
+        if (!again) shut()
         again = false
         val ears = ears ?: runCatching { if (now.service == null) SpeechRecognizer.createSpeechRecognizer(context) else SpeechRecognizer.createSpeechRecognizer(context, now.service) }
             .getOrNull() ?: return hearing.over(Deaf.Unable)
         this.ears = ears
         ears.setRecognitionListener(Listener(hearing, language).also { listener = it })
-        runCatching { ears.startListening(order(language, now.long)) }.onFailure { failed(language, hearing, Deaf.Other) }
+        val sound = if (now.tape) pour() ?: return failed(language, hearing, Deaf.Other) else null
+        if (!now.tape) unroll()
+        hush.moment()
+        runCatching { ears.startListening(order(language, now.long, sound)) }.onFailure { failed(language, hearing, Deaf.Other) }
     }
 
-    private fun order(language: String?, long: Boolean) = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+    /** The end of a pipe out of which our own sound comes. */
+    private fun pour(): ParcelFileDescriptor? {
+        val tape = tape ?: open()?.let { sound ->
+            Tape(sound) { level -> main.post { level(level) } }
+        } ?: return null
+        this.tape = tape
+        val (out, into) = runCatching { ParcelFileDescriptor.createPipe() }.getOrNull() ?: return null
+        passed()
+        pipe = out
+        tape.play(ParcelFileDescriptor.AutoCloseOutputStream(into))
+        // Whatever is said from now on is kept until the service is ready for it.
+        hearing?.ready()
+        return out
+    }
+
+    private fun level(level: Float) {
+        val hearing = hearing
+        val tape = tape ?: return
+        hearing?.loud(level)
+        if (!works && listener != null && hearing != null && tape.spoken >= STUCK) failed(spoken, hearing, Deaf.Other)
+    }
+
+    /** The service has its own copy of the pipe now, or needs none any more. As long as ours is open, nobody hears that the service is gone. */
+    private fun passed() {
+        pipe?.close()
+        pipe = null
+    }
+
+    private fun unroll() {
+        tape?.drop()
+        tape = null
+    }
+
+    private fun order(language: String?, long: Boolean, sound: ParcelFileDescriptor?) = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
         putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
         putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
         putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
@@ -80,7 +144,17 @@ class PhoneEars(private val context: Context) : Ears {
         if (language != null) putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
         if (Build.VERSION.SDK_INT >= 33) {
             putExtra(RecognizerIntent.EXTRA_ENABLE_FORMATTING, RecognizerIntent.FORMATTING_OPTIMIZE_QUALITY)
-            if (long) putExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION, RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS)
+            if (sound != null) {
+                putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, sound)
+                putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, 1)
+                putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
+                putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, RATE)
+            }
+            // With our own sound it is over when that ends, and that is when the person says so.
+            if (long) putExtra(
+                RecognizerIntent.EXTRA_SEGMENTED_SESSION,
+                if (sound != null) RecognizerIntent.EXTRA_AUDIO_SOURCE else RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS,
+            )
         }
     }
 
@@ -94,23 +168,40 @@ class PhoneEars(private val context: Context) : Ears {
             way = 0
             ways = null
             offline = false
+            shut()
             return hearing.over(says)
         }
         way++
-        close()
+        shut()
         Log.i("NodeDesk", "Speech: way $way did not work ($why), the next one is tried.")
         begin(language, hearing)
     }
 
+    override val more get() = tape?.more == true
+
     override fun finish() {
-        ears?.stopListening()
+        hush.moment()
+        // The service gets the rest and then hears that there is no more.
+        tape?.finish() ?: ears?.stopListening()
     }
 
-    override fun drop() = close()
+    override fun drop() {
+        if (ears != null) hush.moment()
+        unroll()
+        hearing = null
+        shut()
+    }
 
-    private fun close() {
+    /** What the service has understood shows that it gets the sound. */
+    private fun understood() {
+        works = true
+        tape?.trust()
+    }
+
+    private fun shut() {
         listener = null
         again = false
+        passed()
         ears?.run {
             cancel()
             destroy()
@@ -123,29 +214,36 @@ class PhoneEars(private val context: Context) : Ears {
         private fun text(results: Bundle?) = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
 
         override fun onReadyForSpeech(params: Bundle?) {
-            if (counts) hearing.ready()
+            if (!counts) return
+            passed()
+            hearing.ready()
         }
 
         override fun onRmsChanged(rmsdB: Float) {
-            if (counts) hearing.loud((rmsdB - LOW) / (HIGH - LOW))
+            // Our own sound says it better.
+            if (counts && tape == null) hearing.loud((rmsdB - LOW) / (HIGH - LOW))
         }
 
         override fun onPartialResults(partialResults: Bundle?) {
             val text = text(partialResults)
             if (!counts || text.isBlank()) return
-            works = true
+            understood()
             hearing.partly(text)
         }
 
         override fun onSegmentResults(segmentResults: Bundle) {
             if (!counts) return
-            works = true
-            hearing.certain(text(segmentResults))
+            val text = text(segmentResults)
+            if (text.isNotBlank()) understood()
+            hearing.certain(text)
         }
 
         override fun onEndOfSegmentedSession() {
-            if (counts) over(null)
+            if (counts) ended()
         }
+
+        /** Without a word: either nobody has spoken, or this service does not get our sound. */
+        private fun ended() = if (!works && (tape?.spoken ?: 0) >= DEAF) failed(language, hearing, Deaf.Other) else over(null)
 
         private fun over(why: Deaf?) {
             again = true
@@ -154,9 +252,10 @@ class PhoneEars(private val context: Context) : Ears {
 
         override fun onResults(results: Bundle?) {
             if (!counts) return
-            works = true
-            hearing.certain(text(results))
-            if (counts) over(null)
+            val text = text(results)
+            if (text.isNotBlank()) understood()
+            hearing.certain(text)
+            if (counts) ended()
         }
 
         override fun onError(error: Int) {
@@ -164,7 +263,7 @@ class PhoneEars(private val context: Context) : Ears {
             Log.i("NodeDesk", "Speech ended with $error.")
             when (val why = deaf(error)) {
                 // It has listened, so this way works.
-                Deaf.Quiet -> over(why)
+                Deaf.Quiet -> ended()
                 else -> failed(language, hearing, why)
             }
         }

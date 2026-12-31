@@ -1,6 +1,10 @@
 package dev.nodedesk.app
 
 import androidx.annotation.StringRes
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -103,24 +107,21 @@ fun ColumnScope.SoundCheck(model: Model, remote: Remote, microphone: () -> Unit,
     }
     val scroll = rememberScrollState()
     Column(Modifier.weight(1f, false).fadeBelow(scroll, roles.surfaceContainer).verticalScroll(scroll).padding(bottom = 16.dp), Arrangement.spacedBy(12.dp)) {
-        Title(R.string.check_voice)
-        Meter(stringResource(R.string.check_here), null) { here }
-        if (remote.checks) Meter(stringResource(R.string.check_hears, remote.name), remote.used?.microphone) { if (remote.mic == Mic.On) remote.levels.microphone else 0 }
         val now = fixed ?: said
-        Text(
-            stringResource(now.says, remote.name), Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-            when (now) {
-                Voice.Arrives -> States.online.color
-                Voice.Lost, Voice.None -> States.warning.color
-                else -> roles.onSurfaceVariant
-            },
-            style = MaterialTheme.typography.bodyMedium,
-        )
+        Title(R.string.check_voice)
+        // From above to below it is the way that the voice takes.
+        Way {
+            Lane(R.drawable.ic_phone, stringResource(R.string.check_here), null) { here }
+            if (remote.checks) Lane(R.drawable.ic_pc, stringResource(R.string.check_hears, remote.name), remote.used?.microphone) { if (remote.mic == Mic.On) remote.levels.microphone else 0 }
+        }
+        Verdict(now, stringResource(now.says, remote.name))
         if (now == Voice.Off) MainButton(R.string.check_turn_on, Modifier.fillMaxWidth(), quiet = true, onClick = microphone)
         if ((now == Voice.None || now == Voice.Lost) && model.talk.there) MainButton(R.string.talk, Modifier.fillMaxWidth(), quiet = true, onClick = talk)
-        Title(R.string.check_sound)
-        if (remote.checks) Meter(stringResource(R.string.check_plays, remote.name), remote.used?.speaker) { remote.levels.speaker }
-        Meter(stringResource(R.string.check_plays_here), null) { plays }
+        Title(R.string.check_sound, Modifier.padding(top = 12.dp))
+        Way {
+            if (remote.checks) Lane(R.drawable.ic_pc, stringResource(R.string.check_plays, remote.name), remote.used?.speaker) { remote.levels.speaker }
+            Lane(R.drawable.ic_phone, stringResource(R.string.check_plays_here), null) { plays }
+        }
         if (!model.choices.sound) MainButton(R.string.check_sound_on, Modifier.fillMaxWidth(), quiet = true) { model.sound(true) }
         else if (remote.checks) MainButton(R.string.check_test, Modifier.fillMaxWidth(), quiet = true, onClick = model::chime)
     }
@@ -128,13 +129,47 @@ fun ColumnScope.SoundCheck(model: Model, remote: Remote, microphone: () -> Unit,
 }
 
 @Composable
-private fun Title(@StringRes text: Int) =
-    Text(stringResource(text), Modifier.padding(top = 4.dp).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+private fun Title(@StringRes text: Int, modifier: Modifier = Modifier) =
+    Text(stringResource(text), modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
 
-/** [device]: what the sound comes from or goes to, as Windows calls it. */
+/** Both ends of a way for sound, one below the other. */
 @Composable
-private fun Meter(name: String, device: String?, level: () -> Int) = Column(Modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(6.dp)) {
-    Text(name, style = MaterialTheme.typography.labelLarge)
-    Loudness({ level() / 100f }, high = 12.dp)
-    if (device != null) Text(device, color = roles.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+private fun Way(lanes: @Composable ColumnScope.() -> Unit) =
+    Column(Modifier.fillMaxWidth().background(roles.surfaceContainerHigh, MaterialTheme.shapes.large).padding(16.dp), Arrangement.spacedBy(16.dp), content = lanes)
+
+/** One end: how loud it was there in the last seconds. [device]: what the sound comes from or goes to, as Windows calls it. */
+@Composable
+private fun Lane(@DrawableRes symbol: Int, name: String, device: String?, level: () -> Int) = Row(
+    Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
+) {
+    if (!LocalRoom.current.huge) Tile(symbol, tint = roles.onSurface, size = 44.dp, color = roles.surfaceContainerHighest)
+    Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
+        Text(name, style = MaterialTheme.typography.labelMedium)
+        Wave({ level() / 100f }, high = 32.dp)
+        if (device != null) Text(device, color = roles.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
+    }
+}
+
+/** The answer, so large that a look is enough. */
+@Composable
+private fun Verdict(voice: Voice, text: String) {
+    val meaning = when (voice) {
+        Voice.Arrives -> States.online
+        Voice.Lost, Voice.None -> States.warning
+        else -> null
+    }
+    val symbol = when (voice) {
+        Voice.Arrives -> R.drawable.ic_check
+        Voice.Lost, Voice.None, Voice.Older -> R.drawable.ic_problem
+        Voice.Off -> R.drawable.ic_speak_off
+        else -> R.drawable.ic_speak
+    }
+    val color = meaning?.color ?: roles.onSurface
+    Row(
+        Modifier.fillMaxWidth().background(meaning?.container ?: roles.surfaceContainerHigh, MaterialTheme.shapes.medium).padding(16.dp, 14.dp),
+        Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
+    ) {
+        Symbol(symbol, color, 22.dp)
+        Text(text, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, color, style = MaterialTheme.typography.bodyLarge)
+    }
 }

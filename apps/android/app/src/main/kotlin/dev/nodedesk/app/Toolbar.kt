@@ -334,7 +334,7 @@ private fun ToolButton(hands: Hands, tool: Knob, face: Face, rests: Long = 0) {
             if (model.choices.hears == Hears.Held) Held(hands, rests) { now, press -> face(Label(tool.called, tool.symbol), now, press) }
             else Press(face, if (on) R.drawable.ic_speak else R.drawable.ic_speak_off, tool.title, on) { hands.microphone() }
         }
-        Tool.Talk -> Press(face, tool.symbol, tool.title, model.talk.on) { hands.talk() }
+        Tool.Talk -> Press(face, if (model.talk.on) R.drawable.ic_stop else tool.symbol, tool.title, model.talk.on) { hands.talk() }
         Tool.Settings -> Press(face, tool.symbol, tool.title) { hands.settings() }
     }
 }
@@ -610,7 +610,7 @@ private fun Main(hands: Hands, turn: (Part) -> Unit) {
     val state = @Composable { on: Boolean -> stringResource(if (on) R.string.on else R.string.off_short) }
     Cells(buildList {
         add { Cell(R.drawable.ic_keyboard, R.string.keyboard, it, view.typing, state(view.typing)) { hands.keyboard() } }
-        add { Cell(R.drawable.ic_talk, R.string.talk, it, model.talk.on, state(model.talk.on)) { hands.talk() } }
+        add { Cell(if (model.talk.on) R.drawable.ic_stop else R.drawable.ic_talk, R.string.talk, it, model.talk.on, state(model.talk.on)) { hands.talk() } }
         add { Cell(R.drawable.ic_right_click, R.string.right_click, it, view.rightNext, stringResource(R.string.right_click_next)) { hands.rightClick(!view.rightNext) } }
         add {
             val on = choices.sound

@@ -107,6 +107,18 @@ Write each result into the table below with the date, version, devices, network 
 
 ## Results
 
+### 31 December 2026, version 2.11.0
+
+Speak to type, the first page and the sound check of the phone app, on a simulated phone with Android 16. Nobody spoke into a real phone.
+
+- **Three sentences with pauses of 5 and 8 seconds,** a computer voice and the real speech service of Android: all three were typed, the service was started once, and the bar stayed as it was.
+- **The second way,** for a service that ends after each sentence: the sentences were typed as well. In one try a word was lost where one start ended and the next began.
+- Found and repaired: a service that says the whole sentence first and then ends with nothing made NodeDesk forget the sentence. That could also happen in older versions.
+- **The trial** ([`try.sh`](../apps/android/try.sh)): all 37 steps, the last four in a second run after the trial itself was corrected.
+- **Automatic tests:** those of the phone app and 407 of the window of the PC app, all good. The Windows app only has a new number.
+
+Not tried yet: a real voice, and whether the speech service of the owner's phone beeps at the beginning.
+
 ### 31 December 2026, version 2.10.0
 
 The folders of two PCs side by side, on one Windows 11 PC with two real copies of the app, a pretended Google account and a direct connection. Both copies have the disks of the same PC.

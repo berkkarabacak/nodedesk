@@ -74,6 +74,7 @@ import kotlinx.coroutines.delay
 /** The pages behind the first one. */
 private sealed interface Behind {
     data object News : Behind
+    data object Phones : Behind
     data object About : Behind
     data object Toolbar : Behind
     data object Extras : Behind
@@ -95,7 +96,9 @@ fun SettingsPage(
     model: Model, account: Event.Account, speak: () -> Unit, modifier: Modifier = Modifier, close: () -> Unit,
     sign: @Composable () -> Unit = {}, said: @Composable () -> Unit = {},
 ) = CompositionLocalProvider(LocalSign provides sign) {
-    var part by remember { mutableStateOf<Behind?>(null) }
+    var part by remember { mutableStateOf<Behind?>(if (model.toNews) Behind.News else null) }
+    LaunchedEffect(Unit) { model.toNews = false }
+    val phones = account.devices.filter { !it.pc }
     var more by remember { mutableStateOf(false) }
     // Whoever comes back finds the same place again.
     val scroll = rememberScrollState()
@@ -114,6 +117,7 @@ fun SettingsPage(
         when (val now = part) {
             null -> Main(model, account, speak, scroll, more, { more = !more }, back) { part = it }
             Behind.News -> NewsPage(model.updates, choices.news, back)
+            Behind.Phones -> PhonesPage(model, phones, back)
             Behind.About -> AboutPage(back)
             Behind.Toolbar -> ToolbarPage(choices, back) { part = it }
             Behind.Extras -> ExtrasPage(choices, back)
@@ -154,19 +158,22 @@ private fun Main(
     val text = texts()
     Sheet(stringResource(R.string.settings), back) { bottom ->
         Rolling(bottom, scroll) {
+            val updates = model.updates
+            val news = words(updates.state, updates.offer, updates.looking, updates.fault, model.choices.news).text()
+            val about: Rows.() -> Unit = { if (updates.copy != null) link(text(R.string.news), news) { turn(Behind.News) } }
+            if (updates.dot) Group(rows = about)
             for ((title, rows) in everyday(model, text, hears, { allow(context) }, turn)) Group(text(title), rows)
             Group {
                 link(text(R.string.set_more), text(R.string.set_more_text), if (more) R.drawable.ic_up else R.drawable.ic_down, onClick = open)
             }
-            val updates = model.updates
-            val news = words(updates.state, updates.offer, updates.looking, updates.fault, model.choices.news).text()
             val turns = turns(LocalConfiguration.current.smallestScreenWidthDp)
             if (more) for ((title, rows) in others(model.choices, model, text, turns)) Group(text(title), rows)
             Group {
                 if (account.state == AccountState.In) said(account.email ?: text(R.string.account), text(R.string.account_name, account.name)) {
                     Image(painterResource(R.drawable.google), null, Modifier.size(24.dp))
                 }
-                if (updates.copy != null) link(text(R.string.news), news) { turn(Behind.News) }
+                if (account.devices.any { !it.pc }) link(text(R.string.phones), text(R.string.phones_text)) { turn(Behind.Phones) }
+                if (!updates.dot) about()
                 link(text(R.string.about), symbol = R.drawable.ic_about) { turn(Behind.About) }
                 link(text(R.string.set_back), text(R.string.set_back_text), R.drawable.ic_undo) { question = R.string.set_back }
                 if (account.state == AccountState.In)

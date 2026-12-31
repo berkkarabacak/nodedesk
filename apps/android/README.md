@@ -79,6 +79,7 @@ send event '{"e":"message","message":{"t":"microphone","on":false}}'          # 
 send copy '640 480'     # somebody copies a picture of this size on the PC
 send speak 'Good morning.'   # what the person says after "Speak to type". With … at the end it never becomes certain, !Network ends it
 adb shell "run-as dev.nodedesk.app touch files/ears"   # before the start: "Speak to type" uses the real speech service of the phone
+adb push voice.pcm /data/local/tmp/voice && adb shell "run-as dev.nodedesk.app cp /data/local/tmp/voice files/voice"   # with files/ears: this voice in place of the microphone. 16-bit samples, 16,000 a second, one channel
 send arrives no             # the voice does not arrive on the PC, for the sound check
 send event '{"e":"link","state":"ended","why":"off","pc":"2"}'             # about an open PC that is not in front. Without pc it is the one in front
 send newer ok           # what there is about newer versions, or how loading one ends, see below
@@ -146,6 +147,7 @@ The see-through keyboard belongs to the page. It needs neither of these two, and
 | `Shortcuts` | Where the round button and the shortcuts beside it stand, without covering the field, the key row or the microphone's sign |
 | `Microphone` | When the microphone is on, off, or worth a question: one function with a table of tests |
 | `Talk`, `PhoneEars` | Speech becomes text and is typed: when it listens again, when it stops, and the speech service of the phone |
+| `Tape`, `PhoneSound` | The sound for the speech service, from the first press to the second |
 | `SoundCheck` | The card with the bars, and what it says about them |
 | `Status` | What the signs at the top say, in which order, and where the dot of the microphone lies |
 | `Choices`, `Actions` | What a person can change and how it is kept, and what gestures, buttons and extra keys there are |

@@ -56,6 +56,9 @@ interface Ears {
 
     /** Stops at once. Nothing more comes. */
     fun drop()
+
+    /** Between two times of listening: something was said that has to be listened to first. */
+    val more: Boolean get() = false
 }
 
 /** For a phone that cannot do it. */
@@ -67,7 +70,7 @@ object NoEars : Ears {
 }
 
 /** It goes off by itself after so many milliseconds without a word. Nobody should be heard who has forgotten it. */
-const val FORGOTTEN = 120_000L
+const val FORGOTTEN = 600_000L
 
 /** So long the last words may need after the person has stopped. */
 const val LAST_WORDS = 3_000L
@@ -76,7 +79,7 @@ const val LAST_WORDS = 3_000L
 const val FAILS = 4
 const val AGAIN_AFTER = 400L
 
-/** Listens again and again until the person stops it. A phone by itself only listens to one sentence. */
+/** Listens until the person stops it. A phone by itself only listens to one sentence, so it may have to begin again: nobody should notice. */
 class Talk(private val ears: Ears, private val clock: Clock) {
     /** Types this on the PC. */
     var type: (String) -> Unit = {}
@@ -103,6 +106,9 @@ class Talk(private val ears: Ears, private val clock: Clock) {
     /** The person has stopped, and only the last words are missing. */
     private var stopping = false
 
+    /** One sentence is over, and the next time has not begun. */
+    private var between = false
+
     val there get() = ears.there
     private var language: String? = null
     private var fails = 0
@@ -112,6 +118,9 @@ class Talk(private val ears: Ears, private val clock: Clock) {
     private var turn = 0
     private var later: () -> Unit = {}
 
+    /** Nobody may be heard who has forgotten that the phone listens. */
+    private var watch: () -> Unit = {}
+
     fun begin(language: String?) {
         if (on) return
         this.language = language
@@ -119,15 +128,24 @@ class Talk(private val ears: Ears, private val clock: Clock) {
         stopping = false
         fails = 0
         heardAt = clock.now
+        remember()
         listen()
+    }
+
+    private fun remember() {
+        val left = FORGOTTEN - (clock.now - heardAt)
+        if (left <= 0) return end(R.string.notice_talk_forgotten)
+        watch = clock.later(left) { if (on) remember() }
     }
 
     /** What was said until now is still typed. */
     fun stop() {
         if (!on || stopping) return
-        if (!ready) return end(null)
+        if (!ready || between && !ears.more) return end(null)
         stopping = true
-        later = clock.later(LAST_WORDS) { end(null) }
+        val again = later
+        val last = clock.later(LAST_WORDS) { end(null) }
+        later = { again(); last() }
         ears.finish()
     }
 
@@ -149,7 +167,7 @@ class Talk(private val ears: Ears, private val clock: Clock) {
     }
 
     private fun listen() {
-        later = {}
+        between = false
         val mine = ++turn
         ears.begin(language, object : Hearing {
             private val counts get() = on && turn == mine
@@ -170,7 +188,8 @@ class Talk(private val ears: Ears, private val clock: Clock) {
             override fun certain(text: String) {
                 if (!counts) return
                 if (text.isNotBlank()) heard()
-                pass(text)
+                // Some services say the whole sentence as something that can change, and then end with nothing.
+                pass(text.ifBlank { words })
             }
 
             override fun over(why: Deaf?) {
@@ -193,23 +212,27 @@ class Talk(private val ears: Ears, private val clock: Clock) {
     private fun over(mine: Int, why: Deaf?) {
         // It never became certain, but the person has seen it and expects it.
         pass(words)
-        ready = false
-        loud = 0f
         if (stopping) return end(null)
         when (why) {
             Deaf.Refused -> return end(R.string.notice_talk_refused)
             Deaf.Unable -> return end(R.string.notice_no_speech)
             else -> {}
         }
-        if (clock.now - heardAt >= FORGOTTEN) return end(R.string.notice_talk_forgotten)
         val failed = why == Deaf.Network || why == Deaf.Other
         if (failed && ++fails >= FAILS) return end(if (why == Deaf.Network) R.string.notice_talk_network else R.string.notice_talk_failed)
         // Never at once: some phones end it before they have begun, and that would go round and round.
+        between = true
+        if (failed) {
+            ready = false
+            loud = 0f
+        }
         later = clock.later(if (failed) AGAIN_AFTER * fails else SHORT) { if (on && turn == mine) listen() }
     }
 
     private fun quiet() {
         later()
+        later = {}
+        between = false
         turn++
         ears.drop()
         ready = false
@@ -220,6 +243,8 @@ class Talk(private val ears: Ears, private val clock: Clock) {
         val last = words
         on = false
         stopping = false
+        watch()
+        watch = {}
         quiet()
         pass(last)
         ended(why)

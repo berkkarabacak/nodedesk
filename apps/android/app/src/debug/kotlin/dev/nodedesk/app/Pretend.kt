@@ -39,7 +39,26 @@ fun installs(real: Installs, reply: (Reply) -> Unit): Installs = if (!Pretend.on
 }
 
 /** With the pretended engine nobody has to speak, unless a file asks for the real speech service. */
-fun ears(real: Ears): Ears = if (Pretend.on && !Pretend.listens) PretendEars else real
+fun ears(context: Context): Ears {
+    if (Pretend.on && !Pretend.listens) return PretendEars
+    val voice = File(context.filesDir, "voice")
+    return if (voice.exists()) PhoneEars(context) { FileSound(voice) } else PhoneEars(context)
+}
+
+/** A voice out of a file, as fast as somebody would speak, and silence after it. */
+private class FileSound(file: File) : Sound {
+    private val all = file.inputStream().buffered()
+    private var next = System.nanoTime()
+    override fun read(piece: ByteArray): Boolean {
+        next += PIECE * 1_000_000L
+        Thread.sleep(((next - System.nanoTime()) / 1_000_000).coerceAtLeast(0))
+        piece.fill(0)
+        all.read(piece)
+        return true
+    }
+
+    override fun close() = all.close()
+}
 
 /** Understands what [Orders] say, first the beginning and then all of it. */
 object PretendEars : Ears {

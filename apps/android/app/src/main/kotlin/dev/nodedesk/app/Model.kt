@@ -492,7 +492,7 @@ class Model(
 
     fun leaveAll() = pcs.forEach(::close)
 
-    /** The list of the PCs has to show the card about the new version. */
+    /** The settings open with the page about new versions. */
     var toNews by mutableStateOf(false)
 
     /** An old version has ended the connection, and the person wants the newer one of this app now. */
@@ -500,6 +500,7 @@ class Model(
         leave()
         updates.update()
         toNews = true
+        open(Page.Settings)
     }
 
     /** What the person does goes to the PC whose picture is touched, also if the person has just gone to another one. */
