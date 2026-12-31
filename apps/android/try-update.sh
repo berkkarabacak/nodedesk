@@ -98,6 +98,12 @@ taps_one_of() {
   fail "none of these is on the page: $*"
 }
 
+# The first page has only a dot for a newer version.
+opens_news() {
+  tap "Settings. There is a new version."
+  tap "New versions"
+}
+
 requests() { grep -c -F -e "$1" "$seen/web.txt" || true; }
 
 simulated
@@ -133,6 +139,7 @@ sees "NodeDesk $second, $(node -p "Math.round($(stat -c %s "$seen/NodeDesk-$seco
 [ "$(requests .apk)" = 0 ] || fail "something was loaded without a yes"
 key KEYCODE_BACK
 key KEYCODE_BACK
+opens_news
 finds "Update"
 
 step "Android's permission comes first"
@@ -146,7 +153,7 @@ sleep 2
 key KEYCODE_BACK
 sleep 1
 # Android 11 ends the app when it gets the permission.
-[ -n "$(adb shell pidof $app)" ] || { echo "   Android has ended the app."; start; finds "Update"; tap "Update"; }
+[ -n "$(adb shell pidof $app)" ] || { echo "   Android has ended the app."; start; opens_news; finds "Update"; tap "Update"; }
 sees "Loading the new version"
 
 step "Without internet it waits, and then it goes on at the same byte"
@@ -166,8 +173,9 @@ adb shell 'svc wifi disable; svc data disable'
 sees "No internet at the moment. It goes on by itself."
 adb shell 'svc wifi enable; svc data enable'
 sees "This version is not offered any more."
-tap "Dismiss"
-sees_not "NodeDesk was not updated"
+key KEYCODE_BACK
+key KEYCODE_BACK
+sees "Settings" # without a dot
 [ "$(installed)" = $first ] || fail "it was installed all the same"
 
 step "A file with one other byte is deleted and not installed"
@@ -177,6 +185,7 @@ offers $second
 printf 'x' | dd of="$web/NodeDesk-$second.apk" bs=1 seek=$(($(stat -c %s "$web/NodeDesk-$second.apk") - 1000)) conv=notrunc 2> /dev/null
 adb shell am force-stop $app
 start
+opens_news
 finds "Update"
 tap "Update"
 sees "The file was damaged on the way, so NodeDesk deleted it."
@@ -196,12 +205,15 @@ step "The next version needs one touch, if Android does not want to ask again"
 offers $third
 adb shell am force-stop $app
 start
+opens_news
 finds "Update"
 tap "Update"
 is_installed $third
 sleep 2
 start
 sees "No PC yet."
+tap "Settings"
+tap "New versions"
 finds "This is version $third."
 alive
 

@@ -114,6 +114,7 @@ Write each result into the table below with the date, version, devices, network 
 
 - **Looked at every page** upright, the first page and the settings also on the side and with letters twice as large.
 - **The trial** ([`try.sh`](../apps/android/try.sh)): all 38 steps in one run.
+- **From version to version** ([`try-update.sh`](../apps/android/try-update.sh)): all 8 steps. It now goes through the dot at the settings, because the first page has no card for this any more.
 - **Automatic tests:** those of the phone app and Android's own check, all good.
 
 Not tried yet: a real phone. Nothing has changed on the PC.
