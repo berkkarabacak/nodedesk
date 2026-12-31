@@ -69,7 +69,14 @@ class MainActivity : ComponentActivity() {
         volumeControlStream = AudioManager.STREAM_MUSIC
         setContent {
             val choices = app.model?.choices
-            Look(choices?.wallpaper == true, choices?.vibration != false) {
+            val light = choices?.shade?.light() == true
+            // The clock and the battery have to be seen on the page behind them.
+            val bright = light && app.model?.page != Page.Remote
+            LaunchedEffect(bright) {
+                val bars = if (bright) SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT) else SystemBarStyle.dark(Color.TRANSPARENT)
+                enableEdgeToEdge(bars, bars)
+            }
+            Look(choices?.wallpaper == true, choices?.vibration != false, light) {
                 val model = app.model
                 val files = shared
                 if (model != null && files != null && model.account.state == AccountState.In) SharePage(model, files, sent, ::give, ::close)

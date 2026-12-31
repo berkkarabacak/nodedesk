@@ -221,7 +221,7 @@ Files get a connection of their own, `nodedesk/files/1`. It needs no open screen
 
 **While files move,** both PCs stay awake until 60 seconds after the last byte. The display may go dark. Closing the window changes nothing. Before "Quit" the app asks. An update waits while bytes move, but not longer than 24 hours.
 
-**Sending with a right-click.** Since 2.1.0 the menu of files and folders in Windows has an entry for the other devices of the account, since 2.5.0 also for phones, with the name of the device if there is only one, otherwise with a second menu of at most 16. It stands in `HKCU\Software\Classes\AllFilesystemObjects\shell\NodeDesk` and changes with the list of devices. It is gone when nobody is signed in, when somebody turns it off in the settings, and after NodeDesk was removed. Windows starts NodeDesk with `--send`, the id of the PC and one path, once for each thing that is marked, for up to 100 of them. Each start leaves its order in the folder `send` beside the other files of NodeDesk and rings. The NodeDesk that runs waits until none has come for 0.8 seconds, then sends everything for one PC in one batch. If none runs, this start becomes it, without its window. An order that lay there for 10 minutes does not count any more. Trials and unfinished builds leave the menu alone.
+**Sending with a right-click.** Since 2.1.0 the menu of files and folders in Windows has an entry for the other devices of the account, since 2.5.0 also for phones, with the name of the device if there is only one, otherwise with a second menu of at most 16. It stands in `HKCU\Software\Classes\AllFilesystemObjects\shell\NodeDesk` and changes with the list of devices. Since 2.15.0 up to three devices that are connected to this PC at the moment also have a line of their own, `NodeDesk 1` to `NodeDesk 3`, without a second menu. It is gone when nobody is signed in, when somebody turns it off in the settings, and after NodeDesk was removed. Windows starts NodeDesk with `--send`, the id of the PC and one path, once for each thing that is marked, for up to 100 of them. Each start leaves its order in the folder `send` beside the other files of NodeDesk and rings. The NodeDesk that runs waits until none has come for 0.8 seconds, then sends everything for one PC in one batch. If none runs, this start becomes it, without its window. An order that lay there for 10 minutes does not count any more. Trials and unfinished builds leave the menu alone.
 
 **The log** has numbers and words like `off` for files, never a name, a path, the id of a device, the number of a batch or the text of an error of Windows.
 
@@ -473,6 +473,7 @@ computer_save({ tab, offer })                              // saves everything i
 computer_stop({ tab, job })                                // 'send' or 'save'
 computer_picture(png, { tab, at }): string                 // saves a picture of the other screen in the Downloads folder. The picture is the body, tab and the time for the name are headers. Returns the name of the file
 computer_disconnect({ tab })
+report_save({ at }): string                                // saves the log with the versions of NodeDesk and Windows in the folder for received files, and shows it there. Nothing leaves this PC. Returns the name of the file
 files_hint(): boolean                                      // whether to say that files can be dropped. True only the first time
 type Helper = { on: boolean; key: boolean; model: string; models: { id: string; name: string }[] }   // of this PC. The key itself never gets to the window
 helper_status(): Helper
@@ -872,12 +873,14 @@ Since 2.0.0-preview.12. These words are new there, all others stayed.
 | `right-click: setting` | Send files with a right-click. The menu of files and folders gets an entry for your other devices. Windows 11 shows it under Show more options. |
 | `right-click: one other PC`, in Windows | Send to {pc} with NodeDesk |
 | `right-click: several PCs`, in Windows | Send with NodeDesk, and behind it To {pc} for each |
+| `right-click: connected now`, in Windows | Send to {pc} with NodeDesk, beside the menu for all |
 | `right-click: refused` | Your files were not sent. The text says why, for example: Too many files are waiting for {pc} already. Try again when some of them are there. |
 | `right-click: not there after 3 seconds` | {what} to {pc}. NodeDesk tells you when everything is there. Or what it waits for, as in `post: waiting` |
 | `look: lid`, setting | Stay on with the lid closed. Now this PC sleeps when you close the lid, and your devices cannot reach it. |
 | `update: before somebody asks` | NodeDesk updates itself. |
 | `update: looking` | NodeDesk looks for a newer version. If there is one, it is loaded now, and that can take a few minutes. |
 | `update: nothing newer` | This is the newest version. |
+| `report: setting` | Save a report. What NodeDesk did last, if something does not work. Without names, addresses or anything you typed. It stays on this PC. |
 | `look: picture`, setting | Automatic, Less data or Sharpest |
 
 Since 2.0.0-preview.14, with tabs:

@@ -23,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,6 +34,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** The long texts. */
@@ -44,6 +46,7 @@ private enum class Paper(@param:StringRes val title: Int, @param:RawRes val file
 @Composable
 fun AboutPage(close: () -> Unit) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var paper by remember { mutableStateOf<Paper?>(null) }
     val back = { if (paper == null) close() else paper = null }
     BackHandler(onBack = back)
@@ -69,12 +72,15 @@ fun AboutPage(close: () -> Unit) {
             val licenceText = stringResource(R.string.about_licence_text)
             val included = stringResource(R.string.about_included)
             val includedText = stringResource(R.string.about_included_text)
+            val report = stringResource(R.string.report)
+            val reportText = stringResource(R.string.report_text)
             val secret = stringResource(R.string.about_privacy)
             val code = stringResource(R.string.about_source)
             val outside = stringResource(R.string.about_outside)
             Group {
                 link(licence, licenceText) { paper = Paper.Licence }
                 link(included, includedText) { paper = Paper.Included }
+                link(report, reportText, R.drawable.ic_send) { scope.launch { sendReport(context, version) } }
                 link(secret, outside, R.drawable.ic_outside) { visit(context, privacy) }
                 link(code, outside, R.drawable.ic_outside) { visit(context, source) }
             }

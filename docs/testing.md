@@ -108,6 +108,16 @@ Write each result into the table below with the date, version, devices, network 
 
 ## Results
 
+### 31 December 2026, version 2.15.0
+
+**Four small functions:** less data on mobile networks, a light look, a report, and connected devices directly in the menu of files.
+
+- **Automatic tests:** those of the PC app, of its pages and of the phone app, and Android's own check, all good. The colours of the light look are tested for contrast like the dark ones. The menu of files is tested with the real one of Windows 11.
+- **Looked at** the light pages of the phone and at the settings of the PC app. The page of a PC stays dark.
+- **The trial** ([`try.sh`](../apps/android/try.sh)) on a simulated phone with Android 16: all 39 steps. The new one sends a report and turns the pages light.
+
+Not tried yet: a real phone, a real mobile network, and the menu of files while a real device is connected.
+
 ### 31 December 2026, version 2.14.0
 
 **A simpler phone app:** one short list of PCs, small titles, and the settings as a short menu. On a simulated phone with Android 16.

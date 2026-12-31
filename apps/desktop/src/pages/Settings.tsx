@@ -6,8 +6,8 @@ import { useFocusKept } from '../components/focus'
 import { Fold, Group, Row, Way } from '../components/Group'
 import { Button, Halves, Page, Question, Switch } from '../components/parts'
 import { useChoices } from '../lib/choices'
-import { account, admin, cable, choices, helper, PRIVACY, thisPc, update, type Choices, type Remote } from '../lib/remote'
-import { CABLE, CABLE_FROM, CABLE_POSSIBLE, DOWNLOADS, LID, LOOKS, MENU, NEWEST, PICTURES, reachable, received, SAVE_IN, SHARE, TELL, UPDATES } from '../lib/words'
+import { account, admin, cable, choices, files, helper, PRIVACY, thisPc, update, type Choices, type Remote } from '../lib/remote'
+import { CABLE, CABLE_FROM, CABLE_POSSIBLE, DOWNLOADS, LID, LOOKS, MENU, NEWEST, PICTURES, pictureSaved, reachable, received, REPORT, SAVE_IN, SHARE, TELL, UPDATES } from '../lib/words'
 import { LID_DONE } from './home/Notice'
 import { useUpdate } from './home/Update'
 
@@ -41,7 +41,7 @@ export default function Settings({ remote, onBack, onOpen }: Props) {
           <Way icon={Monitor} title="Windows Remote Desktop" text="Open a connection with the program that is part of Windows." onClick={() => onOpen('desktop')} />
           <Way icon={History} title="Past connections" text="Which of your devices used this PC, and when." onClick={() => onOpen('visits')} />
         </Group>
-        <About onLicences={() => onOpen('licences')} />
+        <About onLicences={() => onOpen('licences')} folder={kept?.folder ?? undefined} />
       </div>
     </Page>
   )
@@ -179,7 +179,22 @@ function OtherPc({ kept: { quality, sound, keys, touchpad } }: { kept: Choices }
   )
 }
 
-function About({ onLicences }: { onLicences: () => void }) {
+function Report({ folder }: { folder?: string }) {
+  const { problem, busy, attempt } = useAttempt()
+  const [saved, setSaved] = useState('')
+  const save = () => {
+    setSaved('')
+    return attempt(async () => setSaved(pictureSaved(await files.report(new Date()), folder)))
+  }
+  return (
+    <Row
+      inside title={REPORT[0]} end={<Button busy={busy} onClick={save}>Save</Button>}
+      text={<Says problem={problem}>{saved || REPORT[1]}</Says>}
+    />
+  )
+}
+
+function About({ onLicences, folder }: { onLicences: () => void; folder?: string }) {
   const [version, setVersion] = useState('')
   const newer = useUpdate()
   const { problem, busy, attempt } = useAttempt()
@@ -209,6 +224,7 @@ function About({ onLicences }: { onLicences: () => void }) {
             NodeDesk knows about you: <a href={PRIVACY} target="_blank" rel="noreferrer" className={link}>privacy</a>.
           </>}
         />
+        <Report folder={folder} />
         <Way inside title="Licences" onClick={onLicences} />
       </Fold>
     </div>

@@ -26,10 +26,15 @@ const MENUS: &str = r"Software\Classes\AllFilesystemObjects\shell";
 const ENTRY: &str = "NodeDesk";
 /// Windows shows no more in such a menu.
 const MOST: usize = 16;
+/// So many of the devices that are connected now stand directly in the menu as well.
+const DIRECT: usize = 3;
 /// So long after the last start another one may belong to the same click.
 const TOGETHER: Duration = Duration::from_millis(800);
 /// Nobody expects an order any more that was left this long ago, for example because NodeDesk did not start.
 const OLD: Duration = Duration::from_secs(600);
+
+/// The id and the name of a device that takes files.
+type Taker = (String, String);
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct Order {
@@ -166,25 +171,26 @@ pub fn start(app: &AppHandle) {
 /// Puts the other PCs into the menu of Windows, or takes the entry away.
 pub fn refresh(app: &AppHandle) {
     /// What is there. `None` before the first time, because another version may have left something.
-    static THERE: Mutex<Option<Vec<(String, String)>>> = Mutex::new(None);
+    static THERE: Mutex<Option<[Vec<Taker>; 2]>> = Mutex::new(None);
     let remote = app.state::<Remote>();
     if !autostart::real(&remote.home) {
         return;
     }
     let pcs = if remote.home.settings().no_menu { vec![] } else { takers(remote.devices()) };
+    let now = [direct(&pcs, &remote.guests()), pcs];
     let mut there = THERE.lock().unwrap_or_else(PoisonError::into_inner);
-    if there.as_ref() == Some(&pcs) {
+    if there.as_ref() == Some(&now) {
         return;
     }
     let user = RegKey::predef(HKEY_CURRENT_USER);
-    match std::env::current_exe().and_then(|exe| write(&user, ENTRY, &exe, &pcs)) {
-        Ok(()) => *there = Some(pcs),
+    match std::env::current_exe().and_then(|exe| write(&user, ENTRY, &exe, &now[1], &now[0])) {
+        Ok(()) => *there = Some(now),
         Err(error) => log::say(&format!("The entry in the menu of files could not be written: {error}")),
     }
 }
 
-/// The id and the name of each device that takes files.
-fn takers(devices: Vec<Device>) -> Vec<(String, String)> {
+/// Each device that takes files.
+fn takers(devices: Vec<Device>) -> Vec<Taker> {
     let mut pcs: Vec<_> = devices
         .into_iter()
         // The id becomes a part of a command.
@@ -196,32 +202,53 @@ fn takers(devices: Vec<Device>) -> Vec<(String, String)> {
     pcs
 }
 
+/// Those that are connected to this PC. With only one device in the menu, that one stands there directly anyway.
+fn direct(pcs: &[Taker], guests: &[String]) -> Vec<Taker> {
+    let here = pcs.iter().filter(|(id, _)| pcs.len() > 1 && guests.contains(id));
+    here.take(DIRECT).cloned().collect()
+}
+
 /// How a name looks the same in a menu. Windows would underline the letter after a single `&`.
 fn plain(name: &str) -> String {
     name.replace('&', "&&").chars().filter(|sign| !sign.is_control()).collect()
 }
 
-fn write(user: &RegKey, entry: &str, exe: &Path, pcs: &[(String, String)]) -> Result<()> {
+/// `direct`: these also get a line of their own. The installer knows the names of all these entries, to remove them.
+fn write(user: &RegKey, entry: &str, exe: &Path, pcs: &[Taker], direct: &[Taker]) -> Result<()> {
     let path = format!(r"{MENUS}\{entry}");
-    match user.delete_subkey_all(&path) {
-        Err(error) if error.kind() != ErrorKind::NotFound => return Err(error),
-        _ => {}
+    for path in (1..=DIRECT).map(|nth| format!("{path} {nth}")).chain([path.clone()]) {
+        match user.delete_subkey_all(path) {
+            Err(error) if error.kind() != ErrorKind::NotFound => return Err(error),
+            _ => {}
+        }
     }
-    let Some((first, rest)) = pcs.split_first() else { return Ok(()) };
     let exe = exe.display();
     let command = |key: &RegKey, id: &str| -> Result<()> {
         // For up to 100 things at a time. Otherwise the entry is gone with more than 15.
         key.set_value("MultiSelectModel", &"Player")?;
         key.create_subkey("command")?.0.set_value("", &format!("\"{exe}\" {SEND} {id} \"%1\""))
     };
-    let (key, _) = user.create_subkey(path)?;
-    key.set_value("Icon", &format!("\"{exe}\",0"))?;
-    // A double click on a file that no program knows would do what stands here.
-    key.set_value("NeverDefault", &"")?;
-    if rest.is_empty() {
-        key.set_value("MUIVerb", &format!("Send to {} with NodeDesk", plain(&first.1)))?;
-        return command(&key, &first.0);
+    let line = |path: &str| -> Result<RegKey> {
+        let (key, _) = user.create_subkey(path)?;
+        key.set_value("Icon", &format!("\"{exe}\",0"))?;
+        // A double click on a file that no program knows would do what stands here.
+        key.set_value("NeverDefault", &"")?;
+        Ok(key)
+    };
+    let only = |path: &str, (id, name): &Taker| -> Result<()> {
+        let key = line(path)?;
+        key.set_value("MUIVerb", &format!("Send to {} with NodeDesk", plain(name)))?;
+        command(&key, id)
+    };
+    match pcs {
+        [] => return Ok(()),
+        [one] => return only(&path, one),
+        _ => {}
     }
+    for (nth, one) in direct.iter().take(DIRECT).enumerate() {
+        only(&format!("{path} {}", nth + 1), one)?;
+    }
+    let key = line(&path)?;
     key.set_value("MUIVerb", &"Send with NodeDesk")?;
     key.set_value("MultiSelectModel", &"Player")?;
     key.set_value("SubCommands", &"")?;
@@ -354,11 +381,11 @@ mod tests {
                 RegKey::predef(HKEY_CURRENT_USER).delete_subkey_all(&self.0).ok();
             }
         }
-        let _gone = Gone(format!(r"{MENUS}\{entry}"));
+        let _gone = [String::new(), " 1".into(), " 2".into(), " 3".into()].map(|nth: String| Gone(format!(r"{MENUS}\{entry}{nth}")));
         let exe = Path::new(r"C:\Program Files\NodeDesk\nodedesk.exe");
         let pc = |id: &str, name: &str| (id.to_string(), name.to_string());
 
-        write(&user, &entry, exe, &[pc("a1", "{pc}")]).unwrap();
+        write(&user, &entry, exe, &[pc("a1", "{pc}")], &[]).unwrap();
         let line = "Send to {pc} with NodeDesk";
         assert!(CONTRACT.contains(line));
         for path in [&file, &place] {
@@ -368,17 +395,41 @@ mod tests {
         let command: String = user.open_subkey(command).unwrap().get_value("").unwrap();
         assert_eq!(command, r#""C:\Program Files\NodeDesk\nodedesk.exe" --send a1 "%1""#);
 
-        write(&user, &entry, exe, &[pc("a1", "Tom & Ann"), pc("b2", "@home")]).unwrap();
+        write(&user, &entry, exe, &[pc("a1", "Tom & Ann"), pc("b2", "@home")], &[]).unwrap();
         let (all, below) = menu_of(&file, "Send with NodeDesk");
         assert!(!all.contains(&line.into()), "the old line is gone");
         let ours = ["To Tom && Ann", "To @home"];
         assert!(below.iter().any(|one| *one == ours), "{below:?}");
         assert!(CONTRACT.contains("Send with NodeDesk") && CONTRACT.contains("To {pc}"));
 
-        write(&user, &entry, exe, &[]).unwrap();
+        write(&user, &entry, exe, &[pc("a1", "Tom & Ann"), pc("b2", "@home")], &[pc("b2", "@home")]).unwrap();
+        let (all, below) = menu_of(&file, "Send with NodeDesk");
+        assert!(all.contains(&"Send to @home with NodeDesk".into()), "whoever is connected needs no second menu: {all:?}");
+        assert!(below.iter().any(|one| *one == ours), "and stays in it: {below:?}");
+        let command: String = user.open_subkey(format!(r"{MENUS}\{entry} 1\command")).unwrap().get_value("").unwrap();
+        assert!(command.contains(" --send b2 "), "{command}");
+
+        write(&user, &entry, exe, &[], &[]).unwrap();
         assert!(!menu_of(&file, "Send with NodeDesk").1.iter().any(|one| *one == ours));
-        assert!(user.open_subkey(format!(r"{MENUS}\{entry}")).is_err(), "nothing stays");
+        for nth in ["", " 1"] {
+            assert!(user.open_subkey(format!(r"{MENUS}\{entry}{nth}")).is_err(), "nothing stays");
+        }
+        let hooks = include_str!("../../../../installer/windows/hooks.nsh");
+        for nth in (1..=DIRECT).map(|nth| format!(" {nth}")).chain([String::new()]) {
+            assert!(hooks.contains(&format!("DeleteRegKey HKCU \"{MENUS}\\{ENTRY}{nth}\"")), "the installer leaves{nth}");
+        }
         fs::remove_dir_all(&place).unwrap();
+    }
+
+    #[test]
+    fn only_those_that_are_connected_stand_there_directly() {
+        let pc = |id: &str| (id.to_string(), format!("PC {id}"));
+        let guests = |all: &str| all.chars().map(String::from).collect::<Vec<_>>();
+        let all: Vec<_> = ["a", "b", "c", "d", "e"].map(pc).into();
+        assert_eq!(direct(&all, &[]), []);
+        assert_eq!(direct(&all, &guests("xb")), [pc("b")], "one that takes no files is not there");
+        assert_eq!(direct(&all, &guests("edba")), [pc("a"), pc("b"), pc("d")]);
+        assert_eq!(direct(&all[..1], &guests("a")), [], "it is the only one");
     }
 
     #[test]

@@ -419,7 +419,7 @@ fn in_one_folder(paths: &[PathBuf]) -> Option<(&Path, Vec<&PathBuf>)> {
 }
 
 /// Opens the folder with these files and marks them. It never opens a file. May take a moment.
-fn mark(paths: &[PathBuf]) -> bool {
+pub fn mark(paths: &[PathBuf]) -> bool {
     let Some((folder, paths)) = in_one_folder(paths) else { return false };
     // SAFETY: what this thread begins it also ends, after everything that needs it is gone.
     let begun = unsafe { CoInitializeEx(null(), (COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) as u32) } >= 0;

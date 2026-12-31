@@ -1,5 +1,6 @@
 package dev.nodedesk.app
 
+import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
@@ -18,7 +19,12 @@ class LookTest {
     }
 
     @Test
-    fun everyTextCanBeRead() = with(Palette) {
+    fun everyTextCanBeRead() {
+        check(Palette, DarkMeanings)
+        check(Daylight, LightMeanings)
+    }
+
+    private fun check(colors: ColorScheme, meanings: Meanings) = with(colors) {
         assertEquals("the rule itself", 21f, contrast(Color.White, Color.Black), 0.01f)
         val pages = mapOf(
             "background" to background, "surface" to surface, "dim" to surfaceDim, "bright" to surfaceBright,
@@ -28,7 +34,7 @@ class LookTest {
         val texts = mapOf(
             "onBackground" to onBackground, "onSurface" to onSurface, "onSurfaceVariant" to onSurfaceVariant,
             "primary" to primary, "secondary" to secondary, "tertiary" to tertiary, "error" to error,
-            "online" to States.online.color, "warning" to States.warning.color, "microphone" to States.microphone.color,
+            "online" to meanings.online.color, "warning" to meanings.warning.color, "microphone" to meanings.microphone.color,
         )
         val pairs = buildMap {
             for ((page, back) in pages) for ((text, color) in texts) put("$text on $page", color to back)
@@ -42,7 +48,7 @@ class LookTest {
             put("on the container of error", onErrorContainer to errorContainer)
             put("on the opposite", inverseOnSurface to inverseSurface)
             put("primary on the opposite", inversePrimary to inverseSurface)
-            for ((name, state) in mapOf("online" to States.online, "warning" to States.warning, "microphone" to States.microphone)) {
+            for ((name, state) in mapOf("online" to meanings.online, "warning" to meanings.warning, "microphone" to meanings.microphone)) {
                 put("$name in its container", state.color to state.container)
                 put("on $name", state.on to state.color)
             }
@@ -53,7 +59,7 @@ class LookTest {
     }
 
     @Test
-    fun linesCanBeSeen() = assertTrue(contrast(Palette.outline, Palette.surfaceContainerHigh) >= 3)
+    fun linesCanBeSeen() = listOf(Palette, Daylight).forEach { assertTrue(contrast(it.outline, it.surfaceContainerHigh) >= 3) }
 
     /** Whatever the PC shows behind it. */
     @Test

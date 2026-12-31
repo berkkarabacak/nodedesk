@@ -552,7 +552,7 @@ private fun Menu(hands: Hands, width: Dp, height: Dp, modifier: Modifier) {
                 Part.Main -> Main(hands) { part = it }
                 Part.Quality -> {
                     Head(R.string.quality) { part = Part.Main }
-                    for (level in Quality.entries) Option(stringResource(level.title), stringResource(level.about), model.choices.quality == level) {
+                    for (level in Quality.entries) Option(stringResource(level.title), stringResource(level.about), model.quality == level) {
                         model.quality(level)
                         hands.menu(false)
                     }
@@ -629,7 +629,7 @@ private fun Main(hands: Hands, turn: (Part) -> Unit) {
             val on = remote.dark != Dark.Off
             Cell(R.drawable.ic_dark, R.string.dark, it, on, state(on)) { model.dark(!on) }
         }
-        add { Cell(R.drawable.ic_quality, R.string.quality, it, null, stringResource(choices.quality.title)) { turn(Part.Quality) } }
+        add { Cell(R.drawable.ic_quality, R.string.quality, it, null, stringResource(model.quality.title)) { turn(Part.Quality) } }
         if (remote.displays.size > 1) add {
             Cell(R.drawable.ic_screens, R.string.screens, it, null, remote.displays.find { one -> one.id == remote.display }?.name.orEmpty()) { turn(Part.Screens) }
         }

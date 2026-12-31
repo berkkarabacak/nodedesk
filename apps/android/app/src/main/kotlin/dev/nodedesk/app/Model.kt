@@ -463,7 +463,7 @@ class Model(
         settle()
         engine.metered(metered)
         engine.connect(id, glass.edge, glass.edge, glass.fps, choices.sound)
-        if (choices.quality != Quality.Auto) engine.send(id, Say.quality(choices.quality))
+        if (quality != Quality.Auto) engine.send(id, Say.quality(quality))
         if (choices.opens) engine.send(id, Say.fields(true))
         if (choices.silentPc) engine.send(id, Say.quiet(true))
         if (before != null) engine.send(id, Say.display(before.display))
@@ -527,9 +527,27 @@ class Model(
     /** What the person has chosen counts for every PC that is open. */
     private fun sayAll(message: String) = pcs.filter { !it.asleep }.forEach { engine.send(it.id, message) }
 
-    fun quality(level: Quality) {
+    /** The person has chosen a quality on a network that costs. It counts there until another network comes. */
+    private var insists by mutableStateOf(false)
+
+    /** What the PCs are asked for now. */
+    val quality get() = if (metered && choices.thrifty && !insists) Quality.Saver else choices.quality
+
+    fun quality(level: Quality) = anew {
+        insists = metered
         choices.quality = level
-        sayAll(Say.quality(level))
+    }
+
+    fun thrifty(on: Boolean) = anew {
+        insists = false
+        choices.thrifty = on
+    }
+
+    /** The PCs only hear of the quality if [change] makes it another one. */
+    private fun anew(change: () -> Unit) {
+        val before = quality
+        change()
+        if (quality != before) sayAll(Say.quality(quality))
     }
 
     fun sound(on: Boolean) {
@@ -567,6 +585,7 @@ class Model(
     /** All settings are as at the beginning, also for the PC that is shown. A microphone that was turned off stays off. */
     fun putBack() {
         choices.putBack()
+        insists = false
         updates.looks(choices.news)
         share()
         holding = false
@@ -574,7 +593,7 @@ class Model(
         // If it goes on now, nobody has asked for that. So its sign says it in words.
         if (remote?.mic == Mic.Off) remote?.told = false
         settle()
-        sayAll(Say.quality(choices.quality))
+        sayAll(Say.quality(quality))
         sayAll(Say.sound(choices.sound))
         sayAll(Say.quiet(choices.silentPc))
         sayAll(Say.fields(choices.opens))
@@ -1008,11 +1027,14 @@ class Model(
     fun surface(of: Remote, surface: Surface?) = engine.surface(of.id, surface)
 
     /** The network costs by the amount. The engine then sends nothing while it is quiet. */
-    private var metered = false
+    private var metered by mutableStateOf(false)
 
     fun metered(on: Boolean) {
         if (on == metered) return
-        metered = on
+        anew {
+            metered = on
+            insists = false
+        }
         updates.costs(on)
         if (remote != null) engine.metered(on)
     }

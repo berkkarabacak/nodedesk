@@ -731,4 +731,26 @@ hears '^connect '
 sees "Screen of Office"
 alive
 
+step "A report can be sent, and the pages can be light"
+order event '{"e":"link","state":"ended","why":"off"}'
+tap "Back to your PCs"
+tap "Settings. There is a new version."
+finds "About NodeDesk"
+tap "About NodeDesk"
+finds "Send a report"
+tap "Send a report"
+sees "NodeDesk-report.txt"
+report=$(adb shell run-as dev.nodedesk.app cat cache/report/NodeDesk-report.txt)
+grep -q "^NodeDesk [0-9.]*, .*, Android " <<< "$report" || fail "the report does not say what it is about"
+grep -q "I/NodeDesk" <<< "$report" || fail "the report has nothing of what NodeDesk did"
+! grep -qi "example.com\|Office" <<< "$report" || fail "the report has names in it"
+key KEYCODE_BACK
+sees "Send a report"
+key KEYCODE_BACK
+finds "This phone"
+tap "This phone"
+tap "Light"
+sees "Like the phone"
+alive
+
 echo "Everything worked."

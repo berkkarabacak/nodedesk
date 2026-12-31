@@ -671,11 +671,37 @@ class ModelTest {
     }
 
     @Test
+    fun aNetworkThatCostsGetsLessData() {
+        model.quality(Quality.Sharp)
+        model.connect("a")
+        link(LinkState.Connected)
+        engine.calls.clear()
+        fun said() = engine.calls.filter { "quality" in it }.also { engine.calls.clear() }
+        model.metered(true)
+        assertEquals("nobody wanted that", emptyList<String>(), said())
+        model.thrifty(true)
+        assertEquals(listOf(Say.quality(Quality.Saver)), said())
+        model.metered(false)
+        assertEquals("what was chosen comes back", listOf(Say.quality(Quality.Sharp)), said())
+        model.metered(true)
+        model.quality(Quality.Auto)
+        assertEquals("whoever chooses now means now", listOf(Say.quality(Quality.Saver), Say.quality(Quality.Auto)), said())
+        model.metered(false)
+        assertEquals("it is the same", emptyList<String>(), said())
+        model.metered(true)
+        assertEquals("only until the network is another one", Quality.Saver, model.quality)
+        assertEquals("the choice itself stays", Quality.Auto, model.choices.quality)
+        engine.calls.clear()
+        model.connect("a")
+        assertEquals("also for the next connection", listOf(Say.quality(Quality.Saver)), said())
+    }
+
+    @Test
     fun everySettingIsKeptAndCanBePutBack() {
         fun all(it: Choices) = listOf(
             it.touchpad, it.feel, it.pointerSize, it.actions(false), it.actions(true), it.vibration, it.quality, it.fills, it.turning, it.awake, it.opens,
             it.extras, it.sound, it.hears, it.microphone, it.tools, it.shortcuts, it.buttonSize, it.buttonRight, it.buttonDown, it.wallpaper,
-            it.keyboard, it.through, it.alphabet,
+            it.keyboard, it.through, it.alphabet, it.thrifty, it.shade,
         )
         val choices = model.choices
         val first = all(choices)
@@ -712,6 +738,8 @@ class ModelTest {
             buttonRight = false
             buttonDown = 0.1f
             wallpaper = true
+            thrifty = true
+            shade = Shade.Light
         }
         val changed = all(choices)
         first.zip(changed).forEachIndexed { n, (before, now) -> assertFalse("$n", before == now) }

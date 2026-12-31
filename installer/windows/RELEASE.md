@@ -11,6 +11,17 @@ Your PC is in the list on the phone. Tap it, and its screen appears. Do the same
 
 You need Windows 10 (64-bit, version 2004) or later and Android 9 or later. The setup is not signed yet. If Windows warns, choose **More info → Run anyway**. Android asks once whether you allow the installation. `SHA256SUMS.txt` has the checksums of both files.
 
+### New in 2.15.0
+
+Four small things that make every day easier.
+
+- **Less data on mobile networks** (phone). Turn on **Save data on mobile networks** in **Settings → Picture**. The picture is then less sharp there by itself, and as sharp as before in Wi-Fi.
+- **A light look** (phone). Choose dark, light or like the phone in **Settings → This phone**. It stays dark until you change it.
+- **A report if something does not work** (phone and PC). In **About NodeDesk**, one button makes a file with what NodeDesk did last. It has no names, no addresses and nothing that you typed. The phone asks where it should go, the PC saves it beside your received files. Nothing is sent by itself.
+- **A shorter way to send a file back** (PC). While one of your devices is connected to a PC, its name stands directly in the right-click menu of files there. Before, it was only in a second menu.
+
+This was tried with automatic tests and on a simulated phone, not yet with real devices.
+
 ### New in 2.14.0
 
 **The phone app has a new, much simpler look.** Everything is smaller and calmer, and the content has the room.

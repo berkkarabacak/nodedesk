@@ -87,6 +87,7 @@ fn main() {
             files::computer_stop,
             files::computer_picture,
             files::files_hint,
+            files::report_save,
             post::files_status,
             post::files_pick,
             post::files_send,

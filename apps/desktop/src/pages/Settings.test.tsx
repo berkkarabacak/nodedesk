@@ -196,6 +196,20 @@ describe('This PC in the settings', () => {
   })
 })
 
+describe('A report', () => {
+  it('is saved where received files go, and says why if it is not', async () => {
+    const { user, answers, asked } = await settings()
+    await user.click(await screen.findByRole('button', { name: /^About NodeDesk/ }))
+    answers.report_save = () => 'NodeDesk report 1.txt'
+    await user.click(button('Save'))
+    expect(await screen.findByText('NodeDesk report 1.txt is in your Downloads folder.')).toBeVisible()
+    expect(asked('report_save')).toEqual([{ at: expect.stringMatching(/^\d{4}-\d\d-\d\d \d\d\.\d\d\.\d\d$/) }])
+    answers.report_save = () => Promise.reject('The report could not be saved.')
+    await user.click(button('Save'))
+    expect(await screen.findByText('The report could not be saved.')).toBeVisible()
+  })
+})
+
 describe('The version', () => {
   const about = async () => within(await screen.findByRole('region', { name: 'About NodeDesk' }))
   const open = async (user: ReturnType<typeof userEvent.setup>) => user.click(await screen.findByRole('button', { name: /^About NodeDesk/ }))

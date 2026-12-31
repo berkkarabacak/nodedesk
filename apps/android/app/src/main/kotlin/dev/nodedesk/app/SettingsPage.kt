@@ -283,7 +283,10 @@ private fun PicturePage(model: Model, back: () -> Unit) {
     val turns = turns(LocalConfiguration.current.smallestScreenWidthDp)
     Sheet(stringResource(R.string.set_picture), back) { bottom ->
         Rolling(bottom) {
-            Group { choice(text(R.string.quality), all = Quality.entries.map { Choice(it, text(it.title), text(it.about)) }, chosen = choices.quality, choose = model::quality) }
+            Group {
+                choice(text(R.string.quality), all = Quality.entries.map { Choice(it, text(it.title), text(it.about)) }, chosen = choices.quality, choose = model::quality)
+                switch(text(R.string.set_thrifty), text(R.string.set_thrifty_text), choices.thrifty, model::thrifty)
+            }
             Group {
                 choice(
                     text(R.string.set_start), text(R.string.set_start_text),
@@ -352,6 +355,13 @@ private fun PhonePage(model: Model, back: () -> Unit) {
                 else said(text(R.string.set_lock), text(R.string.set_lock_none))
                 switch(text(R.string.set_awake), text(R.string.set_awake_text), choices.awake) { choices.awake = it }
                 switch(text(R.string.set_vibration), text(R.string.set_vibration_text), choices.vibration) { choices.vibration = it }
+            }
+            Group {
+                choice(
+                    text(R.string.set_shade), text(R.string.set_shade_text),
+                    listOf(Choice(Shade.Dark, text(R.string.shade_dark)), Choice(Shade.Light, text(R.string.shade_light)), Choice(Shade.Phone, text(R.string.shade_phone))),
+                    choices.shade,
+                ) { choices.shade = it }
                 // Older phones cannot tell the colours, so the row is not there.
                 if (knowsWallpaper) switch(text(R.string.set_wallpaper), text(R.string.set_wallpaper_text), choices.wallpaper) { choices.wallpaper = it }
             }

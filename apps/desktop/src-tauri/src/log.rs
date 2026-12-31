@@ -62,6 +62,12 @@ pub fn say(line: &str) {
     }
 }
 
+/// Everything that is still there, for a report. `about` stands above it.
+pub fn report(folder: &Path, about: &str) -> String {
+    let read = |name: &str| std::fs::read(folder.join(name)).map(|all| String::from_utf8_lossy(&all).into_owned()).unwrap_or_default();
+    format!("{about}\r\n\r\n{}{}", read("nodedesk.old.log"), read("nodedesk.log"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -82,6 +88,8 @@ mod tests {
         Log::open(path, 11).unwrap().write("sixth\n").unwrap();
         assert_eq!((read("nodedesk.old.log").as_str(), read("nodedesk.log").as_str()), ("fifth\n", "sixth\n"));
         assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 2);
+        assert_eq!(report(&folder, "NodeDesk 1"), "NodeDesk 1\r\n\r\nfifth\nsixth\n");
+        assert_eq!(report(&folder.join("nothing"), "NodeDesk 1"), "NodeDesk 1\r\n\r\n");
         std::fs::remove_dir_all(&folder).unwrap();
     }
 }

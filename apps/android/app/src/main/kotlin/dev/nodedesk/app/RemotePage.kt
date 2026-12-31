@@ -564,15 +564,16 @@ private fun Modifier.place(box: Box) = layout { inside, _ ->
 @Composable
 private fun MicDot(modifier: Modifier, open: () -> Unit) {
     val name = stringResource(R.string.microphone_on)
+    val meaning = States.microphone
     Box(
         modifier.clip(CircleShape).clickable(onClickLabel = stringResource(R.string.microphone_open), role = Role.Button, onClick = open)
             .semantics { contentDescription = name }.drawBehind {
                 // The dark edge makes it visible on a bright picture.
-                drawCircle(States.microphone.on, 8.dp.toPx())
-                drawCircle(States.microphone.color, 7.dp.toPx())
+                drawCircle(meaning.on, 8.dp.toPx())
+                drawCircle(meaning.color, 7.dp.toPx())
             },
         Alignment.Center,
-    ) { Symbol(R.drawable.ic_speak, States.microphone.on, 10.dp) }
+    ) { Symbol(R.drawable.ic_speak, meaning.on, 10.dp) }
 }
 
 /** What the sign of the microphone says besides its dot. */

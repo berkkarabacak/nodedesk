@@ -69,7 +69,13 @@ private fun Page(model: Model?, choose: (String?) -> Unit, listen: () -> Unit, s
             Page.Home -> if (account.state == AccountState.In) DevicesPage(model, account, choose) else SignInPage(model, account)
             Page.Settings -> SettingsPage(model, account, speak, close = { model.open(Page.Home) })
             // Around the picture of the PC the colours are always the same.
-            Page.Remote -> model.remote?.let { key(it) { Look(vibration = model.choices.vibration) { RemotePage(model, it, { choose(it.id.takeIf { _ -> it.door }) }, listen, speak) } } }
+            Page.Remote -> model.remote?.let {
+                key(it) {
+                    Look(vibration = model.choices.vibration) {
+                        Box(Modifier.fillMaxSize().background(roles.background)) { RemotePage(model, it, { choose(it.id.takeIf { _ -> it.door }) }, listen, speak) }
+                    }
+                }
+            }
         }
     }
     NewsQuestion(model.updates)

@@ -217,6 +217,8 @@ fn tell(app: &AppHandle, inbox: Receiver<Option<nodedesk_host::Status>>) {
         if let Ok(files) = remote.files() {
             reach.wakes(&status, |device| files.there(device));
         }
+        // Whoever is here now stands directly in the menu of files.
+        rightclick::refresh(app);
         for id in visits.begin(&status.host.connected, Instant::now()) {
             let title = format!("{} connected to this PC", status.guest(id));
             toast::show(app, &title, "It can see and control this PC until it leaves.");
@@ -499,6 +501,11 @@ impl Remote {
             !engine.host.status().connected.is_empty() || engine.viewer.any_connected_or_trying()
         });
         signing_in || connected
+    }
+
+    /// The devices that are connected to this PC now.
+    pub fn guests(&self) -> Vec<String> {
+        self.engine.get().map(|engine| engine.host.status().connected).unwrap_or_default()
     }
 
     /// Files moved in the last minute. They go on by themselves after a restart, so they hold less up than a screen.

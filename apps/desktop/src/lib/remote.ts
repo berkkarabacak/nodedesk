@@ -348,6 +348,8 @@ export const files = {
   clear: () => invoke<void>('files_clear'),
   /** Shows what arrived with this one, or only the folder with the files from other devices. */
   open: (id: string | null = null) => invoke<void>('files_open', { id }),
+  /** Saves what NodeDesk did last where received files go, and shows it there. Returns the name of the file. */
+  report: (now: Date) => invoke<string>('report_save', { at: stamp(now) }),
   /** Somebody wants to quit NodeDesk while files are on their way. */
   onQuit: (ask: () => void) => listen('files-quit', () => ask()),
   quit: () => invoke<void>('files_quit'),

@@ -197,6 +197,9 @@ export const lit = (pc: string, was: boolean) => was
 /** `folder` is where this PC saves files. */
 export const pictureSaved = (name: string, folder = DOWNLOADS) => `${name} is in your ${folder} folder.`
 
+/** What NodeDesk did last, for somebody who looks for a fault. */
+export const REPORT: Notice = ['Save a report', 'What NodeDesk did last, if something does not work. Without names, addresses or anything you typed. It stays on this PC.']
+
 /** What went wrong. Null if the person left. */
 function ended(why: Why, pc: string): string | null {
   switch (why) {

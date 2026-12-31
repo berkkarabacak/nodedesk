@@ -14,6 +14,7 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -50,6 +51,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -102,15 +105,38 @@ val Palette = darkColorScheme(
     error = Color(0xFFFCA5A5), onError = Color(0xFF09090B), errorContainer = Color(0xFF4A1B1B), onErrorContainer = Color(0xFFFCA5A5),
 )
 
+/** The same for light pages. Cards are white, and what stands on a card is a little darker. */
+val Daylight = lightColorScheme(
+    primary = Color(0xFF0B6B50), onPrimary = Color.White,
+    primaryContainer = Color(0xFFCFF5E5), onPrimaryContainer = Color(0xFF064E3B), inversePrimary = Color(0xFF6EE7B7),
+    secondary = Color(0xFF52525B), onSecondary = Color.White,
+    secondaryContainer = Color(0xFFE4E4E7), onSecondaryContainer = Color(0xFF18181B),
+    tertiary = Color(0xFF065F46), onTertiary = Color.White,
+    tertiaryContainer = Color(0xFFCFF5E5), onTertiaryContainer = Color(0xFF064E3B),
+    background = Color(0xFFF4F4F5), onBackground = Color(0xFF18181B),
+    surface = Color(0xFFF4F4F5), onSurface = Color(0xFF18181B), onSurfaceVariant = Color(0xFF52525B),
+    surfaceVariant = Color(0xFFE4E4E7), surfaceTint = Color(0xFF0B6B50),
+    surfaceDim = Color(0xFFE4E4E7), surfaceBright = Color.White,
+    surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFFAFAFA), surfaceContainer = Color.White,
+    surfaceContainerHigh = Color(0xFFEDEDF0), surfaceContainerHighest = Color(0xFFE4E4E7),
+    inverseSurface = Color(0xFF18181B), inverseOnSurface = Color(0xFFFAFAFA),
+    outline = Color(0xFF71717A), outlineVariant = Color(0xFFDCDCE0),
+    error = Color(0xFFB91C1C), onError = Color.White, errorContainer = Color(0xFFFDE4E4), onErrorContainer = Color(0xFF991B1B),
+)
+
 /** A colour that says something. [color] can be read on every page and on its [container], and [on] on the colour itself. */
 class Meaning(val color: Color, val on: Color, val container: Color)
 
 /** What these say must look the same on every phone, so the wallpaper never changes them. */
-object States {
-    val online = Meaning(Color(0xFF6EE7B7), Color(0xFF022C22), Color(0xFF0F3D31))
-    val warning = Meaning(Color(0xFFFCD34D), Color(0xFF231B02), Color(0xFF3A2E05))
-    val microphone = Meaning(Color(0xFF6EE7B7), Color(0xFF022C22), Color(0xFF0F3D31))
-}
+class Meanings(val online: Meaning, val warning: Meaning, val microphone: Meaning = online)
+
+val DarkMeanings = Meanings(
+    Meaning(Color(0xFF6EE7B7), Color(0xFF022C22), Color(0xFF0F3D31)), Meaning(Color(0xFFFCD34D), Color(0xFF231B02), Color(0xFF3A2E05)),
+)
+val LightMeanings = Meanings(Meaning(Color(0xFF0B6B50), Color.White, Color(0xFFCFF5E5)), Meaning(Color(0xFF854D0E), Color.White, Color(0xFFFEF3C7)))
+
+private val LocalMeanings = staticCompositionLocalOf { DarkMeanings }
+val States: Meanings @Composable @ReadOnlyComposable get() = LocalMeanings.current
 
 /**
  * The see-through keyboard. [ink] and [edge] are as far apart as two colours can be: whatever the PC shows behind a letter,
@@ -201,11 +227,21 @@ fun rememberBuzz(): (Buzz) -> Unit {
 /** Older versions of Android cannot tell the colours of the wallpaper. */
 val knowsWallpaper = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
-/** [wallpaper]: the colours of the person's wallpaper in place of our own, always the dark ones. */
+/** Whether the pages are light now. */
 @Composable
-fun Look(wallpaper: Boolean = false, vibration: Boolean = true, content: @Composable () -> Unit) {
-    val colors = if (wallpaper && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) dynamicDarkColorScheme(LocalContext.current) else Palette
-    CompositionLocalProvider(LocalVibration provides vibration) { MaterialTheme(colors, shapes, texts, content) }
+fun Shade.light() = this == Shade.Light || this == Shade.Phone && !isSystemInDarkTheme()
+
+/** [wallpaper]: the colours of the person's wallpaper in place of our own. */
+@Composable
+fun Look(wallpaper: Boolean = false, vibration: Boolean = true, light: Boolean = false, content: @Composable () -> Unit) {
+    val colors = when {
+        wallpaper && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> LocalContext.current.let { if (light) dynamicLightColorScheme(it) else dynamicDarkColorScheme(it) }
+        light -> Daylight
+        else -> Palette
+    }
+    CompositionLocalProvider(LocalVibration provides vibration, LocalMeanings provides if (light) LightMeanings else DarkMeanings) {
+        MaterialTheme(colors, shapes, texts, content)
+    }
 }
 
 @Composable

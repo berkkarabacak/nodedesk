@@ -348,6 +348,7 @@ export function pretend(remote = usual, connect?: (args: Args) => Other, signing
     computer_board: ({ tab }) => others.get(tab)?.board?.() ?? null,
     computer_picture: () => 'Office 2026-12-29 03.10.00.png',
     files_open: () => {},
+    report_save: () => 'NodeDesk report 2026-12-31 20.10.00.txt',
     files_hint: () => !hinted && (hinted = true),
     helper_status: () => helper,
     async helper_start({ key, model }) {

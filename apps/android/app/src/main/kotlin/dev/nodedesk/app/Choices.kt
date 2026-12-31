@@ -11,6 +11,9 @@ import kotlin.reflect.KProperty
 /** Whether the picture turns with the phone. */
 enum class Turning { Phone, Upright, Lying }
 
+/** Whether the pages are dark. The page of a PC always is. */
+enum class Shade { Dark, Light, Phone }
+
 /** The longer side of the pointer, in dp. */
 enum class PointerSize(val dp: Float) { Small(16f), Medium(24f), Large(36f) }
 
@@ -144,6 +147,9 @@ class Choices(private val saved: SharedPreferences, usualHold: Float = 0.4f) {
 
     var quality by one("quality", Quality.Auto) { it.wire }
 
+    /** On networks that cost by the amount the picture is less sharp, whatever [quality] says. */
+    var thrifty by flag("thrifty", false)
+
     /** The picture fills the phone's screen at the start. Otherwise the whole one can be seen. */
     var fills by flag("fills", false)
     var turning by one("turning", Turning.Phone)
@@ -240,6 +246,8 @@ class Choices(private val saved: SharedPreferences, usualHold: Float = 0.4f) {
     /** Where the round button is: on the right side or not, and how far down from 0 to 1. */
     var buttonRight by flag("buttonRight", true)
     var buttonDown by number("buttonDown", 0.82f, 0f..1f)
+
+    var shade by one("shade", Shade.Dark)
 
     /** The app has the colours of the person's wallpaper. Only Android 12 and newer can do that. */
     var wallpaper by flag("wallpaper", false)

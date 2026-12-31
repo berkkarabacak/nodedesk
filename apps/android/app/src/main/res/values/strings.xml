@@ -580,6 +580,8 @@
     <string name="set_clipboard">Share the clipboard</string>
     <string name="set_clipboard_text">Text and pictures that you copy on the PC can be pasted on this phone, and the other way round</string>
     <string name="set_picture">Picture</string>
+    <string name="set_thrifty">Save data on mobile networks</string>
+    <string name="set_thrifty_text">There the picture is less sharp by itself, and on other networks that cost by the amount.</string>
     <string name="set_start">At the start</string>
     <string name="set_start_text">You can change it at any time in the toolbar.</string>
     <string name="set_toolbar">Toolbar and shortcuts</string>
@@ -636,6 +638,11 @@
     <string name="microphone_refused_text">You can allow it in the settings of Android.</string>
     <string name="microphone_again">Turn the microphone on again</string>
     <string name="microphone_again_text">You have turned it off, so it stays off until you turn it on.</string>
+    <string name="set_shade">Look</string>
+    <string name="set_shade_text">The screen of the PC always stays dark around it.</string>
+    <string name="shade_dark">Dark</string>
+    <string name="shade_light">Light</string>
+    <string name="shade_phone">Like the phone</string>
     <string name="set_wallpaper">Colours of my wallpaper</string>
     <string name="set_wallpaper_text">The screen of the PC keeps the usual ones.</string>
     <string name="set_back">Put everything back</string>
@@ -707,6 +714,9 @@
     <string name="sign_out_question">It cannot connect to your PCs until you sign in again. Your other devices stay signed in.</string>
     <string name="about_licence">Licence</string>
     <string name="about_licence_text">GNU General Public License 3.0</string>
+    <string name="report">Send a report</string>
+    <string name="report_text">What NodeDesk did last, if something does not work. Without names, addresses or anything you typed. You choose where it goes.</string>
+    <string name="report_failed">The report could not be made. Try again.</string>
     <string name="about_privacy">Privacy</string>
     <string name="about_source">Source code</string>
     <string name="about_outside">Opens in the browser</string>

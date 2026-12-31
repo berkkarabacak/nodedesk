@@ -58,10 +58,10 @@ A short menu that fits on one screen, opened from the list of PCs, from the page
 | Keyboard and clipboard | Sharing the clipboard. The phone's own one or a see-through one on the picture (since 2.1.0), with its letters and how much one sees through it. Opens by itself or not, which extra keys. *Later:* one's own shortcuts there too |
 | Sound and microphone | Sound. Whether the loudspeakers of the PC are off meanwhile. The microphone is on by itself, only when the person turns it on, or only while a button is held |
 | Toolbar and shortcuts | Up to four shortcuts, also one's own, which buttons the bar has, the order of both, size of the round button |
-| Picture | Quality, whole or filling the phone at the start, turning with the phone, always upright or always sideways (not on tablets, which do not turn for an app) |
-| This phone | Whether the phone asks for its own lock before a connection, whether the screen stays on, vibration, colours of the phone's wallpaper, putting everything back. *Later:* light pages, how long a connection stays in the background (today 10 minutes) |
+| Picture | Quality, less data on mobile networks (since 2.15.0), whole or filling the phone at the start, turning with the phone, always upright or always sideways (not on tablets, which do not turn for an app) |
+| This phone | Whether the phone asks for its own lock before a connection, whether the screen stays on, vibration, dark or light pages or like the phone (since 2.15.0), colours of the phone's wallpaper, putting everything back. A connection stays for 10 minutes in the background. Longer would be an empty promise, because Android stops apps there |
 | New versions | Whether NodeDesk looks for them, looking now, loading and installing one |
-| About NodeDesk | Version, licences, privacy. *Later:* saving a report |
+| About NodeDesk | Version, licences, privacy, sending a report (since 2.15.0) |
 
 ## The microphone and Skydive
 
@@ -100,7 +100,7 @@ The owner's idea is right: Skydive runs on the laptop, and the phone needs nothi
 | The PC updated itself. The phone did not, and did not mention new versions. If the two no longer fitted, the text did not say which one was old | Built, in 2.0.0-preview.13: the phone offers new versions below the list of PCs and in the settings, see [ADR 0005](adr/0005-phone-updates.md). If a connection ends because of an old version, the page says which of the two it is |
 | Photos can only be sent from inside a connection | Since 2.0.0-preview.12: **Send files** beside every PC in the list. They go to its Downloads folder without opening the PC, and wait if it is not there. What is not there yet ends with the app. Since 2.5.0 NodeDesk is in Android's **Share** menu, files go on when the app is left, and a PC sends files and folders to the phone. Not built: folders from the phone |
 | Whoever holds the unlocked phone can use the PC | Since 2.0.0-preview.17: **Unlock before connecting** in the settings, off at first. What it does not stop stands in the [guide about security](security.md#known-limits) |
-| If something fails, nobody can see why | **Save a report**, without names, addresses or anything typed |
+| If something fails, nobody can see why | Built, in 2.15.0: **Send a report** on the phone and **Save a report** on the PC, without names, addresses or anything typed |
 | All texts are in English | They are all in one file already, so other languages can follow |
 
 ## Steady

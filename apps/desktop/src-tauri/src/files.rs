@@ -1,7 +1,7 @@
 //! What the window asks for about files, see "Files" in docs/one-app.md.
 
 use crate::remote::{Answer, Remote};
-use crate::{log, window};
+use crate::{log, post, window};
 use nodedesk_viewer::Job;
 use nodedesk_wire::files::{clean, Landing, Source, Target};
 use nodedesk_wire::MAX_FILES;
@@ -150,9 +150,38 @@ fn keep(folder: &Path, name: &str, picture: &[u8]) -> std::io::Result<String> {
     if !picture.starts_with(PNG) {
         return Err(ErrorKind::InvalidData.into());
     }
-    let mut landing = Landing::begin(folder, name, picture.len() as u64)?;
-    landing.write(picture)?;
+    put(folder, name, picture)
+}
+
+fn put(folder: &Path, name: &str, bytes: &[u8]) -> std::io::Result<String> {
+    let mut landing = Landing::begin(folder, name, bytes.len() as u64)?;
+    landing.write(bytes)?;
     Box::new(landing).finish()
+}
+
+/// Saves what stands in the log where received files go, and shows it there. `at` is the time as it stands in the name
+/// of the file. Returns that name. Nothing leaves this PC.
+#[tauri::command]
+pub async fn report_save(app: AppHandle, remote: State<'_, Remote>, at: String) -> Answer<String> {
+    let (folder, logs, test) = (remote.home.downloads(&app), remote.home.logs.clone(), remote.home.test);
+    let about = format!("NodeDesk {}, Windows {}", app.package_info().version, windows());
+    let work = move || {
+        let name = put(&folder, &format!("NodeDesk report {at}.txt"), log::report(&logs, &about).as_bytes())?;
+        if !test {
+            post::mark(&[folder.join(&name)]);
+        }
+        Ok(name)
+    };
+    spawn_blocking(work).await.map_err(|error| error.to_string())?.map_err(|error: std::io::Error| {
+        log::say(&format!("The report was not saved: {:?}", error.kind()));
+        "The report could not be saved. Check the folder for received files and try again.".into()
+    })
+}
+
+/// The number that Microsoft gives every version of Windows.
+fn windows() -> String {
+    let about = winreg::RegKey::predef(winreg::enums::HKEY_LOCAL_MACHINE).open_subkey(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion");
+    about.and_then(|key| key.get_value("CurrentBuild")).unwrap_or_else(|_| "of an unknown version".into())
 }
 
 #[tauri::command]
