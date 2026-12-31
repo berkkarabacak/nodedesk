@@ -239,7 +239,8 @@ private fun BoxWithConstraintsScope.Everything(hands: Hands, open: Boolean, sign
     val lying = maxWidth > maxHeight
     // Larger letters need more room.
     val letters = LocalDensity.current.fontScale.coerceAtLeast(1f)
-    val width = if (lying) (320.dp * letters).coerceAtMost(maxWidth * 0.45f) else 560.dp
+    // A phone that lies has little height. An unfolded one or a tablet has room for words on one line.
+    val width = if (lying) ((if (maxHeight < 480.dp) 320.dp else 400.dp) * letters).coerceAtMost(maxWidth * 0.45f) else 560.dp
     val touched = Modifier.pointerInput(view) {
         awaitPointerEventScope {
             while (true) if (awaitPointerEvent(PointerEventPass.Initial).changes.any { it.changedToDownIgnoreConsumed() }) view.touched()
@@ -547,27 +548,43 @@ private fun Menu(hands: Hands, width: Dp, height: Dp, modifier: Modifier) {
         modifier.widthIn(max = width).fillMaxWidth().heightIn(max = height).then(fingers).pointerInput(Unit) { detectTapGestures {} },
         MaterialTheme.shapes.extraLarge, roles.surfaceContainer,
     ) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(12.dp)) {
-            when (part) {
-                Part.Main -> Main(hands) { part = it }
-                Part.Quality -> {
-                    Head(R.string.quality) { part = Part.Main }
-                    for (level in Quality.entries) Option(stringResource(level.title), stringResource(level.about), model.quality == level) {
-                        model.quality(level)
-                        hands.menu(false)
-                    }
-                }
-                Part.Screens -> {
-                    Head(R.string.screens) { part = Part.Main }
-                    for (display in remote.displays) {
-                        val size = stringResource(R.string.screen_size, "${display.width}", "${display.height}")
-                        Option(display.name, size, display.id == remote.display) {
-                            model.show(display)
-                            view.writer.forget()
+        // The way out is always in sight, unless it would take the room of everything else.
+        val stays = part == Part.Main && height >= 320.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+        val leave = @Composable {
+            Line(R.drawable.ic_leave, R.string.leave, Modifier.fillMaxWidth(), roles.errorContainer, roles.onErrorContainer, hands.model::leave)
+        }
+        val scroll = rememberScrollState()
+        Column(Modifier.padding(12.dp)) {
+            Column(Modifier.weight(1f, false).fadeBelow(scroll, roles.surfaceContainer).verticalScroll(scroll)) {
+                when (part) {
+                    Part.Main -> Main(hands) { part = it }
+                    Part.Quality -> {
+                        Head(R.string.quality) { part = Part.Main }
+                        for (level in Quality.entries) Option(stringResource(level.title), stringResource(level.about), model.quality == level) {
+                            model.quality(level)
                             hands.menu(false)
                         }
                     }
+                    Part.Screens -> {
+                        Head(R.string.screens) { part = Part.Main }
+                        for (display in remote.displays) {
+                            val size = stringResource(R.string.screen_size, "${display.width}", "${display.height}")
+                            Option(display.name, size, display.id == remote.display) {
+                                model.show(display)
+                                view.writer.forget()
+                                hands.menu(false)
+                            }
+                        }
+                    }
                 }
+                if (part == Part.Main && !stays) {
+                    Spacer(Modifier.size(8.dp))
+                    leave()
+                }
+            }
+            if (stays) {
+                Spacer(Modifier.size(8.dp))
+                leave()
             }
         }
     }
@@ -653,18 +670,17 @@ private fun Main(hands: Hands, turn: (Part) -> Unit) {
     remote.road?.let {
         Text(stringResource(it.text, remote.name), Modifier.padding(14.dp, 8.dp, 14.dp, 0.dp), roles.secondary, style = MaterialTheme.typography.labelMedium)
     }
-    Spacer(Modifier.size(8.dp))
-    Line(R.drawable.ic_leave, R.string.leave, Modifier.fillMaxWidth(), roles.errorContainer, roles.onErrorContainer, model::leave)
 }
 
-/** Two beside each other, or one if the letters are large or there is little room. */
+/** Two beside each other, three on a wide screen, or one if the letters are large or there is little room. */
 @Composable
 private fun Cells(all: List<@Composable (Modifier) -> Unit>) = BoxWithConstraints {
-    val columns = if (maxWidth / LocalDensity.current.fontScale.coerceAtLeast(1f) < 260.dp) 1 else 2
+    val room = maxWidth / LocalDensity.current.fontScale.coerceAtLeast(1f)
+    val columns = if (room < 260.dp) 1 else if (room < 480.dp) 2 else 3
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         for (row in all.chunked(columns)) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(4.dp)) {
             for (cell in row) cell(Modifier.weight(1f))
-            if (row.size < columns) Spacer(Modifier.weight(1f))
+            repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
         }
     }
 }

@@ -108,6 +108,16 @@ Write each result into the table below with the date, version, devices, network 
 
 ## Results
 
+### 31 December 2026, a simulated foldable phone (after 2.16.0)
+
+**NodeDesk on a foldable phone** with Android 16 (cover screen 1080 x 2092, inner screen 2208 x 1840), with the pretended PC.
+
+- **Looked at**, folded and open, each upright and on its side: signing in, the list of PCs, the first page of the settings, controlling a PC, the phone's keyboard, the menu, the sound check, the cards of the open PCs and Speak to type. The see-through keyboard only open, and half open only controlling a PC.
+- **Folding and unfolding** keeps the page and the connection. Unfolding keeps the keyboard open, and folding closes it.
+- **Corrected:** in the menu, **End connection** was cut off or out of sight. It always stays at the bottom now. A wide menu has three columns.
+
+Not tried yet: a real foldable phone. Half open, NodeDesk looks the same as open.
+
 ### 31 December 2026, version 2.16.0
 
 **The same settings on all devices**, kept in the Google account of the person.
