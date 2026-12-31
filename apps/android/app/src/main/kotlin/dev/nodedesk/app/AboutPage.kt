@@ -57,8 +57,8 @@ fun AboutPage(close: () -> Unit) {
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(edge, 8.dp, edge, 24.dp + bottom),
             Arrangement.spacedBy(20.dp),
         ) {
-            Row(Modifier.padding(horizontal = 4.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
-                Image(painterResource(R.drawable.mark), null, Modifier.size(64.dp))
+            Row(Modifier.padding(horizontal = 4.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+                Image(painterResource(R.drawable.mark), null, Modifier.size(44.dp))
                 Column {
                     Text(stringResource(R.string.app_name), color = roles.onSurface, style = MaterialTheme.typography.headlineSmall)
                     Text(stringResource(R.string.about_version, version), color = roles.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
@@ -91,7 +91,7 @@ private fun PaperPage(paper: Paper, back: () -> Unit) {
             resources.openRawResource(paper.file).bufferedReader().use { it.readText() }.trim().split(Regex("\n\\s*\n"))
         }
     }
-    Sheet(stringResource(paper.title), back, large = false) { bottom ->
+    Sheet(stringResource(paper.title), back) { bottom ->
         val paragraphs = all
         if (paragraphs == null) Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) { Wheel(32.dp) }
         else SelectionContainer {

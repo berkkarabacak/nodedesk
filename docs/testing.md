@@ -54,7 +54,7 @@ Use your own PC and phone. Use an empty document and harmless text.
 9. **Signing in.** Stop halfway once on each device: close the page of Google, and refuse the permission. Sign out and in again. Sign in with another account on the phone: the two devices do not see each other any more. Each time, the app says what to do.
 10. **Take access away.** Remove the phone on the PC while it is connected. The connection ends at once, and the phone says that it was removed. Sign in there again. Then try **Allow connections to this PC** off and on.
 11. **Two PCs.** Repeat steps 1, 2 and 4 with a second PC instead of the phone. The pointer there goes straight to the place where your own mouse is. Try keyboard shortcuts such as Alt+Tab.
-12. **Update.** Let both devices install a newer version. The phone offers it below the list of PCs, asks once for the permission of Android, and says when it is up to date. Connect to a PC while it loads: loading stops, and goes on afterwards. The PC is still in the phone's list and connects.
+12. **Update.** Let both devices install a newer version. The phone shows a dot at the button for the settings and offers it there, and asks once for the permission of Android. Connect to a PC while it loads: loading stops, and goes on afterwards. The PC is still in the phone's list and connects.
 13. **AI helper.** Turn it on at the PC with a key of your own. Close everything private first. Ask it for something harmless, for example to open the calculator and work out 12 × 7. In the middle of a second task click somewhere yourself, let it go on, and then press **Stop**. Ask it to send a mail to yourself: it has to ask before it sends. Write down what it cost and whether it was right.
 14. **Programs that run as administrator.** Connect and open the Task Manager on the PC. A click in it does nothing, and your device says why. At the PC, turn on **Settings → Control programs that run as administrator**, connect again and click in the Task Manager: now it works, also with the keyboard. Let the AI helper try the same: it does not get in. Turn it off again.
 15. **Files without a screen.** Both PCs need a version that can do it. Drop a folder with 1,000 small files on the other PC in the list, and then a film of 1 GB. Everything has to arrive once and whole.
@@ -107,6 +107,16 @@ For voice control, follow [its guide](voice.md) with a real headset: start, list
 Write each result into the table below with the date, version, devices, network and what you saw. Leave out names, addresses and pictures of private content.
 
 ## Results
+
+### 31 December 2026, version 2.14.0
+
+**A simpler phone app:** one short list of PCs, small titles, and the settings as a short menu. On a simulated phone with Android 16.
+
+- **Looked at every page** upright, the first page and the settings also on the side and with letters twice as large.
+- **The trial** ([`try.sh`](../apps/android/try.sh)): all 38 steps in one run.
+- **Automatic tests:** those of the phone app and Android's own check, all good.
+
+Not tried yet: a real phone. Nothing has changed on the PC.
 
 ### 31 December 2026, version 2.13.0
 

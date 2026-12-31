@@ -102,10 +102,10 @@ settings() {
   # The menu closes by itself, and on a slow machine that can be before the tap.
   for _ in 1 2 3 4 5 6; do
     look
-    if place "Fingers" > /dev/null; then return; fi
+    if place "Toolbar and shortcuts" > /dev/null; then return; fi
     if place "Settings" > /dev/null; then adb shell input tap $(place "Settings"); else tap "Open the toolbar"; fi
   done
-  sees "Fingers"
+  sees "Toolbar and shortcuts"
 }
 
 # Something in the menu of the round button. It closes by itself, and on a slow machine that can be before the tap.
@@ -150,9 +150,11 @@ turn() {
     sleep 1
   done
   # A slow phone goes on for seconds. Until then Android covers the page with a picture of it and drops every touch.
-  end=$((SECONDS + 40))
+  # Android 16 sometimes keeps that picture for a minute although it has finished turning and shows the page. So nothing
+  # fails here: if the page is still covered, whatever comes next does not get its touches and says so.
+  end=$((SECONDS + 15))
   while [[ "$(adb shell dumpsys SurfaceFlinger --list)" == *RotationLayer* ]]; do
-    [ $SECONDS -lt $end ] || fail "the phone did not finish turning"
+    [ $SECONDS -lt $end ] || { echo "   Android still keeps the picture of the turn."; break; }
     sleep 1
   done
 }
@@ -186,7 +188,7 @@ start
 for pc in Office Laptop "Living room" Workshop; do sees "$pc"; done
 
 step "A tap in the moment in which the list appears opens the PC"
-connect=$(place "Connect to Office") || fail "\"Connect to Office\" is not on the page"
+connect=$(place "Office") || fail "\"Office\" is not on the page"
 adb shell am force-stop $app
 # On the phone itself, because the way from here takes too long. For some milliseconds after the first picture, Android
 # gives no touch to any app. After that none may be lost. Only the line right below "FocusedWindows:" counts, the ones
@@ -206,7 +208,8 @@ printf 'Hello from the phone' > "$seen/$file"
 adb push "$seen/$file" "/sdcard/Download/$file" > /dev/null
 rm "$seen/$file"
 adb shell content call --uri content://media --method scan_file --arg "/sdcard/Download/$file" > /dev/null
-tap "Send files to Office"
+tap "Options for Office"
+tap "Send files"
 sleep 2
 turn 1
 sleep 2
@@ -378,7 +381,7 @@ step "Open the settings while connected, and go back"
 settings
 turn 1
 sleep 2
-sees "Fingers"
+sees "Toolbar and shortcuts"
 turn 0
 sleep 2
 key KEYCODE_BACK
@@ -416,9 +419,13 @@ gets_keys "+17 +86 -86 -17"
 
 step "Nothing goes over while the shared clipboard is turned off"
 settings
+finds "Keyboard and clipboard"
+tap "Keyboard and clipboard"
 finds "Share the clipboard"
 tap "Share the clipboard"
 hears 'share false'
+key KEYCODE_BACK
+sees_not "Share the clipboard"
 key KEYCODE_BACK
 sees "Screen of Office"
 order copy '32 32'
@@ -428,9 +435,13 @@ sees "The shared clipboard is turned off on this phone. You can turn it on under
 [ "$(count 'copied ')" = 0 ] || fail "the picture went to the PC"
 [ -z "$(pressed)" ] || fail "the PC got the keys \"$(pressed)\""
 settings
+finds "Keyboard and clipboard"
+tap "Keyboard and clipboard"
 finds "Share the clipboard"
 tap "Share the clipboard"
 hears 'share true'
+key KEYCODE_BACK
+sees_not "Share the clipboard"
 key KEYCODE_BACK
 sees "Screen of Office"
 
@@ -598,14 +609,12 @@ sees "Screen of Office"
 sees_not "Go back once more to see your PCs."
 sees "Screen of Office"
 key KEYCODE_BACK KEYCODE_BACK
-sees "Your PCs"
-sees "Office"
-sees "Open"
+sees "Go to Office"
 [ "$(count 'disconnect')" = 0 ] || fail "Back has closed the PC"
 tap "Options for Office"
 tap "End connection"
 hears 'disconnect 1'
-sees_not "Open"
+sees_not "Go to Office"
 alive
 
 step "A dot tells about a new version, and nothing is loaded before the person says so"
@@ -698,13 +707,15 @@ adb shell locksettings set-pin $pin > /dev/null
 key KEYCODE_HOME
 start
 tap "Settings. There is a new version."
-finds "More settings"
-tap "More settings"
+finds "This phone"
+tap "This phone"
 finds "Unlock before connecting"
 tap "Unlock before connecting"
 sees_not "Unlock before connecting"
 opens $pin
 sees "Unlock before connecting"
+key KEYCODE_BACK
+sees_not "Unlock before connecting"
 key KEYCODE_BACK
 tap "Connect to Office"
 sees_not "Connect to Office"

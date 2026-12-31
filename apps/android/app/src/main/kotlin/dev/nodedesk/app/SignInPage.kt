@@ -43,7 +43,7 @@ import androidx.compose.ui.unit.sp
 fun SignInPage(model: Model, account: Event.Account) {
     val room = LocalRoom.current
     val beside = room.width == Width.Expanded || room.low && room.width != Width.Compact
-    Sheet("", corner = { SettingsButton(model) }, width = if (beside) 960.dp else 480.dp, large = false) { bottom ->
+    Sheet("", corner = { SettingsButton(model) }, width = if (beside) 960.dp else 480.dp) { bottom ->
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val around = Modifier.fillMaxWidth().padding(24.dp, 0.dp, 24.dp, 16.dp + bottom)
             val whole = Modifier.heightIn(min = maxHeight).then(around)
@@ -71,10 +71,10 @@ fun SignInPage(model: Model, account: Event.Account) {
 }
 
 @Composable
-private fun Greeting(modifier: Modifier) = Column(modifier.padding(4.dp, 8.dp, 4.dp, 32.dp)) {
-    if (!LocalRoom.current.huge) Image(painterResource(R.drawable.mark), null, Modifier.padding(bottom = 28.dp).size(72.dp))
+private fun Greeting(modifier: Modifier) = Column(modifier.padding(4.dp, 8.dp, 4.dp, 24.dp)) {
+    if (!LocalRoom.current.huge) Image(painterResource(R.drawable.mark), null, Modifier.padding(bottom = 20.dp).size(48.dp))
     Text(
-        stringResource(R.string.welcome), Modifier.padding(bottom = 12.dp).semantics { heading() },
+        stringResource(R.string.welcome), Modifier.padding(bottom = 8.dp).semantics { heading() },
         roles.onSurface, style = MaterialTheme.typography.displaySmall,
     )
     Text(stringResource(R.string.sign_in_text), color = roles.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
@@ -84,13 +84,9 @@ private fun Greeting(modifier: Modifier) = Column(modifier.padding(4.dp, 8.dp, 4
 @Composable
 private fun OnThePc() {
     val context = LocalContext.current
-    val title = stringResource(R.string.step_pc)
     val text = stringResource(R.string.step_pc_text)
     val link = stringResource(R.string.link)
-    Group {
-        said(title, text) { Symbol(R.drawable.ic_pc, roles.primary) }
-        link(link, symbol = R.drawable.ic_send) { sendLink(context) }
-    }
+    Group { link(link, text, R.drawable.ic_send) { sendLink(context) } }
 }
 
 /** The button, or what happens after it. */

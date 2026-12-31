@@ -41,15 +41,12 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -68,7 +65,6 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
@@ -79,7 +75,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -147,22 +142,21 @@ private fun letters(
 ) = TextStyle(fontSize = size.sp, lineHeight = line.sp, fontWeight = weight, letterSpacing = space, lineBreak = breaks)
 
 private val texts = Typography(
-    displaySmall = letters(36, 42, FontWeight.SemiBold, space = (-0.5).sp), // The first page.
-    headlineMedium = letters(32, 38, FontWeight.SemiBold, space = (-0.4).sp), // The title of a page.
-    headlineSmall = letters(24, 30, FontWeight.SemiBold),
-    titleLarge = letters(20, 26, FontWeight.Medium), // The title when the page was scrolled.
-    titleMedium = letters(17, 23, FontWeight.Medium),
-    titleSmall = letters(14, 20, FontWeight.SemiBold),
-    bodyLarge = letters(16, 24, breaks = LineBreak.Paragraph),
-    bodyMedium = letters(14, 20, breaks = LineBreak.Paragraph),
-    labelLarge = letters(16, 20, FontWeight.Medium),
+    displaySmall = letters(26, 32, FontWeight.SemiBold, space = (-0.3).sp), // The first page.
+    headlineSmall = letters(20, 26, FontWeight.SemiBold), // The title of a card.
+    titleLarge = letters(18, 24, FontWeight.SemiBold), // The title of a page.
+    titleMedium = letters(16, 22, FontWeight.Medium),
+    titleSmall = letters(13, 18, FontWeight.SemiBold),
+    bodyLarge = letters(15, 22, breaks = LineBreak.Paragraph),
+    bodyMedium = letters(13, 18, breaks = LineBreak.Paragraph),
+    labelLarge = letters(15, 20, FontWeight.Medium),
     labelMedium = letters(13, 17, FontWeight.Medium),
     labelSmall = letters(12, 16, FontWeight.Medium),
 )
 
 private val shapes = Shapes(
-    extraSmall = RoundedCornerShape(6.dp), small = RoundedCornerShape(12.dp), medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(24.dp), extraLarge = RoundedCornerShape(32.dp),
+    extraSmall = RoundedCornerShape(6.dp), small = RoundedCornerShape(10.dp), medium = RoundedCornerShape(14.dp),
+    large = RoundedCornerShape(18.dp), extraLarge = RoundedCornerShape(24.dp),
 )
 
 /** How things move. Springs can be interrupted, so nobody waits for them. */
@@ -233,11 +227,11 @@ fun Tile(@DrawableRes id: Int, modifier: Modifier = Modifier, tint: Color = role
 fun MainButton(@StringRes text: Int, modifier: Modifier = Modifier, quiet: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
     val touches = remember { MutableInteractionSource() }
     val pressed by touches.collectIsPressedAsState()
-    val corner by animateDpAsState(if (pressed) 16.dp else 28.dp, Motion.quick(), label = "corner")
+    val corner by animateDpAsState(if (pressed) 14.dp else 24.dp, Motion.quick(), label = "corner")
     val colors = if (quiet) ButtonDefaults.buttonColors(roles.secondaryContainer, roles.onSecondaryContainer) else ButtonDefaults.buttonColors()
     // The spring swings a bit beyond both ends.
     Button(
-        onClick, modifier.heightIn(min = 56.dp), enabled, RoundedCornerShape(corner.coerceAtLeast(0.dp)), colors, interactionSource = touches,
+        onClick, modifier.heightIn(min = 48.dp), enabled, RoundedCornerShape(corner.coerceAtLeast(0.dp)), colors, interactionSource = touches,
     ) {
         Text(stringResource(text), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelLarge)
     }
@@ -314,37 +308,27 @@ fun Modifier.fadeBelow(scroll: ScrollState, color: Color) = drawWithContent {
 /**
  * One page with its title. It stays narrow enough to read on wide screens. The
  * content goes on behind the bar at the bottom, so it ends `bottom` above the edge.
- * A [large] title shrinks when the page is scrolled. On the [first] page it shares the line with the buttons.
+ * The title is small, so that the page itself has the room. [front] stands before it.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun Sheet(
-    title: String, back: (() -> Unit)? = null, corner: @Composable RowScope.() -> Unit = {}, width: Dp = 600.dp, large: Boolean = true, first: Boolean = false,
+    title: String, back: (() -> Unit)? = null, corner: @Composable RowScope.() -> Unit = {}, width: Dp = 600.dp, front: @Composable () -> Unit = {},
     content: @Composable ColumnScope.(bottom: Dp) -> Unit,
 ) {
     // The keyboard is mostly for the dialogs, so the page behind them does not move. A page with a field makes room itself.
     val edges = WindowInsets.systemBars.union(WindowInsets.displayCutout)
     val room = LocalRoom.current
     val sign = LocalSign.current
-    // That title has a fixed height, which very large letters do not fit in.
-    val shrinks = large && !first && !room.low && !room.large
-    val bar = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-    val scroll = if (shrinks) Modifier.nestedScroll(bar.nestedScrollConnection) else Modifier
     Box(Modifier.fillMaxSize().windowInsetsPadding(edges.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)), Alignment.TopCenter) {
-        Column(Modifier.widthIn(max = width).fillMaxSize().then(scroll)) {
+        Column(Modifier.widthIn(max = width).fillMaxSize()) {
             // The title begins where the cards below it begin.
-            val beside = Modifier.padding(horizontal = room.edge - 16.dp)
-            if (shrinks) LargeTopAppBar(
-                { Text(title, Modifier.semantics { heading() }, maxLines = 1, overflow = TextOverflow.Ellipsis) }, beside,
-                navigationIcon = { if (back != null) SymbolButton(R.drawable.ic_back, stringResource(R.string.back), back) },
-                actions = { corner(); sign() }, windowInsets = WindowInsets(0), scrollBehavior = bar,
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = roles.background, scrolledContainerColor = roles.background),
-            ) else Row(beside.fillMaxWidth().padding(horizontal = 4.dp).heightIn(min = if (first && !room.low) 80.dp else 56.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.padding(horizontal = room.edge - 12.dp).fillMaxWidth().heightIn(min = 56.dp).padding(start = if (back == null) 16.dp else 0.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 if (back != null) SymbolButton(R.drawable.ic_back, stringResource(R.string.back), back)
-                Text(
-                    title, Modifier.weight(1f).padding(start = if (back == null) 12.dp else 4.dp).semantics { heading() },
-                    roles.onSurface, style = if (first && !room.low) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge,
-                )
+                front()
+                Text(title, Modifier.weight(1f).padding(start = 4.dp).semantics { heading() }, roles.onSurface, style = MaterialTheme.typography.titleLarge)
                 corner()
                 sign()
             }

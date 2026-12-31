@@ -50,16 +50,16 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 
-// Rows that belong together: large corners outside, small ones where two rows meet, and a thin gap between them.
+// Rows that belong together: one card with round corners outside, and a thin line between two rows.
 
 /** The gap between two rows of a group. */
-val GAP = 2.dp
+val GAP = 1.dp
 
 /** The corners of one row: those at its start and those at its end. */
 data class Corner(val start: Dp, val end: Dp)
 
 /** [place] counts from 0. */
-fun corner(place: Int, count: Int, outer: Dp = 24.dp, inner: Dp = 6.dp) =
+fun corner(place: Int, count: Int, outer: Dp = 18.dp, inner: Dp = 0.dp) =
     Corner(if (place == 0) outer else inner, if (place == count - 1) outer else inner)
 
 /** For rows below each other. */
@@ -88,7 +88,7 @@ fun Group(title: String? = null, rows: Rows.() -> Unit) = Column(Modifier.fillMa
 
 @Composable
 fun GroupTitle(title: String, modifier: Modifier = Modifier) = Text(
-    title, modifier.padding(16.dp, 0.dp, 16.dp, 8.dp).semantics { heading() }, roles.primary, style = MaterialTheme.typography.titleSmall,
+    title, modifier.padding(16.dp, 0.dp, 16.dp, 8.dp).semantics { heading() }, roles.onSurfaceVariant, style = MaterialTheme.typography.titleSmall,
 )
 
 /** What every row has: a name, perhaps an explanation, and something in front and at the end. */
@@ -96,7 +96,7 @@ fun GroupTitle(title: String, modifier: Modifier = Modifier) = Text(
 private fun Body(
     title: String, text: String?, modifier: Modifier = Modifier, color: Color = roles.onSurface,
     front: (@Composable () -> Unit)? = null, end: (@Composable RowScope.() -> Unit)? = null,
-) = Row(modifier.heightIn(min = 64.dp).padding(20.dp, 12.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+) = Row(modifier.heightIn(min = 52.dp).padding(16.dp, 10.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
     front?.invoke()
     Column(Modifier.weight(1f)) {
         Text(title, color = color, style = MaterialTheme.typography.titleMedium)
@@ -112,10 +112,12 @@ fun Rows.said(title: String, text: String? = null, live: Boolean = false, front:
 }
 
 /** A row that opens or does something. [bad]: something is gone afterwards. */
-fun Rows.link(title: String, text: String? = null, @DrawableRes symbol: Int = R.drawable.ic_next, bad: Boolean = false, onClick: () -> Unit) = row { shape ->
+fun Rows.link(
+    title: String, text: String? = null, @DrawableRes symbol: Int = R.drawable.ic_next, bad: Boolean = false, front: (@Composable () -> Unit)? = null, onClick: () -> Unit,
+) = row { shape ->
     val color = if (bad) roles.error else roles.onSurface
     Surface(onClick, Modifier.fillMaxWidth().semantics { role = Role.Button }, shape = shape, color = roles.surfaceContainer) {
-        Body(title, text, color = color) { Symbol(symbol, if (bad) color else roles.onSurfaceVariant, 20.dp) }
+        Body(title, text, color = color, front = front) { Symbol(symbol, if (bad) color else roles.onSurfaceVariant, 18.dp) }
     }
 }
 
@@ -150,8 +152,8 @@ fun <T> Rows.choice(title: String, text: String? = null, all: List<Choice<T>>, c
             if (LocalRoom.current.large || all.size > 3 || all.any { it.text != null }) Column(Modifier.selectableGroup()) {
                 for (one in all) Row(
                     Modifier.fillMaxWidth().selectable(one.value == chosen, role = Role.RadioButton) { take(one.value) }
-                        .heightIn(min = 56.dp).padding(20.dp, 8.dp),
-                    Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
+                        .heightIn(min = 48.dp).padding(16.dp, 6.dp),
+                    Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
                 ) {
                     RadioButton(one.value == chosen, null)
                     Column(Modifier.weight(1f)) {
@@ -161,10 +163,10 @@ fun <T> Rows.choice(title: String, text: String? = null, all: List<Choice<T>>, c
                 }
             } else Row(
                 // All as high as the highest, if a word needs a second line.
-                Modifier.padding(horizontal = 16.dp).height(IntrinsicSize.Min).selectableGroup(), Arrangement.spacedBy(GAP),
+                Modifier.padding(horizontal = 16.dp).height(IntrinsicSize.Min).clip(MaterialTheme.shapes.medium).selectableGroup(), Arrangement.spacedBy(GAP),
             ) {
                 all.forEachIndexed { place, one ->
-                    Half(one.name, one.value == chosen, all.size > 2, corner(place, all.size), Modifier.weight(1f)) { take(one.value) }
+                    Half(one.name, one.value == chosen, all.size > 2, corner(place, all.size, 14.dp), Modifier.weight(1f)) { take(one.value) }
                 }
             }
         }
@@ -177,7 +179,7 @@ private fun Half(name: String, on: Boolean, narrow: Boolean, corner: Corner, mod
     val color by animateColorAsState(if (on) roles.primary else roles.surfaceContainerHighest, Motion.fade(), label = "half")
     Box(
         modifier.fillMaxHeight().clip(beside(corner)).background(color).selectable(on, role = Role.RadioButton, onClick = choose)
-            .heightIn(min = 52.dp).padding(if (narrow) 4.dp else 8.dp, 8.dp),
+            .heightIn(min = 48.dp).padding(if (narrow) 4.dp else 8.dp, 8.dp),
         Alignment.Center,
     ) {
         val style = if (narrow) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge
@@ -217,7 +219,7 @@ fun Rows.slider(
                         change(next)
                     }
                 },
-                Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp).widthIn(max = 480.dp).semantics {
+                Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp).widthIn(max = 480.dp).semantics {
                     contentDescription = listOfNotNull(title, text).joinToString(". ")
                     stateDescription = said
                 },

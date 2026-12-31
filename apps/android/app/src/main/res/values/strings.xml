@@ -12,8 +12,7 @@
     <string name="welcome">Control your PC from this phone</string>
     <string name="sign_in_text">Sign in with the same Google account on all your devices. They find each other by themselves.</string>
     <string name="sign_in">Sign in with Google</string>
-    <string name="step_pc">On your PC</string>
-    <string name="step_pc_text">Install NodeDesk and sign in there too.</string>
+    <string name="step_pc_text">Install NodeDesk on your PC too, and sign in there.</string>
     <string name="sign_in_sees">NodeDesk sees only your e-mail address and its own list of your devices. Nothing else in your Google account.</string>
     <string name="signing_in">Signing in…</string>
     <string name="out_cancelled">You are not signed in yet.</string>
@@ -27,7 +26,6 @@
     <string name="no_internet">This phone has no internet connection.</string>
 
     <!-- The list. no_pc and no_pc_text are one sentence of docs/one-app.md, remove_title and remove_text too. -->
-    <string name="computers">Your PCs</string>
     <string name="phones">Other phones</string>
     <string name="no_pc">No PC yet.</string>
     <string name="no_pc_text">Install NodeDesk on your PC and sign in there with the same account.</string>
@@ -149,7 +147,6 @@
     <string name="dismiss">Dismiss</string>
 
     <!-- Files that go to a PC without its screen. docs/one-app.md has a table of its own for them. -->
-    <string name="post_send">Send files to %s</string>
     <string name="post_no">%s is not there at the moment.</string>
     <string name="post_older">NodeDesk on %s is older. It updates itself.</string>
     <string name="post_busy">Too many files are waiting for %s already. Try again when some of them are there.</string>
@@ -286,7 +283,6 @@
     <string name="talk">Speak to type</string>
     <string name="talk_hint">Tap where the text should go on %s, then speak.</string>
     <string name="talk_wait">One moment…</string>
-    <string name="phones_text">Rename or remove a phone of your account.</string>
     <string name="talk_stop">Stop</string>
     <string name="talk_language">Language: %s</string>
     <string name="sound">Sound</string>
@@ -327,7 +323,6 @@
     <string name="open_gone">Not connected</string>
     <string name="open_asleep">Connects when you tap it</string>
     <string name="open_go">Go to %s</string>
-    <string name="open_there">Go there</string>
     <string name="open_stay">Stay on %s</string>
     <string name="open_close">End the connection to %s</string>
     <string name="open_another">Open another PC</string>
@@ -561,10 +556,13 @@
     <string name="large">Large</string>
     <string name="times">%s×</string>
     <string name="seconds">%s s</string>
-    <string name="set_fingers">Fingers</string>
+    <string name="set_touch">Touch and pointer</string>
+    <string name="set_account">Account</string>
+    <string name="account_text">Account and phones</string>
+    <string name="set_sounds">Sound and microphone</string>
+    <string name="set_taps">Taps</string>
     <string name="set_mode">Your fingers use</string>
     <string name="set_gestures">What gestures do</string>
-    <string name="set_gestures_text">Holding, and tapping or swiping with two or three fingers</string>
     <string name="set_gestures_for">Gestures for</string>
     <string name="set_actions">Actions</string>
     <string name="set_two">Up and down, two fingers always scroll. If the picture is zoomed, two fingers always move and zoom it.</string>
@@ -573,7 +571,7 @@
     <string name="set_gestures_fixed_pad">A tap always clicks. One finger always moves the pointer. Right-click is always in the toolbar too.</string>
     <string name="set_pointer_speed">Speed of the pointer</string>
     <string name="set_pointer_speed_text">For the touchpad</string>
-    <string name="set_keyboard">Keyboard</string>
+    <string name="set_keyboard">Keyboard and clipboard</string>
     <string name="set_opens">Open the keyboard by itself</string>
     <string name="set_opens_text">When you tap a field for text on the PC</string>
     <string name="set_extras">Extra keys</string>
@@ -585,7 +583,6 @@
     <string name="set_start">At the start</string>
     <string name="set_start_text">You can change it at any time in the toolbar.</string>
     <string name="set_toolbar">Toolbar and shortcuts</string>
-    <string name="set_toolbar_text">Which buttons there are, and their size</string>
     <string name="set_toolbar_about">The bar stands below the picture when there is room. Otherwise you see the round button. Your shortcuts are in the bar and beside the round button, so you always need only one tap.</string>
     <string name="set_shortcuts">Shortcuts, up to four</string>
     <string name="set_buttons">Buttons of the bar</string>
@@ -595,9 +592,7 @@
     <string name="set_sound">Play the sound of the PC</string>
     <string name="set_silent">Keep the PC silent</string>
     <string name="set_silent_text">Its loudspeakers are off while you are connected.</string>
-    <string name="set_more">More settings</string>
-    <string name="set_more_text">Pointer, scrolling, phone and more</string>
-    <string name="set_pointer">Pointer and touch</string>
+    <string name="set_pointer">Pointer</string>
     <string name="set_faster">Fast movements go further</string>
     <string name="set_faster_text">Slow ones stay exact.</string>
     <string name="set_pointer_size">Size of the pointer</string>
@@ -611,7 +606,7 @@
     <string name="set_scroll_speed">Speed of scrolling</string>
     <string name="set_reversed">The other way round</string>
     <string name="set_reversed_text">The page moves against your fingers.</string>
-    <string name="set_phone">Phone</string>
+    <string name="set_phone">This phone</string>
     <string name="set_turning">Turn the picture</string>
     <string name="set_turning_text">Only while you see a PC</string>
     <string name="turning_phone">With the phone</string>
@@ -641,7 +636,6 @@
     <string name="microphone_refused_text">You can allow it in the settings of Android.</string>
     <string name="microphone_again">Turn the microphone on again</string>
     <string name="microphone_again_text">You have turned it off, so it stays off until you turn it on.</string>
-    <string name="set_look">Look</string>
     <string name="set_wallpaper">Colours of my wallpaper</string>
     <string name="set_wallpaper_text">The screen of the PC keeps the usual ones.</string>
     <string name="set_back">Put everything back</string>
@@ -680,7 +674,6 @@
     <string name="news_not_allowed">Android does not let NodeDesk install new versions yet.</string>
     <string name="news_allow_again">Allow it</string>
     <string name="news_website">Get it from the website</string>
-    <string name="news_done">NodeDesk is up to date</string>
     <string name="news_done_text">This is version %s.</string>
     <string name="news_failed">NodeDesk was not updated</string>
     <string name="news_no_room">There is not enough space on this phone. NodeDesk needs %s for a moment.</string>

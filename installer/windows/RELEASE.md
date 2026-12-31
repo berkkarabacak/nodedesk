@@ -11,6 +11,16 @@ Your PC is in the list on the phone. Tap it, and its screen appears. Do the same
 
 You need Windows 10 (64-bit, version 2004) or later and Android 9 or later. The setup is not signed yet. If Windows warns, choose **More info → Run anyway**. Android asks once whether you allow the installation. `SHA256SUMS.txt` has the checksums of both files.
 
+### New in 2.14.0
+
+**The phone app has a new, much simpler look.** Everything is smaller and calmer, and the content has the room.
+
+- **Your PCs are one short list.** All rows have the same size. A dot shows whether a PC is there, and **Connect** is right beside it. The big title and the big card are gone. Renaming, removing and sending files are in the menu of each PC.
+- **The settings are a short menu** instead of one endless page: account, touch, keyboard, toolbar, picture, sound, this phone. Everything that you have chosen stays as it is.
+- **No more big message that NodeDesk is up to date.** You only see a small dot when there is something new.
+
+Nothing has changed on the PC. This was tried on a simulated phone: upright, on its side and with very large letters.
+
 ### New in 2.13.0
 
 **Get a file from the other PC with one click.** You see the screen of another PC and want a file from there? Click the file, then press the new button **Get files** in the bar at the top. It lands in the Downloads folder of the PC in front of you.

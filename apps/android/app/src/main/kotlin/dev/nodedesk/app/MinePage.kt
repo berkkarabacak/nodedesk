@@ -85,7 +85,7 @@ fun MinePage(model: Model, start: Mine, back: () -> Unit, done: (Mine) -> Unit) 
         return DoubleTaps(true)
     }
     val wrong = now.wrong
-    Sheet(stringResource(if (start.id == 0) R.string.mine_new else R.string.mine_one), leave, large = false) { bottom ->
+    Sheet(stringResource(if (start.id == 0) R.string.mine_new else R.string.mine_one), leave) { bottom ->
         Box(Modifier.imePadding()) {
             Rolling(bottom, scroll) {
                 OutlinedTextField(
@@ -139,7 +139,7 @@ fun MinePage(model: Model, start: Mine, back: () -> Unit, done: (Mine) -> Unit) 
 private fun KeyPage(chosen: Int?, back: () -> Unit, choose: (Int?) -> Unit) {
     val text = texts()
     BackHandler(onBack = back)
-    Sheet(stringResource(R.string.mine_choose), back, large = false) { bottom ->
+    Sheet(stringResource(R.string.mine_choose), back) { bottom ->
         Rolling(bottom) {
             if (chosen == null) Hint(R.string.mine_choose_text)
             for (keys in KEYS) Group(text(keys.title)) { keys(text, keys, chosen, choose) }

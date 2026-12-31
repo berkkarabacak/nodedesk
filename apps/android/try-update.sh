@@ -189,8 +189,6 @@ is_installed $second
 sleep 2
 start
 sees "No PC yet."
-finds "This is version $second."
-tap "Dismiss"
 sees_not "NodeDesk is up to date"
 alive
 

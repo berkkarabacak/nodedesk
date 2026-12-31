@@ -184,10 +184,6 @@ class Updates(
     var page by mutableStateOf<AndroidPage?>(null)
         private set
 
-    /** This is the first start of a new version. */
-    var fresh by mutableStateOf(false)
-        private set
-
     /** A PC is on the screen. */
     var busy by mutableStateOf(false)
         private set
@@ -243,7 +239,6 @@ class Updates(
 
     init {
         if (copy != null && choices.newsWas != copy.version) {
-            fresh = choices.newsWas != null
             choices.newsWas = copy.version
             choices.newsQuiet = null
             installs.clean()
@@ -263,7 +258,7 @@ class Updates(
     val explains get() = state == Update.Asks && !told
 
     /** The list of the PCs has a card about it. */
-    val card get() = fresh || state is Update.Failed || offer != null && when {
+    val card get() = state is Update.Failed || offer != null && when {
         state == Update.Ready -> !quiet()
         begun -> true
         else -> choices.news && !quiet()
@@ -278,10 +273,6 @@ class Updates(
 
     /** The card goes for some days. In the settings everything stays. */
     fun later() {
-        if (fresh) {
-            fresh = false
-            return
-        }
         offer?.let { choices.newsQuiet = "${it.version} ${clock.today + QUIET}" }
         saves = false
         if (state is Update.Failed) state = if (offer == null) Update.Unknown else Update.There()

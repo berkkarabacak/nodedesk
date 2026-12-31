@@ -51,14 +51,14 @@ class ListTest {
     }
 
     @Test
-    fun thePcUsedLastGetsTheLargeCardAndKeepsIt() {
+    fun thePcUsedLastIsTheFirstOneAndStaysIt() {
         val (a, b, c) = listOf(pc("a"), pc("b"), pc("c"))
-        assertNull(largest(emptyList(), null))
-        assertEquals("the list begins with it", a, largest(listOf(a, b, c), null))
-        assertEquals("nothing jumps while somebody looks", a, largest(listOf(b, a, c), "a"))
+        assertEquals(emptyList<Device>(), ordered(emptyList(), null))
+        assertEquals("the list begins with it", listOf(a, b, c), ordered(listOf(a, b, c), null))
+        assertEquals("nothing jumps while somebody looks", listOf(a, b, c), ordered(listOf(b, a, c), "a"))
         val renamed = a.copy(name = "Home")
-        assertEquals(renamed, largest(listOf(b, renamed), "a"))
-        assertEquals("it was removed", b, largest(listOf(b, c), "a"))
+        assertEquals(listOf(renamed, b), ordered(listOf(b, renamed), "a"))
+        assertEquals("it was removed", listOf(b, c), ordered(listOf(b, c), "a"))
     }
 
     @Test

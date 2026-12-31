@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.SystemClock
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
+import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Canvas
@@ -74,8 +75,13 @@ import kotlinx.coroutines.delay
 /** The pages behind the first one. */
 private sealed interface Behind {
     data object News : Behind
-    data object Phones : Behind
+    data object Account : Behind
     data object About : Behind
+    data object Touch : Behind
+    data object Keyboard : Behind
+    data object Picture : Behind
+    data object Sound : Behind
+    data object Phone : Behind
     data object Toolbar : Behind
     data object Extras : Behind
     data class Fingers(val touchpad: Boolean) : Behind
@@ -98,16 +104,17 @@ fun SettingsPage(
 ) = CompositionLocalProvider(LocalSign provides sign) {
     var part by remember { mutableStateOf<Behind?>(if (model.toNews) Behind.News else null) }
     LaunchedEffect(Unit) { model.toNews = false }
-    val phones = account.devices.filter { !it.pc }
-    var more by remember { mutableStateOf(false) }
     // Whoever comes back finds the same place again.
-    val scroll = rememberScrollState()
+    val touch = rememberScrollState()
+    val keyboard = rememberScrollState()
     val fingers = rememberScrollState()
     val back = {
         when (val now = part) {
             null -> close()
             is Behind.Pick -> part = Behind.Fingers(now.touchpad)
             is Behind.One -> part = now.from
+            is Behind.Fingers, Behind.Mines -> part = Behind.Touch
+            Behind.Extras -> part = Behind.Keyboard
             else -> part = null
         }
     }
@@ -115,10 +122,15 @@ fun SettingsPage(
     val choices = model.choices
     Box(modifier.fillMaxSize()) {
         when (val now = part) {
-            null -> Main(model, account, speak, scroll, more, { more = !more }, back) { part = it }
+            null -> Menu(model, account, back) { part = it }
             Behind.News -> NewsPage(model.updates, choices.news, back)
-            Behind.Phones -> PhonesPage(model, phones, back)
+            Behind.Account -> AccountPage(model, account, back)
             Behind.About -> AboutPage(back)
+            Behind.Touch -> TouchPage(choices, touch, back) { part = it }
+            Behind.Keyboard -> KeyboardPage(model, keyboard, back) { part = it }
+            Behind.Picture -> PicturePage(model, back)
+            Behind.Sound -> SoundPage(model, speak, back)
+            Behind.Phone -> PhonePage(model, back)
             Behind.Toolbar -> ToolbarPage(choices, back) { part = it }
             Behind.Extras -> ExtrasPage(choices, back)
             is Behind.Fingers -> FingersPage(choices, now.touchpad, fingers, back) { part = it }
@@ -145,50 +157,60 @@ fun SettingsPage(
 @Composable
 fun Rolling(bottom: Dp, scroll: ScrollState = rememberScrollState(), content: @Composable ColumnScope.() -> Unit) {
     val edge = LocalRoom.current.edge
-    Column(Modifier.fillMaxWidth().verticalScroll(scroll).padding(edge, 8.dp, edge, 24.dp + bottom), Arrangement.spacedBy(24.dp), content = content)
+    Column(Modifier.fillMaxWidth().verticalScroll(scroll).padding(edge, 8.dp, edge, 24.dp + bottom), Arrangement.spacedBy(20.dp), content = content)
 }
 
+/** Everything at one glance. What there is to choose is one tap further. */
 @Composable
-private fun Main(
-    model: Model, account: Event.Account, speak: () -> Unit, scroll: ScrollState, more: Boolean, open: () -> Unit, back: () -> Unit, turn: (Behind) -> Unit,
-) {
-    val context = LocalContext.current
-    val hears = { it: Hears -> if (model.hears(it)) speak() }
-    var question by remember { mutableStateOf<Int?>(null) }
+private fun Menu(model: Model, account: Event.Account, back: () -> Unit, turn: (Behind) -> Unit) {
     val text = texts()
+    val updates = model.updates
+    val news = words(updates.state, updates.offer, updates.looking, updates.fault, model.choices.news).text()
     Sheet(stringResource(R.string.settings), back) { bottom ->
-        Rolling(bottom, scroll) {
-            val updates = model.updates
-            val news = words(updates.state, updates.offer, updates.looking, updates.fault, model.choices.news).text()
-            val about: Rows.() -> Unit = { if (updates.copy != null) link(text(R.string.news), news) { turn(Behind.News) } }
-            if (updates.dot) Group(rows = about)
-            for ((title, rows) in everyday(model, text, hears, { allow(context) }, turn)) Group(text(title), rows)
-            Group {
-                link(text(R.string.set_more), text(R.string.set_more_text), if (more) R.drawable.ic_up else R.drawable.ic_down, onClick = open)
+        Rolling(bottom) {
+            if (updates.dot) Group { link(text(R.string.news), news, front = { Symbol(R.drawable.ic_new, roles.primary, 20.dp) }) { turn(Behind.News) } }
+            if (account.state == AccountState.In) Group {
+                link(account.email ?: text(R.string.account), text(R.string.account_text), front = { Image(painterResource(R.drawable.google), null, Modifier.size(20.dp)) }) { turn(Behind.Account) }
             }
-            val turns = turns(LocalConfiguration.current.smallestScreenWidthDp)
-            if (more) for ((title, rows) in others(model.choices, model, text, turns)) Group(text(title), rows)
             Group {
-                if (account.state == AccountState.In) said(account.email ?: text(R.string.account), text(R.string.account_name, account.name)) {
-                    Image(painterResource(R.drawable.google), null, Modifier.size(24.dp))
-                }
-                if (account.devices.any { !it.pc }) link(text(R.string.phones), text(R.string.phones_text)) { turn(Behind.Phones) }
-                if (!updates.dot) about()
-                link(text(R.string.about), symbol = R.drawable.ic_about) { turn(Behind.About) }
-                link(text(R.string.set_back), text(R.string.set_back_text), R.drawable.ic_undo) { question = R.string.set_back }
-                if (account.state == AccountState.In)
-                    link(text(R.string.sign_out), text(R.string.sign_out_text), R.drawable.ic_leave, bad = true) { question = R.string.sign_out }
+                part(text(R.string.set_touch), R.drawable.ic_touch) { turn(Behind.Touch) }
+                part(text(R.string.set_keyboard), R.drawable.ic_keyboard) { turn(Behind.Keyboard) }
+                part(text(R.string.set_toolbar), R.drawable.ic_menu) { turn(Behind.Toolbar) }
+                part(text(R.string.set_picture), R.drawable.ic_pc) { turn(Behind.Picture) }
+                part(text(R.string.set_sounds), R.drawable.ic_speak) { turn(Behind.Sound) }
+                part(text(R.string.set_phone), R.drawable.ic_phone) { turn(Behind.Phone) }
+            }
+            Group {
+                if (updates.copy != null && !updates.dot) part(text(R.string.news), R.drawable.ic_again) { turn(Behind.News) }
+                part(text(R.string.about), R.drawable.ic_about) { turn(Behind.About) }
             }
         }
     }
-    when (question) {
-        R.string.set_back -> Question(text(R.string.set_back_title), R.string.set_back_yes, { question = null }, { question = null; model.putBack() }) {
-            Text(text(R.string.set_back_question), style = MaterialTheme.typography.bodyLarge)
-        }
-        R.string.sign_out -> Question(text(R.string.sign_out_title), R.string.sign_out, { question = null }, { question = null; model.signOut() }, bad = true) {
-            Text(text(R.string.sign_out_question), style = MaterialTheme.typography.bodyLarge)
+}
+
+private fun Rows.part(title: String, @DrawableRes symbol: Int, open: () -> Unit) = link(title, front = { Symbol(symbol, roles.onSurfaceVariant, 20.dp) }, onClick = open)
+
+/** Who is signed in, and the other phones of the account, so that a lost one can be removed. */
+@Composable
+private fun AccountPage(model: Model, account: Event.Account, back: () -> Unit) {
+    val text = texts()
+    var question by remember { mutableStateOf(false) }
+    val phones = account.devices.filter { !it.pc }
+    Sheet(stringResource(R.string.set_account), back) { bottom ->
+        Rolling(bottom) {
+            Group {
+                said(account.email ?: text(R.string.account), text(R.string.account_name, account.name)) { Image(painterResource(R.drawable.google), null, Modifier.size(20.dp)) }
+            }
+            if (phones.isNotEmpty()) Group(text(R.string.phones)) { for (phone in phones) row(phone.id) { PhoneRow(model, phone, it) } }
+            if (account.state == AccountState.In) Group {
+                link(text(R.string.sign_out), text(R.string.sign_out_text), R.drawable.ic_leave, bad = true) { question = true }
+            }
         }
     }
+    if (question) Question(text(R.string.sign_out_title), R.string.sign_out, { question = false }, { question = false; model.signOut() }, bad = true) {
+        Text(text(R.string.sign_out_question), style = MaterialTheme.typography.bodyLarge)
+    }
+    model.wish?.let { WishDialog(model, it) }
 }
 
 /** Reads the sentences. The rows of a group are collected outside of the page, where Android is not at hand. */
@@ -202,63 +224,143 @@ fun texts(): Texts {
     return remember(resources) { Texts { id, with -> resources.getString(id, *with) } }
 }
 
-private typealias Section = Pair<Int, Rows.() -> Unit>
+@Composable
+private fun TouchPage(choices: Choices, scroll: ScrollState, back: () -> Unit, turn: (Behind) -> Unit) {
+    val text = texts()
+    Sheet(stringResource(R.string.set_touch), back) { bottom ->
+        Rolling(bottom, scroll) {
+            Group {
+                choice(
+                    text(R.string.set_mode), all = listOf(Choice(true, text(R.string.touchpad)), Choice(false, text(R.string.touch))), chosen = choices.touchpad,
+                ) { choices.touchpad = it }
+                row { shape -> TryOut(choices, shape) }
+                link(text(R.string.set_gestures)) { turn(Behind.Fingers(choices.touchpad)) }
+                link(text(R.string.mine), text(R.string.mine_text)) { turn(Behind.Mines) }
+            }
+            Group(text(R.string.set_pointer)) {
+                slider(text(R.string.set_pointer_speed), text(R.string.set_pointer_speed_text), choices.pointerSpeed, SPEEDS, 0.25f, { times(it) }) { choices.pointerSpeed = it }
+                switch(text(R.string.set_faster), text(R.string.set_faster_text), choices.faster) { choices.faster = it }
+                choice(
+                    text(R.string.set_pointer_size),
+                    all = listOf(
+                        Choice(PointerSize.Small, text(R.string.small)), Choice(PointerSize.Medium, text(R.string.medium)), Choice(PointerSize.Large, text(R.string.large)),
+                    ),
+                    chosen = choices.pointerSize,
+                ) { choices.pointerSize = it }
+            }
+            Group(text(R.string.set_scrolling)) {
+                slider(text(R.string.set_scroll_speed), null, choices.scrollSpeed, SPEEDS, 0.25f, { times(it) }) { choices.scrollSpeed = it }
+                switch(text(R.string.set_reversed), text(R.string.set_reversed_text), choices.scrollReversed) { choices.scrollReversed = it }
+            }
+            Group(text(R.string.set_taps)) {
+                slider(text(R.string.set_hold), text(R.string.set_hold_text), choices.hold, HOLDS, 0.05f, { stringResource(R.string.seconds, number(it)) }) { choices.hold = it }
+                slider(text(R.string.set_slip), text(R.string.set_slip_text), choices.slip, SLIPS, 1f, { "${it.roundToInt()}" }) { choices.slip = it }
+            }
+        }
+    }
+}
 
-/** What people change on the first day. A new setting is one more row here or in [others]. */
-private fun everyday(model: Model, text: Texts, hears: (Hears) -> Unit, allow: () -> Unit, turn: (Behind) -> Unit): List<Section> {
+@Composable
+private fun KeyboardPage(model: Model, scroll: ScrollState, back: () -> Unit, turn: (Behind) -> Unit) {
+    val text = texts()
     val choices = model.choices
-    return listOf(
-        R.string.set_fingers to {
-            choice(
-                text(R.string.set_mode), all = listOf(Choice(true, text(R.string.touchpad)), Choice(false, text(R.string.touch))), chosen = choices.touchpad,
-            ) { choices.touchpad = it }
-            row { shape -> TryOut(choices, shape) }
-            link(text(R.string.set_gestures), text(R.string.set_gestures_text)) { turn(Behind.Fingers(choices.touchpad)) }
-            link(text(R.string.mine), text(R.string.mine_text)) { turn(Behind.Mines) }
-            slider(text(R.string.set_pointer_speed), text(R.string.set_pointer_speed_text), choices.pointerSpeed, SPEEDS, 0.25f, { times(it) }) { choices.pointerSpeed = it }
-        },
-        R.string.set_keyboard to {
-            switch(text(R.string.set_opens), text(R.string.set_opens_text), choices.opens, model::opens)
-            whichKeyboard(choices, text)
-            link(text(R.string.set_extras), text(R.string.set_extras_text)) { turn(Behind.Extras) }
-            switch(text(R.string.set_clipboard), text(R.string.set_clipboard_text), choices.clipboard, model::shares)
-        },
-        R.string.set_picture to {
-            choice(text(R.string.quality), all = Quality.entries.map { Choice(it, text(it.title), text(it.about)) }, chosen = choices.quality, choose = model::quality)
-            choice(
-                text(R.string.set_start), text(R.string.set_start_text),
-                listOf(Choice(false, text(R.string.whole)), Choice(true, text(R.string.fill))), choices.fills,
-            ) { choices.fills = it }
-            link(text(R.string.set_toolbar), text(R.string.set_toolbar_text)) { turn(Behind.Toolbar) }
-        },
-        R.string.sound to {
-            switch(text(R.string.set_sound), on = choices.sound, change = model::sound)
-            switch(text(R.string.set_silent), text(R.string.set_silent_text), choices.silentPc, model::silentPc)
-        },
-        R.string.microphone to {
-            choice(
-                text(R.string.set_microphone), text(R.string.set_microphone_text),
-                listOf(
-                    Choice(Hears.ByItself, text(R.string.hears_itself), text(R.string.hears_itself_text)),
-                    Choice(Hears.Switched, text(R.string.hears_switched), text(R.string.hears_switched_text)),
-                    Choice(Hears.Held, text(R.string.hears_held), text(R.string.hears_held_text)),
-                ),
-                choices.hears, hears,
-            )
-            choice(
-                text(R.string.set_writes), text(R.string.set_writes_text),
-                listOf(
-                    Choice(Writes.Pc, text(R.string.writes_pc), text(R.string.writes_pc_text)),
-                    Choice(Writes.Phone, text(R.string.writes_phone), text(R.string.writes_phone_text)),
-                ),
-                choices.writes,
-            ) { choices.writes = it }
-            // The button on the page of a PC does the same. But whoever looks for the reason looks here.
-            if (choices.refused) link(text(R.string.microphone_refused), text(R.string.microphone_refused_text), R.drawable.ic_outside, onClick = allow)
-            else if (choices.hears == Hears.ByItself && !choices.microphone)
-                link(text(R.string.microphone_again), text(R.string.microphone_again_text), R.drawable.ic_speak) { hears(Hears.ByItself) }
-        },
-    )
+    Sheet(stringResource(R.string.set_keyboard), back) { bottom ->
+        Rolling(bottom, scroll) {
+            Group {
+                switch(text(R.string.set_opens), text(R.string.set_opens_text), choices.opens, model::opens)
+                switch(text(R.string.set_clipboard), text(R.string.set_clipboard_text), choices.clipboard, model::shares)
+                link(text(R.string.set_extras), text(R.string.set_extras_text)) { turn(Behind.Extras) }
+            }
+            Group { whichKeyboard(choices, text) }
+        }
+    }
+}
+
+@Composable
+private fun PicturePage(model: Model, back: () -> Unit) {
+    val text = texts()
+    val choices = model.choices
+    val turns = turns(LocalConfiguration.current.smallestScreenWidthDp)
+    Sheet(stringResource(R.string.set_picture), back) { bottom ->
+        Rolling(bottom) {
+            Group { choice(text(R.string.quality), all = Quality.entries.map { Choice(it, text(it.title), text(it.about)) }, chosen = choices.quality, choose = model::quality) }
+            Group {
+                choice(
+                    text(R.string.set_start), text(R.string.set_start_text),
+                    listOf(Choice(false, text(R.string.whole)), Choice(true, text(R.string.fill))), choices.fills,
+                ) { choices.fills = it }
+                if (turns) choice(
+                    text(R.string.set_turning), text(R.string.set_turning_text),
+                    listOf(Choice(Turning.Phone, text(R.string.turning_phone)), Choice(Turning.Upright, text(R.string.turning_upright)), Choice(Turning.Lying, text(R.string.turning_lying))),
+                    choices.turning,
+                ) { choices.turning = it }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SoundPage(model: Model, speak: () -> Unit, back: () -> Unit) {
+    val text = texts()
+    val context = LocalContext.current
+    val choices = model.choices
+    val hears = { it: Hears -> if (model.hears(it)) speak() }
+    Sheet(stringResource(R.string.set_sounds), back) { bottom ->
+        Rolling(bottom) {
+            Group {
+                switch(text(R.string.set_sound), on = choices.sound, change = model::sound)
+                switch(text(R.string.set_silent), text(R.string.set_silent_text), choices.silentPc, model::silentPc)
+            }
+            Group {
+                choice(
+                    text(R.string.set_microphone), text(R.string.set_microphone_text),
+                    listOf(
+                        Choice(Hears.ByItself, text(R.string.hears_itself), text(R.string.hears_itself_text)),
+                        Choice(Hears.Switched, text(R.string.hears_switched), text(R.string.hears_switched_text)),
+                        Choice(Hears.Held, text(R.string.hears_held), text(R.string.hears_held_text)),
+                    ),
+                    choices.hears, hears,
+                )
+                // The button on the page of a PC does the same. But whoever looks for the reason looks here.
+                if (choices.refused) link(text(R.string.microphone_refused), text(R.string.microphone_refused_text), R.drawable.ic_outside) { allow(context) }
+                else if (choices.hears == Hears.ByItself && !choices.microphone)
+                    link(text(R.string.microphone_again), text(R.string.microphone_again_text), R.drawable.ic_speak) { hears(Hears.ByItself) }
+            }
+            Group {
+                choice(
+                    text(R.string.set_writes), text(R.string.set_writes_text),
+                    listOf(
+                        Choice(Writes.Pc, text(R.string.writes_pc), text(R.string.writes_pc_text)),
+                        Choice(Writes.Phone, text(R.string.writes_phone), text(R.string.writes_phone_text)),
+                    ),
+                    choices.writes,
+                ) { choices.writes = it }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PhonePage(model: Model, back: () -> Unit) {
+    val text = texts()
+    val choices = model.choices
+    var question by remember { mutableStateOf(false) }
+    Sheet(stringResource(R.string.set_phone), back) { bottom ->
+        Rolling(bottom) {
+            Group {
+                if (model.lockable) switch(text(R.string.set_lock), text(R.string.set_lock_text), choices.locked, model::locked)
+                else said(text(R.string.set_lock), text(R.string.set_lock_none))
+                switch(text(R.string.set_awake), text(R.string.set_awake_text), choices.awake) { choices.awake = it }
+                switch(text(R.string.set_vibration), text(R.string.set_vibration_text), choices.vibration) { choices.vibration = it }
+                // Older phones cannot tell the colours, so the row is not there.
+                if (knowsWallpaper) switch(text(R.string.set_wallpaper), text(R.string.set_wallpaper_text), choices.wallpaper) { choices.wallpaper = it }
+            }
+            Group { link(text(R.string.set_back), text(R.string.set_back_text), R.drawable.ic_undo) { question = true } }
+        }
+    }
+    if (question) Question(text(R.string.set_back_title), R.string.set_back_yes, { question = false }, { question = false; model.putBack() }) {
+        Text(text(R.string.set_back_question), style = MaterialTheme.typography.bodyLarge)
+    }
 }
 
 /** Opens the page of Android about NodeDesk, with what it may do. */
@@ -266,40 +368,6 @@ private fun allow(context: Context) {
     val page = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${context.packageName}".toUri())
     runCatching { context.startActivity(page) }
 }
-
-/** What the row "More" opens. */
-private fun others(choices: Choices, model: Model, text: Texts, turns: Boolean): List<Section> = listOfNotNull(
-    R.string.set_pointer to {
-        switch(text(R.string.set_faster), text(R.string.set_faster_text), choices.faster) { choices.faster = it }
-        choice(
-            text(R.string.set_pointer_size),
-            all = listOf(
-                Choice(PointerSize.Small, text(R.string.small)), Choice(PointerSize.Medium, text(R.string.medium)), Choice(PointerSize.Large, text(R.string.large)),
-            ),
-            chosen = choices.pointerSize,
-        ) { choices.pointerSize = it }
-        slider(text(R.string.set_hold), text(R.string.set_hold_text), choices.hold, HOLDS, 0.05f, { stringResource(R.string.seconds, number(it)) }) { choices.hold = it }
-        slider(text(R.string.set_slip), text(R.string.set_slip_text), choices.slip, SLIPS, 1f, { "${it.roundToInt()}" }) { choices.slip = it }
-        switch(text(R.string.set_vibration), text(R.string.set_vibration_text), choices.vibration) { choices.vibration = it }
-    },
-    R.string.set_scrolling to {
-        slider(text(R.string.set_scroll_speed), null, choices.scrollSpeed, SPEEDS, 0.25f, { times(it) }) { choices.scrollSpeed = it }
-        switch(text(R.string.set_reversed), text(R.string.set_reversed_text), choices.scrollReversed) { choices.scrollReversed = it }
-    },
-    R.string.set_phone to {
-        if (turns) choice(
-            text(R.string.set_turning), text(R.string.set_turning_text),
-            listOf(Choice(Turning.Phone, text(R.string.turning_phone)), Choice(Turning.Upright, text(R.string.turning_upright)), Choice(Turning.Lying, text(R.string.turning_lying))),
-            choices.turning,
-        ) { choices.turning = it }
-        switch(text(R.string.set_awake), text(R.string.set_awake_text), choices.awake) { choices.awake = it }
-        if (model.lockable) switch(text(R.string.set_lock), text(R.string.set_lock_text), choices.locked, model::locked)
-        else said(text(R.string.set_lock), text(R.string.set_lock_none))
-    },
-    // Older phones cannot tell the colours, so the row is not there.
-    (R.string.set_look to { rows: Rows -> rows.switch(text(R.string.set_wallpaper), text(R.string.set_wallpaper_text), choices.wallpaper) { choices.wallpaper = it } })
-        .takeIf { knowsWallpaper },
-)
 
 /** 1.25, but 1 and not 1.0. The sentences around it are English, whatever the phone speaks. */
 fun number(value: Float) = "%.2f".format(Locale.ENGLISH, value).trimEnd('0').trimEnd('.')
@@ -342,7 +410,7 @@ fun Hint(@StringRes text: Int, vararg with: Any) =
 private fun PickPage(choices: Choices, part: Behind.Pick, back: () -> Unit, turn: (Behind) -> Unit) {
     val text = texts()
     val sideways = part.gesture.takes(Action.Sideways)
-    Sheet(stringResource(part.gesture.title), back, large = false) { bottom ->
+    Sheet(stringResource(part.gesture.title), back) { bottom ->
         Rolling(bottom) {
             val now = choices.actions(part.touchpad)[part.gesture]
             val choose = { deed: Deed ->
@@ -367,8 +435,8 @@ private fun Rows.pick(name: String, on: Boolean, about: String? = null, choose: 
     val buzz = rememberBuzz()
     Surface(Modifier.fillMaxWidth(), shape, roles.surfaceContainer) {
         Row(
-            Modifier.selectable(on, role = Role.RadioButton) { buzz(Buzz.Tap); choose() }.heightIn(min = 56.dp).padding(20.dp, 8.dp),
-            Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
+            Modifier.selectable(on, role = Role.RadioButton) { buzz(Buzz.Tap); choose() }.heightIn(min = 48.dp).padding(16.dp, 6.dp),
+            Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
         ) {
             RadioButton(on, null)
             Named(name, about, roles.onSurface)
@@ -443,8 +511,8 @@ private fun <T : Knob> Rows.tool(
                 Modifier.weight(1f).toggleable(on, enabled = free, role = Role.Checkbox) {
                     buzz(Buzz.Tap)
                     change(order.turn(tool, it, chosen, SystemClock.uptimeMillis()))
-                }.heightIn(min = 60.dp).padding(20.dp, 8.dp, 8.dp, 8.dp),
-                Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
+                }.heightIn(min = 52.dp).padding(16.dp, 6.dp, 8.dp, 6.dp),
+                Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
             ) {
                 val color = roles.onSurface.copy(alpha = if (on || free) 1f else 0.38f)
                 Checkbox(on, null, enabled = free)
@@ -511,7 +579,7 @@ private fun TryOut(choices: Choices, shape: Shape) {
     }
     Surface(Modifier.fillMaxWidth(), shape, roles.surfaceContainer) {
         Box(
-            Modifier.padding(16.dp).fillMaxWidth().height(if (LocalRoom.current.low) 140.dp else 200.dp)
+            Modifier.padding(16.dp).fillMaxWidth().height(140.dp)
                 .clip(MaterialTheme.shapes.medium).background(roles.surfaceContainerHighest)
                 .pointerInput(Unit) {
                     awaitPointerEventScope {

@@ -72,7 +72,7 @@ fun SharePage(model: Model, shared: Shared, to: String?, send: (String) -> Unit,
     var said by remember { mutableStateOf(false) }
     LaunchedEffect(says) { if (says) said = true else if (said) close() }
     Surface(color = roles.background) {
-        Sheet(stringResource(R.string.share_to), close, large = false) { below ->
+        Sheet(stringResource(R.string.share_to), close) { below ->
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(edge, 8.dp), Arrangement.spacedBy(GAP)) {
                 val problem = when {
                     shared.text -> R.string.share_text
@@ -86,11 +86,11 @@ fun SharePage(model: Model, shared: Shared, to: String?, send: (String) -> Unit,
                     // What waits for a PC goes on by itself, but only while the app is there. So one that is away is not offered.
                     val grey = grey(pc, seen.status, pc.id in model.post.older)
                     Surface({ send(pc.id) }, Modifier.fillMaxWidth(), enabled = grey == null, shape = below(corner(place, pcs.size)), color = roles.surfaceContainer) {
-                        Row(Modifier.heightIn(min = 76.dp).padding(horizontal = 16.dp).alpha(if (grey == null) 1f else 0.6f), verticalAlignment = Alignment.CenterVertically) {
-                            if (!LocalRoom.current.huge) PcTile(seen.online, 44)
-                            Column(Modifier.weight(1f).padding(16.dp, 12.dp), Arrangement.spacedBy(2.dp)) {
+                        Row(Modifier.heightIn(min = 68.dp).padding(horizontal = 14.dp).alpha(if (grey == null) 1f else 0.6f), verticalAlignment = Alignment.CenterVertically) {
+                            if (!LocalRoom.current.huge) PcMark(seen)
+                            Column(Modifier.weight(1f).padding(14.dp, 10.dp)) {
                                 Text(pc.name, color = roles.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
-                                StatusSign(seen, pill = false)
+                                StatusText(seen)
                                 // The sign says the other reasons.
                                 if (grey != null && !seen.away) Text(grey.text(), color = roles.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                             }

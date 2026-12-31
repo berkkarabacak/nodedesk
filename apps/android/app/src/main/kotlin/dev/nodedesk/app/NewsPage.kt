@@ -38,7 +38,7 @@ import kotlinx.coroutines.delay
 /** The card on the first pages. */
 @Composable
 fun NewsCard(updates: Updates, modifier: Modifier = Modifier) {
-    val tale = if (updates.fresh) updated(updates.copy?.version.orEmpty()) else words(updates.state, updates.offer, updates.loaded, updates.costs)
+    val tale = words(updates.state, updates.offer, updates.loaded, updates.costs)
     if (tale != null) Card(updates, tale, tale.steps, modifier, main = false)
 }
 
@@ -66,14 +66,13 @@ private fun Card(updates: Updates, tale: Tale, steps: List<Step>, modifier: Modi
     val title = tale.title.text()
     val spoken = if (tale.restless) Modifier.clearAndSetSemantics { contentDescription = title; liveRegion = LiveRegionMode.Polite }
     else Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
-    Surface(modifier.fillMaxWidth(), MaterialTheme.shapes.extraLarge, roles.surfaceContainer) {
-        Column(Modifier.padding(20.dp, 20.dp, 20.dp, 16.dp)) {
-            Row(Modifier.fillMaxWidth().then(spoken), Arrangement.spacedBy(16.dp)) {
-                if (!room.huge) Box(Modifier.size(44.dp), Alignment.Center) {
-                    val symbol = if (tale.bad) R.drawable.ic_problem else if (updates.fresh && !main) R.drawable.ic_check else R.drawable.ic_new
-                    if (tale.works) Wheel(28.dp) else Tile(symbol, tint = if (tale.bad) roles.error else roles.primary, size = 44.dp)
+    Surface(modifier.fillMaxWidth(), MaterialTheme.shapes.large, roles.surfaceContainer) {
+        Column(Modifier.padding(16.dp, 14.dp, 16.dp, 10.dp)) {
+            Row(Modifier.fillMaxWidth().then(spoken), Arrangement.spacedBy(14.dp)) {
+                if (!room.huge) Box(Modifier.size(22.dp), Alignment.Center) {
+                    if (tale.works) Wheel(20.dp, 2.dp) else Symbol(if (tale.bad) R.drawable.ic_problem else R.drawable.ic_new, if (tale.bad) roles.error else roles.primary, 20.dp)
                 }
-                Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
+                Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
                     Text(title, color = roles.onSurface, style = MaterialTheme.typography.titleMedium)
                     for (line in tale.text) Text(line.text(), color = roles.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                 }
@@ -85,7 +84,7 @@ private fun Card(updates: Updates, tale: Tale, steps: List<Step>, modifier: Modi
                 for (step in steps) {
                     val wide = if (room.large) Modifier.fillMaxWidth() else Modifier
                     if (step == steps[0] && step < Step.Cancel) MainButton(step.text, wide, quiet = !main) { act(step) }
-                    else TextButton({ act(step) }, wide.heightIn(min = 56.dp)) { Text(stringResource(step.text)) }
+                    else TextButton({ act(step) }, wide.heightIn(min = 48.dp)) { Text(stringResource(step.text)) }
                 }
             }
         }

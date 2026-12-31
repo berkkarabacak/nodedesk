@@ -124,7 +124,6 @@ class WordsTest {
             put("news: ready", card(Update.Ready))
             put("news: installing", card(Update.Installing()))
             put("news: installing, no answer", card(Update.Installing(again = true)))
-            put("news: done", card(updated("{version}")))
             for (fault in Fault.entries) put("news: ${fault.wire}", card(Update.Failed(fault)).replace(amount(needs(offer)), "{size}"))
             put("news: failed three times", card(Update.Failed(Fault.Android, last = true)))
             put("news: settings", says(R.string.news))

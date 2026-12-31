@@ -638,14 +638,12 @@ class UpdatesTest {
         saved.map["news.quiet"] = "$NEW 5"
         val next = FakeInstalls(NEW)
         val now = Updates(engine, Choices(saved), next, clock)
-        assertTrue(now.fresh && now.card)
+        assertFalse("an update that worked needs no message", now.card)
         assertEquals(listOf("clean"), next.done)
         assertEquals(NEW to null, saved.map["news.was"] to saved.map["news.quiet"])
-        now.later()
-        assertFalse(now.card)
-        assertFalse(Updates(engine, Choices(saved), FakeInstalls(NEW), clock).fresh)
-        saved.map.clear()
-        assertFalse("nobody has updated anything", Updates(engine, Choices(saved), FakeInstalls(NEW), clock).fresh)
+        val again = FakeInstalls(NEW)
+        Updates(engine, Choices(saved), again, clock)
+        assertEquals("only once", emptyList<String>(), again.done)
     }
 
     @Test

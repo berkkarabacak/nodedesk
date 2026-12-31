@@ -75,9 +75,9 @@ class LookTest {
     @Test
     fun aGroupIsRoundOutsideOnly() {
         fun corners(count: Int) = (0 until count).map { corner(it, count) }
-        assertEquals("alone", listOf(Corner(24.dp, 24.dp)), corners(1))
-        assertEquals(listOf(Corner(24.dp, 6.dp), Corner(6.dp, 24.dp)), corners(2))
-        assertEquals(listOf(Corner(24.dp, 6.dp), Corner(6.dp, 6.dp), Corner(6.dp, 6.dp), Corner(6.dp, 24.dp)), corners(4))
+        assertEquals("alone", listOf(Corner(18.dp, 18.dp)), corners(1))
+        assertEquals(listOf(Corner(18.dp, 0.dp), Corner(0.dp, 18.dp)), corners(2))
+        assertEquals(listOf(Corner(18.dp, 0.dp), Corner(0.dp, 0.dp), Corner(0.dp, 0.dp), Corner(0.dp, 18.dp)), corners(4))
     }
 
     @Test

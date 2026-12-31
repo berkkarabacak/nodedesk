@@ -70,9 +70,6 @@ class Tale(
     val bad: Boolean = false,
 )
 
-/** The first start of a new version. */
-fun updated(version: String) = Tale(Words(R.string.news_done), listOf(Words(R.string.news_done_text, version)), listOf(Step.Dismiss))
-
 /** `null` if there is nothing to say on a card. [loaded]: so many bytes are here. */
 fun words(state: Update, offer: Newer?, loaded: Long, costs: Boolean): Tale? {
     if (state is Update.Failed) return failed(state, offer)
