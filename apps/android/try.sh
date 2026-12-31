@@ -411,8 +411,12 @@ gets_keys "+17 +18 +124 -124 -18 -17"
 
 step "A picture that is copied on the PC gets to the phone, and from there back to the PC, where it is pasted"
 order copy '640 480'
+# The words are gone after three seconds, and asking from here takes a slow phone as long. So it looks by itself, in the
+# moment in which the picture is there.
+adb shell "for n in \$(seq 40); do logcat -d -v raw -s Step Pretend | sed -n '/^$steps\$/,\$p' | grep -q 'a picture on the phone: true' && break; sleep 0.2; done
+  uiautomator dump /sdcard/page.xml > /dev/null 2>&1; cat /sdcard/page.xml" | tr '<' '\n' > "$seen/page.txt"
+place "Copied on the PC. You can paste it on this phone." > /dev/null || fail "nobody says that a picture was copied on the PC"
 hears 'a picture on the phone: true'
-sees "Copied on the PC. You can paste it on this phone."
 menu "Paste"
 hears 'copied 640 x 480'
 gets_keys "+17 +86 -86 -17"

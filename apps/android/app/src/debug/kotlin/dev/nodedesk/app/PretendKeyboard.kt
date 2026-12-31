@@ -11,8 +11,8 @@ import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.TextView
 
-/** So long the app has for one key. Starting the keyboard again is quicker. */
-private const val KEY = 150L
+/** So long the app has for one key. Starting the keyboard again takes 150 ms, and twice that while the phone is busy. */
+private const val KEY = 400L
 
 /**
  * A phone's keyboard without keys. It writes what [Orders] says, in the way of the usual ones: words can still change,
