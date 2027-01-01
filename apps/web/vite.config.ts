@@ -14,6 +14,8 @@ const tauri: Record<string, string> = {
 }
 
 export default defineConfig({
+  // It lies in the folder `control` of the website.
+  base: './',
   plugins: [
     {
       name: 'nodedesk-browser-native',

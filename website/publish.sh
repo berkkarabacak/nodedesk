@@ -1,14 +1,19 @@
 #!/bin/sh
-# Builds the website and puts it online: the branch gh-pages holds only the finished files, and GitHub Pages shows it.
+# Builds the website with the page that controls a PC from a browser, in its folder control, and puts it online: the branch gh-pages holds only the finished files, and GitHub Pages shows it.
 # No build server is needed. Run it on a clean checkout, after the version on the page is published.
 set -eu
 cd "$(dirname "$0")"
-[ -z "$(git status --porcelain -- .)" ] || { echo "The folder website has changes that are not committed." >&2; exit 1; }
+[ -z "$(git status --porcelain -- . ../apps/web ../apps/desktop/src ../crates)" ] || { echo "Something has changes that are not committed." >&2; exit 1; }
 version=$(sed -n "s/^const version = '\(.*\)'.*/\1/p" src/pages/Home.tsx)
 curl --retry 3 -fsSL -o /dev/null "https://github.com/berkkarabacak/nodedesk/releases/download/v$version/SHA256SUMS.txt" ||
   { echo "Version $version is not published yet." >&2; exit 1; }
 [ -d node_modules ] || npm ci
 npm run build
+grep -qs '^VITE_GOOGLE_CLIENT_ID=.' ../apps/web/.env.production || { echo "The browser page has no entry at Google." >&2; exit 1; }
+[ -d ../apps/web/node_modules ] || (cd ../apps/web && npm ci)
+(cd ../apps/web && npm run build)
+rm -rf dist/control
+cp -r ../apps/web/dist dist/control
 
 git fetch -q origin gh-pages
 before=$(git rev-parse FETCH_HEAD)

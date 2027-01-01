@@ -1,6 +1,6 @@
 # NodeDesk website
 
-The public site is at https://berkkarabacak.github.io/nodedesk/. `sh website/publish.sh` builds it and uploads the contents of `dist` to the branch `gh-pages`, which GitHub Pages shows. No build server is needed.
+The public site is at https://berkkarabacak.github.io/nodedesk/. `sh website/publish.sh` builds it and uploads the contents of `dist` to the branch `gh-pages`, which GitHub Pages shows. No build server is needed. The same script builds [`apps/web`](../apps/web/) and puts it into the folder `control`: https://berkkarabacak.github.io/nodedesk/control/. What that needs is in [the development page](../docs/development.md#the-browser-page).
 
 Run `npm ci`, `npm run dev` and `npm run build` in this folder. The site uses React, TypeScript, Tailwind's base styles, Lucide and Vite. Addresses of pictures and scripts must work below `/nodedesk/`.
 

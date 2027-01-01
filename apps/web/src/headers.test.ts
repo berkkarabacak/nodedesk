@@ -3,11 +3,12 @@ import { expect, it } from 'vitest'
 
 const read = (name: string) => readFileSync(name, 'utf8')
 
-it('has the same rules for browsers at every server', () => {
-  const plain = Object.fromEntries([...read('public/_headers').matchAll(/^ {2}([\w-]+): (.+)$/gm)].map(([, key, value]) => [key, value.trim()]))
-  const [{ source, headers }] = (JSON.parse(read('public/vercel.json')) as { headers: { source: string; headers: { key: string; value: string }[] }[] }).headers
-  expect(source).toBe('/(.*)')
-  expect(Object.fromEntries(headers.map(({ key, value }) => [key, value]))).toEqual(plain)
-  expect(plain['Content-Security-Policy']).toContain("frame-ancestors 'none'")
-  expect(read('vite.config.ts')).toContain(plain['Content-Security-Policy'])
+// The website cannot send rules of its own, so they have to be in the page, before anything is loaded.
+it('carries its rules for browsers itself', () => {
+  const page = read('index.html')
+  const rules = /http-equiv="Content-Security-Policy" content="([^"]+)"/.exec(page)![1]
+  expect(rules).toContain("default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://accounts.google.com/gsi/client;")
+  expect(page.indexOf('Content-Security-Policy')).toBeLessThan(page.indexOf('<script'))
+  expect(page).toContain('<meta name="referrer" content="no-referrer" />')
+  expect(read('vite.config.ts')).toContain(rules)
 })

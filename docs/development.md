@@ -69,7 +69,7 @@ VITE_PRETEND=1 VITE_PRETEND_PERSON=ann@example.com NODEDESK_GOOGLE=http://127.0.
 
 Keep the page in view: a hidden page is drawn only about once a second, and then the PC sends no more than that.
 
-Only the finished folder `dist` goes to the server, because the rules for browsers are in it (`vercel.json`, `_headers`). Look at the real address with `curl -I` afterwards: `Content-Security-Policy` and `X-Frame-Options` have to be there.
+`sh website/publish.sh` puts the page online, in the folder `control` of the website. That server sends no rules for browsers, so they are in `index.html`.
 
 ## The helper without an AI service
 

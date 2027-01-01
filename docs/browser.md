@@ -1,6 +1,6 @@
 # Plan: control a PC from a browser
 
-The owner asked for this plan on 25 December 2026. Step 1, the trial, was done on the same day and went well, see [below](#what-the-trial-showed). The owner said yes to the rest on 1 January 2027. Step 2 is done. The page has no address yet.
+The owner asked for this plan on 25 December 2026. Step 1, the trial, was done on the same day and went well, see [below](#what-the-trial-showed). The owner said yes to the rest on 1 January 2027. Step 2 is done. The page goes to https://berkkarabacak.github.io/nodedesk/control/.
 
 ## What it is for
 
@@ -42,7 +42,8 @@ The page makes one more entry in the hidden folder, with these properties: `brow
 - A browser never becomes a permanent device. Its access ends with the tab, and at the latest after an hour without a new yes.
 - The PC takes only a fixed list of messages from it (`for_browsers` in `serve.rs`). None of them renames or removes devices, changes settings of NodeDesk or reaches the part for programs that run as administrator. But it has the mouse and the keyboard, so it can click whatever the person at the PC could click, NodeDesk's own window too.
 - The PC shows a message when a browser connects, and **End connection** works as always.
-- The page has an address of its own, because all pages below `github.io` of one person share their storage. Its server forbids other websites to show the page inside theirs. It loads no scripts of others except the one for signing in from Google.
+- The page is a part of NodeDesk's website at GitHub, because the owner wants NodeDesk to depend on nobody new. So it shares its address with the other pages of the owner below `github.io`. It keeps nothing in the browser that they could read, but a harmful script in one of them could reach into an open page. Nothing of others may ever be loaded there.
+- The page carries its rules for browsers itself: it loads no scripts of others except the one for signing in from Google, and it shows nothing inside another website.
 
 **What stays.** Whoever controls the computer in front of you can see your screen and what you type, also your password at Google. The page has to say so before somebody signs in. And whoever could change the page could control PCs of people who use it, so it is published only from `main`, like the updates.
 
@@ -54,7 +55,7 @@ Windows keeps some keys for itself, such as Ctrl+Alt+Del, and the browser others
 
 1. **A trial on one PC, nothing public.** Done on 25 December 2026.
 2. **The real page:** signing in, the list, the viewer, the temporary access, the switch, and tests for each rule above.
-3. **The address and Google.** An address of its own, a server that can send the needed headers, and a third client in the project at Google. After the name is confirmed, so that this does not disturb the check. Needs a yes of the owner.
+3. **The address and Google.** A folder on the website of NodeDesk, and a third client in the project at Google. The owner said yes to both on 2 January 2027.
 4. **Try it** in the usual browsers on Windows, Mac, Android and iPhone, at home and over mobile data. Look for ways to get in without being asked.
 5. **Publish it** as a preview, turned off, with the security and privacy pages brought up to date.
 
