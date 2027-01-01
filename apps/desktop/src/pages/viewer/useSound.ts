@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, useSyncExternalStore, type RefObject } from 'react'
-import { choose, chosen, devices, onChoice, type Device, type Kind } from '../../lib/devices'
+import { choose, chooseMicrophone, chosen, devices, onChoice, type Device, type Kind } from '../../lib/devices'
 import { inOrder, Microphone, problemOf, RATE, type Problem } from '../../lib/microphone'
 import type { CableState, OtherPc, SoundDevice } from '../../lib/remote'
 import type { open, News, View } from '../../lib/session'
@@ -36,6 +36,8 @@ export type SoundControls = {
 type Around = {
   session: RefObject<ReturnType<typeof open> | null>
   otherPc: OtherPc
+  /** The id keeps the choice of one PC apart from all others. */
+  id: string
   view: View
   tell: (news: News) => void
   /** Somebody sees this PC, and it is connected. */
@@ -47,7 +49,7 @@ type Around = {
 const kept = (kind: Kind) => () => chosen(kind)
 
 /** Everything about the loudspeakers and microphones of both PCs. */
-export function useSound({ session, otherPc, view, tell, live, latest }: Around): SoundControls {
+export function useSound({ session, otherPc, id, view, tell, live, latest }: Around): SoundControls {
   const [watched, watch] = useState(false)
   const [here, setHere] = useState<Record<Kind, Device[]>>({ speaker: [], microphone: [] })
   const [microphone, setMicrophone] = useState<Microphone | null>(null)
@@ -115,7 +117,9 @@ export function useSound({ session, otherPc, view, tell, live, latest }: Around)
   }, [speaks, microphone, otherPc, tell])
 
   return {
-    checks, hears, cable, cabling, talks, problem, here, watch,
+    checks, hears, cable, cabling, talks, here, watch,
+    // An automatic start says nothing until somebody opens the panel.
+    problem: watched ? problem : null,
     there: view.devices,
     chosen: { speaker: speakerHere, microphone: microphoneHere },
     choose: useCallback((place, kind, id) => {
@@ -126,7 +130,10 @@ export function useSound({ session, otherPc, view, tell, live, latest }: Around)
       if (place === 'here' && kind === 'microphone') return microphone?.level() ?? 0
       return session.current?.level(place, kind) ?? 0
     }, [microphone, session]),
-    talk: useCallback((on: boolean) => tell({ e: 'talk', on }), [tell]),
+    talk: useCallback((on: boolean) => {
+      chooseMicrophone(id, on)
+      tell({ e: 'talk', on })
+    }, [id, tell]),
     setUp: useCallback(() => {
       tell({ e: 'message', message: { t: 'cable', state: 'working' } })
       session.current?.send({ t: 'cable' })

@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useReducer, useRef, useState, type Dispatch
 import { flushSync } from 'react-dom'
 import { chosenTab, inTabs } from '../components/focus'
 import { viewOf, type View as Look } from '../lib/choices'
+import { microphoneStarts } from '../lib/devices'
 import type { FullScreen } from '../lib/fullscreen'
 import { jumps, shown } from '../lib/jumps'
 import { choices, onFront, pcIn, type Choices, type Order, type OtherPc } from '../lib/remote'
@@ -103,7 +104,7 @@ function Connection({
   const arrow = useRef<HTMLImageElement>(null)
   const message = useRef<HTMLParagraphElement>(null)
   const session = useRef<ReturnType<typeof open>>(null)
-  const [view, tell] = useReducer(follow, beginning)
+  const [view, tell] = useReducer(follow, pc.id, id => ({ ...beginning, talks: microphoneStarts(id) }))
   const [helperOpen, setHelperOpen] = useState(false)
   const [hint, setHint] = useState('')
   const hinted = useRef(false)
@@ -151,7 +152,7 @@ function Connection({
   }, [seeing, ready])
 
   // After the pause is over, and before the next one begins.
-  const heard = useSound({ session, otherPc, view, tell, live: connected && seeing, latest: useLatest(tab) })
+  const heard = useSound({ session, otherPc, id: pc.id, view, tell, live: connected && seeing, latest: useLatest(tab) })
 
   // First the page hears its last word, and then the next one gets everything that this one knows by then.
   const leaves = !!out

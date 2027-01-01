@@ -277,6 +277,12 @@ export const ADMIN = {
 /** Its licence asks for these words, so it is the only other product that is named. */
 export const CABLE_FROM = ['NodeDesk brings VB-CABLE by VB-Audio for it, a donationware. All participations are welcome:', 'www.vb-cable.com'] as const // names-ok: its licence asks for it
 
+/** In the settings. */
+export const MICROPHONE_DEFAULT: Notice = [
+  'Use my microphone on PCs I open',
+  'Programs there hear you, as if you sat in front of them. You can turn it off for one PC in its sound panel.',
+]
+
 /** For the sound of both PCs. */
 export const sounds = (pc: string) => ({
   hear: `Hear ${pc} here`,
