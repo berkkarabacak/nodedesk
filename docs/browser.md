@@ -1,6 +1,6 @@
 # Plan: control a PC from a browser
 
-The owner asked for this plan on 25 December 2026. Step 1, the trial, was done on the same day and went well, see [below](#what-the-trial-showed). The owner said yes to the rest on 1 January 2027. The PC's side of step 2 is there, without a switch that people can see, until the page is public.
+The owner asked for this plan on 25 December 2026. Step 1, the trial, was done on the same day and went well, see [below](#what-the-trial-showed). The owner said yes to the rest on 1 January 2027. Step 2 is done. The page has no address yet.
 
 ## What it is for
 
@@ -13,6 +13,18 @@ You sit at a computer without NodeDesk. You open the address of NodeDesk, sign i
 3. **The picture** goes directly between the PC and the browser, over the connection that browsers have built in for video calls. The PC needs a new part for this. It sends the picture as a film, as in a video call, and not as data that the page decodes itself: the trial showed that data gets stuck on a connection that loses some of it. Everything else goes as data, with the messages of `crates/wire`.
 4. **If the networks allow no direct way**, which studies see in 10 to 25 percent of connections, everything goes through the forwarding server. The free ones are limited, so the picture is worse then, and the page says why.
 5. **The page itself** is mostly there. The viewer of the PC app (`pictures.ts`, `sound.ts`, `hands.ts`, `pointer.ts`, `Viewer.tsx`) already works with what browsers have, the trial used it unchanged. Only the way in and out and the element that shows the film are new.
+
+## The short way
+
+The two sides are in `crates/host/src/film.rs` and `apps/web/src/native/film.ts`.
+
+1. The PC says in its welcome that it knows the way (`film`). The page answers with an offer, `film` with `offer`, and the PC with `film` and `answer`. Both go through the connection that is there already, so nobody else can read or change them.
+2. Both ask a public server of Google which address they have on the internet. So Google learns the address of the PC and of the browser, and nothing else.
+3. When the way is open, the page says `direct` as its last message over the forwarding server. The PC does the same. What comes over the short way waits for that word, so nothing overtakes anything.
+4. From then on the picture comes as a film, and clicks, keys and short messages go the same way. Long messages and the sound stay on the forwarding server.
+5. If no way is found within 20 seconds, everything stays as it was. If it breaks later, the connection ends and the page offers to try again.
+
+In the first try on one PC on 1 January 2027 it was found after 2 seconds and showed 28 pictures a second, which is all that the pretended PC draws. Through the forwarding server it were 4. Two different devices were not tried yet.
 
 ## How a browser gets into the list
 
