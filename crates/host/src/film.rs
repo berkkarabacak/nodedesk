@@ -22,6 +22,8 @@ use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
 use tokio::task::{AbortHandle, JoinSet};
 use tokio::time::{sleep, timeout};
 
+/// A browser that takes so little that more than this waits for it is gone.
+const MOST_WAITING: usize = 1024 * 1024;
 /// An offer is a few kilobytes.
 const LONGEST: usize = 32 * 1024;
 /// Addresses of each side. More would only make more noise.
@@ -130,6 +132,7 @@ pub async fn open(offer: &str, addresses: Vec<IpAddr>) -> Fallible<Film> {
         stamps: VecDeque::new(),
         begun: false,
         trip: trip.clone(),
+        closed: false,
     };
     let life = tokio::spawn(async move { drop(peer.run().await) }).abort_handle();
     Ok(Film { answer, out: Out { messages, pictures, trip }, heard, life })
@@ -244,6 +247,8 @@ struct Peer {
     /// A key picture has gone out.
     begun: bool,
     trip: Arc<AtomicU64>,
+    /// The browser closed the channel for messages.
+    closed: bool,
 }
 
 /// A time stamp that comes after this one, also after they began again at zero.
@@ -276,6 +281,9 @@ impl Peer {
         let mut away = Some((Instant::now(), FINDING));
         loop {
             self.talk_on()?;
+            if self.closed || self.waiting.iter().map(Vec::len).sum::<usize>() > MOST_WAITING {
+                return Ok(());
+            }
             let wake = loop {
                 match self.rtc.poll_output()? {
                     Output::Timeout(at) => break at,
@@ -320,6 +328,7 @@ impl Peer {
     fn event(&mut self, event: Event) {
         match event {
             Event::ChannelOpen(id, _) => self.talk = Some(id),
+            Event::ChannelClose(id) if Some(id) == self.talk => self.closed = true,
             Event::MediaAdded(media) => self.track = Some(media.mid),
             Event::ChannelData(data) if Some(data.id) == self.talk => self.heard(data.data),
             Event::KeyframeRequest(_) => drop(self.hear.send(br#"{"t":"needKey"}"#.to_vec())),

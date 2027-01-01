@@ -184,6 +184,11 @@ impl Server {
     pub fn add(&self, person: &str, properties: Value) {
         lock(&self.world).create(person, &json!({ "properties": properties }));
     }
+
+    /// Takes the entry of a browser out of the hidden folder of this person.
+    pub fn remove_browser(&self, person: &str, key: &str) {
+        lock(&self.world).files.retain(|file| file.owner != person || file.properties.get("browser").and_then(Value::as_str) != Some(key));
+    }
 }
 
 fn time(modified: usize) -> String {

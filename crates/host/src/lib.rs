@@ -35,7 +35,7 @@ use std::collections::{HashSet, VecDeque};
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::sync::{oneshot, watch, Semaphore};
 use tokio::task::JoinHandle;
 use tokio::time::{sleep, timeout};
@@ -44,6 +44,8 @@ use voice::Floor;
 /// So many may be on their way to the door at the same time. When more come,
 /// the first of them have to give up.
 const CROWD: usize = 500;
+/// While a browser is here, the list is read so often, to see whether somebody took its entry away.
+const VISITED: Duration = Duration::from_secs(20);
 /// So many devices that are not in the list may wait at the same time.
 const STRANGERS: usize = 8;
 /// How long one of them waits for an answer if it only asks. It gives up after six seconds.
@@ -207,6 +209,11 @@ impl Host {
         }
     }
 
+    /// A browser is connected.
+    fn has_visitor(&self) -> bool {
+        hold(&self.0.guests).iter().any(|guest| !guest.session.over() && self.0.account.visitor(&guest.device).is_some())
+    }
+
     fn tell(&self) {
         let _turn = hold(&self.0.telling);
         (self.0.changed)(self.status());
@@ -344,7 +351,7 @@ impl Host {
 
     /// Keeps track of the internet connection and of the disk.
     async fn weather(self) {
-        let mut unsaved = false;
+        let (mut unsaved, mut looked) = (false, Instant::now());
         loop {
             let before = std::mem::replace(&mut unsaved, !self.0.settings.settle());
             if unsaved && !before {
@@ -354,8 +361,12 @@ impl Host {
                 self.check();
                 self.keep_awake(self.keeps_awake());
             }
-            // The time of a browser may be over.
+            // The time of a browser may be over, or somebody took its entry away.
             self.check();
+            if looked.elapsed() > VISITED && self.has_visitor() {
+                looked = Instant::now();
+                self.0.account.refresh();
+            }
             let online = self.0.link.has_internet();
             let before = std::mem::replace(&mut *hold(&self.0.online), online);
             if before != online {

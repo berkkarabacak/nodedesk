@@ -31,7 +31,7 @@ In the first try on one PC on 1 January 2027 it was found after 2 seconds and sh
 The page makes one more entry in the hidden folder, with these properties: `browser` is its public key as a device has it in `id`, `name` is what the person at the PC reads, such as `Edge on Windows`, and `until` is the time when it ends, in seconds since 1970.
 
 - It has no `id`. So versions of NodeDesk that know nothing of browsers see no device in it and let none in.
-- A PC lets it in only before `until`, and not at all if that is more than 65 minutes away. When the time is over, the connection ends within five seconds.
+- A PC lets it in only before `until`, and not at all if that is more than 65 minutes away. When the time is over, the connection ends within five seconds. When somebody takes the entry away earlier, it ends within about half a minute, as long as Google can be reached.
 - The page deletes the entry when it is closed. What stays behind counts for nobody, and the devices delete it after a day.
 - The PC says no to everything but the screen of a browser: no files, no folders, no waking of other PCs, no orders to the AI helper, no other microphone or loudspeaker, no virtual microphone. Its clicks and keys do not reach programs that run as administrator. It hears that the PC is locked, and sees nothing of the lock screen.
 - `host` keeps the switch as `browsers` in `devices.json`. It is off at first, and off as long as connections are off.
@@ -40,7 +40,7 @@ The page makes one more entry in the hidden folder, with these properties: `brow
 
 - Every PC has the switch **Allow control from a browser**. It is off until somebody turns it on at that PC.
 - A browser never becomes a permanent device. Its access ends with the tab, and at the latest after an hour without a new yes.
-- It cannot rename or remove devices, change settings of the PC or use the part for programs that run as administrator.
+- The PC takes only a fixed list of messages from it (`for_browsers` in `serve.rs`). None of them renames or removes devices, changes settings of NodeDesk or reaches the part for programs that run as administrator. But it has the mouse and the keyboard, so it can click whatever the person at the PC could click, NodeDesk's own window too.
 - The PC shows a message when a browser connects, and **End connection** works as always.
 - The page has an address of its own, because all pages below `github.io` of one person share their storage. Its server forbids other websites to show the page inside theirs. It loads no scripts of others except the one for signing in from Google.
 

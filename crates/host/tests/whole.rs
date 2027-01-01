@@ -1201,6 +1201,54 @@ async fn a_browser_gets_in_for_a_while_if_the_pc_wants_that_and_may_do_less() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_browser_that_claims_everything_gets_no_files_and_no_microphone() {
+    let world = World::new().await;
+    let pc = world.pc(&new_key()).await;
+    let browser = world.device().await;
+    let (here, there) = (browser.id(), pc.link.id());
+    let end = std::time::UNIX_EPOCH.elapsed().unwrap().as_secs() + 600;
+    world.google.add(ANN, json!({ "browser": here, "name": "Edge", "until": end.to_string() }));
+    pc.host.allow_browsers(true);
+    let paths = files(&world, "pc", &[("secret.txt", b"secret")]);
+    *pc.pretend.files.lock().unwrap() = Some(paths);
+    *pc.pretend.picture.lock().unwrap() = Some(b"a picture".to_vec());
+
+    let (session, mut out, mut inn) = browser.connect(&there).await.unwrap();
+    let (name, platform) = ("Edge".into(), "android".into());
+    let hello = ToHost::Hello {
+        version: VERSION, name, platform, width: 1280, height: 1280, fps: 30, sound: false, again: false, files: true,
+        quality: Quality::Auto, display: None, paused: false, copied: true, pastes: true, mends: true,
+    };
+    out.send(&frame(&hello)).await.unwrap();
+    assert!(matches!(parse(&inn.next().await.unwrap()), Some(ToViewer::Welcome { .. })));
+    send(&session, 1, "evil.exe", 4, b"evil").await;
+    if let Ok(mut voice) = session.open(VOICE).await {
+        voice.send(&frame(&SoundFormat { rate: 16_000, channels: 1, config: "".into() })).await.ok();
+        voice.send(&SoundPacket::plain(1, &[1; 320]).to_bytes()).await.ok();
+    }
+    let click = Input::Button { button: Button::Left, down: true };
+    for order in [ToHost::Check { on: true }, ToHost::Chime, ToHost::Fetch { offer: 1, file: 0, id: 20 }, input(click.clone())] {
+        out.send(&frame(&order)).await.unwrap();
+    }
+    until("the click", || pc.pretend.applied.lock().unwrap().contains(&click).then_some(())).await;
+    let mut told = vec![];
+    while let Ok(Ok(record)) = timeout(Duration::from_secs(3), inn.next()).await {
+        told.extend(parse::<ToViewer>(&record));
+        if told.len() > 60 {
+            break;
+        }
+    }
+    let wrong = |m: &&ToViewer| matches!(m, ToViewer::Files { .. } | ToViewer::File { .. } | ToViewer::Paste { .. } | ToViewer::Levels { .. });
+    assert!(!told.iter().any(|m| wrong(&m)), "{told:?}");
+    assert!(pc.pretend.downloads.names().is_empty());
+    assert!(pc.pretend.heard.lock().unwrap().is_empty());
+
+    // Somebody takes its entry away. Nothing tells the PC, so it has to look.
+    world.google.remove_browser(ANN, &here);
+    assert_eq!(timeout(Duration::from_secs(45), session.ended()).await.unwrap(), Some(End::Removed));
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn choosing_a_screen_and_a_quality() {
     let world = World::new().await;
     let (pc, mut phone) = world.both().await;

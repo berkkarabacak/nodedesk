@@ -69,8 +69,9 @@ pub async fn greeting(inn: &mut Reader, browser: bool) -> Result<Greeting, End> 
         Some(ToHost::Hello {
             version: VERSION, width, height, fps, sound, again, files, quality, display, paused, copied, pastes, mends, platform, ..
         }) => Ok(Greeting {
-            size: (width, height), fps, sound, again, phone: platform == "android", files, quality, display, paused, copied, pastes, mends,
-            browser,
+            size: (width, height), fps, sound, again, phone: platform == "android", quality, display, paused, mends, browser,
+            // No files and no pictures for a browser, whatever it says.
+            files: files && !browser, copied: copied && !browser, pastes: pastes && !browser,
         }),
         Some(ToHost::Hello { .. }) => Err(End::OldVersion),
         _ => Err(End::Closed),
@@ -202,7 +203,11 @@ pub async fn serve(
         tokio::spawn(send_pictures(session.clone(), picture_records, short.clone())),
         tokio::spawn(send_sound(session.clone(), noises)),
         tokio::spawn(files::offer(session.clone(), log.clone(), say.clone(), counter.clone(), counter_box)),
-        tokio::spawn(sort(session.clone(), file, voices, speeches, copied_there, pasting.clone())),
+        tokio::spawn({
+            let sorted = sort(session.clone(), file, voices, speeches, copied_there, pasting.clone());
+            // A browser brings nothing but messages: no files, no pictures and no voice.
+            async move { if !browser { sorted.await } }
+        }),
         tokio::spawn(pasted::share(
             session.clone(),
             paste_box,
@@ -326,6 +331,9 @@ pub async fn serve(
         };
         // One that cannot be read is no reason to end everything.
         let Some(message) = parse::<ToHost>(&record) else { continue };
+        if browser && !for_browsers(&message) {
+            continue;
+        }
         let (mut came, mut touch, mut clicked) = (None, None, None);
         match message {
             ToHost::Ack { id, bytes, micros } => {
@@ -349,8 +357,6 @@ pub async fn serve(
                 touch = wanted.then_some(Touch::Input(event));
             }
             ToHost::Paste { what } => drop(pasting.send(pasted::Order::Heard(what))),
-            // A browser can change nothing about the PC that stays after it, and gives no orders to the AI.
-            ToHost::Helper { .. } | ToHost::Cable | ToHost::Choose { .. } if browser => {}
             ToHost::Helper { order } => {
                 // The helper talks to one device, and that is the one that spoke to it last.
                 if watching.as_ref().is_some_and(|seat| !seat.counts()) {
@@ -485,6 +491,17 @@ fn main_display(displays: &[Display]) -> u32 {
 
 fn thread(name: &str, run: impl FnOnce() + Send + 'static) -> Option<std::thread::JoinHandle<()>> {
     std::thread::Builder::new().name(format!("nodedesk-{name}")).spawn(run).ok()
+}
+
+/// All that a browser may ask for. It gets no files and no microphone, gives no orders to the AI, and can change nothing
+/// about the PC that stays after it.
+fn for_browsers(message: &ToHost) -> bool {
+    use ToHost::*;
+    matches!(
+        message,
+        Ack { .. } | NeedKey | Size { .. } | Quality { .. } | Display { .. } | Pause { .. } | Sound { .. } | Quiet { .. } | Dark { .. }
+            | Fit { .. } | Fields { .. } | Input { .. } | Clipboard { .. } | Ground { .. } | Film { .. } | Direct
+    )
 }
 
 /// What the short way to a browser has room for in one message. Longer ones take the long way.
