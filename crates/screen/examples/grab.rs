@@ -52,7 +52,8 @@ mod windows_only {
         let main = displays.first().map_or(1, |d| d.id);
         let window = option("window").map(Window::open);
         let edge = number("edge", 1920.0) as u32;
-        let checks = Checks { way: option("way").map(|v| v.parse().expect("0 to 2")), ..Checks::default() };
+        let way = option("way").map(|v| v.parse().expect("0 to 2"));
+        let checks = Checks { way, plain: option("plain").is_some(), ..Checks::default() };
         let open = || {
             let begun = Instant::now();
             let (display, fps, rate) = (number("display", main.into()), number("fps", 60.0), number("mbit", 6.0) * 1e6);

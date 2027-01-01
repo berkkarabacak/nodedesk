@@ -27,6 +27,6 @@ pub use approve::{change, set_up_cable};
 #[cfg(windows)]
 pub use door::{serve, serve_at, Door};
 #[cfg(windows)]
-pub use place::{is_on, turn_off, turn_on, Trouble};
+pub use place::{clear, is_on, is_on_for, programs, turn_off, turn_on, Trouble};
 #[cfg(windows)]
-pub use rights::level;
+pub use rights::{level, person, person_of, ADMIN};

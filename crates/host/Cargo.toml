@@ -12,6 +12,7 @@ nodedesk-account = { path = "../account" }
 nodedesk-controls = { path = "../controls" }
 nodedesk-helper = { path = "../helper" }
 nodedesk-link = { path = "../link" }
+nodedesk-night = { path = "../night" }
 nodedesk-screen = { path = "../screen" }
 nodedesk-wire = { path = "../wire" }
 serde = { version = "1", features = ["derive"] }

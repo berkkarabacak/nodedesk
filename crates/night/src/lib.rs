@@ -1,0 +1,22 @@
+//! The lock screen and the sign-in screen of this PC.
+//!
+//! Windows shows them on a desktop of its own, and only programs that Windows itself has started may look at it. If a
+//! person wants it, such a program is there: the guard (`crates/guard`), a service of Windows. This crate has what
+//! both sides need.
+//!
+//! - [`talk`]: what they say to each other. NodeDesk asks, and the other side answers each question before the next.
+//! - `eye`: looks at the lock screen and clicks there. It only does that while the PC is locked or nobody is signed
+//!   in. Permission questions of Windows stay out of reach.
+//! - `glass`: NodeDesk's end of it. To the rest of NodeDesk it is a screen like the others.
+
+pub mod talk;
+
+#[cfg(windows)]
+pub mod eye;
+#[cfg(windows)]
+pub mod glass;
+#[cfg(not(windows))]
+#[path = "elsewhere.rs"]
+pub mod glass;
+#[cfg(windows)]
+pub mod state;

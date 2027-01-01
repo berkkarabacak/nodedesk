@@ -25,7 +25,12 @@ pub fn level(program: u32) -> Option<u32> {
 
 /// The name that Windows gives the person this program runs for, such as `S-1-5-21-…`.
 pub fn person() -> Option<String> {
-    ask(std::process::id(), TokenUser, |answer| {
+    person_of(std::process::id())
+}
+
+/// The same for another program.
+pub fn person_of(program: u32) -> Option<String> {
+    ask(program, TokenUser, |answer| {
         let mut text = PWSTR::null();
         // SAFETY: as above. The text is copied before it goes away.
         unsafe {

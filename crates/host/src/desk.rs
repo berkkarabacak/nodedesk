@@ -2,6 +2,8 @@
 
 use nodedesk_screen::{Encoded, Part, ScreenError, Still};
 use nodedesk_controls::clipboard::Copied;
+use nodedesk_night::glass::{self, Glass};
+use nodedesk_night::talk::Hello;
 use nodedesk_wire::files::{Landing, Target};
 use nodedesk_wire::{Cable, Display, Entry, Input, SoundDevice, SoundFormat, SoundKind, SoundPacket, ToViewer, MAX_CLIPBOARD};
 use std::path::{Path, PathBuf};
@@ -79,6 +81,10 @@ pub trait Desk: Send + Sync + 'static {
     fn chime(&self) {}
     /// The lock or permission screen is showing.
     fn locked(&self) -> bool;
+    /// It is, and [`Self::screen`] and [`Self::hands`] cannot reach it.
+    fn hidden(&self) -> bool {
+        self.locked()
+    }
     /// How long a screen stays open while the viewer is in the background. Opening it again takes a while, but as
     /// long as it is open the video hardware has something to do.
     fn patience(&self) -> Duration {
@@ -224,6 +230,7 @@ pub struct ThisPc {
     cards: Arc<Mutex<Vec<String>>>,
     /// The folder with the other programs of NodeDesk.
     tools: Option<PathBuf>,
+    night: Arc<Night>,
 }
 
 impl ThisPc {
@@ -239,7 +246,7 @@ impl ThisPc {
         let awake = nodedesk_controls::awake::Awake::new();
         let (own_microphone, silent, shape) = (data.join("microphone"), data.join("loudspeakers"), data.join("screen"));
         let (downloads, shares, arrived) = (Box::new(downloads), Box::new(shares), Box::new(arrived));
-        let this = Self { awake, downloads, own_microphone, silent, shape, arrived, shares, cards: Arc::default(), tools: None };
+        let this = Self { awake, downloads, own_microphone, silent, shape, arrived, shares, cards: Arc::default(), tools: None, night: Arc::default() };
         this.mend();
         this.look_for_cards();
         this
@@ -288,6 +295,10 @@ impl Desk for ThisPc {
         fps: u32,
         bitrate: u32,
     ) -> Result<Box<dyn Screen>, ScreenError> {
+        if self.locked() {
+            let way = self.night.reach().ok_or(ScreenError::Locked)?;
+            return Ok(Box::new(Glass::open(way, display, limit, fps, bitrate)?));
+        }
         Ok(Box::new(nodedesk_screen::Screen::open(display, limit, fps, bitrate)?))
     }
 
@@ -308,6 +319,9 @@ impl Desk for ThisPc {
             waiting: None,
             copied: None,
             picture: None,
+            night: self.night.clone(),
+            dark: None,
+            looked: None,
         })
     }
 
@@ -376,6 +390,10 @@ impl Desk for ThisPc {
         nodedesk_controls::desk::locked()
     }
 
+    fn hidden(&self) -> bool {
+        self.locked() && !self.night.there()
+    }
+
     fn awake(&self, wanted: bool, session: bool) {
         self.awake.set(wanted, session);
         self.mend();
@@ -440,6 +458,72 @@ impl Screen for nodedesk_screen::Screen {
     }
 }
 
+impl Screen for Glass {
+    fn size(&self) -> (u32, u32) {
+        self.size()
+    }
+
+    fn size_within(&self, limit: (u32, u32)) -> (u32, u32) {
+        self.size_within(limit)
+    }
+
+    fn next(&mut self, wait: Duration) -> Result<Option<Encoded>, ScreenError> {
+        self.next(wait)
+    }
+
+    fn refresh(&mut self, key: bool) {
+        self.refresh(key);
+    }
+
+    fn push(&mut self) {
+        self.push();
+    }
+
+    fn set_bitrate(&mut self, bits_per_second: u32) {
+        self.set_bitrate(bits_per_second);
+    }
+
+    fn set_fps(&mut self, fps: u32) {
+        self.set_fps(fps);
+    }
+
+    fn steps(&self) -> String {
+        self.steps()
+    }
+
+    fn describe(&self) -> String {
+        self.describe()
+    }
+}
+
+/// The way to the lock screen, if the guard of `crates/night` is there.
+#[derive(Default)]
+struct Night {
+    /// When it did not answer. It may have been turned off, or belong to somebody else at this PC.
+    silent: Mutex<Option<Instant>>,
+}
+
+/// Nobody is asked again before that. Until then the viewer hears that the PC is locked.
+const SILENT: Duration = Duration::from_secs(5);
+
+impl Night {
+    fn there(&self) -> bool {
+        let silent = self.silent.lock().unwrap_or_else(PoisonError::into_inner);
+        silent.is_none_or(|since| since.elapsed() > SILENT) && glass::is_on()
+    }
+
+    fn reach(&self) -> Option<glass::Way> {
+        let way = self.there().then(|| glass::reach(&Hello::Eye)).flatten();
+        if way.is_none() {
+            *self.silent.lock().unwrap_or_else(PoisonError::into_inner) = Some(Instant::now());
+        }
+        way
+    }
+}
+
+/// How often the hands look whether they have to go to the lock screen or come back.
+const TURN: Duration = Duration::from_millis(100);
+
 struct PcHands {
     controls: nodedesk_controls::controls::Controls,
     cursor: nodedesk_controls::cursor::Watch,
@@ -453,10 +537,48 @@ struct PcHands {
     waiting: Option<(String, Instant)>,
     copied: Option<Vec<PathBuf>>,
     picture: Option<Vec<u8>>,
+    night: Arc<Night>,
+    /// While the lock screen is there and can be reached. Everything of the person goes there, and nothing of the helper.
+    dark: Option<glass::Hands>,
+    looked: Option<Instant>,
+}
+
+impl PcHands {
+    /// Goes to the lock screen or comes back from it.
+    fn turn(&mut self) {
+        if self.looked.is_some_and(|at| at.elapsed() < TURN) {
+            return;
+        }
+        self.looked = Some(Instant::now());
+        let locked = nodedesk_controls::desk::locked();
+        if !locked {
+            if let Some(mut dark) = self.dark.take() {
+                dark.release();
+            }
+        } else if self.dark.is_none() && self.night.there() {
+            self.controls.release();
+            let display = self.display;
+            self.dark = self.night.reach().and_then(|way| glass::Hands::open(way, display));
+        }
+    }
+
+    /// Whether that is done. Otherwise the usual hands have to do it, and Windows decides whether it counts.
+    fn at_night(&mut self, act: impl FnOnce(&mut glass::Hands) -> bool) -> bool {
+        self.turn();
+        let Some(dark) = &mut self.dark else { return false };
+        // The helper has no business at the lock screen.
+        if self.person && !act(dark) {
+            (self.dark, self.looked) = (None, None);
+        }
+        true
+    }
 }
 
 impl Hands for PcHands {
     fn show(&mut self, display: u32) {
+        if let Some(dark) = &mut self.dark {
+            dark.show(display);
+        }
         self.controls.show(display);
         self.cursor.show(display);
         self.display = display;
@@ -471,6 +593,9 @@ impl Hands for PcHands {
     }
 
     fn apply(&mut self, input: &Input) {
+        if self.at_night(|dark| dark.apply(input)) {
+            return;
+        }
         if matches!(input, Input::Key { vk: 0x56 | 0x2d, down: true }) {
             if let Some((text, _)) = self.waiting.take() {
                 self.paste(&text);
@@ -488,6 +613,9 @@ impl Hands for PcHands {
     }
 
     fn write(&mut self, text: &str, go_on: &dyn Fn() -> bool) {
+        if self.at_night(|dark| dark.write(text)) {
+            return;
+        }
         if let Some(fields) = &mut self.fields {
             fields.forget();
         }
@@ -513,7 +641,11 @@ impl Hands for PcHands {
     }
 
     fn look(&mut self) -> Vec<ToViewer> {
-        let mut news = self.cursor.look();
+        self.turn();
+        let mut news = match &mut self.dark {
+            Some(dark) => dark.look().unwrap_or_default(),
+            None => self.cursor.look(),
+        };
         news.extend(self.controls.news());
         news.extend(self.fields.as_mut().and_then(|fields| fields.news()));
         if let Some(copied) = self.clipboard.changed() {
@@ -551,6 +683,9 @@ impl Hands for PcHands {
     fn release(&mut self) {
         if let Some(fields) = &mut self.fields {
             fields.forget();
+        }
+        if let Some(dark) = &mut self.dark {
+            dark.release();
         }
         self.controls.release();
     }

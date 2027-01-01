@@ -338,7 +338,7 @@ impl Run {
             return self.wait(Duration::from_secs(3600));
         }
         self.show.pulse.beat();
-        if self.show.desk.locked() {
+        if self.show.desk.hidden() {
             return self.unavailable(ScreenState::Locked);
         }
         self.changed = None;
@@ -346,8 +346,8 @@ impl Run {
         let opened = Instant::now();
         let mut screen = match self.show.desk.screen(self.show.display, limit, fps, self.pacer.rate()) {
             Ok(screen) => screen,
-            Err(ScreenError::Locked) => return self.unavailable(ScreenState::Locked),
-            Err(ScreenError::Changed) => return self.wait(Duration::from_millis(50)),
+            Err(ScreenError::Locked) if self.show.desk.hidden() => return self.unavailable(ScreenState::Locked),
+            Err(ScreenError::Locked | ScreenError::Changed) => return self.wait(Duration::from_millis(50)),
             Err(error) => {
                 if self.told != Some(ScreenState::Off) {
                     self.show.log.say(&format!("Screen {} cannot be opened: {error:?}", self.show.display));
@@ -384,7 +384,9 @@ impl Run {
         });
         match end {
             Ok(Reopen(_)) | Err(ScreenError::Changed) => Continue(()),
-            Err(ScreenError::Locked) => self.unavailable(ScreenState::Locked),
+            Err(ScreenError::Locked) if self.show.desk.hidden() => self.unavailable(ScreenState::Locked),
+            // It can be reached in another way.
+            Err(ScreenError::Locked) => Continue(()),
             Err(error) => {
                 self.show.log.say(&format!("Screen {} stopped: {error:?}", self.show.display));
                 self.wait(Duration::from_millis(100))
@@ -425,7 +427,7 @@ impl Run {
             }
             if looked.elapsed() > CHECK {
                 looked = Instant::now();
-                if self.show.desk.locked() {
+                if self.show.desk.hidden() {
                     return Continue(Err(ScreenError::Locked));
                 }
                 if !self.paused {
