@@ -287,7 +287,7 @@ export const GUARD: Notice = [
 /** A browser on any computer may control this PC, in the settings. */
 export const BROWSERS: Notice = [
   'Allow control from a browser',
-  'You can then use this PC on a computer without NodeDesk. You sign in there with the same Google account, each time for an hour at most. A browser gets no files, and it cannot unlock this PC.',
+  'You can then use this PC on a computer without NodeDesk: open berkkarabacak.github.io/nodedesk/control there and sign in with the same Google account. Each time it lasts an hour at most. A browser gets no files, and it cannot unlock this PC.',
 ]
 /** Its licence asks for these words, so it is the only other product that is named. */
 export const CABLE_FROM = ['NodeDesk brings VB-CABLE by VB-Audio for it, a donationware. All participations are welcome:', 'www.vb-cable.com'] as const // names-ok: its licence asks for it

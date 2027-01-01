@@ -9,7 +9,6 @@ curl --retry 3 -fsSL -o /dev/null "https://github.com/berkkarabacak/nodedesk/rel
   { echo "Version $version is not published yet." >&2; exit 1; }
 [ -d node_modules ] || npm ci
 npm run build
-grep -qs '^VITE_GOOGLE_CLIENT_ID=.' ../apps/web/.env.production || { echo "The browser page has no entry at Google." >&2; exit 1; }
 [ -d ../apps/web/node_modules ] || (cd ../apps/web && npm ci)
 (cd ../apps/web && npm run build)
 rm -rf dist/control

@@ -11,6 +11,17 @@ Your PC is in the list on the phone. Tap it, and its screen appears. Do the same
 
 You need Windows 10 (64-bit, version 2004) or later and Android 9 or later. The setup is not signed yet. If Windows warns, choose **More info → Run anyway**. Android asks once whether you allow the installation. `SHA256SUMS.txt` has the checksums of both files.
 
+### New in 2.23.0
+
+**Use your PC from a browser, on a computer without NodeDesk.**
+
+- **Open [the page](https://berkkarabacak.github.io/nodedesk/control/), sign in with the same Google account and choose a PC.** You see its screen, hear its sound and use the mouse, the keyboard and copied text. Nothing is installed on that computer.
+- **It is off until you turn it on** at each PC: **Settings → This PC → Allow control from a browser**.
+- **It ends by itself** when you close the page, and after an hour at most. A browser gets no files and no microphone, and the lock screen and programs that run as administrator stay out of reach.
+- **Use it only on computers that you trust.** Whoever controls that computer can see your screen and what you type. Read [what it means](https://github.com/berkkarabacak/nodedesk/blob/main/docs/security.md#control-from-a-browser).
+- This is new and was tried only on one laptop so far. Sound and copied text in the browser have not been tried yet.
+- **The picture leaves the PC a few thousandths of a second sooner.**
+
 ### New in 2.22.0
 
 **Reach a PC that is locked, or that has just started again.**

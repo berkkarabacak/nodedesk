@@ -1,7 +1,6 @@
 /// <reference types="vite/client" />
 
 interface ImportMetaEnv {
-  readonly VITE_GOOGLE_CLIENT_ID?: string
   readonly VITE_PRETEND?: string
   readonly VITE_PRETEND_PC?: string
   /** The e-mail address of somebody at the pretended Google at `NODEDESK_GOOGLE`. */

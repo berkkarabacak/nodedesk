@@ -3,6 +3,8 @@ import { HOUR, type SignIn } from './access'
 const SCRIPT = 'https://accounts.google.com/gsi/client'
 const SCOPE = 'https://www.googleapis.com/auth/drive.appdata'
 const FILES = 'https://www.googleapis.com/drive/v3/files'
+/** The page in the project of NodeDesk at Google. Everybody can read it there too, and it counts only for the website of NodeDesk. */
+const CLIENT = '1091554226293-ik4sej3m8qm0o9pchvsicda8jg49dgje.apps.googleusercontent.com'
 const FIELDS = 'nextPageToken,files(id,properties,modifiedTime)'
 const LONGEST = 4 << 20
 
@@ -92,7 +94,7 @@ function script(): Promise<Google> {
 }
 
 /** Google's own token client. The client id is public, but the token stays here in memory. */
-export function googleSignIn(clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID): SignIn {
+export function googleSignIn(clientId: string | undefined = CLIENT): SignIn {
   return {
     configured: !!clientId,
     async yes() {
