@@ -1,9 +1,15 @@
 //! Lets the devices use programs that run as administrator on this PC. See `crates/admin`.
+//!
+//! It is on by itself, because people want to use a PC as if they sat in front of it. Windows has to approve it once.
+//! Where it does that without a question, it happens at the start. Otherwise the window does it when somebody has it in
+//! front, so that nobody gets a question out of nowhere. Whoever says no, or turns it off, is never asked again.
 
 use crate::log;
-use crate::remote::Answer;
-use nodedesk_admin::Trouble;
+use crate::remote::{Answer, Remote};
+use nodedesk_admin::{approval, Approval, Trouble};
+use std::path::PathBuf;
 use tauri::async_runtime::spawn_blocking;
+use tauri::{AppHandle, Manager, State};
 
 /// Whether somebody has turned it on.
 #[tauri::command]
@@ -11,13 +17,44 @@ pub async fn admin_status() -> bool {
     nodedesk_admin::is_on()
 }
 
+/// The window is in front, and nobody has decided yet: now is the moment for the question of Windows. True only once.
+#[tauri::command]
+pub async fn admin_first(remote: State<'_, Remote>) -> Answer<bool> {
+    // Somebody far away would only see that the picture stops.
+    Ok(undecided(&remote) && remote.guests().is_empty() && approval() == Approval::Asks && decided(&remote))
+}
+
 /// Windows asks the person at this PC first, so this can take a while. Counts from the next connection on.
 #[tauri::command]
-pub async fn admin_change(on: bool) -> Answer {
-    let done = spawn_blocking(move || {
-        let program = std::env::current_exe().map_err(|_| Trouble::Other)?;
-        nodedesk_admin::change(&program.with_file_name("payload").join("nodedesk-admin.exe"), on)
-    });
+pub async fn admin_change(remote: State<'_, Remote>, on: bool) -> Answer {
+    decided(&remote);
+    change(on).await
+}
+
+/// At the start, where Windows has no question about it.
+pub async fn by_itself(app: &AppHandle) {
+    let remote = app.state::<Remote>();
+    if undecided(&remote) && approval() == Approval::Silent && decided(&remote) {
+        change(true).await.ok();
+    }
+}
+
+fn undecided(remote: &Remote) -> bool {
+    let there = program().is_some_and(|program| program.is_file());
+    !remote.home.test && there && !remote.home.settings().admin_asked && !nodedesk_admin::is_on()
+}
+
+/// False if that could not be saved. Then it must not happen by itself, because it would happen again at each start.
+fn decided(remote: &Remote) -> bool {
+    remote.home.change(|settings| settings.admin_asked = true).is_ok()
+}
+
+fn program() -> Option<PathBuf> {
+    Some(std::env::current_exe().ok()?.with_file_name("payload").join("nodedesk-admin.exe"))
+}
+
+async fn change(on: bool) -> Answer {
+    let done = spawn_blocking(move || nodedesk_admin::change(&program().ok_or(Trouble::Other)?, on));
     let done = done.await.unwrap_or(Err(Trouble::Other));
     log::say(&match done {
         Ok(()) => format!("Programs that run as administrator: turned {}", if on { "on" } else { "off" }),

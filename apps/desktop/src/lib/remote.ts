@@ -447,6 +447,8 @@ export const admin = {
   status: () => invoke<boolean>('admin_status'),
   /** Windows asks the person at this PC first. */
   change: (on: boolean) => invoke<void>('admin_change', { on }),
+  /** True if nobody has decided yet and Windows would ask now. It says so only once. */
+  first: () => invoke<boolean>('admin_first'),
 }
 
 /** The virtual microphone of this PC, for the voices from other devices. */

@@ -105,6 +105,20 @@ describe('The groups of the settings', () => {
     expect(asked('choices_change')).toEqual([{ patch: { quality: 'sharp' } }, { patch: { sound: false } }, { patch: { keys: false } }, { patch: { touchpad: true } }])
   })
 
+  it('turn the microphone on PCs that are opened off and on again', async () => {
+    const { user } = await settings()
+    await user.click(await screen.findByRole('button', { name: /^Using another PC/ }))
+    const automatic = () => row('Use my microphone on PCs I open')
+    expect(automatic()).toBeChecked()
+    expect(automatic()).toHaveAccessibleDescription('Programs there hear you, as if you sat in front of them. You can turn it off for one PC in its sound panel.')
+    await user.click(automatic())
+    expect(automatic()).not.toBeChecked()
+    expect(localStorage.getItem('microphoneDefault')).toBe('off')
+    await user.click(automatic())
+    expect(automatic()).toBeChecked()
+    expect(localStorage.getItem('microphoneDefault')).toBeNull()
+  })
+
   it('turn the shared clipboard off and on again', async () => {
     const { user, asked } = await settings()
     const shared = () => within(screen.getByRole('region', { name: 'This PC' })).getByRole('switch', { name: SHARE[0] })
@@ -319,17 +333,11 @@ describe('The microphone for other devices', () => {
 describe('Programs that run as administrator', () => {
   const reaching = () => screen.getByRole('switch', { name: 'Control programs that run as administrator' })
 
-  it('stay out of reach until somebody has read what that means', async () => {
+  it('are turned on and off without another question, and say what that costs', async () => {
     const { user, asked } = await show()
     await user.click(button('Settings'))
+    expect(screen.getByText(/could misuse it to get the same rights/)).toBeVisible()
     await user.click(reaching())
-    const question = within(screen.getByRole('dialog'))
-    expect(question.getByText(/could misuse it to get the same rights/)).toBeVisible()
-    await user.click(button('Cancel'))
-    expect(asked('admin_change')).toEqual([])
-    expect(reaching()).not.toBeChecked()
-    await user.click(reaching())
-    await user.click(button('Turn on'))
     await waitFor(() => expect(reaching()).toBeChecked())
     expect(screen.queryByRole('dialog')).toBeNull()
     await user.click(reaching())
@@ -344,9 +352,7 @@ describe('Programs that run as administrator', () => {
     await screen.findByRole('heading', { level: 1 })
     await user.click(button('Settings'))
     await user.click(reaching())
-    await user.click(button('Turn on'))
-    expect(await screen.findByRole('alert')).toHaveTextContent('Windows did not get your approval, so nothing has changed.')
-    await user.click(button('Cancel'))
+    expect(await screen.findByText('Windows did not get your approval, so nothing has changed.')).toBeVisible()
     expect(reaching()).not.toBeChecked()
   })
 })

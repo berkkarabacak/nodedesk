@@ -268,8 +268,20 @@ export const CABLE: Notice = ['Microphone for your devices', 'Programs on this P
 export const CABLE_POSSIBLE = 'Programs on this PC can then hear your phone and your other PCs. Windows asks for your approval.'
 /** On the first page, until somebody closes it: before and after. */
 export const HEAR = ['Programs on this PC cannot hear your phone yet. NodeDesk can set that up, and Windows asks for your approval.', 'Programs on this PC can hear your phone now.'] as const
+/** In the settings, and on the first page, once, while Windows asks about it. */
+export const ADMIN = {
+  hint: 'For windows such as the Task Manager or a terminal with all rights. Windows asks for your approval here. While a device is connected, other programs in your Windows account could misuse it to get the same rights.',
+  asking: 'Windows asks for your approval, so that your devices can also use programs that run as administrator.',
+  refused: 'Your devices cannot use programs that run as administrator here. You can turn that on in the settings.',
+}
 /** Its licence asks for these words, so it is the only other product that is named. */
 export const CABLE_FROM = ['NodeDesk brings VB-CABLE by VB-Audio for it, a donationware. All participations are welcome:', 'www.vb-cable.com'] as const // names-ok: its licence asks for it
+
+/** In the settings. */
+export const MICROPHONE_DEFAULT: Notice = [
+  'Use my microphone on PCs I open',
+  'Programs there hear you, as if you sat in front of them. You can turn it off for one PC in its sound panel.',
+]
 
 /** For the sound of both PCs. */
 export const sounds = (pc: string) => ({

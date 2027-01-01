@@ -22,11 +22,12 @@ vi.mock('../lib/pictures', () => ({
 }))
 
 /** The microphone here. The browser of the tests has none. */
-const ears = vi.hoisted(() => ({ open: [] as { id: string; words: ((piece: Int16Array) => void) | null; lost: () => void; close(): void }[], problem: '' }))
+const ears = vi.hoisted(() => ({ open: [] as { id: string; words: ((piece: Int16Array) => void) | null; lost: () => void; close(): void }[], attempts: 0, problem: '' }))
 vi.mock('../lib/microphone', async original => ({
   ...await original<typeof import('../lib/microphone')>(),
   Microphone: {
     async open(id: string, lost: () => void) {
+      ears.attempts++
       if (ears.problem) throw new DOMException('', ears.problem)
       const one = { id, lost, words: null, level: () => 70, close() { ears.open = ears.open.filter(other => other !== one) } }
       ears.open = [...ears.open, one]
@@ -53,24 +54,24 @@ const usualChoices: Choices = {
 const office = { id: 'office', name: 'Office' }
 
 /** What App.tsx does around it. */
-function Window({ showing, kept }: { showing: boolean; kept: Choices | null | undefined }) {
+function Window({ showing, kept, pc = office }: { showing: boolean; kept: Choices | null | undefined; pc?: { id: string; name: string } }) {
   const page = useRef<HTMLDivElement>(null)
   const screen = useFullScreen(page, true, kept?.keys !== false)
   const [barOpen, setBarOpen] = useState(false)
   return (
     <div ref={page}>
       <Viewer
-        tab={1} pc={office} front handed={false} out={null} showing={showing} several={false} kept={kept} screen={screen} barOpen={barOpen} onBar={setBarOpen} turn={turn}
-        tabs={<TabList tabs={{ open: [{ tab: 1, pc: office, going: 'on' }], front: 1, last: 1 }} turn={turn} others={{ devices: [], connected: [], asking: false, offline: false }} />}
+        tab={1} pc={pc} front handed={false} out={null} showing={showing} several={false} kept={kept} screen={screen} barOpen={barOpen} onBar={setBarOpen} turn={turn}
+        tabs={<TabList tabs={{ open: [{ tab: 1, pc, going: 'on' }], front: 1, last: 1 }} turn={turn} others={{ devices: [], connected: [], asking: false, offline: false }} />}
       />
     </div>
   )
 }
 
 /** `unknown`: nobody has said yet what was chosen on this PC. */
-function show(kept: Partial<Choices> | null | 'unknown' = {}) {
+function show(kept: Partial<Choices> | null | 'unknown' = {}, pc = office) {
   const page = (showing: boolean, kept: Partial<Choices> | null | 'unknown') => (
-    <Window showing={showing} kept={kept === 'unknown' ? undefined : kept && { ...usualChoices, ...kept }} />
+    <Window showing={showing} kept={kept === 'unknown' ? undefined : kept && { ...usualChoices, ...kept }} pc={pc} />
   )
   const view = render(page(true, kept))
   return {
@@ -115,7 +116,7 @@ async function connect() {
 beforeEach(() => {
   turn.mockClear()
   localStorage.clear()
-  Object.assign(ears, { open: [], problem: '' })
+  Object.assign(ears, { open: [], attempts: 0, problem: '' })
   connections = []
   sent = []
   native = pretend(usual, args => {
@@ -494,14 +495,15 @@ describe('Another PC', () => {
       await connect()
       await message(there)
       expect(orders()).toEqual([])
-      expect(ears.open).toHaveLength(0)
-      await user.click(button('Sound'))
+      await waitFor(() => expect(ears.open).toHaveLength(1))
+      await user.click(button('Sound, microphone on'))
       await waitFor(() => expect(orders()).toEqual([{ t: 'check', on: true }]))
       await message(devices)
       await message({ t: 'levels', speaker: 30, microphone: 50 })
       expect(panel().getByLabelText('Speakers on Office')).toHaveDisplayValue('Box')
       expect(panel().getByLabelText('Microphone on Office')).toHaveDisplayValue('Webcam')
       await waitFor(() => expect([bar('Speakers on Office'), bar('Microphone on Office'), bar('Microphone here')]).toEqual([30, 50, 70]))
+      await user.click(talk())
       await user.selectOptions(panel().getByLabelText('Speakers on Office'), 'Headphones')
       await user.selectOptions(panel().getByLabelText('Microphone on Office'), 'Headset')
       await user.click(panel().getByRole('button', { name: 'Play a test sound' }))
@@ -512,7 +514,7 @@ describe('Another PC', () => {
         { t: 'check', on: true }, { t: 'choose', kind: 'speaker', id: 'b' }, { t: 'choose', kind: 'microphone', id: 'd' }, { t: 'chime' }, { t: 'check', on: false },
       ]))
       expect(ears.open).toHaveLength(0)
-      expect(spoke()).toEqual([])
+      expect(spoke()).toEqual([16000, null])
     })
 
     it('gives the other PC a virtual microphone', async () => {
@@ -535,14 +537,14 @@ describe('Another PC', () => {
       expect(talk()).toBeEnabled()
     })
 
-    it('lets the programs there hear the microphone here, until somebody turns it off', async () => {
+    it('lets the programs there hear the microphone here from the start, until somebody turns it off', async () => {
       const { user, showing } = show()
       await connect()
+      expect(ears.open).toHaveLength(0)
       await message(there)
-      await user.click(button('Sound'))
-      expect(talk()).not.toBeChecked()
-      await user.click(talk())
       await waitFor(() => expect(spoke()).toEqual([16000]))
+      await user.click(button('Sound, microphone on'))
+      expect(talk()).toBeChecked()
       await message(devices)
       expect(panel().getByLabelText('Microphone on Office')).toBeDisabled()
       act(() => ears.open[0].words?.(Int16Array.from([1, -2])))
@@ -569,20 +571,102 @@ describe('Another PC', () => {
       expect(ears.open).toHaveLength(0)
     })
 
-    it('says that the programs there do not hear it any more', async () => {
-      const { user } = show()
+    it('keeps one PC off when it is opened again, without touching another PC', async () => {
+      const first = show()
       await connect()
       await message(there)
-      await user.click(button('Sound'))
-      await user.click(talk())
+      await waitFor(() => expect(spoke()).toEqual([16000]))
+      await first.user.click(button('Sound, microphone on'))
+      await first.user.click(talk())
+      expect(localStorage.getItem('microphoneOff.office')).toBe('off')
+      first.unmount()
+      connections = []
+      sent = []
+
+      const studio = show({}, { id: 'studio', name: 'Studio' })
+      await connect()
+      await message(there)
+      await waitFor(() => expect(button('Sound, microphone on')).toBeVisible())
+      expect(ears.open).toHaveLength(1)
+      studio.unmount()
+      connections = []
+      sent = []
+
+      const reopened = show()
+      await connect()
+      await message(there)
+      expect(button('Sound')).toBeVisible()
+      expect(ears.open).toHaveLength(0)
+      const before = spoke().length
+      await reopened.user.click(button('Sound'))
+      expect(talk()).not.toBeChecked()
+      await reopened.user.click(talk())
+      await waitFor(() => expect(spoke()).toHaveLength(before + 1))
+      expect(localStorage.getItem('microphoneOff.office')).toBeNull()
+      reopened.unmount()
+      connections = []
+      sent = []
+
+      show()
+      await connect()
+      await message(there)
+      await waitFor(() => expect(button('Sound, microphone on')).toBeVisible())
+    })
+
+    it('starts nothing by itself when the automatic choice is off', async () => {
+      localStorage.setItem('microphoneDefault', 'off')
+      show()
+      await connect()
+      await message(there)
+      expect(button('Sound')).toBeVisible()
+      expect(ears.attempts).toBe(0)
+      expect(spoke()).toEqual([])
+    })
+
+    it('opens no microphone for a PC that cannot hear it', async () => {
+      show()
+      await connect()
+      expect(button('Sound')).toBeVisible()
+      expect(ears.attempts).toBe(0)
+      expect(spoke()).toEqual([])
+    })
+
+    it('does not keep it off when the other PC ends it', async () => {
+      const first = show()
+      await connect()
+      await message(there)
+      await waitFor(() => expect(spoke()).toEqual([16000]))
+      await first.user.click(button('Sound, microphone on'))
+      expect(talk()).toBeChecked()
       await message({ t: 'microphone', on: true })
       expect(talk()).toBeChecked()
       await message({ t: 'microphone', on: false })
       expect(talk()).not.toBeChecked()
       expect(screen.getByText('Office does not hear your microphone any more. Turn it on again under Sound.')).toBeVisible()
+      expect(localStorage.getItem('microphoneOff.office')).toBeNull()
+      first.unmount()
+      connections = []
+      sent = []
+
+      show()
+      await connect()
+      await message(there)
+      await waitFor(() => expect(button('Sound, microphone on')).toBeVisible())
     })
 
-    it('says why something is missing', async () => {
+    it('says nothing about a missing microphone until somebody opens the panel', async () => {
+      ears.problem = 'NotFoundError'
+      const { user } = show()
+      await connect()
+      await message(there)
+      await waitFor(() => expect(ears.attempts).toBe(1))
+      expect(screen.queryByRole('alert')).toBeNull()
+      expect(spoke()).toEqual([])
+      await user.click(button('Sound, microphone on'))
+      expect(await panel().findByRole('alert')).toHaveTextContent('This PC has no microphone. Plug one in, and it is used at once.')
+    })
+
+    it('says why something is missing when somebody looks at the levels', async () => {
       ears.problem = 'NotAllowedError'
       const { user } = show()
       await connect()

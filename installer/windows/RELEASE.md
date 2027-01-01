@@ -11,6 +11,15 @@ Your PC is in the list on the phone. Tap it, and its screen appears. Do the same
 
 You need Windows 10 (64-bit, version 2004) or later and Android 9 or later. The setup is not signed yet. If Windows warns, choose **More info → Run anyway**. Android asks once whether you allow the installation. `SHA256SUMS.txt` has the checksums of both files.
 
+### New in 2.20.0
+
+**Your devices find the direct way again, so the picture is quicker.**
+
+- **No more slow connection for no reason.** Two devices talk directly if they can, and only otherwise through a server. For that, each has to know how the internet sees it. Since 2.3.0 NodeDesk could forget this after a few seconds, and then the direct way was found only sometimes, even at home. Now it remembers it, and asks again within seconds when it is needed.
+- **Files: how much and how long.** In **Both folders side by side**, NodeDesk says how much you have marked and about how long it will take, and when a cable would be faster.
+
+Install it on both devices to get the whole effect: the PC that you control and the device in your hand.
+
 ### New in 2.19.0
 
 **Each PC can have a window of its own, and you choose how to get from one PC to another.**

@@ -126,6 +126,7 @@ fn main() {
             helper::helper_forget,
             admin::admin_status,
             admin::admin_change,
+            admin::admin_first,
             cable::cable_status,
             cable::cable_set_up,
             rdp::rdp_connect,

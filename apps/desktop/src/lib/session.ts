@@ -106,7 +106,7 @@ export type View = {
 export const beginning: View = {
   link: { state: 'connecting' }, waking: false, screen: 'shown', displays: [], display: 0, seen: false, speed: 'good', road: null, failed: null, out: false,
   files: false, door: false, marks: false, quiet: false, dims: false, dark: 'off', lit: null,
-  check: false, devices: null, hears: false, cable: false, cabling: null, talks: false, unheard: null, boards: 0, offer: null, taken: false, jobs: {}, admin: null, shares: true, helper: null,
+  check: false, devices: null, hears: false, cable: false, cabling: null, talks: true, unheard: null, boards: 0, offer: null, taken: false, jobs: {}, admin: null, shares: true, helper: null,
 }
 
 export function follow(view: View, news: News): View {

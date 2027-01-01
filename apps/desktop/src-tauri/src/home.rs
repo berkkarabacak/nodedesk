@@ -44,6 +44,8 @@ pub struct Settings {
     pub lid_read: bool,
     /// The person closed the line about the microphone for the phone.
     pub hear_read: bool,
+    /// The part for programs that run as administrator was turned on by itself once, or the person has decided about it.
+    pub admin_asked: bool,
     /// The picture of a PC for which the person has not chosen one.
     #[serde(deserialize_with = "or_usual")]
     pub quality: Quality,

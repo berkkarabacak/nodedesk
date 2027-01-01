@@ -113,6 +113,15 @@ Write each result into the table below with the date, version, devices, network 
 
 ## Results
 
+### 1 January 2027, version 2.20.0
+
+**The direct way is found again, and how much a copy is.**
+
+- **The cause of slow connections between two own PCs.** A test over the real internet showed that a device knew its public address for about three seconds after the start and then lost it: the near forwarding server does not answer how the internet sees a device, and the others were taken out of the list. Without that address no direct way through a router can be found. The same test now keeps the address for the whole time.
+- **Asking again:** a server of another place is asked for a moment when nobody knows the address or a device waits for a direct way. Tried over the real internet: known again after about three seconds each time, and the near server stayed in use without a break.
+- **Automatic tests:** those of the connection, of the PC, of the viewer and of the phone's engine, and 447 tests of the pages, all good.
+- **Not tried yet:** two real PCs of the owner with this version.
+
 ### 1 January 2027, version 2.19.0
 
 **Windows of their own, and shortcuts for going from one PC to another.**

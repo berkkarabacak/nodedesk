@@ -370,6 +370,7 @@ export function pretend(remote = usual, connect?: (args: Args) => Other, signing
     helper_settings: ({ on, model }) => void (helper = { ...helper, on, model }),
     helper_forget: args => void (helper = { ...helper, on: helper.on && maker(helper.model) !== args.maker, makers: keep(args.maker, false) }),
     admin_status: () => admin,
+    admin_first: () => false,
     admin_change({ on }) {
       if (refuse) throw 'Windows did not get your approval, so nothing has changed.'
       admin = on

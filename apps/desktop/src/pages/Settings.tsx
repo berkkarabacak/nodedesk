@@ -1,14 +1,15 @@
 import { getVersion } from '@tauri-apps/api/app'
 import { Files, History, Info, Keyboard, Mic, Monitor, MonitorSmartphone, Sparkles, User } from 'lucide-react'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useAttempt } from '../components/attempt'
 import { useFocusKept } from '../components/focus'
 import { Fold, Group, Row, Way } from '../components/Group'
 import { Button, Halves, Page, Question, Switch } from '../components/parts'
 import { useChoices } from '../lib/choices'
+import { chooseMicrophoneDefault, microphoneDefault, onChoice } from '../lib/devices'
 import { CONTROLS, jumps, keysOf, shown, wrong, type Jump } from '../lib/jumps'
 import { account, admin, cable, choices, files, helper, PRIVACY, thisPc, update, type Choices, type Remote } from '../lib/remote'
-import { CABLE, CABLE_FROM, CABLE_POSSIBLE, DOWNLOADS, LID, LOOKS, MENU, NEWEST, PICTURES, pictureSaved, reachable, received, REPORT, SAVE_IN, SHARE, TELL, TOGETHER, UPDATES, vkName, WINDOWS } from '../lib/words'
+import { ADMIN, CABLE, CABLE_FROM, CABLE_POSSIBLE, DOWNLOADS, LID, LOOKS, MENU, MICROPHONE_DEFAULT, NEWEST, PICTURES, pictureSaved, reachable, received, REPORT, SAVE_IN, SHARE, TELL, TOGETHER, UPDATES, vkName, WINDOWS } from '../lib/words'
 import { LID_DONE } from './home/Notice'
 import { useUpdate } from './home/Update'
 
@@ -71,7 +72,6 @@ function Account({ email, together }: { email: string | null; together: boolean 
 function ThisPc({ remote, kept: chosen }: { remote: Remote; kept?: Choices | null }) {
   const { access, keepAwake, startWithWindows, lidSleeps } = remote
   const [reaching, setReaching] = useState(false)
-  const [asked, setAsked] = useState(false)
   const lid = useAttempt()
   const [pressed, setPressed] = useState(false)
   const kept = useFocusKept(headOf(HERE))
@@ -103,18 +103,11 @@ function ThisPc({ remote, kept: chosen }: { remote: Remote; kept?: Choices | nul
         )}
         {chosen && <Setting label={SHARE[0]} hint={SHARE[1]} on={chosen.clipboard} change={clipboard => choices.change({ clipboard })} />}
         <Setting
-          label="Control programs that run as administrator" hint="For windows such as the Task Manager. Windows asks for your approval here."
-          on={reaching} change={async on => (on ? setAsked(true) : reach(false))}
+          label="Control programs that run as administrator" hint={ADMIN.hint}
+          on={reaching} change={reach}
         />
         <Microphone />
       </Fold>
-      {asked && (
-        <Question
-          title="Control programs that run as administrator?"
-          text="A small part of NodeDesk then runs as administrator while a device is connected. Other programs in your Windows account could misuse it to get the same rights, so turn this on only if you need it. It counts from the next connection on. The lock screen, permission questions and the AI helper stay without it."
-          no="Cancel" yes="Turn on" doing="Waiting for Windows…" action={() => reach(true)} onClose={() => setAsked(false)}
-        />
-      )}
     </div>
   )
 }
@@ -159,6 +152,7 @@ const fingers = [['touch', 'Touch'], ['touchpad', 'Touchpad']] as const
 function OtherPc({ kept: { quality, sound, keys, touchpad, windows } }: { kept: Choices }) {
   const picture = useAttempt()
   const finger = useAttempt()
+  const microphone = useSyncExternalStore(onChoice, microphoneDefault)
   const seen = { auto: 'Automatic picture', saver: 'Less data', sharp: 'Sharpest picture' }[quality]
   return (
     <Fold icon={MonitorSmartphone} title="Using another PC" text={`${seen}, sound ${sound ? 'on' : 'off'}, ${touchpad ? 'touchpad' : 'touch'}`}>
@@ -171,6 +165,7 @@ function OtherPc({ kept: { quality, sound, keys, touchpad, windows } }: { kept: 
         label="Play the sound of the other PC" hint="You can also turn it off for one PC while you use it."
         on={sound} change={sound => choices.change({ sound })}
       />
+      <Switch inside label={MICROPHONE_DEFAULT[0]} hint={MICROPHONE_DEFAULT[1]} on={microphone} onChange={chooseMicrophoneDefault} />
       <Setting
         label="Windows key and Alt+Tab go to the other PC" hint="In full screen. Otherwise they stay on this PC."
         on={keys} change={keys => choices.change({ keys })}
