@@ -33,23 +33,26 @@ async function ask<T>(token: string, address: string, method: string, body?: obj
   return (answer.byteLength ? JSON.parse(new TextDecoder().decode(answer)) : {}) as T
 }
 
-export const googleDrive: GoogleDrive = {
+/** `files` is where the list is. Only development looks for it at a pretended Google. */
+export const driveAt = (files: string): GoogleDrive => ({
   async list(token, next = '') {
     const query = new URLSearchParams({ spaces: 'appDataFolder', pageSize: '1000', fields: FIELDS })
     if (next) query.set('pageToken', next)
-    return ask<DrivePage>(token, `${FILES}?${query}`, 'GET')
+    return ask<DrivePage>(token, `${files}?${query}`, 'GET')
   },
   async create(token, properties) {
     const body = { name: 'device', parents: ['appDataFolder'], properties }
-    const file = await ask<{ id?: string }>(token, `${FILES}?fields=id`, 'POST', body, true)
+    const file = await ask<{ id?: string }>(token, `${files}?fields=id`, 'POST', body, true)
     if (!file.id) throw new Error('failed')
     return file.id
   },
   async remove(token, file, keepalive) {
     if (!/^[a-zA-Z0-9_-]+$/.test(file)) throw new Error('failed')
-    await ask(token, `${FILES}/${file}`, 'DELETE', undefined, keepalive)
+    await ask(token, `${files}/${file}`, 'DELETE', undefined, keepalive)
   },
-}
+})
+
+export const googleDrive = driveAt(FILES)
 
 type Token = { access_token?: string; expires_in?: number }
 type TokenClient = { requestAccessToken: () => void }

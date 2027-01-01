@@ -1,14 +1,18 @@
 import type { Pc } from '../list'
 import { HOUR, type SignIn } from './access'
-import type { GoogleDrive } from './google'
+import { driveAt, type GoogleDrive } from './google'
 
 /** Only the development entry imports this file. */
-export function pretendSignIn(): SignIn {
+export function pretendSignIn(token = 'development-only-token'): SignIn {
   return {
     configured: true,
-    yes: () => Promise.resolve({ token: 'development-only-token', until: Date.now() + HOUR }),
+    yes: () => Promise.resolve({ token, until: Date.now() + HOUR }),
   }
 }
+
+/** With a pretended Google and a pretended PC, both from the examples in `crates`. See docs/development.md. */
+export const person = `person:${import.meta.env.VITE_PRETEND_PERSON}`
+export const servedDrive = driveAt('/pretend-google/files')
 
 /** A list with one PC, whose id can point at the native connection test. */
 export function pretendRead(): Promise<Pc[]> {

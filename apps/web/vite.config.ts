@@ -2,8 +2,10 @@ import react from '@vitejs/plugin-react'
 import { fileURLToPath, URL } from 'node:url'
 import { defineConfig } from 'vitest/config'
 
-const desktop = fileURLToPath(new URL('../desktop/src', import.meta.url))
-const native = (name: string) => fileURLToPath(new URL(`./src/native/${name}`, import.meta.url))
+// Vite writes folders with / on Windows too. With \ nothing below would fit, and parts would be loaded twice.
+const path = (relative: string) => fileURLToPath(new URL(relative, import.meta.url)).replaceAll('\\', '/')
+const desktop = path('../desktop/src')
+const native = (name: string) => path(`./src/native/${name}`)
 const tauri: Record<string, string> = {
   '@tauri-apps/api/core': native('tauri.ts'),
   '@tauri-apps/api/event': native('tauri.ts'),
@@ -25,6 +27,9 @@ export default defineConfig({
         if (importer === `${desktop}/pages/Viewer.tsx` && source === '../lib/words') return native('words.ts')
         if (importer?.startsWith(desktop) && /(^|\/)remote$/.test(source)) return native('remote.ts')
       },
+      load(id) {
+        if (/\/desktop\/src\/lib\/remote\.ts$/.test(id)) throw new Error('This half belongs to the installed app.')
+      },
     },
     react(),
   ],
@@ -36,7 +41,12 @@ export default defineConfig({
   server: {
     port: 1421,
     strictPort: true,
+    // Changing the page while it runs needs a script inside it, and the rules below forbid those here too.
+    hmr: false,
     fs: { allow: ['../..'] },
+    proxy: process.env.NODEDESK_GOOGLE ? {
+      '/pretend-google': { target: process.env.NODEDESK_GOOGLE, rewrite: address => address.replace('/pretend-google', '') },
+    } : undefined,
     headers: {
       'Content-Security-Policy': "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https: wss:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
       'X-Frame-Options': 'DENY',

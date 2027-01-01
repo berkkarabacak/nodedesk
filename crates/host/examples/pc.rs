@@ -18,6 +18,7 @@
 //!
 //! - `id`, `status`, and `log`: everything that happened since the last `log`
 //! - `off`, `on`, `end`, `quit`, and `out`: signs out. After a restart it signs in again
+//! - `browsers`: lets browsers in
 //! - only when pretending: `inputs` (what the viewer did since the last call),
 //!   `lock`, `unlock`, `still`, `busy`, `unplug`, `plug`, `copy/<text>`, `hide`,
 //!   `show` (the pointer), `slow/<milliseconds>` (each picture takes this long),
@@ -539,6 +540,7 @@ async fn main() -> Fallible<()> {
             "log" => answer = std::mem::take(&mut *lines.lock().unwrap()).join("\n"),
             "off" => host.allow(false),
             "on" => host.allow(true),
+            "browsers" => host.allow_browsers(true),
             "end" => host.end_session(None).await,
             "out" => account.sign_out(),
             "quit" => {
