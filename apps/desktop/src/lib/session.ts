@@ -7,7 +7,7 @@ import { Pictures } from './pictures'
 import { Pointer } from './pointer'
 import {
   sentence, type CableState, type Display, type Files, type HelperLine, type HelperState, type Job, type Link, type Offer, type OtherPc,
-  type RemoteEvent, type ScreenState, type SoundDevice, type ToHost,
+  type RemoteEvent, type Shape, type ScreenState, type SoundDevice, type ToHost,
 } from './remote'
 import { Sound } from './sound'
 import { Pace, type Speed } from './speed'
@@ -43,6 +43,9 @@ export type News =
   /** The person has read it. */
   | { e: 'dismissed'; what: 'offer' | Job }
 
+/** What one page tells the next that goes on with its connection. */
+export type Known = { view: View; shape: Shape | null }
+
 /** What the page needs to know about the connection. */
 export type View = {
   link: Link
@@ -57,6 +60,8 @@ export type View = {
   road: Road
   /** The connection could not even begin. */
   failed: string | null
+  /** The connection goes on in another window. */
+  out: boolean
   /** The other PC knows what to do with files. */
   files: boolean
   /** It also takes them without an open screen. */
@@ -99,7 +104,7 @@ export type View = {
 }
 
 export const beginning: View = {
-  link: { state: 'connecting' }, waking: false, screen: 'shown', displays: [], display: 0, seen: false, speed: 'good', road: null, failed: null,
+  link: { state: 'connecting' }, waking: false, screen: 'shown', displays: [], display: 0, seen: false, speed: 'good', road: null, failed: null, out: false,
   files: false, door: false, marks: false, quiet: false, dims: false, dark: 'off', lit: null,
   check: false, devices: null, hears: false, cable: false, cabling: null, talks: false, unheard: null, boards: 0, offer: null, taken: false, jobs: {}, admin: null, shares: true, helper: null,
 }
@@ -129,6 +134,11 @@ export function follow(view: View, news: News): View {
       const over = news.state === 'done' || news.why === 'gone' || news.why === 'changed'
       return { ...view, jobs, taken: false, offer: view.taken && over ? null : view.offer }
     }
+    case 'out':
+      return { ...view, out: true }
+    case 'in':
+      // This page has no picture yet.
+      return { ...news.known.view, out: false, seen: false }
     case 'talk':
       return { ...view, talks: news.on }
     case 'board':
@@ -177,10 +187,14 @@ function pixels(element: HTMLElement): Size {
 type Wishes = Pick<Around, 'whole' | 'touchpad'> & {
   /** How the person wants to see and hear this PC. The first picture is so already. */
   look: Look
+  /** Another window has let go of this connection, and it goes on here. */
+  handed: boolean
+  /** Then there was nothing to go on with. */
+  onLost: () => void
 }
 
 /** Connects to a PC, shows it and passes on what the person does. */
-export function open(otherPc: OtherPc, id: string, parts: Parts, { whole, touchpad, look }: Wishes, tell: (news: News) => void) {
+export function open(otherPc: OtherPc, id: string, parts: Parts, { whole, touchpad, look, handed, onLost }: Wishes, tell: (news: News) => void) {
   const { room, frame, canvas, field, arrow } = parts
   const send = (message: ToHost) => void otherPc.send(message).catch(() => {})
   const sound = new Sound()
@@ -202,6 +216,9 @@ export function open(otherPc: OtherPc, id: string, parts: Parts, { whole, touchp
   let display: Display | undefined
   let begun = false
   let over = false
+  /** Another window goes on with it. */
+  let given = false
+  let shape: Shape | null = null
   let area = pixels(room)
   let asked = area
   let zoom: Zoom = 'fit'
@@ -288,7 +305,21 @@ export function open(otherPc: OtherPc, id: string, parts: Parts, { whole, touchp
     if (now !== road) tell({ e: 'road', road: road = now })
   }
 
+  /** The page of another window has shown it until now. */
+  function goOn({ view, shape: before }: Known) {
+    begun = true
+    display = view.displays.find(one => one.id === view.display)
+    if (before) pointer.look(shape = before, 1)
+    speed = view.speed
+    road = view.road
+  }
+
   function onEvent(event: RemoteEvent) {
+    if (event.e === 'in' && !over) goOn(event.known)
+    if (event.e === 'out' && !over) {
+      hand.letGo()
+      given = true
+    }
     // The last word of an earlier connection can still arrive here.
     begun ||= event.e === 'link' && event.state === 'connecting'
     if (over || !begun) return
@@ -307,7 +338,7 @@ export function open(otherPc: OtherPc, id: string, parts: Parts, { whole, touchp
     const { message } = event
     if (message.t === 'cursor') return pointer.moved(message)
     if (message.t === 'levels') return void (loud = message)
-    if (message.t === 'cursorShape') return pointer.look(message, display ? frame.clientWidth * devicePixelRatio / display.width : 1)
+    if (message.t === 'cursorShape') return pointer.look(shape = message, display ? frame.clientWidth * devicePixelRatio / display.width : 1)
     if ('displays' in message) {
       display = message.displays.find(one => one.id === message.display)
       layout()
@@ -324,11 +355,18 @@ export function open(otherPc: OtherPc, id: string, parts: Parts, { whole, touchp
     else if (media?.kind === 'restart') pictures.restart()
   }
 
-  otherPc.connect(id, { ...area, fps: 60, sound: look.sound }, onEvent, onMedia)
-    .catch(error => over || tell({ e: 'failed', sentence: sentence(error) }))
+  const bad = (error: unknown) => over || tell({ e: 'failed', sentence: sentence(error) })
+  if (handed) {
+    otherPc.take(onEvent, onMedia).then(there => there || over || onLost(), bad)
+    // The window before had another size, and it has sent the PC to sleep.
+    send({ t: 'size', ...area })
+    send({ t: 'sound', on: look.sound })
+    send({ t: 'pause', on: false })
+    send({ t: 'needKey' })
+  } else otherPc.connect(id, { ...area, fps: 60, sound: look.sound }, onEvent, onMedia).catch(bad)
   // The native half keeps this for the connection that it is making.
-  if (look.quality !== 'auto') send({ t: 'quality', level: look.quality })
-  if (look.silent) send({ t: 'quiet', on: true })
+  if (look.quality !== 'auto' || handed) send({ t: 'quality', level: look.quality })
+  if (look.silent || handed) send({ t: 'quiet', on: !!look.silent })
 
   return {
     send,
@@ -349,6 +387,8 @@ export function open(otherPc: OtherPc, id: string, parts: Parts, { whole, touchp
       layout()
       ask()
     },
+    /** Another window goes on with it now. Only after `out`. */
+    hand: (view: View, pulled: boolean) => otherPc.hand({ view: { ...view, out: false }, shape }, pulled),
     /** What is seen now, as PNG. Null if there is nothing. */
     picture: () => new Promise<Blob | null>(done => (canvas.width ? canvas.toBlob(done, 'image/png') : done(null))),
     close() {
@@ -362,7 +402,7 @@ export function open(otherPc: OtherPc, id: string, parts: Parts, { whole, touchp
       clearTimeout(settling)
       pictures.close()
       sound.close()
-      void otherPc.disconnect().catch(() => {})
+      if (!given) void otherPc.disconnect().catch(() => {})
     },
   }
 }

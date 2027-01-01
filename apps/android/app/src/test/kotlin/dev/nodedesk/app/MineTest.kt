@@ -221,4 +221,28 @@ class MineTest {
         val mine = notes.copy(id = 4)
         assertFalse("Notes" in "$mine ${FIRST + (Gesture.Up to mine)} ${listOf(mine)}")
     }
+
+    @Test
+    fun aGestureLeadsToOnePcInBothModes() {
+        val now = choices
+        val (odin, other) = ToPc("ab12", "Odin") to ToPc("cd34", "Other")
+        now.pcs = listOf(odin, other)
+        now.gesture(odin, Gesture.Down)
+        assertEquals(listOf(Gesture.Down), now.gestures(odin))
+        assertEquals(listOf(odin, odin), listOf(true, false).map { now.actions(it)[Gesture.Down] })
+        now.gesture(odin, Gesture.ThreeTap)
+        assertEquals("only one leads there", listOf(Gesture.ThreeTap), now.gestures(odin))
+        now.gesture(Action.NextPc, Gesture.ThreeTap)
+        assertEquals(emptyList<Gesture>(), now.gestures(odin))
+        now.gesture(Action.NextPc, null)
+        assertEquals("as at first", FIRST, now.actions(true))
+        now.gesture(other, Gesture.Up)
+        now.shortcuts(listOf(Tool.Keyboard, other))
+
+        val later = choices
+        assertEquals("nothing leads to a PC that nobody knows yet", Action.AllWindows to listOf<Knob>(Tool.Keyboard), later.actions(true)[Gesture.Up] to later.shortcuts)
+        later.pcs = listOf(odin, other.copy(name = "New name"))
+        assertEquals("the name may change", "New name", (later.actions(false)[Gesture.Up] as ToPc).name)
+        assertEquals(listOf(Tool.Keyboard, ToPc("cd34", "New name")), later.shortcuts)
+    }
 }

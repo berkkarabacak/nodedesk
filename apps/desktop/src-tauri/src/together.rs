@@ -12,6 +12,8 @@ type Values = BTreeMap<String, Value>;
 const QUALITY: &str = "pc.quality";
 const KEYS: &str = "pc.keys";
 const TOUCHPAD: &str = "pc.touchpad";
+const JUMPS: &str = "pc.jumps";
+const MOST_JUMPS: usize = 200;
 /// The shortcuts that the person has made on a phone.
 const MINE: &str = "mine";
 const MOST_MINE: usize = 20;
@@ -27,7 +29,9 @@ pub struct Mine {
 /// What of these settings goes to the other PCs. Nothing that protects this PC may be in it, because whoever gets into
 /// the account could change it.
 fn told(settings: &Settings) -> Values {
-    let all = [(QUALITY, json!(settings.quality)), (KEYS, json!(!settings.keeps_keys)), (TOUCHPAD, json!(settings.touchpad))];
+    let all = [
+        (QUALITY, json!(settings.quality)), (KEYS, json!(!settings.keeps_keys)), (TOUCHPAD, json!(settings.touchpad)), (JUMPS, json!(settings.jumps)),
+    ];
     all.map(|(name, value)| (name.to_string(), value)).into()
 }
 
@@ -53,6 +57,19 @@ pub fn take(settings: &mut Settings, all: &Values) {
         Some(value) => serde_json::from_value::<Quality>(value.clone()).unwrap_or(settings.quality),
         None => settings.quality,
     };
+    match all.get(JUMPS) {
+        Some(Value::Null) => settings.jumps.clear(),
+        Some(Value::Object(jumps)) => {
+            let keys = |keys: &Value| keys.as_str().filter(|keys| are_keys(keys)).map(String::from);
+            settings.jumps = jumps.iter().filter_map(|(to, one)| Some((to.clone(), keys(one)?))).take(MOST_JUMPS).collect();
+        }
+        _ => {}
+    }
+}
+
+/// Such as `Ctrl+Alt+PageDown`, or nothing. Only the page knows what it means.
+pub fn are_keys(text: &str) -> bool {
+    text.len() <= 40 && text.chars().all(|letter| letter.is_ascii_alphanumeric() || letter == '+')
 }
 
 /// What the person has chosen here and the account does not know.
@@ -106,6 +123,12 @@ mod tests {
         assert_eq!((settings.keeps_keys, settings.quality, settings.touchpad), (true, Quality::Saver, false));
         take(&mut settings, &all(json!({ "pc.keys": null, "pc.quality": "best" })));
         assert_eq!((settings.keeps_keys, settings.quality), (false, Quality::Saver));
+        take(&mut settings, &all(json!({ "pc.jumps": { "next": "Ctrl+Alt+N", "a": "no\nkeys", "b": 7, "c": "" } })));
+        assert_eq!(settings.jumps, [("next".into(), "Ctrl+Alt+N".into()), ("c".into(), String::new())].into());
+        take(&mut settings, &all(json!({ "pc.jumps": "nonsense" })));
+        assert_eq!(settings.jumps.len(), 2);
+        take(&mut settings, &all(json!({ "pc.jumps": null })));
+        assert!(settings.jumps.is_empty());
         settings.touchpad = true;
         assert_eq!(missing(&settings, &all(json!({ "pc.quality": "saver" }))), all(json!({ "pc.touchpad": true })));
         assert_eq!(missing(&Settings::default(), &Values::new()), Values::new());

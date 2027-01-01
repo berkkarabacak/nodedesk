@@ -1,18 +1,22 @@
 import { Minimize } from 'lucide-react'
-import { useCallback, useEffect, useReducer, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, type Dispatch, type ReactNode } from 'react'
 import { chosenTab, inTabs } from './components/focus'
 import { Button, Question } from './components/parts'
 import { TabList } from './components/TabList'
+import { useJumps } from './components/useJumps'
 import { useChoices } from './lib/choices'
 import { useFullScreen, type FullScreen } from './lib/fullscreen'
-import { files, inFront, thisPc, type Remote } from './lib/remote'
+import { files, inFront, windows } from './lib/remote'
 import { useShowing, useTitle } from './lib/showing'
-import { nothing, turn as next, type Pc } from './lib/tabs'
+import { jumps, NEXT, PREVIOUS } from './lib/jumps'
+import { useRemote } from './lib/state'
+import { begin, turn as next, type Pc, type Turn } from './lib/tabs'
 import { EXIT, quitting } from './lib/words'
 import Folders from './pages/Folders'
 import Home from './pages/Home'
 import HelperSettings from './pages/HelperSettings'
 import Licences from './pages/Licences'
+import Own from './pages/Own'
 import RemoteDesktop from './pages/RemoteDesktop'
 import Settings from './pages/Settings'
 import Viewer from './pages/Viewer'
@@ -26,6 +30,8 @@ const PATIENCE = 6000
 type Place = 'home' | 'settings' | 'helper' | 'voice' | 'desktop' | 'visits' | 'licences' | 'folders'
 
 export default function App() {
+  const [own] = useState(windows.own)
+  if (own) return <Own />
   return <><Pages /><Quit /></>
 }
 
@@ -41,12 +47,23 @@ function Pages() {
   const home = useCallback(() => setPlace('home'), [])
   const settings = () => setPlace('settings')
 
-  const [tabs, turn] = useReducer(next, nothing)
+  const [tabs, change] = useReducer(next, Date.now(), begin)
   const { open, front } = tabs
   const some = open.length > 0
   const whole = useRef<HTMLDivElement>(null)
   const screen = useFullScreen(whole, some, front > 0 && kept?.keys !== false)
   const [barOpen, setBarOpen] = useState(false)
+
+  const wanted = useRef<(pc: Pc) => boolean>(() => false)
+  /** The same as `change`, but a PC opens where the person wants it, or where it is already. */
+  const turn = useCallback((what: Turn) => {
+    if (what.t !== 'open' || !wanted.current(what.pc)) return change(what)
+    windows.open(what.pc).catch(() => change(what))
+  }, [])
+  const apart = useApart(turn)
+  useLayoutEffect(() => {
+    wanted.current = pc => apart.includes(pc.id) || (kept?.windows === true && !open.some(one => one.pc.id === pc.id))
+  })
 
   // The other PCs and the settings of the account are gone with it. The main page says what happened.
   const signedIn = remote?.account.state === 'in'
@@ -65,24 +82,29 @@ function Pages() {
   const named = { ...tabs, open: open.map(one => ({ ...one, pc: { ...one.pc, name: name(one.pc.id, one.pc.name) } })) }
   useTitle(named.open.find(({ tab }) => tab === front)?.pc.name)
   useEffect(() => void inFront(front).catch(() => {}), [front])
+  const beside = apart.length > 0
+  useJumps(jumps(kept, remote?.devices ?? []), (to, again) => {
+    const by = to === NEXT ? 1 : to === PREVIOUS ? -1 : 0
+    const pc = remote?.devices.find(({ id }) => id === to)
+    if (by ? !some && !beside : !pc) return false
+    if (again) return true
+    // Behind the last tab come the other windows, and then again this one.
+    const all = [0, ...open.map(({ tab }) => tab)]
+    if (pc) turn({ t: 'open', pc })
+    else if (beside && front === all.at(by === 1 ? -1 : 0)) void windows.step(by as 1 | -1).catch(() => {})
+    else change({ t: 'step', by: by as 1 | -1 })
+    return true
+  })
   useEffect(() => {
-    if (!some) return
-    const shortcut = (event: KeyboardEvent) => {
-      const by = event.key === 'PageDown' ? 1 : event.key === 'PageUp' ? -1 : 0
-      if (!by || !event.ctrlKey || !event.altKey || document.querySelector('dialog[open]')) return
-      event.preventDefault()
-      event.stopPropagation()
-      if (!event.repeat) turn({ t: 'step', by })
-    }
-    window.addEventListener('keydown', shortcut, true)
-    return () => window.removeEventListener('keydown', shortcut, true)
-  }, [some])
+    const listening = windows.onStep(by => change({ t: 'front', tab: by === 1 ? 0 : tabs.open.at(-1)?.tab ?? 0 }))
+    return () => void listening.then(stop => stop(), () => {})
+  }, [tabs.open])
 
   const pages: Record<Place, () => ReactNode> = {
     home: () => (
       <Home
         remote={remote} offline={offline} showing={showing} onSettings={settings}
-        open={open.map(({ pc }) => pc.id)} onOpen={pc => turn({ t: 'open', pc })}
+        open={[...open.map(({ pc }) => pc.id), ...apart]} onOpen={pc => turn({ t: 'open', pc })}
         onFolders={pc => { setOther(pc); setPlace('folders') }}
       />
     ),
@@ -104,14 +126,39 @@ function Pages() {
           <div className="min-h-0 flex-1">{pages[place]()}</div>
         </div>
       )}
-      {named.open.map(({ tab, pc }) => (
+      {named.open.map(({ tab, pc, handed = false, out = null }) => (
         <Viewer
           key={tab} tab={tab} pc={pc} front={tab === front} showing={showing} kept={kept} tabs={list} several={open.length === 2}
-          screen={screen} barOpen={barOpen} onBar={setBarOpen} turn={turn}
+          screen={screen} barOpen={barOpen} onBar={setBarOpen} turn={turn} handed={handed} out={out}
         />
       ))}
     </div>
   )
+}
+
+/** The ids of the PCs that have a window of their own. Those that come back from there become tabs. */
+function useApart(turn: Dispatch<Turn>): string[] {
+  const [apart, setApart] = useState<string[]>([])
+  useEffect(() => {
+    let here = true
+    const take = async () => {
+      for (const { tab, id, name, handed } of await windows.back()) {
+        const pc = { id, name }
+        turn(tab ? { t: 'back', tab, handed, pc } : { t: 'open', pc })
+      }
+    }
+    const listening = [windows.onApart(ids => here && setApart(ids)), windows.onBack(() => void take().catch(() => {}))]
+    void Promise.all(listening).then(async () => {
+      const ids = await windows.apart()
+      if (here) setApart(ids)
+      await take()
+    }).catch(() => {})
+    return () => {
+      here = false
+      for (const one of listening) void one.then(stop => stop(), () => {})
+    }
+  }, [turn])
+  return apart
 }
 
 /** The tabs above the pages that show no PC. */
@@ -135,22 +182,6 @@ function Quit() {
   }, [])
   const [title, text] = quitting
   return asked && <Question title={title} text={text} no="Keep running" yes="Quit" doing="Quitting…" action={files.quit} onClose={() => setAsked(false)} />
-}
-
-/** The state of this PC. Null until it is known. */
-function useRemote(): Remote | null {
-  const [remote, setRemote] = useState<Remote | null>(null)
-  useEffect(() => {
-    let here = true
-    const tell = (next: Remote) => here && setRemote(next)
-    const listening = thisPc.onChange(tell)
-    void listening.then(thisPc.status).then(tell, () => {})
-    return () => {
-      here = false
-      void listening.then(stop => stop(), () => {})
-    }
-  }, [])
-  return remote
 }
 
 /** True as soon as something has been so for a while. */

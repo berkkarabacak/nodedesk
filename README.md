@@ -73,7 +73,8 @@ Text and pictures that you copy on one device can be pasted on the other. From a
 There is nothing to choose: the pointer goes straight to the place where yours is.
 
 - **Several PCs at once.** Each PC that you open gets a tab next to the start page. Click a tab to go to that PC. The others stay connected, but only the one in front sends its picture and sound and gets your mouse, keyboard and clipboard.
-- **With the keyboard,** Ctrl + Alt + Page Up and Page Down change the tab, also in full screen. The cross on a tab ends that connection.
+- **A window for each PC, if you like.** Pull a tab out of the row, or right-click it and choose **Open in its own window**. Each PC is then in the taskbar and in Alt + Tab. In the settings you can choose that for every PC. Another click makes it a tab again, and the connection goes on all the time.
+- **With the keyboard,** Ctrl + Alt + Page Up and Page Down go to the next open PC, and Ctrl + Alt + 1 to 9 to a certain one, also in full screen. You can change all of them in the settings under **Shortcuts**. The cross on a tab ends that connection.
 - **Sound** in the bar is the check before a meeting. For both PCs it shows the speakers and the microphone in use, each with a bar for how loud it is now, and you can choose others. **Play a test sound** proves that you hear the other PC. **Use my microphone on** lets the programs there hear you.
 - **Clipboard** in the bar shows what you can paste now: the text, the picture, or the files with small previews. It also says on which of the two PCs it was copied and when.
 - **The plus beside the tabs** opens another PC that is online, without a way over your list. The house takes you back to the list.

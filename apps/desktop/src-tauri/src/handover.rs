@@ -9,7 +9,7 @@
 //! website. That takes 11 ms there and back, and the next one waits for it. A message takes 3 and needs no answer.
 
 use crate::remote::Remote;
-use crate::{log, window};
+use crate::log;
 use nodedesk_wire::ToHost;
 use serde::Deserialize;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
@@ -26,6 +26,8 @@ use windows::Win32::Foundation::E_POINTER;
 
 pub struct Handover {
     app: AppHandle,
+    /// The label of the window with the page.
+    window: String,
     /// The way of the library. Its number also tells the page where shared memory belongs.
     channel: Channel<InvokeResponseBody>,
     /// Sharing does not work here.
@@ -33,8 +35,8 @@ pub struct Handover {
 }
 
 impl Handover {
-    pub fn new(app: AppHandle, channel: Channel<InvokeResponseBody>) -> Self {
-        Self { app, channel, old: Arc::default() }
+    pub fn new(app: AppHandle, window: &str, channel: Channel<InvokeResponseBody>) -> Self {
+        Self { app, window: window.into(), channel, old: Arc::default() }
     }
 
     /// Everything arrives in the order of the calls, also if the way changes in between: both go through the main
@@ -44,7 +46,7 @@ impl Handover {
             self.channel.send(InvokeResponseBody::Raw(record)).ok();
             return;
         }
-        let Some(window) = window::get(&self.app) else { return };
+        let Some(window) = self.app.get_webview_window(&self.window) else { return };
         let (channel, old) = (self.channel.clone(), self.old.clone());
         window
             .with_webview(move |view| {

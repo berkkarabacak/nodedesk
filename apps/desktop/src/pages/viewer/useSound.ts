@@ -40,12 +40,14 @@ type Around = {
   tell: (news: News) => void
   /** Somebody sees this PC, and it is connected. */
   live: boolean
+  /** The person has used no other PC since. Only one at a time hears them. */
+  latest: boolean
 }
 
 const kept = (kind: Kind) => () => chosen(kind)
 
 /** Everything about the loudspeakers and microphones of both PCs. */
-export function useSound({ session, otherPc, view, tell, live }: Around): SoundControls {
+export function useSound({ session, otherPc, view, tell, live, latest }: Around): SoundControls {
   const [watched, watch] = useState(false)
   const [here, setHere] = useState<Record<Kind, Device[]>>({ speaker: [], microphone: [] })
   const [microphone, setMicrophone] = useState<Microphone | null>(null)
@@ -62,7 +64,7 @@ export function useSound({ session, otherPc, view, tell, live }: Around): SoundC
   }, [watched, live, checks, session])
 
   // It is on only while somebody looks at its level or the other PC hears it.
-  const wanted = live && (watched || (talks && hears))
+  const wanted = live && (watched || (talks && hears && latest))
   useEffect(() => {
     if (!wanted) return
     let over = false
@@ -101,7 +103,7 @@ export function useSound({ session, otherPc, view, tell, live }: Around): SoundC
     return () => navigator.mediaDevices?.removeEventListener('devicechange', again)
   }, [problem])
 
-  const speaks = live && talks && hears && !!microphone
+  const speaks = live && latest && talks && hears && !!microphone
   useEffect(() => {
     if (!speaks || !microphone) return
     void otherPc.speak(RATE).catch(() => tell({ e: 'talk', on: false }))

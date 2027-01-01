@@ -235,7 +235,7 @@ export function pretend(remote = usual, connect?: (args: Args) => Other, signing
   ]
   const visit = (next: Visit[]) => emit('visits-changed', visits = next)
   let choices: Choices = {
-    folder: null, tell: true, lidRead: false, hearRead: false, quality: 'auto', sound: true, keys: true, touchpad: false, clipboard: true, menu: true, pcs: {},
+    folder: null, tell: true, lidRead: false, hearRead: false, quality: 'auto', sound: true, keys: true, touchpad: false, clipboard: true, menu: true, windows: false, jumps: {}, pcs: {},
     together: true, mine: [{ name: 'Dictate', keys: [17, 18, 124] }, { name: 'Focus', keys: [126] }],
   }
   const choose = (patch: Partial<Choices>) => {
@@ -277,7 +277,9 @@ export function pretend(remote = usual, connect?: (args: Args) => Other, signing
   }
   const answers: Record<string, (args: Args) => unknown> = {
     choices_status: () => choices,
-    choices_change: ({ patch }) => choose(patch),
+    choices_change: ({ patch: { jumps = {}, ...patch } }) => choose({
+      ...patch, jumps: Object.fromEntries(Object.entries({ ...choices.jumps, ...jumps }).filter(([, keys]) => keys !== null)),
+    }),
     choices_folder: () => choose({ folder: 'Pictures' }),
     choices_together: ({ on }) => choose({ together: on }),
     files_status: () => post,
@@ -338,6 +340,13 @@ export function pretend(remote = usual, connect?: (args: Args) => Other, signing
     device_remove: ({ id }) => change({ devices: remote.devices.filter(device => device.id !== id) }),
     device_cancel: () => {},
     computer_connect: args => void others.set(args.tab, connect?.(args)),
+    computer_front: () => {},
+    computers_apart: () => [],
+    computers_back: () => [],
+    computer_window: () => {},
+    window_home: () => {},
+    window_step: () => {},
+    window_go: () => {},
     computer_send: ({ tab, message }) => others.get(tab)?.take(message),
     computer_shown: ({ tab, id }) => others.get(tab)?.shown(id as unknown as number),
     computer_disconnect: ({ tab }) => others.get(tab)?.stop(),
@@ -397,7 +406,8 @@ export function pretend(remote = usual, connect?: (args: Args) => Other, signing
  * quitting. ?folder=Pictures is another folder for received files. ?held=Office PC holds files over what has this name, ?held=beside
  * somewhere else, and with &then=dropped they are let go. ?press=Settings
  * presses what has this name, and several of them one after the other.
- * Everything can stand together: ?pc=connected&files=sending.
+ * ?own=Office PC is the window of this PC alone, and ?menu=Office PC opens the
+ * menu of its tab. Everything can stand together: ?pc=connected&files=sending.
  */
 export async function start(address: string) {
   const asked = new URLSearchParams(address)
@@ -405,6 +415,12 @@ export async function start(address: string) {
   const { desktop } = await import('./desktop')
   const remote = { ...usual, ...states[word('pc')] }
   const pc = pretend(remote, args => desktop(word('other'), args), problems.find(problem => problem === word('answer')))
+  // The window that belongs to one PC. main.tsx starts this before the page is drawn.
+  const own = remote.devices.find(({ name }) => name === word('own'))
+  if (own) {
+    mockWindows('pc-7')
+    pc.answers.window_about = () => ({ tab: 7, id: own.id, name: own.name, handed: false })
+  }
   if (word('pc') === 'opening') void pc.answers.account_sign_in({} as Args)
   if (word('pc') === 'starting') pc.answers.remote_status = () => new Promise(() => {})
   if (word('fails')) pc.answers[word('fails')] = async () => {
@@ -425,7 +441,7 @@ export async function start(address: string) {
   }
   // look/look.mjs waits for this. Some things come only after a while.
   const moment = word('then') ? 3500 : end || word('other') ? 2500 : 0
-  void Promise.all([use(asked.getAll('press'), word('held'), word('then') === 'dropped'), new Promise(done => setTimeout(done, moment))])
+  void Promise.all([use(asked.getAll('press'), word('held'), word('then') === 'dropped', word('menu')), new Promise(done => setTimeout(done, moment))])
     .then(() => Object.assign(window, { used: true }))
   if (word('then') === 'quit') setTimeout(() => void emit('files-quit'), 3000)
   const happens = later[word('then')]
@@ -445,12 +461,17 @@ async function find(kind: string, name: string): Promise<Element | undefined> {
 }
 
 /** The mouse of somebody who looks at the page. A program without a window has none. */
-async function use(names: string[], over: string, drop: boolean) {
+async function use(names: string[], over: string, drop: boolean, menu: string) {
   for (const name of names) {
     const found = await find('button, a, summary, input, [role^=menuitem], [role=radio]', name)
     if (found instanceof HTMLElement) found.click()
     // The page changes a moment later.
     await new Promise(done => setTimeout(done, 50))
+  }
+  if (menu) {
+    const on = await find('[role=tab]', menu)
+    const place = on?.getBoundingClientRect()
+    on?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: (place?.x ?? 0) + 20, clientY: (place?.y ?? 0) + 20 }))
   }
   if (!over) return
   const place = over === 'beside' ? undefined : (await find('p, h2, h3, span', over))?.getBoundingClientRect()

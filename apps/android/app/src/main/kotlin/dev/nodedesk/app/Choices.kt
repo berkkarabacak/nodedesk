@@ -154,6 +154,20 @@ class Choices(private val saved: SharedPreferences, usualHold: Float = 0.4f) {
         return generateSequence(1) { it + 1 }.map { one.copy(id = it) }.first { it.saved !in taken }.also { mine += it }
     }
 
+    /** The PCs of the account. What goes to one that is gone does nothing and is not shown. */
+    var pcs by mutableStateOf(emptyList<ToPc>())
+
+    /** Which gestures do this, in one of the two modes or in both. */
+    fun gestures(deed: Deed) = Gesture.entries.filter { gesture -> listOf(true, false).any { actions(it)[gesture] == deed } }
+
+    /** This gesture does it in both modes, and no other one does. Without a gesture none does. */
+    fun gesture(deed: Deed, now: Gesture?) {
+        for (touchpad in listOf(true, false)) {
+            for (gesture in Gesture.entries) if (gesture != now && actions(touchpad)[gesture] == deed) action(touchpad, gesture, gesture.first)
+            if (now != null) action(touchpad, now, deed)
+        }
+    }
+
     /** Whether a gesture or a button is there for it. */
     fun uses(one: Mine) = one in shortcuts || listOf(true, false).any { one in actions(it).values }
 
@@ -177,7 +191,7 @@ class Choices(private val saved: SharedPreferences, usualHold: Float = 0.4f) {
     }.toMap()
 
     fun actions(touchpad: Boolean): Map<Gesture, Deed> = FIRST + (if (touchpad) padActions else touchActions).mapNotNull { (gesture, name) ->
-        (Action.entries + mine).find { it.saved == name && gesture.takes(it) }?.let { gesture to it }
+        (Action.entries + mine + pcs).find { it.saved == name && gesture.takes(it) }?.let { gesture to it }
     }
 
     fun action(touchpad: Boolean, gesture: Gesture, deed: Deed) {
@@ -284,7 +298,7 @@ class Choices(private val saved: SharedPreferences, usualHold: Float = 0.4f) {
     private var quick by beside
 
     /** What stands beside the round button, the nearest first. */
-    val shortcuts: List<Knob> get() = quick.mapNotNull { name -> (SHORTCUTS + mine).find { it.saved == name } }.take(MOST_SHORTCUTS)
+    val shortcuts: List<Knob> get() = quick.mapNotNull { name -> (SHORTCUTS + mine + pcs).find { it.saved == name } }.take(MOST_SHORTCUTS)
     fun shortcuts(all: List<Knob>) {
         quick = all.map { it.saved }
     }

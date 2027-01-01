@@ -120,7 +120,7 @@ describe('A connection', () => {
     field = document.createElement('textarea')
     const element = <K extends keyof HTMLElementTagNameMap>(name: K) => document.createElement(name)
     const parts = { room, frame: element('div'), canvas: element('canvas'), field, arrow: element('img') }
-    return open(pcIn(1), 'office', parts, { whole: () => false, touchpad: () => false, look }, news => told.push(news))
+    return open(pcIn(1), 'office', parts, { whole: () => false, touchpad: () => false, look, handed: false, onLost: () => {} }, news => told.push(news))
   }
 
   beforeEach(() => {

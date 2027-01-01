@@ -1,7 +1,7 @@
-import { Camera, ChevronRight, Clipboard, Ellipsis, FileDown, MonitorOff, Sparkles, Volume2, VolumeX } from 'lucide-react'
+import { AppWindow, Camera, ChevronRight, Clipboard, Ellipsis, FileDown, MonitorOff, PanelTop, Sparkles, Volume2, VolumeX } from 'lucide-react'
 import { Popup, usePopup } from '../../components/Menu'
 import { Halves, Icon, Toggle } from '../../components/parts'
-import { dark as darkness, GET, KEYS, road as goes, SAVE_PICTURE, SIZES } from '../../lib/words'
+import { BACK_TO_TABS, dark as darkness, GET, KEYS, OWN_WINDOW, road as goes, SAVE_PICTURE, SIZES } from '../../lib/words'
 import { useState } from 'react'
 import { sounding, type Controls } from './Bar'
 import { ClipboardPanel } from './Clipboard'
@@ -14,10 +14,11 @@ const wraps = 'space-y-1.5 px-3 pb-2.5 [&>[role=radiogroup]]:flex-wrap [&_[role=
 
 /** What is needed less often, and in a narrow window also what has no place in the bar. */
 export function More({ wide, ...controls }: Controls & { wide: boolean }) {
-  const { pc, displays, display, onDisplay, look, dark, zoom, onZoom, onKeys, mine, onPicture, onGet, helper, road } = controls
+  const { pc, displays, display, onDisplay, look, dark, zoom, onZoom, onKeys, mine, onPicture, onGet, helper, road, move } = controls
   const { popup, opener } = usePopup('dialog')
   const [page, setPage] = useState<'More' | 'Sound' | 'Clipboard'>('More')
   const Sound = look.sound ? Volume2 : VolumeX
+  const Place = move.own ? PanelTop : AppWindow
   const [black, about] = darkness(pc)
   return <>
     <Icon icon={Ellipsis} label="More" {...opener} onClick={() => { setPage('More'); opener.onClick() }} className="aria-expanded:bg-high aria-expanded:text-ink" />
@@ -54,6 +55,9 @@ export function More({ wide, ...controls }: Controls & { wide: boolean }) {
         </div>
         <button type="button" onClick={() => { popup.onClose(); onPicture() }} className={row}>
           <Camera aria-hidden="true" size={17} />{SAVE_PICTURE}
+        </button>
+        <button type="button" onClick={() => { popup.onClose(); move.go() }} className={row}>
+          <Place aria-hidden="true" size={17} />{move.own ? BACK_TO_TABS : OWN_WINDOW}
         </button>
         {!wide && onGet && (
           <button type="button" aria-description={GET[1]} onClick={() => { popup.onClose(); onGet() }} className={row}>

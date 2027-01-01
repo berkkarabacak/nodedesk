@@ -31,6 +31,8 @@ pub struct Choices {
     touchpad: bool,
     clipboard: bool,
     menu: bool,
+    windows: bool,
+    jumps: BTreeMap<String, String>,
     pcs: BTreeMap<String, View>,
     /// Whether this PC has the same settings as the others. `None` while nobody is signed in.
     together: Option<bool>,
@@ -43,10 +45,10 @@ static TURN: Mutex<Option<Choices>> = Mutex::new(None);
 
 impl From<Settings> for Choices {
     fn from(settings: Settings) -> Self {
-        let Settings { folder, quiet, lid_read, hear_read, quality, silent, keeps_keys, touchpad, keeps_clipboard, no_menu, pcs, .. } = settings;
+        let Settings { folder, quiet, lid_read, hear_read, quality, silent, keeps_keys, touchpad, keeps_clipboard, no_menu, windows, jumps, pcs, .. } = settings;
         let folder = folder.as_deref().map(name_of);
         let (sound, keys, clipboard) = (!silent, !keeps_keys, !keeps_clipboard);
-        Self { folder, tell: !quiet, lid_read, hear_read, quality, sound, keys, touchpad, clipboard, menu: !no_menu, pcs, together: None, mine: vec![] }
+        Self { folder, tell: !quiet, lid_read, hear_read, quality, sound, keys, touchpad, clipboard, menu: !no_menu, windows, jumps, pcs, together: None, mine: vec![] }
     }
 }
 
@@ -63,6 +65,9 @@ pub struct Patch {
     touchpad: Option<bool>,
     clipboard: Option<bool>,
     menu: Option<bool>,
+    windows: Option<bool>,
+    /// `None` is one that is as at first again.
+    jumps: BTreeMap<String, Option<String>>,
     pcs: BTreeMap<String, View>,
 }
 
@@ -78,6 +83,14 @@ impl Patch {
         settings.touchpad = self.touchpad.unwrap_or(settings.touchpad);
         settings.keeps_clipboard = self.clipboard.map_or(settings.keeps_clipboard, |shared| !shared);
         settings.no_menu = self.menu.map_or(settings.no_menu, |menu| !menu);
+        settings.windows = self.windows.unwrap_or(settings.windows);
+        for (to, keys) in self.jumps.into_iter().filter(|(to, _)| matches!(to.as_str(), "next" | "previous") || known(to)) {
+            match keys {
+                Some(keys) if together::are_keys(&keys) => _ = settings.jumps.insert(to, keys),
+                Some(_) => {}
+                None => _ = settings.jumps.remove(&to),
+            }
+        }
         settings.pcs.extend(self.pcs.into_iter().filter(|(id, _)| known(id)));
     }
 }
@@ -206,10 +219,11 @@ mod tests {
         let start = serde_json::to_value(Choices::from(Settings::default())).unwrap();
         assert_eq!(start, json!({
             "folder": null, "tell": true, "lidRead": false, "hearRead": false, "quality": "auto", "sound": true, "keys": true, "touchpad": false,
-            "clipboard": true, "menu": true, "pcs": {}, "together": null, "mine": [],
+            "clipboard": true, "menu": true, "windows": false, "jumps": {}, "pcs": {}, "together": null, "mine": [],
         }));
         let view = View { quality: Quality::Sharp, sound: false, silent: true };
         let mut settings = Settings::default();
+        settings.windows = true;
         settings.folder = Some(r"C:\Users\somebody\Pictures".into());
         (settings.quiet, settings.lid_read, settings.hear_read, settings.keeps_clipboard, settings.no_menu) = (true, true, true, true, true);
         (settings.quality, settings.silent, settings.keeps_keys, settings.touchpad) = (Quality::Saver, true, true, true);
@@ -218,7 +232,7 @@ mod tests {
         let pcs = json!({ "a": { "quality": "sharp", "sound": false, "silent": true } });
         assert_eq!(chosen, json!({
             "folder": "Pictures", "tell": false, "lidRead": true, "hearRead": true, "quality": "saver", "sound": false, "keys": false, "touchpad": true,
-            "clipboard": false, "menu": false, "pcs": pcs, "together": null, "mine": [],
+            "clipboard": false, "menu": false, "windows": true, "jumps": {}, "pcs": pcs, "together": null, "mine": [],
         }));
     }
 
@@ -246,9 +260,14 @@ mod tests {
         assert!(!now().keeps_clipboard);
         change(json!({ "menu": false }));
         assert!(now().no_menu);
-        change(json!({ "menu": true }));
+        change(json!({ "menu": true, "windows": true }));
+        assert!(now().windows);
         assert!(!now().no_menu);
         assert_eq!((now().quality, now().silent, now().keeps_keys, now().touchpad), (Quality::Sharp, false, true, true));
+        change(json!({ "jumps": { "next": "Ctrl+Alt+N", "a": "", "b": "x y", "stranger": "Ctrl+Alt+1" } }));
+        assert_eq!(now().jumps, [("next".into(), "Ctrl+Alt+N".into()), ("a".into(), String::new())].into());
+        change(json!({ "jumps": { "next": null } }));
+        assert_eq!(now().jumps, [("a".into(), String::new())].into());
         change(json!({ "tell": true }));
         assert_eq!((now().quiet, now().lid_read, now().pcs.len()), (false, true, 2));
         std::fs::remove_dir_all(&at).unwrap();

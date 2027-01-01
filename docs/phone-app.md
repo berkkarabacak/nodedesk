@@ -69,10 +69,11 @@ A short menu that fits on one screen, opened from the list of PCs, from the page
 | Page | What can be chosen |
 | --- | --- |
 | Account | Who is signed in, the other phones of the account, whether all devices have the same settings (since 2.16.0), signing out |
-| Touch and pointer | Mode, the field for trying, the action of each gesture, the list of one's own shortcuts. Speed and size of the pointer, whether fast movements go further. Speed and direction of scrolling. How long to hold (0.25 to 1.5 seconds, at first as everywhere on the phone), how far a finger may slip |
+| Shortcuts | Since 2.19.0. Gestures and buttons for changing between PCs, also for one certain PC. The action of each gesture, the list of one's own shortcuts |
+| Touch and pointer | Mode, the field for trying. Speed and size of the pointer, whether fast movements go further. Speed and direction of scrolling. How long to hold (0.25 to 1.5 seconds, at first as everywhere on the phone), how far a finger may slip |
 | Keyboard and clipboard | Sharing the clipboard. The phone's own one or a see-through one on the picture (since 2.1.0), with its letters and how much one sees through it. Opens by itself or not, which extra keys. *Later:* one's own shortcuts there too |
 | Sound and microphone | Sound. Whether the loudspeakers of the PC are off meanwhile. The microphone is on by itself, only when the person turns it on, or only while a button is held |
-| Toolbar and shortcuts | Up to four shortcuts, also one's own, which buttons the bar has, the order of both, size of the round button |
+| Toolbar and buttons | Up to four shortcuts, also one's own, which buttons the bar has, the order of both, size of the round button |
 | Picture | Quality, less data on mobile networks (since 2.15.0), whole or filling the phone at the start, turning with the phone, always upright or always sideways (not on tablets, which do not turn for an app) |
 | This phone | Whether the phone asks for its own lock before a connection, whether the screen stays on, vibration, dark or light pages or like the phone (since 2.15.0), colours of the phone's wallpaper, putting everything back. A connection stays for 10 minutes in the background. Longer would be an empty promise, because Android stops apps there |
 | New versions | Whether NodeDesk looks for them, looking now, loading and installing one |

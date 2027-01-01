@@ -3,7 +3,8 @@ import { flushSync } from 'react-dom'
 import { chosenTab, inTabs } from '../components/focus'
 import { viewOf, type View as Look } from '../lib/choices'
 import type { FullScreen } from '../lib/fullscreen'
-import { choices, pcIn, type Choices, type Order, type OtherPc } from '../lib/remote'
+import { jumps, shown } from '../lib/jumps'
+import { choices, onFront, pcIn, type Choices, type Order, type OtherPc } from '../lib/remote'
 import { beginning, follow, open } from '../lib/session'
 import type { Going, Pc, Turn } from '../lib/tabs'
 import { apart, lit as unveiled, news, pictureSaved, refused, unheard as silence } from '../lib/words'
@@ -33,6 +34,12 @@ type Props = {
   /** What somebody chose on this PC. Undefined until that is known, and null if nothing can be kept. */
   kept: Choices | null | undefined
   turn: Dispatch<Turn>
+  /** Another window has shown it until now, and its connection goes on. */
+  handed: boolean
+  /** It goes into another window now: a tab into one of its own, and from there back. */
+  out: { pulled: boolean } | null
+  /** This window has only this PC. */
+  own?: boolean
 }
 
 /** The start page knows the choices already. If not, the connection does not wait longer for them, in milliseconds. */
@@ -59,8 +66,8 @@ export default function Viewer({ kept, ...props }: Props) {
     // As large as the one in front, so that its pictures fit as soon as somebody comes back.
     <div inert={!props.front} className={`absolute inset-0 bg-ground ${props.front ? '' : 'invisible'}`}>
       <Connection
-        key={attempt} {...props} otherPc={otherPc} ready={known || late} look={{ ...viewOf(kept, props.pc.id), ...own }}
-        mine={kept?.mine ?? []} touchpad={kept?.touchpad === true} shared={kept ? kept.clipboard : null} folder={kept?.folder ?? undefined}
+        key={attempt} {...props} handed={props.handed && !attempt} otherPc={otherPc} ready={known || late} look={{ ...viewOf(kept, props.pc.id), ...own }}
+        onward={jumps(kept, [])[0].keys} mine={kept?.mine ?? []} touchpad={kept?.touchpad === true} shared={kept ? kept.clipboard : null} folder={kept?.folder ?? undefined}
         onLook={change => setOwn({ ...own, ...change })} onAgain={() => setAttempt(attempt + 1)}
       />
     </div>
@@ -73,6 +80,8 @@ type ConnectionProps = Omit<Props, 'kept'> & {
   ready: boolean
   look: Look
   mine: Choices['mine']
+  /** The keys for the next open PC. Empty if there are none. */
+  onward: string
   touchpad: boolean
   /** This PC shares its clipboard. Null if that is not known. */
   shared: boolean | null
@@ -82,8 +91,8 @@ type ConnectionProps = Omit<Props, 'kept'> & {
 }
 
 function Connection({
-  tab, pc, front, showing, tabs, several, screen: { full, finger, whole, toggle }, barOpen, onBar, turn, otherPc,
-  ready, look, mine, touchpad, shared, folder, onLook, onAgain,
+  tab, pc, front, showing, tabs, several, handed, out, own = false, screen: { full, finger, whole, toggle }, barOpen, onBar, turn, otherPc,
+  ready, look, mine, onward, touchpad, shared, folder, onLook, onAgain,
 }: ConnectionProps) {
   const bar = useRef<HTMLElement>(null)
   const room = useRef<HTMLDivElement>(null)
@@ -100,7 +109,8 @@ function Connection({
   const hinted = useRef(false)
   const [zoom, setZoom] = useState<Zoom>('fit')
   const pad = useRef(touchpad)
-  useLayoutEffect(() => { pad.current = touchpad }, [touchpad])
+  const again = useRef(onAgain)
+  useLayoutEffect(() => { pad.current = touchpad; again.current = onAgain })
 
   const { link, screen, displays, display, seen, speed, failed, admin, lit, shares, unheard } = view
   const { quality, sound, silent } = look
@@ -116,13 +126,13 @@ function Connection({
     if (!ready) return
     session.current = open(otherPc, pc.id, {
       room: room.current!, frame: frame.current!, canvas: canvas.current!, field: field.current!, arrow: arrow.current!,
-    }, { whole, touchpad: () => pad.current, look: { quality, sound, silent } }, tell)
+    }, { whole, touchpad: () => pad.current, look: { quality, sound, silent }, handed, onLost: () => again.current() }, tell)
     return () => {
       session.current?.close()
       session.current = null
     }
     // What is chosen later goes to the same connection, below.
-  }, [otherPc, pc.id, whole, ready])
+  }, [otherPc, pc.id, whole, handed, ready])
   useEffect(() => session.current?.look({ quality, sound, silent }), [quality, sound, silent])
   useEffect(() => session.current?.zoom(zoom), [zoom])
 
@@ -132,7 +142,7 @@ function Connection({
     if (why === 'closed') turn({ t: 'close', tab })
   }, [why, turn, tab])
 
-  const seeing = front && showing
+  const seeing = front && showing && !view.out
   useEffect(() => {
     if (seeing) return
     session.current?.send({ t: 'pause', on: true })
@@ -141,7 +151,23 @@ function Connection({
   }, [seeing, ready])
 
   // After the pause is over, and before the next one begins.
-  const heard = useSound({ session, otherPc, view, tell, live: connected && seeing })
+  const heard = useSound({ session, otherPc, view, tell, live: connected && seeing, latest: useLatest(tab) })
+
+  // First the page hears its last word, and then the next one gets everything that this one knows by then.
+  const leaves = !!out
+  useEffect(() => {
+    if (!leaves) return
+    otherPc.out().then(async there => {
+      if (there) return
+      await otherPc.hand(null, false)
+      turn({ t: 'close', tab })
+    }).catch(() => {})
+  }, [leaves])
+  // After everything above has let go of the microphone.
+  useEffect(() => {
+    if (!view.out) return
+    void session.current?.hand(view, !!out?.pulled).catch(() => otherPc.disconnect()).catch(() => {}).then(() => turn({ t: 'close', tab }))
+  }, [view.out])
 
   // Without a picture, nothing may reach the other PC. At the end the keyboard goes to the message and not to a
   // button, because somebody who is still typing would press it.
@@ -196,7 +222,7 @@ function Connection({
   }, [full])
   // Said as soon as there is something to change to.
   useEffect(() => {
-    if (several && front) setHint('Press Ctrl+Alt+Page Down to go to the next tab.')
+    if (several && front && onward) setHint(`Press ${shown(onward)} to go to the next tab.`)
   }, [several])
   useEffect(() => {
     if (admin) setHint(refused(admin.all))
@@ -245,6 +271,7 @@ function Connection({
       void files.attempt(() => choices.change({ pcs: { [pc.id]: { ...look, ...change } } }))
     },
     onZoom: setZoom,
+    move: { own, go: () => turn({ t: 'out', tab, pulled: false }) },
     mine,
     onKeys(keys) {
       const press = (down: boolean) => (vk: number) => session.current?.send({ t: 'input', event: { k: 'key', vk, down } })
@@ -315,4 +342,18 @@ function Connection({
       {files.question}
     </div>
   )
+}
+
+/** Whether the person has used no other PC since, in whichever window. A new one is in front. */
+function useLatest(tab: number): boolean {
+  const [latest, setLatest] = useState(true)
+  useEffect(() => {
+    let here = true
+    const listening = onFront(front => here && setLatest(front === tab))
+    return () => {
+      here = false
+      void listening.then(stop => stop(), () => {})
+    }
+  }, [tab])
+  return latest
 }

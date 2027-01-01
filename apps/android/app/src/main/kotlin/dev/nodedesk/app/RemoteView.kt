@@ -76,7 +76,7 @@ class RemoteView(context: Context, private val model: Model, private val remote:
     var free = true
 
     /** Does what the person has chosen for a gesture and what the picture itself cannot do. */
-    var others: (Action) -> Unit = {}
+    var others: (Deed) -> Unit = {}
 
     /** There is room for the bar below the picture. */
     var bar by mutableStateOf(false)
@@ -469,7 +469,7 @@ class RemoteView(context: Context, private val model: Model, private val remote:
     fun act(deed: Deed) {
         if (deed == Action.Fill) return fill(!viewport.enlarged)
         writer.forget()
-        if (!keys.act(deed) && deed is Action) others(deed)
+        if (!keys.act(deed)) others(deed)
     }
 
     /** Types what the person has said. */

@@ -444,6 +444,8 @@
     <string name="act_fill">Fill the screen or show the whole picture</string>
     <string name="act_microphone">Microphone on or off</string>
     <string name="act_next_pc">Next open PC</string>
+    <string name="act_previous_pc">Previous open PC</string>
+    <string name="act_open_pcs">Show the open PCs</string>
     <string name="act_sideways">Scroll sideways</string>
     <string name="act_nothing">Nothing</string>
     <string name="gesture_hold">Press and hold</string>
@@ -456,12 +458,25 @@
     <string name="gesture_up">Swipe up with three fingers</string>
     <string name="gesture_down">Swipe down with three fingers</string>
 
+    <!-- The page with every shortcut. Going to another PC comes first. -->
+    <string name="set_ways">Shortcuts</string>
+    <string name="ways_pcs">Change between PCs</string>
+    <string name="ways_else">Everything else</string>
+    <string name="to_pc">Go to %s</string>
+    <string name="ways_none">No gesture yet</string>
+    <string name="ways_button">Button beside the round button</string>
+    <string name="ways_full">All four places are taken. Remove one under “Toolbar and buttons” first.</string>
+    <string name="ways_gesture">Gesture</string>
+    <string name="ways_no">No gesture</string>
+    <string name="ways_now">Now: %s</string>
+    <string name="ways_both">The gesture is the same for touchpad and touch.</string>
+
     <!-- Shortcuts that people make themselves. The second one is a name that somebody has chosen. -->
     <string name="mine">My shortcuts</string>
     <string name="own" translatable="false">%s</string>
     <string name="mine_text">Keys for your own scripts and programs on the PC</string>
     <string name="mine_about">A shortcut presses keys on the PC with one gesture or one button, for example to start a script of yours.</string>
-    <string name="mine_where">To use one, choose it under “What gestures do” or “Toolbar and shortcuts”.</string>
+    <string name="mine_where">To use one, choose it under “What gestures do” or “Toolbar and buttons”.</string>
     <string name="mine_new">New shortcut</string>
     <string name="mine_full">These are the most that you can have.</string>
     <string name="mine_one">Shortcut</string>
@@ -595,7 +610,7 @@
     <string name="set_thrifty_text">There the picture is less sharp by itself, and on other networks that cost by the amount.</string>
     <string name="set_start">At the start</string>
     <string name="set_start_text">You can change it at any time in the toolbar.</string>
-    <string name="set_toolbar">Toolbar and shortcuts</string>
+    <string name="set_toolbar">Toolbar and buttons</string>
     <string name="set_toolbar_about">The bar stands below the picture when there is room. Otherwise you see the round button. Your shortcuts are in the bar and beside the round button, so you always need only one tap.</string>
     <string name="set_shortcuts">Shortcuts, up to four</string>
     <string name="set_buttons">Buttons of the bar</string>

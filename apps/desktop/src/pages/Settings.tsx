@@ -1,13 +1,14 @@
 import { getVersion } from '@tauri-apps/api/app'
-import { Files, History, Info, Mic, Monitor, MonitorSmartphone, Sparkles, User } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
+import { Files, History, Info, Keyboard, Mic, Monitor, MonitorSmartphone, Sparkles, User } from 'lucide-react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useAttempt } from '../components/attempt'
 import { useFocusKept } from '../components/focus'
 import { Fold, Group, Row, Way } from '../components/Group'
 import { Button, Halves, Page, Question, Switch } from '../components/parts'
 import { useChoices } from '../lib/choices'
+import { CONTROLS, jumps, keysOf, shown, wrong, type Jump } from '../lib/jumps'
 import { account, admin, cable, choices, files, helper, PRIVACY, thisPc, update, type Choices, type Remote } from '../lib/remote'
-import { CABLE, CABLE_FROM, CABLE_POSSIBLE, DOWNLOADS, LID, LOOKS, MENU, NEWEST, PICTURES, pictureSaved, reachable, received, REPORT, SAVE_IN, SHARE, TELL, TOGETHER, UPDATES } from '../lib/words'
+import { CABLE, CABLE_FROM, CABLE_POSSIBLE, DOWNLOADS, LID, LOOKS, MENU, NEWEST, PICTURES, pictureSaved, reachable, received, REPORT, SAVE_IN, SHARE, TELL, TOGETHER, UPDATES, vkName, WINDOWS } from '../lib/words'
 import { LID_DONE } from './home/Notice'
 import { useUpdate } from './home/Update'
 
@@ -32,6 +33,7 @@ export default function Settings({ remote, onBack, onOpen }: Props) {
         {remote && <ThisPc remote={remote} kept={kept} />}
         {kept && <Received kept={kept} />}
         {kept && <OtherPc kept={kept} />}
+        {kept && <Shortcuts kept={kept} remote={remote} />}
         <Group>
           <Way
             icon={Sparkles} title="AI helper" onClick={() => onOpen('helper')}
@@ -154,7 +156,7 @@ function Received({ kept }: { kept: Choices }) {
 
 const fingers = [['touch', 'Touch'], ['touchpad', 'Touchpad']] as const
 
-function OtherPc({ kept: { quality, sound, keys, touchpad } }: { kept: Choices }) {
+function OtherPc({ kept: { quality, sound, keys, touchpad, windows } }: { kept: Choices }) {
   const picture = useAttempt()
   const finger = useAttempt()
   const seen = { auto: 'Automatic picture', saver: 'Less data', sharp: 'Sharpest picture' }[quality]
@@ -164,6 +166,7 @@ function OtherPc({ kept: { quality, sound, keys, touchpad } }: { kept: Choices }
         inside title="Picture" text={<Says problem={picture.problem}>For all your PCs. Less data helps on a slow connection.</Says>}
         end={<Halves small label="Picture" options={PICTURES} value={quality} onChange={quality => picture.attempt(() => choices.change({ quality }))} />}
       />
+      <Setting label={WINDOWS[0]} hint={WINDOWS[1]} on={windows} change={windows => choices.change({ windows })} />
       <Setting
         label="Play the sound of the other PC" hint="You can also turn it off for one PC while you use it."
         on={sound} change={sound => choices.change({ sound })}
@@ -177,6 +180,70 @@ function OtherPc({ kept: { quality, sound, keys, touchpad } }: { kept: Choices }
         end={<Halves small label="Fingers on this screen" options={fingers} value={touchpad ? 'touchpad' : 'touch'} onChange={way => finger.attempt(() => choices.change({ touchpad: way === 'touchpad' }))} />}
       />
     </Fold>
+  )
+}
+
+/** Every key combination that there is, those for changing between PCs first. */
+function Shortcuts({ kept, remote }: { kept: Choices; remote: Remote | null }) {
+  const all = jumps(kept, remote?.devices ?? [])
+  return (
+    <Fold icon={Keyboard} title="Shortcuts" text="Go from one PC to another with a few keys">
+      {all.map(jump => <Jumping key={jump.to} jump={jump} all={all} own={jump.to in kept.jumps} />)}
+      <Row inside title="Show the controls of the other PC" text="These keys are always the same." end={<Keys>{CONTROLS}</Keys>} />
+      {kept.mine.map(({ name, keys }, at) => (
+        <Row key={at} inside title={name} text="Made on your phone. You find it under More while you use a PC." end={<Keys>{keys.map(vkName).join('+')}</Keys>} />
+      ))}
+    </Fold>
+  )
+}
+
+const Keys = ({ children }: { children: string }) => <kbd className="font-sans text-note text-soft">{shown(children)}</kbd>
+
+/** The keys that lead to one PC. Whoever presses the button presses the new ones next. */
+function Jumping({ jump, all, own }: { jump: Jump; all: Jump[]; own: boolean }) {
+  const { to, name, keys } = jump
+  const [choosing, setChoosing] = useState(false)
+  const [bad, setBad] = useState('')
+  const { problem, busy, attempt } = useAttempt()
+  const button = useRef<HTMLButtonElement>(null)
+  const done = () => { setChoosing(false); setBad(''); button.current?.focus() }
+  const keep = (next: string | null) => { done(); void attempt(() => choices.change({ jumps: { [to]: next } })) }
+  const press = useRef((_: KeyboardEvent) => {})
+  press.current = event => {
+    if (event.key === 'Tab') return
+    event.preventDefault()
+    event.stopPropagation()
+    if (event.key === 'Escape') return done()
+    // Ctrl, Alt and Shift go down before the last one.
+    if (event.repeat || ['Control', 'Alt', 'Shift', 'AltGraph', 'Meta'].includes(event.key)) return
+    const next = keysOf(event)
+    const why = next ? wrong(next, to, all) : 'Hold two of Ctrl, Alt and Shift, and press a letter, a number or an F key.'
+    if (why) setBad(why)
+    else keep(next)
+  }
+  useEffect(() => {
+    if (!choosing) return
+    const hear = (event: KeyboardEvent) => press.current(event)
+    window.addEventListener('keydown', hear, true)
+    return () => window.removeEventListener('keydown', hear, true)
+  }, [choosing])
+
+  const about = choosing ? 'Press the new keys now. If nothing happens, Windows or another program needs them.' : to === 'next' || to === 'previous' ? '' : 'Opens this PC or goes to it.'
+  return (
+    <div data-choosing={choosing || undefined}>
+      <Row
+        inside title={name} text={(bad || problem || about) && <Says problem={bad || problem}>{about}</Says>}
+        end={
+          <div className="flex flex-wrap justify-end gap-2">
+            {choosing && own && <Button look="text" onClick={() => keep(null)}>As at first</Button>}
+            {choosing && keys && <Button look="text" onClick={() => keep('')}>No keys</Button>}
+            <Button ref={button} busy={busy} aria-label={choosing ? undefined : `Keys for ${name}: ${keys ? shown(keys) : 'none'}`} onClick={() => (choosing ? done() : setChoosing(true))}>
+              {choosing ? 'Cancel' : keys ? shown(keys) : 'Choose keys'}
+            </Button>
+          </div>
+        }
+      />
+    </div>
   )
 }
 

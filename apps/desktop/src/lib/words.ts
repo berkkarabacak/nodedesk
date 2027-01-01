@@ -134,6 +134,10 @@ export const EXIT = 'Exit full screen'
 /** The tab of the start page. */
 export const HOME = 'Home'
 /** The button beside the tabs, and what its list says. */
+/** For the menu of a tab, and for the bar of a PC. */
+export const OWN_WINDOW = 'Open in its own window'
+export const BACK_TO_TABS = 'Put back into the tabs'
+export const WINDOWS = ['Open each PC in its own window', 'Good for going from one to another with Alt+Tab. Otherwise they open as tabs.'] as const
 export const MORE_PCS = 'Open another PC'
 export const LOOKING = 'Looking for your PCs…'
 export const NO_MORE_PCS = 'No other PC is online.'
@@ -175,6 +179,14 @@ export const KEYS: [name: string, keys: string, vks: readonly number[]][] = [
   ['Show the desktop', 'Windows + D', [0x5b, 0x44]],
   ['Task manager', 'Ctrl + Shift + Esc', [0x11, 0x10, 0x1b]],
 ]
+/** How a key of Windows is called, by its number. */
+export function vkName(vk: number): string {
+  const named: Record<number, string> = {
+    8: 'Backspace', 9: 'Tab', 13: 'Enter', 16: 'Shift', 17: 'Ctrl', 18: 'Alt', 19: 'Pause', 27: 'Esc', 32: 'Space', 33: 'Page Up', 34: 'Page Down', 35: 'End',
+    36: 'Home', 37: 'Left', 38: 'Up', 39: 'Right', 40: 'Down', 44: 'Print', 45: 'Insert', 46: 'Delete', 91: 'Win', 187: 'Plus', 188: 'Comma', 189: 'Minus', 190: 'Point',
+  }
+  return named[vk] ?? (vk >= 112 && vk <= 135 ? `F${vk - 111}` : String.fromCharCode(vk))
+}
 /** How what is sent gets to the other PC. Null while nobody knows yet. */
 export type Road = 'direct' | Detour | null
 export const road = (way: Exclude<Road, null>, pc: string): string => {

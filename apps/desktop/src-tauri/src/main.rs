@@ -4,6 +4,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod admin;
+mod apart;
 mod cable;
 mod autostart;
 mod board;
@@ -28,6 +29,7 @@ mod tray;
 mod update;
 mod vault;
 mod voice;
+mod ways;
 mod visits;
 mod window;
 
@@ -76,6 +78,15 @@ fn main() {
             remote::remote_lid,
             remote::computer_connect,
             remote::computer_front,
+            apart::computer_out,
+            apart::computer_hand,
+            apart::computer_take,
+            apart::computer_window,
+            apart::computers_apart,
+            apart::computers_back,
+            apart::window_about,
+            apart::window_home,
+            apart::window_step, apart::window_go,
             remote::computer_send,
             remote::computer_shown,
             remote::computer_disconnect,

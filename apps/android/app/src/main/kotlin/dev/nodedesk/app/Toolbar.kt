@@ -168,6 +168,12 @@ class Hands(
         else view.keep { if (model.remote === remote) model.beside(by)?.let { model.choose(it.id) } }
     }
 
+    /** To a certain PC. If it is not open, this connects to it. */
+    fun to(id: String) {
+        menu(false)
+        if (remote.id != id) view.keep { if (model.remote === remote) model.choose(id) }
+    }
+
     fun keyboard() {
         menu(false)
         view.turnKeyboard()
@@ -316,6 +322,7 @@ private typealias Face = @Composable (Label, Boolean, Modifier) -> Unit
 private fun ToolButton(hands: Hands, tool: Knob, face: Face, rests: Long = 0) {
     val (model, remote, view) = Triple(hands.model, hands.remote, hands.view)
     if (tool is Mine) return Press(face, Label(tool.called, 0, letters(tool.name))) { view.act(tool) }
+    if (tool is ToPc) return Press(face, Label(tool.called, 0, letters(tool.name))) { hands.to(tool.id) }
     if (tool == Others) {
         val count = model.pcs.size
         return Press(face, Label(Words(R.string.open_pcs_count, remote.name, "$count"), R.drawable.ic_pc, count = count)) { hands.pcs() }

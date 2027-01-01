@@ -417,8 +417,8 @@ pub fn start(app: &AppHandle) {
                 let ready = hold(&updater.ready).is_some();
                 let files = patience.waits(ready && app.state::<Remote>().moves_files(), Instant::now());
                 if ready && !files && nobody_needs_it(&app) {
-                    if let Some(window) = window::get(&app) {
-                        // It would only come back for somebody who is there.
+                    // They would only come back for somebody who is there.
+                    for window in window::all(&app) {
                         window.destroy().ok();
                     }
                     updater.install(&key).await.ok();
@@ -451,9 +451,9 @@ fn nobody_needs_it(app: &AppHandle) -> bool {
     !in_use(app) && (!seen(app) || idle() >= LEFT_ALONE)
 }
 
-/// The window is open and not hidden.
+/// A window is open and not hidden.
 fn seen(app: &AppHandle) -> bool {
-    window::get(app).is_some_and(|w| w.is_visible().unwrap_or(true) && !w.is_minimized().unwrap_or(false))
+    window::all(app).iter().any(|w| w.is_visible().unwrap_or(true) && !w.is_minimized().unwrap_or(false))
 }
 
 /// The time since anybody used the keyboard or the pointer of this PC.

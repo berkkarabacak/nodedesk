@@ -350,6 +350,15 @@ impl Viewer {
         self.send(ToHost::Ack { id, bytes: sum.bytes, micros: sum.time.as_micros() as u32 });
     }
 
+    /// Another page or window goes on with this connection, and nobody shows the pictures that were on their way to
+    /// the one before. The PC must not wait for them.
+    pub fn all_shown(&self) {
+        let newest = hold(&self.0.pictures).newest;
+        if newest > 0 {
+            self.shown(newest);
+        }
+    }
+
     fn arrived(&self, id: u32, pace: Pace) {
         let mut pictures = hold(&self.0.pictures);
         pictures.newest = id;

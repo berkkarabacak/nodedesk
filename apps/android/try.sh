@@ -102,10 +102,10 @@ settings() {
   # The menu closes by itself, and on a slow machine that can be before the tap.
   for _ in 1 2 3 4 5 6; do
     look
-    if place "Toolbar and shortcuts" > /dev/null; then return; fi
+    if place "Toolbar and buttons" > /dev/null; then return; fi
     if place "Settings" > /dev/null; then adb shell input tap $(place "Settings"); else tap "Open the toolbar"; fi
   done
-  sees "Toolbar and shortcuts"
+  sees "Toolbar and buttons"
 }
 
 # Something in the menu of the round button. It closes by itself, and on a slow machine that can be before the tap.
@@ -381,7 +381,7 @@ step "Open the settings while connected, and go back"
 settings
 turn 1
 sleep 2
-sees "Toolbar and shortcuts"
+sees "Toolbar and buttons"
 turn 0
 sleep 2
 key KEYCODE_BACK
@@ -389,8 +389,8 @@ sees "Screen of Office"
 
 step "Make the shortcut Ctrl + Alt + F13 and use it"
 settings
-finds "Toolbar and shortcuts"
-tap "Toolbar and shortcuts"
+finds "Toolbar and buttons"
+tap "Toolbar and buttons"
 finds "New shortcut"
 tap "New shortcut"
 finds "F13"
@@ -404,7 +404,7 @@ sees "Buttons of the bar"
 key KEYCODE_BACK
 sees_not "Buttons of the bar"
 key KEYCODE_BACK
-sees_not "Toolbar and shortcuts"
+sees_not "Toolbar and buttons"
 [ -z "$(pressed)" ] || fail "making a shortcut pressed keys on the PC"
 tap "Ctrl + Alt + F13"
 gets_keys "+17 +18 +124 -124 -18 -17"
@@ -529,7 +529,11 @@ order event '{"e":"message","message":{"t":"dark","on":false}}'
 sees "The screen of the PC can be seen there again. Somebody pressed a key, or Windows shows its lock screen."
 
 step "The screen of the PC takes the shape of the phone"
-menu "Fit to this phone"
+for _ in 1 2 3; do
+  menu "Fit to this phone"
+  look
+  if place "1080 × 1920" > /dev/null || place "The screen of the PC stays as it is" > /dev/null; then break; fi
+done
 tap "The screen of the PC takes a shape and a size of text that suit your phone while you are connected"
 hears '"t":"fit","on":true,"width":'
 sees "1080 × 1920"
@@ -600,6 +604,37 @@ hears 'front 1'
 sees "Screen of Office"
 turn 0
 sleep 2
+
+step "Holding goes to the PC that the person has chosen for it"
+settings
+finds "Shortcuts"
+tap "Shortcuts"
+sees "Change between PCs"
+finds "Go to Laptop"
+tap "Go to Laptop"
+sees "No gesture"
+tap "Press and hold"
+key KEYCODE_BACK
+sees "Change between PCs"
+key KEYCODE_BACK
+key KEYCODE_BACK
+sees "Screen of Office"
+adb shell input swipe $middle $middle 700
+hears 'front 2'
+sees "Screen of Laptop"
+settings
+tap "Shortcuts"
+finds "Go to Laptop"
+tap "Go to Laptop"
+tap "No gesture"
+key KEYCODE_BACK
+key KEYCODE_BACK
+key KEYCODE_BACK
+sees "Screen of Laptop"
+sideways "Laptop, open PCs: 2" -300
+hears 'front 1'
+sees "Screen of Office"
+alive
 
 step "What is typed gets to the PC in front only, and the cross closes the other one"
 adb shell ime enable $keyboard > /dev/null
@@ -780,8 +815,9 @@ alive
 step "Another phone has made a shortcut, and this one stops taking part"
 order settings '{"mine":"[{\"id\":7,\"name\":\"Mail\",\"keys\":[17,124]}]","phone.shade":"Dark"}'
 key KEYCODE_BACK
-finds "Touch and pointer"
-tap "Touch and pointer"
+finds "Shortcuts"
+tap "Shortcuts"
+sees "Change between PCs"
 finds "My shortcuts"
 tap "My shortcuts"
 sees "Mail"

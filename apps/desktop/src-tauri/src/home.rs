@@ -58,8 +58,16 @@ pub struct Settings {
     /// The menu of files and folders in Windows has no entry for sending them.
     pub no_menu: bool,
     /// Picture and sound of each PC, by its id.
-    #[serde(deserialize_with = "views")]
+    #[serde(deserialize_with = "each")]
     pub pcs: BTreeMap<String, View>,
+    /// Every PC opens in a window of its own and not as a tab.
+    pub windows: bool,
+    /// Where those windows were, by the ids of the PCs.
+    #[serde(deserialize_with = "each")]
+    pub places: BTreeMap<String, Place>,
+    /// Keys that lead to another PC, if the person has changed them: by `next`, `previous` or the id of a PC.
+    #[serde(deserialize_with = "each")]
+    pub jumps: BTreeMap<String, String>,
     /// The same as `start_with_windows` in version 1.
     #[serde(skip_serializing)]
     start_on_boot: Option<bool>,
@@ -75,15 +83,28 @@ pub struct View {
     pub silent: bool,
 }
 
+/// Where a window is, in points of the screen.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Place {
+    pub x: i32,
+    pub y: i32,
+    /// Without its frame. Zero if that was never known.
+    pub width: u32,
+    pub height: u32,
+    /// It fills the screen, and the rest is where it was before.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub large: bool,
+}
+
 /// A newer version may have written something that this one does not know. That must not cost all other settings.
 fn or_usual<'de, D: Deserializer<'de>, T: DeserializeOwned + Default>(from: D) -> Result<T, D::Error> {
     Ok(serde_json::from_value(Value::deserialize(from)?).unwrap_or_default())
 }
 
 /// The same for each PC.
-fn views<'de, D: Deserializer<'de>>(from: D) -> Result<BTreeMap<String, View>, D::Error> {
+fn each<'de, D: Deserializer<'de>, T: DeserializeOwned>(from: D) -> Result<BTreeMap<String, T>, D::Error> {
     let Value::Object(all) = Value::deserialize(from)? else { return Ok(BTreeMap::new()) };
-    Ok(all.into_iter().filter_map(|(id, view)| Some((id, serde_json::from_value(view).ok()?))).collect())
+    Ok(all.into_iter().filter_map(|(id, one)| Some((id, serde_json::from_value(one).ok()?))).collect())
 }
 
 impl Settings {

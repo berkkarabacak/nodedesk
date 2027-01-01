@@ -2,11 +2,13 @@
 //! connections to other PCs, one for each tab. All use one link with one permanent key.
 
 use crate::board::{Board, Item, Shown, What};
+use crate::apart::Apart;
 use crate::handover::Handover;
 use crate::home::Home;
 use crate::signin::{sentence, Membership};
 use crate::vault::{Vault, KEY};
 use crate::visits::{self, Book};
+use crate::ways::{Page, Ways, FORMAT, PICTURE, RESTART, SOUND};
 use crate::{autostart, choices, files, helper, key, log, post, rightclick, toast, tray, window};
 use nodedesk_account::{Device, Problem, Safe, State as Signed, Status as Account};
 use nodedesk_controls::pasted::Promise;
@@ -28,7 +30,7 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 use tauri::async_runtime::spawn_blocking;
 use tauri::ipc::{Channel, InvokeBody, InvokeResponseBody, Request};
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 use tokio::time::{sleep, timeout};
 
 const STARTING: &str = "NodeDesk is still starting. Try again in a moment.";
@@ -92,15 +94,14 @@ struct Engine {
     files: Files,
 }
 
-/// The two ways into the page that shows another PC.
-struct Page {
-    events: ToPage,
-    media: Handover,
-}
-
-/// Another PC that is open in the window.
+/// Another PC that is open, as a tab or in a window of its own.
 struct Tab {
     pc: String,
+    /// The label of the window that shows it. The connection ends with this one.
+    window: Mutex<String>,
+    ways: Arc<Ways>,
+    /// What the page before knew, for the one that goes on.
+    known: Mutex<Option<Value>>,
     viewer: Viewer,
     /// Where text and pictures go that were copied on that PC.
     copied: Mutex<Option<Sender<Copied>>>,
@@ -110,14 +111,13 @@ struct Tab {
     board: Mutex<Option<Board>>,
     /// The microphone here, as long as that PC hears it.
     voice: Mutex<Option<Voice>>,
-    events: ToPage,
 }
 
 impl Tab {
     /// Something else was copied. The page asks for it if somebody wants to see it.
     fn shows(&self, board: Option<Board>) {
         *hold(&self.board) = board;
-        self.events.send(InvokeResponseBody::Json(r#"{"e":"board"}"#.into())).ok();
+        self.ways.event(r#"{"e":"board"}"#.into());
     }
 }
 
@@ -130,15 +130,33 @@ enum Copied {
     Files(Vec<Entry>, Fetch),
 }
 
-/// Which tab the person looks at. Only that PC has the same clipboard as this one.
+/// Which tab the person looks at, in the window that they used last. Only that PC has the same clipboard as this one.
 #[derive(Default)]
 struct Front {
     /// Zero if it is none that shows a PC.
     tab: u32,
     before: Option<(u32, Instant)>,
+    /// What the window with the tabs shows, also while it is not the one that was used last.
+    main: u32,
+    /// The PC whose own window was used last. `None`: that was the one with the tabs.
+    own: Option<u32>,
 }
 
 impl Front {
+    /// The window with the tabs shows this one now.
+    fn shows(&mut self, tab: u32, at: Instant) {
+        self.main = tab;
+        if self.own.is_none() {
+            self.turn(tab, at);
+        }
+    }
+
+    /// The person goes on in this window.
+    fn goes_to(&mut self, own: Option<u32>, at: Instant) {
+        self.own = own;
+        self.turn(own.unwrap_or(self.main), at);
+    }
+
     fn turn(&mut self, tab: u32, at: Instant) {
         if tab != self.tab {
             self.before = Some((self.tab, at));
@@ -167,6 +185,8 @@ pub struct Remote {
     /// The PCs that are open, by the number that the page gave them.
     tabs: Mutex<HashMap<u32, Arc<Tab>>>,
     front: Mutex<Front>,
+    /// The PCs that have a window of their own.
+    pub apart: Apart,
     /// Whoever holds this may tell the host about the helper.
     helping: Mutex<()>,
     /// The one before NodeDesk ends.
@@ -176,7 +196,7 @@ pub struct Remote {
 }
 
 /// A panic in one place must not take the whole app down with it.
-fn hold<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+pub fn hold<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -193,6 +213,7 @@ pub fn start(app: &AppHandle, home: Home) {
         news,
         tabs: Mutex::default(),
         front: Mutex::default(),
+        apart: Apart::default(),
         helping: Mutex::default(),
         question: post::Question::default(),
     });
@@ -530,12 +551,66 @@ impl Remote {
         }
     }
 
-    /// Nobody looks at the window any more. Devices stay connected to this PC.
-    pub fn leave(&self) {
-        self.look(false);
-        if let Some(engine) = self.engine.get() {
-            engine.viewer.disconnect_all();
+    /// This window is gone, and with it the connections to the PCs that it showed. Devices stay connected to this PC.
+    pub fn leave(&self, window: &str) {
+        let own = window::number(window);
+        if own.is_none() {
+            self.look(false);
         }
+        let gone: Vec<_> = hold(&self.tabs).values().filter(|tab| *hold(&tab.window) == window).cloned().collect();
+        gone.iter().for_each(|tab| tab.viewer.disconnect());
+        if own.is_some() && hold(&self.front).own == own {
+            self.goes_to(window::MAIN);
+        }
+    }
+
+    /// The person goes on in this window. That says whose clipboard is the same as this one, and who hears them.
+    pub fn goes_to(&self, window: &str) {
+        self.fronts(|front| front.goes_to(window::number(window), Instant::now()));
+    }
+
+    fn fronts(&self, change: impl FnOnce(&mut Front)) {
+        let mut front = hold(&self.front);
+        let before = front.tab;
+        change(&mut front);
+        let tab = front.tab;
+        drop(front);
+        if tab != before {
+            self.app.emit("computer-front", tab).ok();
+        }
+    }
+
+    /// From now on this connection ends with this window. Without a name it waits for the next page.
+    pub fn belongs(&self, tab: u32, window: &str) {
+        if let Ok(tab) = self.tab(tab) {
+            *hold(&tab.window) = window.into();
+        }
+    }
+
+    /// The page of this tab hears nothing any more, and the connection goes on. False if there is nothing to go on with.
+    pub fn let_go(&self, tab: u32) -> bool {
+        let Ok(tab) = self.tab(tab) else { return false };
+        // The PC must not wait for pictures that nobody will show.
+        tab.viewer.connected_or_trying() && tab.ways.let_go() && {
+            tab.viewer.all_shown();
+            true
+        }
+    }
+
+    /// Keeps what the page knew, and says which PC it is and how it is called.
+    pub fn keep(&self, number: u32, known: Option<Value>) -> Answer<(String, String)> {
+        let tab = self.tab(number)?;
+        *hold(&tab.known) = known;
+        Ok((tab.pc.clone(), self.name(number)?))
+    }
+
+    /// This page goes on with what the one before knew. False if there is nothing to go on with.
+    pub fn take(&self, number: u32, window: &str, page: Page) -> bool {
+        let Ok(tab) = self.tab(number) else { return false };
+        let Some(known) = hold(&tab.known).take() else { return false };
+        *hold(&tab.window) = window.into();
+        tab.ways.go_on(page, &known);
+        true
     }
 
     /// Shows the change at once and not only after the goodbye to a device.
@@ -744,13 +819,7 @@ impl Stage for List {
 struct Screen {
     app: AppHandle,
     tab: u32,
-    page: Page,
-}
-
-impl Screen {
-    fn media(&self, kind: u8, record: &[u8]) {
-        self.page.media.send([&[kind], record].concat());
-    }
+    ways: Arc<Ways>,
 }
 
 /// The page knows how long a record is.
@@ -761,23 +830,27 @@ fn without_length(record: &[u8]) -> &[u8] {
 impl Stage for Screen {
     fn event(&self, json: String) {
         self.app.state::<Remote>().notice(self.tab, &json);
-        self.page.events.send(InvokeResponseBody::Json(json)).ok();
+        self.ways.event(json);
     }
 
     fn picture(&self, picture: Picture) {
-        self.media(1, without_length(&picture.to_bytes()));
+        let id = picture.id;
+        if !self.ways.media(PICTURE, without_length(&picture.to_bytes())) {
+            // Nobody shows it, and the PC must not wait for that.
+            self.app.state::<Remote>().viewer(self.tab).map(|viewer| viewer.shown(id)).ok();
+        }
     }
 
     fn sound(&self, packet: SoundPacket) {
-        self.media(2, without_length(&packet.to_bytes()));
+        self.ways.media(SOUND, without_length(&packet.to_bytes()));
     }
 
     fn sound_format(&self, format: SoundFormat) {
-        self.media(3, &serde_json::to_vec(&format).unwrap_or_default());
+        self.ways.media(FORMAT, &serde_json::to_vec(&format).unwrap_or_default());
     }
 
     fn restart(&self) {
-        self.media(4, &[]);
+        self.ways.media(RESTART, &[]);
     }
 
     fn save(&self, name: &str, size: u64) -> std::io::Result<Box<dyn Target>> {
@@ -895,6 +968,7 @@ pub async fn remote_lid(remote: State<'_, Remote>) -> Answer {
 pub async fn computer_connect(
     app: AppHandle,
     remote: State<'_, Remote>,
+    window: WebviewWindow,
     tab: u32,
     id: String,
     width: u32,
@@ -918,12 +992,16 @@ pub async fn computer_connect(
         }
         sleep(Duration::from_millis(25)).await;
     }
-    let fps = fps.max(window::pictures_per_second(&app).min(MOST_PICTURES));
-    let media = Handover::new(app.clone(), media);
-    let viewer = first.another(Arc::new(Screen { app, tab, page: Page { events: events.clone(), media } }));
+    let fps = fps.max(window::pictures_per_second(&window).min(MOST_PICTURES));
+    let media = Handover::new(app.clone(), window.label(), media);
+    let ways = Arc::new(Ways::to(Page { events, media }));
+    let viewer = first.another(Arc::new(Screen { app, tab, ways: ways.clone() }));
     // People copy something, connect, and then want to paste it there.
     let seen = Mutex::new(Some(clipboard::Watch::fresh()));
-    let new = Tab { pc: id.clone(), viewer: viewer.clone(), copied: Mutex::default(), seen, board: Mutex::default(), voice: Mutex::default(), events };
+    let new = Tab {
+        pc: id.clone(), window: Mutex::new(window.label().into()), ways, known: Mutex::default(), viewer: viewer.clone(),
+        copied: Mutex::default(), seen, board: Mutex::default(), voice: Mutex::default(),
+    };
     // All at once, otherwise the next tab could take this one for one that is over.
     let mut tabs = hold(&remote.tabs);
     tabs.retain(|_, open| open.viewer.connected_or_trying());
@@ -932,10 +1010,10 @@ pub async fn computer_connect(
     Ok(())
 }
 
-/// The person looks at this tab now. Zero: at none that shows a PC.
+/// The window with the tabs shows this one now. Zero: none that shows a PC. A window with only one PC says nothing.
 #[tauri::command]
 pub fn computer_front(remote: State<'_, Remote>, tab: u32) {
-    hold(&remote.front).turn(tab, Instant::now());
+    remote.fronts(|front| front.shows(tab, Instant::now()));
 }
 
 // The next three are quick enough for the main thread. That saves every key and
@@ -1189,6 +1267,11 @@ pub mod tests {
         assert!(!front.takes(1, at(60_001)), "nothing has changed");
         front.turn(0, at(61_000));
         assert!(!front.takes(2, at(64_000)));
+        front.goes_to(Some(7), at(70_000));
+        front.shows(3, at(71_000));
+        assert!(front.takes(7, at(80_000)) && !front.takes(3, at(80_000)), "the window of a PC was used last");
+        front.goes_to(None, at(81_000));
+        assert!(front.takes(3, at(90_000)) && !front.takes(7, at(90_000)));
     }
 
     #[test]

@@ -1,13 +1,18 @@
-//! The window. It is made when somebody wants to see it and costs nothing while it is closed.
+//! The windows: one with the start page and the tabs, and one for each PC that somebody wants beside it. They are made
+//! when somebody wants to see them and cost nothing while they are closed.
 
-use crate::remote::Remote;
+use crate::apart::{self, Pc};
+use crate::home::Place;
+use crate::remote::{hold, Remote};
 use crate::{handover, log, toast, tray, voice};
 use std::mem::{size_of, zeroed};
+use std::path::PathBuf;
 use std::ptr::{null, null_mut};
-use std::sync::{LazyLock, Mutex, PoisonError};
+use std::sync::{LazyLock, Mutex};
 use tauri::webview::{NewWindowResponse, PageLoadEvent};
+use tauri::utils::config::{WebviewUrl, WindowConfig};
 use tauri::window::Color;
-use tauri::{AppHandle, Manager, Result, WebviewWindow, WebviewWindowBuilder, Window, WindowEvent};
+use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, Result, WebviewWindow, WebviewWindowBuilder, Window, WindowEvent};
 use webview2_com::Microsoft::Web::WebView2::Win32::{
     COREWEBVIEW2_PERMISSION_KIND, COREWEBVIEW2_PERMISSION_KIND_MICROPHONE as MICROPHONE, COREWEBVIEW2_PERMISSION_STATE_ALLOW,
     COREWEBVIEW2_PROCESS_FAILED_KIND, COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED as BROWSER_ENDED,
@@ -26,7 +31,12 @@ use windows_sys::Win32::System::Com::{
 use windows_sys::Win32::UI::Shell::ShellExecuteW;
 use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
-const LABEL: &str = "main";
+/// The window with the start page and the tabs.
+pub const MAIN: &str = "main";
+/// Every other one belongs to a PC and has the number of its tab behind this.
+const PC: &str = "pc-";
+/// Where the pointer holds a window that was pulled out of the tabs, in points of a usual screen.
+const GRIP: (f64, f64) = (120.0, 16.0);
 
 /// Whether the browser part of Windows was there at the start. The library looks for it only then, and
 /// without it shows a box of its own that holds everything up until somebody closes it.
@@ -37,7 +47,26 @@ pub fn begin() {
 }
 
 pub fn get(app: &AppHandle) -> Option<WebviewWindow> {
-    app.get_webview_window(LABEL)
+    app.get_webview_window(MAIN)
+}
+
+pub fn all(app: &AppHandle) -> Vec<WebviewWindow> {
+    app.webview_windows().into_values().collect()
+}
+
+pub fn label(tab: u32) -> String {
+    format!("{PC}{tab}")
+}
+
+/// The number of the tab that has this window. `None` for the one with the tabs.
+pub fn number(label: &str) -> Option<u32> {
+    label.strip_prefix(PC)?.parse().ok()
+}
+
+pub fn to_front(window: &WebviewWindow) -> Result<()> {
+    window.unminimize()?;
+    window.show()?;
+    window.set_focus()
 }
 
 /// Brings the window to the front, wherever it is.
@@ -47,12 +76,24 @@ pub fn open(app: &AppHandle) {
 
 /// The same, and then this happens. It learns whether the window is there.
 pub fn open_and(app: &AppHandle, then: impl FnOnce(&AppHandle, bool) + Send + 'static) {
+    make_and(app, show, then);
+}
+
+/// Opens a window for this PC. `at`: somebody pulled it out of the tabs and let go of it there.
+pub fn open_pc(app: &AppHandle, pc: Pc, at: Option<(f64, f64)>, then: impl FnOnce(&AppHandle, bool) + Send + 'static) {
+    make_and(app, move |app| show_pc(app, &pc, at), then);
+}
+
+fn make_and(
+    app: &AppHandle, make: impl FnOnce(&AppHandle) -> Result<()> + Send + 'static, then: impl FnOnce(&AppHandle, bool) + Send + 'static,
+) {
     static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
     let app = app.clone();
     // The main thread makes the window, so it must not be the one that waits for it.
     tauri::async_runtime::spawn_blocking(move || {
-        let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
-        let shown = show(&app);
+        let turn = hold(&ONE_AT_A_TIME);
+        let shown = make(&app);
+        drop(turn);
         if let Err(error) = &shown {
             log::say(&format!("The window could not be opened: {error}"));
             toast::show(&app, "The NodeDesk window could not be opened", "Restart this PC or install NodeDesk again.");
@@ -63,17 +104,67 @@ pub fn open_and(app: &AppHandle, then: impl FnOnce(&AppHandle, bool) + Send + 's
 
 fn show(app: &AppHandle) -> Result<()> {
     if let Some(window) = get(app) {
-        window.unminimize()?;
-        window.show()?;
-        return window.set_focus();
+        return to_front(&window);
     }
+    make(app, &config(app)?).map(drop)
+}
+
+/// As it is in `tauri.conf.json`.
+fn config(app: &AppHandle) -> Result<WindowConfig> {
+    let found = app.config().app.windows.iter().find(|window| window.label == MAIN);
+    found.cloned().ok_or_else(|| std::io::Error::other("nothing says what the window looks like").into())
+}
+
+fn show_pc(app: &AppHandle, pc: &Pc, at: Option<(f64, f64)>) -> Result<()> {
+    let config = WindowConfig {
+        label: label(pc.tab),
+        title: pc.name.clone(),
+        url: WebviewUrl::App("index.html".into()),
+        // Windows puts each new one a little beside the one before.
+        center: false,
+        // It is not seen before it is in its place.
+        visible: false,
+        ..config(app)?
+    };
+    let window = make(app, &config)?;
+    let before = app.state::<Remote>().home.settings().places.get(&pc.id).copied().unwrap_or_default();
+    if before.width > 0 {
+        window.set_size(PhysicalSize::new(before.width, before.height))?;
+    }
+    if let Some((x, y)) = at {
+        let scale = app.monitor_from_point(x, y)?.map_or(1.0, |screen| screen.scale_factor());
+        window.set_position(PhysicalPosition::new(x - GRIP.0 * scale, y - GRIP.1 * scale))?;
+    } else if before.width > 0 && can_be_seen(app, before)? {
+        window.set_position(PhysicalPosition::new(before.x, before.y))?;
+    }
+    if before.large && at.is_none() {
+        window.maximize()?;
+    }
+    to_front(&window)
+}
+
+/// The screen may be gone since then. The middle of the title bar has to be on one, because people move it there.
+fn can_be_seen(app: &AppHandle, Place { x, y, width, .. }: Place) -> Result<bool> {
+    let middle = f64::from(x) + f64::from(width) / 2.0;
+    Ok(app.monitor_from_point(middle, f64::from(y) + GRIP.1)?.is_some())
+}
+
+/// All windows share one browser part, which has one folder.
+fn folder(app: &AppHandle) -> PathBuf {
+    static LAST: Mutex<Option<PathBuf>> = Mutex::new(None);
+    let mut last = hold(&LAST);
+    match &*last {
+        Some(folder) if !all(app).is_empty() => folder.clone(),
+        _ => last.insert(app.state::<Remote>().home.free_folder()).clone(),
+    }
+}
+
+fn make(app: &AppHandle, config: &WindowConfig) -> Result<WebviewWindow> {
     if !*BROWSER {
         return Err(std::io::Error::other("the browser part of Windows is missing").into());
     }
-    let Some(config) = app.config().app.windows.iter().find(|window| window.label == LABEL) else { return Ok(()) };
-    let home = &app.state::<Remote>().home;
     let mut window = WebviewWindowBuilder::from_config(app, config)?
-        .data_directory(home.free_folder())
+        .data_directory(folder(app))
         // Nothing but the pages of NodeDesk is ever shown here. Links lead to the browser of the person.
         .on_navigation(|url| url.host_str() == Some(if tauri::is_dev() { "localhost" } else { "tauri.localhost" }))
         .on_new_window(|url, _| {
@@ -84,11 +175,11 @@ fn show(app: &AppHandle) -> Result<()> {
             NewWindowResponse::Deny
         })
         .on_page_load(|window, load| {
-            if load.event() == PageLoadEvent::Started {
+            if load.event() == PageLoadEvent::Started && window.label() == MAIN {
                 leave(window.app_handle());
             }
         });
-    if home.test {
+    if app.state::<Remote>().home.test {
         window = window.title(format!("{} (test)", config.title));
     }
     let window = window.build()?;
@@ -97,7 +188,8 @@ fn show(app: &AppHandle) -> Result<()> {
     }
     may_hear(&window)?;
     handover::listen(&window)?;
-    close_after_a_crash(&window)
+    close_after_a_crash(&window)?;
+    Ok(window)
 }
 
 /// Gives the title bar the colour of the page, so that both look like one piece.
@@ -117,8 +209,8 @@ fn paint_title_bar(window: &WebviewWindow, ground: Color) {
 }
 
 /// How many pictures per second the screen shows that the window is on. Zero if Windows does not say.
-pub fn pictures_per_second(app: &AppHandle) -> u32 {
-    let Some(window) = get(app).and_then(|window| window.hwnd().ok()) else { return 0 };
+pub fn pictures_per_second(window: &WebviewWindow) -> u32 {
+    let Ok(window) = window.hwnd() else { return 0 };
     // SAFETY: Windows only fills these two, and each says how large it is.
     unsafe {
         let mut monitor: MONITORINFOEXW = zeroed();
@@ -139,7 +231,7 @@ fn for_windows(Color(red, green, blue, _): Color) -> u32 {
 
 /// Without the browser part of Windows the window would stay empty for ever. The next one works again.
 fn close_after_a_crash(window: &WebviewWindow) -> Result<()> {
-    let app = window.app_handle().clone();
+    let (app, label) = (window.app_handle().clone(), window.label().to_string());
     window.with_webview(move |view| {
         let failed = ProcessFailedEventHandler::create(Box::new(move |_, what| {
             let Some(what) = what else { return Ok(()) };
@@ -148,8 +240,8 @@ fn close_after_a_crash(window: &WebviewWindow) -> Result<()> {
             unsafe { what.ProcessFailedKind(&mut kind)? };
             // Other parts of the browser come back by themselves.
             if matches!(kind, BROWSER_ENDED | PAGE_ENDED) {
-                log::say("The window was closed because the browser part of Windows failed");
-                if let Some(window) = get(&app) {
+                log::say("A window was closed because the browser part of Windows failed");
+                if let Some(window) = app.get_webview_window(&label) {
                     window.destroy().ok();
                 }
             }
@@ -200,17 +292,28 @@ pub fn browse(page: &str) -> bool {
 pub fn on_event(window: &Window, event: &WindowEvent) {
     let app = window.app_handle();
     let remote = app.state::<Remote>();
+    let own = number(window.label());
     match event {
-        WindowEvent::CloseRequested { .. } => tell_about_the_icon(app),
+        WindowEvent::CloseRequested { .. } => match own {
+            Some(tab) => apart::remember(app, tab),
+            None => tell_about_the_icon(app),
+        },
         // Then only the icon is left, not a button in the taskbar. Everything goes on, also connections to other PCs.
-        WindowEvent::Resized(_) if window.is_minimized().unwrap_or(false) && tray::is_there(app) => {
+        // The window of a PC stays in the taskbar with its name, because that is how people go from one to the next.
+        WindowEvent::Resized(_) if own.is_none() && window.is_minimized().unwrap_or(false) && tray::is_there(app) => {
             if window.hide().is_ok() {
                 tell_about_the_icon(app);
             }
         }
-        WindowEvent::Destroyed => leave(app),
-        // The person may come back from the settings of Windows.
-        WindowEvent::Focused(true) => remote.refresh(),
+        WindowEvent::Destroyed => match own {
+            Some(tab) => apart::gone(app, tab),
+            None => leave(app),
+        },
+        WindowEvent::Focused(true) => {
+            remote.goes_to(window.label());
+            // The person may come back from the settings of Windows.
+            remote.refresh();
+        }
         _ => {}
     }
 }
@@ -229,9 +332,9 @@ fn tell_about_the_icon(app: &AppHandle) {
     );
 }
 
-/// The page is gone, and with it everything that needs somebody who looks at it.
+/// The page with the tabs is gone, and with it everything that needs somebody who looks at it.
 fn leave(app: &AppHandle) {
-    app.state::<Remote>().leave();
+    app.state::<Remote>().leave(MAIN);
     // This waits for the microphone.
     tauri::async_runtime::spawn_blocking(voice::stop);
 }
@@ -246,9 +349,14 @@ mod tests {
     }
 
     #[test]
+    fn the_window_of_a_pc_has_its_number() {
+        assert_eq!((number(&label(7)), number(MAIN), number("pc-x")), (Some(7), None, None));
+    }
+
+    #[test]
     fn the_title_bar_gets_the_colour_of_the_page() {
         let config: tauri::Config = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
-        let window = config.app.windows.iter().find(|window| window.label == LABEL).unwrap();
+        let window = config.app.windows.iter().find(|window| window.label == MAIN).unwrap();
         assert_eq!(window.background_color.map(for_windows), Some(0x000b_0909));
     }
 }

@@ -3,7 +3,9 @@
 
 import { Channel, invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
+import { getCurrentWindow } from '@tauri-apps/api/window'
 import { post, shared } from './handover'
+import type { Known } from './session'
 
 export const WEBSITE = 'https://berkkarabacak.github.io/nodedesk/'
 export const PRIVACY = WEBSITE + 'privacy.html'
@@ -286,6 +288,10 @@ export type Choices = {
   clipboard: boolean
   /** The menu of files and folders in Windows has an entry for sending them. */
   menu: boolean
+  /** Every PC opens in a window of its own and not as a tab. */
+  windows: boolean
+  /** Keys that lead to another PC, if the person has changed them: by `next`, `previous` or the id of a PC. Empty: none. */
+  jumps: Record<string, string>
   /** Picture and sound of each PC for which somebody chose something, by its id. */
   pcs: Record<string, { quality: Quality; sound: boolean; silent?: boolean }>
   /** This PC has the same settings as the others of the account. Null while nobody is signed in. */
@@ -304,6 +310,10 @@ export type RemoteEvent =
   | { e: 'waking' }
   /** Something else was copied on one of the two PCs. */
   | { e: 'board' }
+  /** The last word for this page. The connection goes on in another window. */
+  | { e: 'out' }
+  /** The first word for a page that goes on with a connection: what the one before knew. */
+  | { e: 'in'; known: Known }
   | ({ e: 'link' } & Link) | { e: 'message'; message: ToViewer } | ({ e: 'files' } & Files) | ({ e: 'stats' } & Stats)
 
 export type Want = { width: number; height: number; fps: number; sound: boolean }
@@ -390,7 +400,8 @@ export const choices = {
   status: () => invoke<Choices>('choices_status'),
   onChange: (tell: (choices: Choices) => void) => listen<Choices>('choices-changed', event => tell(event.payload)),
   /** `pcs` only needs the PCs that are different now. */
-  change: (patch: Partial<Omit<Choices, 'folder' | 'together' | 'mine'>>) => forThisPc<void>('choices_change', { patch }),
+  /** Only those keys that are different now. Null: as at first. */
+  change: (patch: Partial<Omit<Choices, 'folder' | 'together' | 'mine' | 'jumps'>> & { jumps?: Record<string, string | null> }) => forThisPc<void>('choices_change', { patch }),
   /** Asks for another folder in a window of Windows. */
   folder: () => invoke<void>('choices_folder'),
   together: (on: boolean) => forThisPc<void>('choices_together', { on }),
@@ -472,6 +483,20 @@ export function pcIn(tab: number) {
     async shown(id: number) {
       if (!post({ tab, shown: id })) await invoke<void>('computer_shown', { tab, id })
     },
+    /** Goes on with the connection that another window has let go of. False if there is none. */
+    take(onEvent: (event: RemoteEvent) => void, onMedia: (record: ArrayBuffer) => void) {
+      const media = new Channel(onMedia)
+      end()
+      end = shared(media.id, onMedia)
+      return forOtherPc<boolean>('computer_take', { tab, events: new Channel(onEvent), media })
+    },
+    /** This page lets go of it. `out` is its last event then. False if there is no connection. */
+    out: () => forOtherPc<boolean>('computer_out', { tab }),
+    /** Another window goes on with it and with what this page knows, or without that begins again. */
+    hand(known: Known | null, pulled: boolean) {
+      end()
+      return forOtherPc<void>('computer_hand', { tab, known, pulled })
+    },
     disconnect() {
       end()
       return forOtherPc<void>('computer_disconnect', { tab })
@@ -494,8 +519,37 @@ export function pcIn(tab: number) {
 
 export type OtherPc = ReturnType<typeof pcIn>
 
-/** The person looks at this tab now, or with zero at none that shows a PC. Only that PC shares the clipboard. */
+/** The window with the tabs shows this one now, or with zero none that shows a PC. */
 export const inFront = (tab: number) => invoke<void>('computer_front', { tab })
+/** The person goes on with this one, in whichever window. Only that PC shares the clipboard and hears the microphone. */
+export const onFront = (tell: (tab: number) => void) => listen<number>('computer-front', event => tell(event.payload))
+
+/** A PC that another window has shown until now, or that has this window. `handed`: its connection goes on. Without a number it is only to be opened. */
+export type Handed = { tab: number; id: string; name: string; handed: boolean }
+
+/** The windows that show only one PC. */
+export const windows = {
+  /** Which PC this window belongs to. Only the one with the tabs has none, and it knows that without asking. */
+  own: () => getCurrentWindow().label !== 'main',
+  about: () => invoke<Handed | null>('window_about'),
+  /** Opens one for this PC, or brings the one to the front that it has. */
+  open: ({ id, name }: { id: string; name: string }) => invoke<void>('computer_window', { id, name }),
+  /** The ids of the PCs that have one. */
+  apart: () => invoke<string[]>('computers_apart'),
+  onApart: (tell: (ids: string[]) => void) => listen<string[]>('computers-apart', event => tell(event.payload)),
+  /** The PCs that become tabs now. */
+  back: () => invoke<Handed[]>('computers_back'),
+  onBack: (tell: () => void) => listen('computers-back', () => tell()),
+  /** The window with the start page and the tabs. */
+  home: () => invoke<void>('window_home'),
+  /** To this PC from a window of its own: to its window or its tab. If it is not open, it is opened. */
+  go: ({ id, name }: { id: string; name: string }) => invoke<void>('window_go', { id, name }),
+  /** To the next one (1) or the one before (-1). */
+  step: (by: 1 | -1) => invoke<void>('window_step', { by }),
+  /** Somebody comes from another window with these keys. */
+  onStep: (tell: (by: 1 | -1) => void) => listen<1 | -1>('window-step', event => tell(event.payload)),
+  close: () => getCurrentWindow().close(),
+}
 
 /** For the name of a file, so that names stand in the order of time. */
 function stamp(now: Date): string {

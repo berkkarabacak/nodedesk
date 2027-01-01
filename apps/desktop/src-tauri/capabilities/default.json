@@ -1,12 +1,13 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "What the page of NodeDesk may ask of its window.",
-  "windows": ["main"],
+  "description": "What the pages of NodeDesk may ask of their windows.",
+  "windows": ["main", "pc-*"],
   "permissions": [
     "core:app:allow-version",
     "core:event:allow-listen",
     "core:event:allow-unlisten",
+    "core:window:allow-close",
     "core:window:allow-is-minimized",
     "core:window:allow-is-visible",
     "core:window:allow-set-title"

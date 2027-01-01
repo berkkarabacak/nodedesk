@@ -6,7 +6,7 @@ import androidx.annotation.StringRes
 // What a person can put on the fingers, into the toolbar and into the key row. The names of all of these are saved on
 // phones, so an old one keeps its name.
 
-/** What a gesture can do: an [Action], or a shortcut that the person has made. */
+/** What a gesture can do: an [Action], a shortcut that the person has made, or going to a PC. */
 sealed interface Deed {
     /** The name that is saved. */
     val saved: String
@@ -15,7 +15,7 @@ sealed interface Deed {
     val called: Words
 }
 
-/** What can stand beside the round button: a [Tool], or a shortcut that the person has made. */
+/** What can stand beside the round button: a [Tool], a shortcut that the person has made, or a PC to go to. */
 sealed interface Knob {
     val saved: String
     val called: Words
@@ -25,6 +25,13 @@ sealed interface Knob {
 data object Others : Knob {
     override val saved = ""
     override val called = Words(R.string.open_pcs)
+}
+
+/** Goes to a certain PC of the person, and connects to it if it is not open. */
+data class ToPc(val id: String, val name: String) : Deed, Knob {
+    /** The name may change, the id does not. */
+    override val saved get() = "Pc:$id"
+    override val called get() = Words(R.string.to_pc, name)
 }
 
 /** What everybody can put on a gesture. */
@@ -51,6 +58,8 @@ enum class Action(@param:StringRes val title: Int) : Deed {
     Microphone(R.string.act_microphone),
     Talk(R.string.talk),
     NextPc(R.string.act_next_pc),
+    PreviousPc(R.string.act_previous_pc),
+    OpenPcs(R.string.act_open_pcs),
 
     /** Only for two fingers that move to the side. */
     Sideways(R.string.act_sideways),

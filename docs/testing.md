@@ -113,6 +113,16 @@ Write each result into the table below with the date, version, devices, network 
 
 ## Results
 
+### 1 January 2027, version 2.19.0
+
+**Windows of their own, and shortcuts for going from one PC to another.**
+
+- **Automatic tests:** those of the PC app, of its pages, of the engine and of the phone app, all good.
+- **The real PC app with two pretended PCs**, out of sight on the same laptop: a tab became a window in 0.3 seconds, with a picture after 0.5, and a tab again in 0.2, each without a new connection. Pulling a tab out, both pictures moving at once, keys only to the PC of that window, closing one window, closing the window with the tabs, the remembered places, and the setting that opens every PC in a window. Ctrl+Alt+1 connected to a PC in a window of its own, and Ctrl+Alt+2 there led to the tab of the other one. Two mistakes were found and corrected: a quick pull did not count, and a connection was cut when the window with the tabs had to open anew.
+- **On a simulated phone** with Android 16: all 42 steps of `try.sh`. New is a gesture that leads to a certain PC.
+
+Not tried yet: the names in the real taskbar and in Alt+Tab, two monitors, whether the clipboard and the microphone follow when a person changes between real windows, and the new phone page on a real phone.
+
 ### 1 January 2027, version 2.18.0
 
 **The screen of the PC fits the phone.**

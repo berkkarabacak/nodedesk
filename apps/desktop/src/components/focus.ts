@@ -38,5 +38,5 @@ export function walk(step: () => void) {
 /** Somebody goes through the tabs with the keys, and must not lose the focus to the page that comes to the front. */
 export const inTabs = () => walking || !!document.activeElement?.closest('[role=tablist]')
 
-/** The tab in front, in the list inside this. */
-export const chosenTab = (inside: HTMLElement | null) => inside?.querySelector<HTMLElement>('[role=tab][aria-selected=true]')
+/** The tab in front, in the list inside this, or the first button of a window without tabs. */
+export const chosenTab = (inside: HTMLElement | null) => inside?.querySelector<HTMLElement>('[role=tab][aria-selected=true], [data-first]')

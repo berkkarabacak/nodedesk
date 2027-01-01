@@ -229,11 +229,13 @@ async fn the_event_has_the_account_and_every_other_device() {
     viewer.watched(true);
     expected["asking"] = true.into();
     assert_eq!(until(&mut events, "a question", |_| true).await, expected);
+    // It comes again after a look at the account, if that is done before the PC answers.
+    let question = expected.clone();
     expected["asking"] = false.into();
     expected["devices"][0]["here"] = "yes".into();
     expected["devices"][0]["last"] = json!({ "here": "yes", "at": "now" });
     expected["devices"][0]["seen"] = "now".into();
-    assert_eq!(timeless(until(&mut events, "an answer", |_| true).await), expected);
+    assert_eq!(timeless(until(&mut events, "an answer", |event| *event != question).await), expected);
 
     account.sign_out();
     let out = json!({

@@ -47,7 +47,7 @@ let sent: ToHost[]
 let native: ReturnType<typeof pretend>
 
 const usualChoices: Choices = {
-  folder: null, tell: true, lidRead: false, hearRead: false, quality: 'auto', sound: true, keys: true, touchpad: false, clipboard: true, menu: true, pcs: {}, together: true, mine: [],
+  folder: null, tell: true, lidRead: false, hearRead: false, quality: 'auto', sound: true, keys: true, touchpad: false, clipboard: true, menu: true, windows: false, jumps: {}, pcs: {}, together: true, mine: [],
 }
 
 const office = { id: 'office', name: 'Office' }
@@ -60,7 +60,7 @@ function Window({ showing, kept }: { showing: boolean; kept: Choices | null | un
   return (
     <div ref={page}>
       <Viewer
-        tab={1} pc={office} front showing={showing} several={false} kept={kept} screen={screen} barOpen={barOpen} onBar={setBarOpen} turn={turn}
+        tab={1} pc={office} front handed={false} out={null} showing={showing} several={false} kept={kept} screen={screen} barOpen={barOpen} onBar={setBarOpen} turn={turn}
         tabs={<TabList tabs={{ open: [{ tab: 1, pc: office, going: 'on' }], front: 1, last: 1 }} turn={turn} others={{ devices: [], connected: [], asking: false, offline: false }} />}
       />
     </div>
@@ -470,7 +470,7 @@ describe('Another PC', () => {
       await user.tab()
       await user.tab()
       expect(button('More')).toHaveFocus()
-      await user.keyboard('{Enter}{ArrowRight}{Tab>7/}{Enter} {Escape}')
+      await user.keyboard('{Enter}{ArrowRight}{Tab>8/}{Enter} {Escape}')
       expect(button('More')).toHaveFocus()
       await waitFor(() => expect(orders()).toEqual([{ t: 'size', width: 1920, height: 1200 }, { t: 'sound', on: false }]))
       await user.keyboard('{Escape}')

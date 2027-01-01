@@ -89,6 +89,9 @@ const pages = [
   ['tabs-plus', other('', 'Open another PC').replace('pc=two', 'pc=online'), [small, [1280, 768], larger]],
   ['tabs-plus-nobody', other('', 'Open another PC'), [[1280, 768], large]],
   ['tabs-start', tabs('Home'), [small, usual, larger]],
+  ['tabs-menu', 'pc=two&other=single&press=Connect to Office PC&menu=Office PC', [small, [1280, 768]]],
+  ['own', 'pc=two&own=Office PC&other=single', [small, [1280, 768], larger]],
+  ['settings-shortcuts', 'pc=two&press=Settings&press=This PC&press=Files&press=ShortcutsGo from one PC to another with a few keys', [small, [1280, 768], larger]],
   ['tabs-settings', tabs('Home', 'Settings'), [small]],
 ]
 

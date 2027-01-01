@@ -199,6 +199,9 @@ fun RemotePage(model: Model, remote: Remote, choose: () -> Unit, listen: () -> U
                 Action.Microphone -> hands.microphone()
                 Action.Talk -> hands.talk()
                 Action.NextPc -> hands.next(1)
+                Action.PreviousPc -> hands.next(-1)
+                Action.OpenPcs -> hands.pcs()
+                is ToPc -> hands.to(it.id)
                 else -> {}
             }
         }

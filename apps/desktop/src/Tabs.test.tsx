@@ -74,7 +74,7 @@ describe('Several PCs', () => {
     expect(there).toHaveLength(2)
     expect(there.some(({ gone }) => gone)).toBe(false)
     // The native half knows which one shares the clipboard, and Windows shows its name.
-    await waitFor(() => expect(asked('computer_front').map(({ tab }) => tab)).toEqual([0, 1, 0, 2, 1]))
+    await waitFor(() => expect(asked('computer_front').map(({ tab }) => tab)).toEqual([0, office.tab, 0, living.tab, office.tab]))
     expect(asked('plugin:window|set_title').at(-1)).toMatchObject({ value: 'Office PC · NodeDesk' })
     await user.click(tab('Home'))
     expect(title()).toHaveTextContent('Your devices')

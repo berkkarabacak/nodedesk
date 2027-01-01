@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { nothing, turn, type Tabs, type Turn } from './tabs'
+import { begin, nothing, turn, type Tabs, type Turn } from './tabs'
 
 const pc = (id: string) => ({ id, name: id.toUpperCase() })
 const after = (...turns: Turn[]) => turns.reduce(turn, nothing)
@@ -40,4 +40,17 @@ it('knows how it goes with each one, and goes to none that is not there', () => 
   expect(turn(abc, { t: 'going', tab: 2, going: 'over' }).open.map(({ going }) => going)).toEqual(['busy', 'over', 'busy'])
   expect(turn(abc, { t: 'front', tab: 7 })).toBe(abc)
   expect(turn(abc, { t: 'none' })).toMatchObject({ open: [], front: 0 })
+})
+
+it('takes a PC back from a window of its own, but not a second time', () => {
+  const back = (id: string, tab: number) => ({ t: 'back', pc: pc(id), tab, handed: true }) as const
+  const four = turn(abc, back('d', 99))
+  expect([ids(four), four.front, four.last, four.open[3]]).toEqual(['abcd', 99, 3, { tab: 99, pc: pc('d'), going: 'busy', handed: true }])
+  expect(turn(abc, back('b', 99))).toEqual({ ...abc, front: 2 })
+  expect(turn(abc, { t: 'out', tab: 2, pulled: true }).open.map(({ out }) => out)).toEqual([undefined, { pulled: true }, undefined])
+})
+
+it('begins with numbers that no earlier page has given', () => {
+  const tab = (now: number) => turn(begin(now), { t: 'open', pc: pc('a') }).front
+  expect([tab(1_798_760_860_400), tab(1_798_760_861_400)]).toEqual([1_798_760_861, 1_798_760_862])
 })

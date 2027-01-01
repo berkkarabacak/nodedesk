@@ -695,7 +695,13 @@ class Model(
     /** Android asks because the person wants to speak to the phone, and not to the programs on the PC. */
     private var talksThen = false
 
+    /** A gesture or a button can lead to each of them. */
+    private fun ways() {
+        choices.pcs = account.devices.filter { it.pc }.map { ToPc(it.id, it.name) }.sortedBy { it.name.lowercase() }
+    }
+
     init {
+        ways()
         talk.ended = {
             heard(null)
             if (it != null) notice = it
@@ -1145,6 +1151,7 @@ class Model(
             is Event.Account -> {
                 val ended = event.state == AccountState.Out && account.state != AccountState.Out
                 account = event
+                ways()
                 if (!event.asking) refreshing = false
                 if (ended) {
                     wish = null

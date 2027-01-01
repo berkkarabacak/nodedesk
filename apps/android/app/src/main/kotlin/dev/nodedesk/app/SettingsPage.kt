@@ -87,6 +87,10 @@ private sealed interface Behind {
     data class Fingers(val touchpad: Boolean) : Behind
     data class Pick(val touchpad: Boolean, val gesture: Gesture) : Behind
     data object Mines : Behind
+    data object Shortcuts : Behind
+
+    /** What does [deed]. */
+    data class Way(val deed: Deed) : Behind
 
     /** A shortcut that the person makes or changes. The page [from] which this was opened uses a new one at once. */
     data class One(val mine: Mine, val from: Behind) : Behind
@@ -108,12 +112,13 @@ fun SettingsPage(
     val touch = rememberScrollState()
     val keyboard = rememberScrollState()
     val fingers = rememberScrollState()
+    val shortcuts = rememberScrollState()
     val back = {
         when (val now = part) {
             null -> close()
             is Behind.Pick -> part = Behind.Fingers(now.touchpad)
             is Behind.One -> part = now.from
-            is Behind.Fingers, Behind.Mines -> part = Behind.Touch
+            is Behind.Fingers, Behind.Mines, is Behind.Way -> part = Behind.Shortcuts
             Behind.Extras -> part = Behind.Keyboard
             else -> part = null
         }
@@ -126,7 +131,9 @@ fun SettingsPage(
             Behind.News -> NewsPage(model.updates, choices.news, back)
             Behind.Account -> AccountPage(model, account, back)
             Behind.About -> AboutPage(back)
-            Behind.Touch -> TouchPage(choices, touch, back) { part = it }
+            Behind.Touch -> TouchPage(choices, touch, back)
+            Behind.Shortcuts -> ShortcutsPage(choices, shortcuts, back) { part = it }
+            is Behind.Way -> WayPage(choices, now.deed, back)
             Behind.Keyboard -> KeyboardPage(model, keyboard, back) { part = it }
             Behind.Picture -> PicturePage(model, back)
             Behind.Sound -> SoundPage(model, speak, back)
@@ -174,6 +181,7 @@ private fun Menu(model: Model, account: Event.Account, back: () -> Unit, turn: (
             }
             Group {
                 part(text(R.string.set_touch), R.drawable.ic_touch) { turn(Behind.Touch) }
+                part(text(R.string.set_ways), R.drawable.ic_screens) { turn(Behind.Shortcuts) }
                 part(text(R.string.set_keyboard), R.drawable.ic_keyboard) { turn(Behind.Keyboard) }
                 part(text(R.string.set_toolbar), R.drawable.ic_menu) { turn(Behind.Toolbar) }
                 part(text(R.string.set_picture), R.drawable.ic_pc) { turn(Behind.Picture) }
@@ -226,7 +234,7 @@ fun texts(): Texts {
 }
 
 @Composable
-private fun TouchPage(choices: Choices, scroll: ScrollState, back: () -> Unit, turn: (Behind) -> Unit) {
+private fun TouchPage(choices: Choices, scroll: ScrollState, back: () -> Unit) {
     val text = texts()
     Sheet(stringResource(R.string.set_touch), back) { bottom ->
         Rolling(bottom, scroll) {
@@ -235,8 +243,6 @@ private fun TouchPage(choices: Choices, scroll: ScrollState, back: () -> Unit, t
                     text(R.string.set_mode), all = listOf(Choice(true, text(R.string.touchpad)), Choice(false, text(R.string.touch))), chosen = choices.touchpad,
                 ) { choices.touchpad = it }
                 row { shape -> TryOut(choices, shape) }
-                link(text(R.string.set_gestures)) { turn(Behind.Fingers(choices.touchpad)) }
-                link(text(R.string.mine), text(R.string.mine_text)) { turn(Behind.Mines) }
             }
             Group(text(R.string.set_pointer)) {
                 slider(text(R.string.set_pointer_speed), text(R.string.set_pointer_speed_text), choices.pointerSpeed, SPEEDS, 0.25f, { times(it) }) { choices.pointerSpeed = it }
@@ -407,10 +413,58 @@ private fun FingersPage(choices: Choices, touchpad: Boolean, scroll: ScrollState
     }
 }
 
+/** What goes from one PC to another, and every other shortcut. */
+@Composable
+private fun ShortcutsPage(choices: Choices, scroll: ScrollState, back: () -> Unit, turn: (Behind) -> Unit) {
+    val text = texts()
+    Sheet(stringResource(R.string.set_ways), back) { bottom ->
+        Rolling(bottom, scroll) {
+            Group(text(R.string.ways_pcs)) {
+                for (deed in listOf(Action.NextPc, Action.PreviousPc, Action.OpenPcs) + choices.pcs) link(text.does(deed), text.ways(choices, deed)) { turn(Behind.Way(deed)) }
+            }
+            Group(text(R.string.ways_else)) {
+                link(text(R.string.set_gestures)) { turn(Behind.Fingers(choices.touchpad)) }
+                link(text(R.string.mine), text(R.string.mine_text)) { turn(Behind.Mines) }
+            }
+        }
+    }
+}
+
+/** The gestures and the button that do this. */
+private fun Texts.ways(choices: Choices, deed: Deed): String {
+    val button = if (deed is Knob && deed in choices.shortcuts) listOf(this(R.string.ways_button)) else emptyList()
+    return (choices.gestures(deed).map { this(it.title) } + button).joinToString(" · ").ifEmpty { this(R.string.ways_none) }
+}
+
+/** Chooses the gesture for this, and for a PC also whether it has a button. */
+@Composable
+private fun WayPage(choices: Choices, deed: Deed, back: () -> Unit) {
+    val text = texts()
+    Sheet(text.does(deed), back) { bottom ->
+        Rolling(bottom) {
+            if (deed is Knob) Group {
+                val on = deed in choices.shortcuts
+                if (on || choices.shortcuts.size < MOST_SHORTCUTS) switch(text(R.string.ways_button), on = on) { choices.shortcuts(if (it) choices.shortcuts + deed else choices.shortcuts - deed) }
+                else said(text(R.string.ways_button), text(R.string.ways_full))
+            }
+            Group(text(R.string.ways_gesture)) {
+                val now = choices.gestures(deed)
+                pick(text(R.string.ways_no), now.isEmpty()) { choices.gesture(deed, null) }
+                for (gesture in Gesture.entries) {
+                    val does = choices.actions(choices.touchpad)[gesture]
+                    pick(text(gesture.title), gesture in now, if (gesture in now || does == Action.Nothing) null else text(R.string.ways_now, text.does(does))) { choices.gesture(deed, gesture) }
+                }
+            }
+            Hint(R.string.ways_both)
+        }
+    }
+}
+
 /** What a gesture does, with the keys if it is a shortcut that the person has made. */
 fun Texts.does(deed: Deed?) = when (deed) {
     is Mine -> whole(deed)
     is Action -> this(deed.title)
+    is ToPc -> this(R.string.to_pc, deed.name)
     null -> this(Action.Nothing.title)
 }
 
@@ -434,6 +488,9 @@ private fun PickPage(choices: Choices, part: Behind.Pick, back: () -> Unit, turn
             Group(text(R.string.mine)) {
                 for (mine in choices.mine) pick(mine.name, mine == now, text.keys(mine).takeIf { it != mine.name }) { choose(mine) }
                 newOne(text, choices) { turn(Behind.One(Mine(), part)) }
+            }
+            if (choices.pcs.isNotEmpty()) Group(text(R.string.ways_pcs)) {
+                for (pc in choices.pcs) pick(text.does(pc), pc == now) { choose(pc) }
             }
             Group(text(R.string.set_actions)) {
                 for (action in Action.entries.filter(part.gesture::takes)) pick(text(action.title), action == now) { choose(action) }
@@ -469,7 +526,7 @@ private fun ToolbarPage(choices: Choices, back: () -> Unit, turn: (Behind) -> Un
     Sheet(stringResource(R.string.set_toolbar), back) { bottom ->
         Rolling(bottom) {
             Hint(R.string.set_toolbar_about)
-            val shortcuts = rememberOrder(choices.shortcuts, SHORTCUTS + choices.mine)
+            val shortcuts = rememberOrder(choices.shortcuts, SHORTCUTS + choices.mine + choices.pcs)
             Group(text(R.string.set_shortcuts)) {
                 val chosen = choices.shortcuts
                 val full = chosen.size >= MOST_SHORTCUTS
@@ -532,6 +589,7 @@ private fun <T : Knob> Rows.tool(
                     is Tool -> Symbol(tool.symbol, color, 20.dp)
                     // As it stands on the button.
                     is Mine -> Box(Modifier.size(20.dp), Alignment.Center) { Letters(letters(tool.name), color, Modifier.requiredWidth(32.dp), 13.dp) }
+                    is ToPc -> Box(Modifier.size(20.dp), Alignment.Center) { Letters(letters(tool.name), color, Modifier.requiredWidth(32.dp), 13.dp) }
                     Others -> {} // Nobody chooses it.
                 }
                 Named(name, (tool as? Mine)?.let(text::keys)?.takeIf { it != name }, color)

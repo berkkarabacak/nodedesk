@@ -11,6 +11,17 @@ Your PC is in the list on the phone. Tap it, and its screen appears. Do the same
 
 You need Windows 10 (64-bit, version 2004) or later and Android 9 or later. The setup is not signed yet. If Windows warns, choose **More info → Run anyway**. Android asks once whether you allow the installation. `SHA256SUMS.txt` has the checksums of both files.
 
+### New in 2.19.0
+
+**Each PC can have a window of its own, and you choose how to get from one PC to another.**
+
+- **Windows of their own** (PC). Pull a tab out of the row, or right-click it and choose **Open in its own window**. Each PC then has its own place in the taskbar and in Alt + Tab, and you can see two PCs side by side. Nothing is connected anew. One click makes it a tab again.
+- **Always like that, if you prefer:** turn on **Open each PC in its own window** in the settings. NodeDesk remembers where each window was.
+- **Shortcuts on the PC.** Ctrl + Alt + 1 to 9 go straight to a certain PC, and Ctrl + Alt + Page Up and Page Down to the next open one. You can change or remove each of them in the settings under **Shortcuts**.
+- **Shortcuts on the phone.** A new page in the settings: choose a gesture that brings you to a certain PC, to the next one or to the cards of all open PCs. A PC can also have a button beside the round button. What gestures do and your own shortcuts are on this page now, too.
+
+Your mouse, keyboard, clipboard and microphone always belong to the one PC that you are using at the moment. Only NodeDesk on the device in your hand has to be new.
+
 ### New in 2.18.0
 
 **The screen of your PC fits your phone.**

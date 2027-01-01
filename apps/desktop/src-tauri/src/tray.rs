@@ -52,7 +52,7 @@ pub fn build(app: &AppHandle) -> Result<()> {
 
 /// The goodbye to a connected device takes a moment. Nobody has to watch it.
 pub fn leave(app: &AppHandle) {
-    if let Some(window) = window::get(app) {
+    for window in window::all(app) {
         window.hide().ok();
     }
     hide(app);

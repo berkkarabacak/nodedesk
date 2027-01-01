@@ -29,6 +29,8 @@ export type Controls = {
   dark: { on: boolean; turn: (on: boolean) => void } | null
   zoom: Zoom
   onZoom: (zoom: Zoom) => void
+  /** Between a tab and a window of its own. */
+  move: { own: boolean; go: () => void }
   /** Presses these keys together on the other PC. */
   onKeys: (keys: readonly number[]) => void
   /** The shortcuts that the person has made on a phone. */
