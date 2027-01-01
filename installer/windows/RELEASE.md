@@ -11,6 +11,16 @@ Your PC is in the list on the phone. Tap it, and its screen appears. Do the same
 
 You need Windows 10 (64-bit, version 2004) or later and Android 9 or later. The setup is not signed yet. If Windows warns, choose **More info → Run anyway**. Android asks once whether you allow the installation. `SHA256SUMS.txt` has the checksums of both files.
 
+### New in 2.21.0
+
+**Open a PC and use it, as if you sat in front of it.**
+
+- **Your microphone is on by itself.** When you open a PC from a PC, programs there hear you at once. Before, you had to turn it on each time. If you turn it off for one PC under **Sound**, it stays off there. To turn it off everywhere, open **Settings → Using another PC**.
+- **Programs that run as administrator work too**, for example the Task Manager or a terminal with all rights. Windows has to approve that once on each PC: open NodeDesk there and choose **Yes**. Where Windows is set up to approve without a question, you have nothing to do.
+- **What that costs:** while a device is connected, a harmful program that already runs on that PC could misuse this to get more rights. You can turn it off under **Settings → This PC**. Read [what it means](https://github.com/berkkarabacak/nodedesk/blob/main/docs/security.md#programs-that-run-as-administrator).
+
+The permission questions of Windows and its lock screen still cannot be seen from another device. That comes next.
+
 ### New in 2.20.0
 
 **Your devices find the direct way again, so the picture is quicker.**

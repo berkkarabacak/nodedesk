@@ -89,7 +89,7 @@ describe('What the window says about a connection', () => {
     expect(apart('Office')).toBe(agreed.get('share: off'))
     expect(whole(SHARE)).toBe(agreed.get('the shared clipboard, in the settings'))
     expect(OLD_SOUND('Office')).toBe(agreed.get('sound: older PC, PC'))
-    expect(whole(MICROPHONE_DEFAULT)).toBe(agreed.get('microphone: PCs opened, setting'))
+    expect(whole(MICROPHONE_DEFAULT)).toBe(agreed.get('microphone: PCs opened, PC'))
     expect(sounds('Office').deaf).toBe(agreed.get('sound: no virtual microphone, PC'))
     expect(sounds('Office').possible).toBe(agreed.get('cable: possible, PC'))
     for (const state of ['working', 'restart', 'refused', 'failed'] as const) expect(sounds('Office').cabling[state], state).toBe(agreed.get(`cable: ${state}, PC`))

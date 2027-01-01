@@ -677,7 +677,7 @@ Both apps use these sentences, so that phone and PC say the same. `{pc}` is the 
 | `microphone: failed`, phone | The microphone does not work at the moment. Try again. |
 | `microphone: not allowed`, phone | NodeDesk may not use the microphone. You can allow it in the settings of Android, under Apps. |
 | `sound: older PC`, PC | NodeDesk on {pc} is older. Update it there to see and choose its devices. |
-| microphone: PCs opened, setting | Use my microphone on PCs I open. Programs there hear you, as if you sat in front of them. You can turn it off for one PC in its sound panel. |
+| `microphone: PCs opened`, PC | Use my microphone on PCs I open. Programs there hear you, as if you sat in front of them. You can turn it off for one PC in its sound panel. |
 | `sound: no virtual microphone`, PC | Programs on {pc} cannot hear you. |
 | `cable: possible`, PC | Programs on {pc} cannot hear you yet. NodeDesk can set that up now. |
 | `cable: working`, PC | Setting up the microphone. If Windows asks on {pc}, somebody there has to choose Yes. |
