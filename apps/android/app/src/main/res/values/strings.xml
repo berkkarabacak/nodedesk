@@ -82,7 +82,7 @@
     <string name="off">Connections are turned off on %s. Turn them on in NodeDesk there.</string>
     <string name="replaced">Another device is connected to %s now.</string>
     <string name="ended_there">The connection was ended on %s.</string>
-    <string name="locked">%s is locked or Windows asks for permission. Only someone at the PC can continue here.</string>
+    <string name="locked">%s is locked or Windows asks for permission. Only someone at the PC can continue here. You can change that in NodeDesk on the PC, under Settings.</string>
     <string name="no_screen">%s has no screen to show right now. If it is a laptop with a closed lid, open the lid or connect a monitor. Trying again…</string>
     <string name="try_again">Try again</string>
     <string name="to_computers">Back to your PCs</string>

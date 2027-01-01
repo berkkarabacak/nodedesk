@@ -247,7 +247,7 @@ export function news(link: Link, screen: ScreenState, seen: boolean, pc: string,
   if (link.state === 'ended') return ended(link.why, pc)
   if (link.state === 'reconnecting') return 'The connection was lost. Trying again…'
   if (link.state === 'connected') {
-    if (screen === 'locked') return `${pc} is locked or Windows asks for permission. Only someone at the PC can continue here.`
+    if (screen === 'locked') return `${pc} is locked or Windows asks for permission. Only someone at the PC can continue here. You can change that in NodeDesk on the PC, under Settings.`
     if (screen === 'off') return `${pc} has no screen to show right now. If it is a laptop with a closed lid, open the lid or connect a monitor. Trying again…`
     if (seen) return null
   }

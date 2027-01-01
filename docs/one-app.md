@@ -673,7 +673,7 @@ Both apps use these sentences, so that phone and PC say the same. `{pc}` is the 
 | `ended: off` | Connections are turned off on {pc}. Turn them on in NodeDesk there. |
 | `ended: replaced` | Another device is connected to {pc} now. |
 | `ended: endedThere` | The connection was ended on {pc}. |
-| `screen: locked` | {pc} is locked or Windows asks for permission. Only someone at the PC can continue here. |
+| `screen: locked` | {pc} is locked or Windows asks for permission. Only someone at the PC can continue here. You can change that in NodeDesk on the PC, under Settings. |
 | `screen: off` | {pc} has no screen to show right now. If it is a laptop with a closed lid, open the lid or connect a monitor. Trying again… |
 | `admin` | Windows does not let NodeDesk click or type in this window, because its program runs as administrator. You can change that in NodeDesk on the PC, under Settings. |
 | `admin: all` | Windows does not let NodeDesk click or type while a program that runs as administrator is in front. Someone at the PC has to close it. |
