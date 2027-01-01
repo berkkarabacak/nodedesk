@@ -6,6 +6,8 @@ The owner asked for this plan on 25 December 2026. Step 1, the trial, was done o
 
 With a closed lid and no monitor, some laptops have no screen at all, and NodeDesk has nothing to show. The owner's laptop is one of them. Windows did not let a program turn the built-in screen on again. So Windows needs a screen that is not really there.
 
+**It is also slow without a lit monitor.** On 1 January 2027 the lid was closed and the monitor was off, but still in the list of Windows. Windows then drew the desktop only 13 times a second, whatever moved. Before, with the lid closed and the monitor on, it was about 30. No remote program can show more than Windows draws. Staying awake, a mouse without movement, a finer timer and `DCompositionBoostCompositorClock` changed nothing. A virtual screen should give Windows a clock of 60 again. That is not tried.
+
 ## Ways to get one
 
 | Way | Installs | Costs | Works on | Verdict |

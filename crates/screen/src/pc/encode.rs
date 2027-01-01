@@ -124,9 +124,9 @@ impl Encoder {
             // A key picture only when somebody asks for one.
             let _ = set(&CODECAPI_AVEncMPVGOPSize, u32::MAX.into());
             if works_alone {
-                // Hardware then finds more of what was scrolled. With 100 some also use the part of the
-                // card that draws, and wait there for all other programs.
-                let _ = set(&CODECAPI_AVEncCommonQualityVsSpeed, 90u32.into());
+                // Measured with text that scrolls: 90 takes 2 to 4 ms longer and the pictures are not smaller, 10 is
+                // another 3 to 4 ms faster and key pictures are a quarter larger.
+                let _ = set(&CODECAPI_AVEncCommonQualityVsSpeed, 50u32.into());
             }
 
             let output = |profile: eAVEncH264VProfile| -> Result<()> {
