@@ -28,3 +28,6 @@ tokio = { version = "1", features = ["macros", "process", "rt-multi-thread", "ti
 
 [profile.release]
 opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"

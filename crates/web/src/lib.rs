@@ -4,7 +4,7 @@
 
 use js_sys::Function;
 use n0_future::task::{spawn, AbortHandle};
-use n0_future::time::{timeout, Instant};
+use n0_future::time::{sleep, timeout, Instant};
 use nodedesk_link::{ConnectError, Link, Net, Reader, Session, Writer};
 use nodedesk_wire::{
     frame, parse, End, Pace, Picture, SoundFormat, SoundPacket, ToHost, ToViewer, PICTURES, SOUND,
@@ -18,6 +18,8 @@ use wasm_bindgen::prelude::*;
 
 const TRY: Duration = Duration::from_secs(20);
 const ANSWER: Duration = Duration::from_secs(10);
+/// A page that has just been opened needs a moment until it has found a forwarding server.
+const INTERNET: Duration = Duration::from_secs(10);
 const GOODBYE: Duration = Duration::from_secs(15);
 const PICTURE: u8 = 1;
 const SOUND_RECORD: u8 = 2;
@@ -227,6 +229,13 @@ async fn run(
     number: u64,
 ) {
     link_event(&inner, "connecting", None);
+    let online = async {
+        while !link.has_internet() {
+            sleep(Duration::from_millis(50)).await;
+        }
+    };
+    // Without it the attempt says itself what is wrong.
+    timeout(INTERNET, online).await.ok();
     let found = timeout(TRY, link.connect(&id)).await;
     let (session, mut writer, mut reader) = match found {
         Ok(Ok(parts)) => parts,

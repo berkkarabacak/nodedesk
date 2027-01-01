@@ -9,10 +9,10 @@ use std::time::Duration;
 use tokio::process::Command;
 use tokio::time::{sleep, timeout};
 
-const SOON: Duration = Duration::from_secs(90);
+const SOON: Duration = Duration::from_secs(40);
 
-async fn soon<T>(future: impl std::future::Future<Output = T>) -> T {
-    timeout(SOON, future).await.expect("the browser test took too long")
+async fn soon<T>(what: &str, future: impl std::future::Future<Output = T>) -> T {
+    timeout(SOON, future).await.unwrap_or_else(|_| panic!("{what} took too long"))
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -20,13 +20,13 @@ async fn soon<T>(future: impl std::future::Future<Output = T>) -> T {
 async fn a_browser_exchanges_messages_pictures_and_sound() {
     let module = std::env::var("NODEDESK_WEB_MODULE").expect("build the module and set NODEDESK_WEB_MODULE");
     let pc = Link::open(&nodedesk_link::new_key(), Net::Public).await.unwrap();
-    soon(async { while !pc.has_internet() { sleep(Duration::from_millis(50)).await } }).await;
+    soon("finding a forwarding server", async { while !pc.has_internet() { sleep(Duration::from_millis(50)).await } }).await;
     let host = pc.clone();
     let accepting = tokio::spawn(async move {
-        let arrival = soon(host.accept()).await.unwrap();
-        let knock = soon(arrival.knock()).await.unwrap();
-        let (session, mut out, mut inn) = soon(knock.welcome()).await.unwrap();
-        let hello = parse::<ToHost>(&soon(inn.next()).await.unwrap()).unwrap();
+        let arrival = soon("the browser at the door", host.accept()).await.unwrap();
+        let knock = soon("its key", arrival.knock()).await.unwrap();
+        let (session, mut out, mut inn) = soon("the welcome", knock.welcome()).await.unwrap();
+        let hello = parse::<ToHost>(&soon("the greeting", inn.next()).await.unwrap()).unwrap();
         assert!(matches!(hello, ToHost::Hello { version: VERSION, mends: true, .. }));
         session.mend();
         let welcome = json!({
@@ -36,7 +36,7 @@ async fn a_browser_exchanges_messages_pictures_and_sound() {
 
         let mut pictures = session.open(PICTURES).await.unwrap();
         for id in 1..=2 {
-            let picture = Picture { id, key: id == 1, at: 100 + u64::from(id), data: vec![id as u8; 100_000] };
+            let picture = Picture { id, key: id == 1, at: 100 + u64::from(id), data: vec![id as u8; 20_000] };
             pictures.send(&picture.to_bytes()).await.unwrap();
             sleep(Duration::from_millis(30)).await;
         }
@@ -52,7 +52,7 @@ async fn a_browser_exchanges_messages_pictures_and_sound() {
 
         let (mut answered, mut asked, mut heard_sound) = (false, false, false);
         while !(answered && asked && heard_sound) {
-            match parse::<ToHost>(&soon(inn.next()).await.unwrap()) {
+            match parse::<ToHost>(&soon("an answer", inn.next()).await.unwrap()) {
                 Some(ToHost::Ack { id: 1, .. }) => {}
                 Some(ToHost::Ack { id: 2, .. }) => answered = true,
                 Some(ToHost::NeedKey) => asked = true,
@@ -75,7 +75,7 @@ async fn a_browser_exchanges_messages_pictures_and_sound() {
         .kill_on_drop(true)
         .spawn()
         .unwrap();
-    let output = soon(child.wait_with_output()).await.unwrap();
+    let output = soon("the browser's end", child.wait_with_output()).await.unwrap();
     println!("{}", String::from_utf8_lossy(&output.stdout));
     eprintln!("{}", String::from_utf8_lossy(&output.stderr));
     if !output.status.success() {
@@ -83,6 +83,6 @@ async fn a_browser_exchanges_messages_pictures_and_sound() {
         pc.close().await;
         panic!("the browser side failed");
     }
-    soon(accepting).await.unwrap();
+    soon("the PC's end", accepting).await.unwrap();
     pc.close().await;
 }

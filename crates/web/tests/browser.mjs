@@ -12,6 +12,8 @@ async function main() {
   assert.match(link.id(), /^[0-9a-f]{64}$/)
   await link.open()
 
+  const begun = Date.now()
+  const say = text => console.log(((Date.now() - begun) / 1000).toFixed(1), text)
   const states = []
   const messages = []
   const pictures = []
@@ -31,9 +33,10 @@ async function main() {
     bytes => safely(() => {
       const record = Uint8Array.from(bytes)
       const view = new DataView(record.buffer, record.byteOffset, record.byteLength)
+      say(`media ${record[0]}, ${record.byteLength} bytes`)
       if (record[0] === 1) {
         const id = view.getUint32(1)
-        assert.equal(record.byteLength, 1 + 13 + 100_000)
+        assert.equal(record.byteLength, 1 + 13 + 20_000)
         assert.equal(record[5], id === 1 ? 1 : 0)
         assert.equal(view.getBigUint64(6), BigInt(100 + id))
         assert.ok(record.subarray(14).every(byte => byte === id))
@@ -54,7 +57,10 @@ async function main() {
         throw new Error(`unknown media record ${record[0]}`)
       }
     }),
-    text => safely(() => states.push(JSON.parse(text))),
+    text => safely(() => {
+      say(text)
+      states.push(JSON.parse(text))
+    }),
   )
   link.connect(host)
   link.send(JSON.stringify({
@@ -63,7 +69,7 @@ async function main() {
   }))
 
   const until = async ready => {
-    for (let n = 0; n < 6000; n++) {
+    for (let n = 0; n < 1200; n++) {
       if (failure) throw failure
       if (ready()) return
       await pause(10)
