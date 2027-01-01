@@ -72,6 +72,8 @@ pub mod clipboard {
 pub mod controls {
     use nodedesk_wire::{Input, ToViewer};
 
+    pub fn stir() {}
+
     pub struct Controls {}
 
     impl Controls {

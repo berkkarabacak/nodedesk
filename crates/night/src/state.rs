@@ -52,6 +52,12 @@ pub fn of(session: u32) -> Option<State> {
     }
 }
 
+/// Somebody has locked the session of this program. Also while the clock is still in front of the sign-in screen, when
+/// Windows shows the same desktop as always.
+pub fn locked() -> bool {
+    own().and_then(of) == Some(State::Locked)
+}
+
 /// Nobody at all is signed in to this PC. False if Windows does not say it.
 pub fn empty() -> bool {
     let (mut all, mut count) = (std::ptr::null_mut(), 0);

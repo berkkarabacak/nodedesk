@@ -7,6 +7,7 @@
 //! - [`talk`]: what they say to each other. NodeDesk asks, and the other side answers each question before the next.
 //! - `eye`: looks at the lock screen and clicks there. It only does that while the PC is locked or nobody is signed
 //!   in. Permission questions of Windows stay out of reach.
+//! - `field`: brings the field for the PIN or the password when Windows shows none.
 //! - `glass`: NodeDesk's end of it. To the rest of NodeDesk it is a screen like the others.
 
 pub mod talk;
@@ -14,9 +15,18 @@ pub mod talk;
 #[cfg(windows)]
 pub mod eye;
 #[cfg(windows)]
+mod field;
+#[cfg(windows)]
 pub mod glass;
 #[cfg(not(windows))]
 #[path = "elsewhere.rs"]
 pub mod glass;
 #[cfg(windows)]
 pub mod state;
+#[cfg(not(windows))]
+pub mod state {
+    /// Only Windows says it.
+    pub fn locked() -> bool {
+        false
+    }
+}

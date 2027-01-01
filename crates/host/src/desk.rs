@@ -3,6 +3,7 @@
 use nodedesk_screen::{Encoded, Part, ScreenError, Still};
 use nodedesk_controls::clipboard::Copied;
 use nodedesk_night::glass::{self, Glass};
+use nodedesk_night::state;
 use nodedesk_night::talk::Hello;
 use nodedesk_wire::files::{Landing, Target};
 use nodedesk_wire::{Cable, Display, Entry, Input, SoundDevice, SoundFormat, SoundKind, SoundPacket, ToViewer, MAX_CLIPBOARD};
@@ -296,6 +297,9 @@ impl Desk for ThisPc {
         bitrate: u32,
     ) -> Result<Box<dyn Screen>, ScreenError> {
         if self.locked() {
+            if self.night.there() {
+                past_the_clock();
+            }
             let way = self.night.reach().ok_or(ScreenError::Locked)?;
             return Ok(Box::new(Glass::open(way, display, limit, fps, bitrate)?));
         }
@@ -387,7 +391,7 @@ impl Desk for ThisPc {
     }
 
     fn locked(&self) -> bool {
-        nodedesk_controls::desk::locked()
+        nodedesk_controls::desk::locked() || state::locked()
     }
 
     fn hidden(&self) -> bool {
@@ -518,6 +522,27 @@ impl Night {
             *self.silent.lock().unwrap_or_else(PoisonError::into_inner) = Some(Instant::now());
         }
         way
+    }
+}
+
+/// How often and how long it looks whether the clock has gone.
+const LOOKS: u32 = 20;
+const LOOK: Duration = Duration::from_millis(50);
+
+/// A locked PC first shows a picture with a clock, and again when nobody has touched it for half a minute. That is an
+/// ordinary window, and the field for the password comes only after a key press. Behind a closed lid the screen is off
+/// meanwhile. Whoever asks for the picture wants to sign in, so this presses a key for them that does nothing else.
+fn past_the_clock() {
+    let clock = || state::locked() && !nodedesk_controls::desk::locked();
+    if !clock() {
+        return;
+    }
+    nodedesk_controls::controls::stir();
+    for _ in 0..LOOKS {
+        std::thread::sleep(LOOK);
+        if !clock() {
+            return;
+        }
     }
 }
 

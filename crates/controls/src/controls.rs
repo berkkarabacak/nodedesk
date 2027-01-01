@@ -343,6 +343,12 @@ pub(crate) fn tap_shift() {
     Out::default().send(&[press(VK_SHIFT.0, true), press(VK_SHIFT.0, false)]);
 }
 
+/// Switches the display on. It needs no pointer, which has no place while there is no screen, and the key does nothing
+/// in any program.
+pub fn stir() {
+    Out::default().send(&[press(VK_F24.0, true), press(VK_F24.0, false)]);
+}
+
 pub(crate) fn pointer() -> Option<(i32, i32)> {
     let mut at = POINT::default();
     // SAFETY: fills in the point.

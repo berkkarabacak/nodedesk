@@ -1,11 +1,13 @@
 //! Looks at the lock screen and clicks there, for whoever is at the other end.
 
+use crate::field;
 use crate::state::{self, State};
 use crate::talk::{hear, say, say_picture, Answer, Ask};
 use nodedesk_controls::controls::Controls;
 use nodedesk_controls::cursor::Watch;
 use nodedesk_screen::{Checks, Screen, ScreenError};
 use std::io::{self, Read, Write};
+use std::thread::sleep;
 use std::time::Duration;
 use windows::Win32::Foundation::HANDLE;
 use windows::Win32::System::StationsAndDesktops::*;
@@ -13,6 +15,9 @@ use windows::Win32::System::SystemServices::MAXIMUM_ALLOWED;
 
 /// Nobody has to wait longer for an answer.
 const LONGEST: u64 = 1000;
+/// How often and how long it looks whether a screen that it has woken is there.
+const LOOKS: u32 = 20;
+const LOOK: Duration = Duration::from_millis(50);
 
 /// The desktop that this thread works on. It is another one each time Windows changes between them.
 #[derive(Default)]
@@ -72,6 +77,27 @@ fn shown() -> Option<String> {
     Some(String::from_utf16_lossy(name.split(|unit| *unit == 0).next()?))
 }
 
+/// Behind a closed lid Windows switches the screen off when it locks the PC, and then there is nothing to see until
+/// somebody presses a key. Whoever asks for the picture wants to see it, so this does it for them.
+fn awake<T>(mut open: impl FnMut() -> Result<T, ScreenError>, stir: impl FnOnce(), rule: Rule) -> Result<T, ScreenError> {
+    let mut opened = open();
+    if !matches!(opened, Err(ScreenError::Off)) {
+        return opened;
+    }
+    stir();
+    for _ in 0..LOOKS {
+        sleep(LOOK);
+        if !rule() {
+            return Err(ScreenError::Locked);
+        }
+        opened = open();
+        if !matches!(opened, Err(ScreenError::Off)) {
+            break;
+        }
+    }
+    opened
+}
+
 /// Answers until the other side is gone or the rule says no. Everything stays on this thread.
 pub fn serve(way: &mut (impl Read + Write), rule: Rule) -> io::Result<()> {
     let mut place = Place::default();
@@ -107,10 +133,12 @@ pub fn serve(way: &mut (impl Read + Write), rule: Rule) -> io::Result<()> {
                     Answer::Off
                 } else {
                     let checks = Checks { plain: true, ..Checks::default() };
-                    match Screen::open_checked(display, limit, fps, bitrate, checks) {
+                    let open = || Screen::open_checked(display, limit, fps, bitrate, checks);
+                    match awake(open, nodedesk_controls::controls::stir, rule) {
                         Ok(open) => {
                             let (size, steps, about) = (open.size(), open.steps(), open.describe());
                             screen = Some(open);
+                            field::bring(rule);
                             Answer::Opened { size, steps, about }
                         }
                         Err(error) => error.into(),
@@ -165,5 +193,36 @@ pub fn serve(way: &mut (impl Read + Write), rule: Rule) -> io::Result<()> {
             }
         };
         say(way, &usual)?;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::Cell;
+
+    /// Opens a screen that is there from the look `from` on. Says what came, how often it looked and how often it woke.
+    fn tried(from: u32, rule: Rule) -> (Result<(), ScreenError>, u32, u32) {
+        let (looks, woken) = (Cell::new(0), Cell::new(0));
+        let open = || {
+            looks.set(looks.get() + 1);
+            if looks.get() > from { Ok(()) } else { Err(ScreenError::Off) }
+        };
+        let came = awake(open, || woken.set(woken.get() + 1), rule);
+        (came, looks.get(), woken.get())
+    }
+
+    #[test]
+    fn a_dark_screen_is_woken_once() {
+        assert!(matches!(tried(0, || true), (Ok(()), 1, 0)), "one that is on is left alone");
+        assert!(matches!(tried(3, || true), (Ok(()), 4, 1)));
+        let (came, looks, woken) = tried(u32::MAX, || true);
+        assert!(matches!(came, Err(ScreenError::Off)));
+        assert_eq!((looks, woken), (LOOKS + 1, 1), "it gives up after a while");
+    }
+
+    #[test]
+    fn nothing_is_opened_once_the_pc_is_unlocked() {
+        assert!(matches!(tried(1, || false), (Err(ScreenError::Locked), 1, 1)));
     }
 }
