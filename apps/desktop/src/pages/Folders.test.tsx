@@ -1,6 +1,6 @@
 import { act, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import { past, shown } from '../dev/pretend'
+import { job, past, shown } from '../dev/pretend'
 import type { Remote } from '../lib/remote'
 import { button, show, title } from '../test/show'
 
@@ -56,6 +56,27 @@ describe('The folders of two PCs', () => {
     expect(asked('folders_get')).toEqual([{ device: 'office', path: ['documents'], names: shown.documents.map(({ name }) => name) }])
     expect(await screen.findByRole('region', { name: 'Files on their way' })).toHaveTextContent('from Office PC')
     expect(new Set(calls.map(([name]) => name).filter(name => name.startsWith('folders')))).toEqual(new Set(['folders_list', 'folders_send', 'folders_get']))
+  })
+
+  it('says how much is chosen and changes with the marks and known speed', async () => {
+    const { user, deliver } = await open()
+    await user.click(mine().getByRole('button', { name: 'Documents on this PC' }))
+    await user.click(await mine().findByRole('checkbox', { name: 'Budget.xlsx on this PC' }))
+    expect(mine().getByText('1 file, 48 KB')).toBeVisible()
+
+    await act(() => deliver({ jobs: [job({ size: 2e6, bytes: 1e6, left: 50 })] }))
+    expect(mine().getByText('1 file, 48 KB, less than a minute')).toBeVisible()
+    await user.click(mine().getByRole('checkbox', { name: 'Garden plan.pdf on this PC' }))
+    expect(mine().getByText('2 files, 2.1 MB, about 2 minutes')).toBeVisible()
+    await user.click(mine().getByRole('checkbox', { name: 'Letters on this PC' }))
+    expect(mine().getByText('1 folder and 2 files')).toBeVisible()
+    expect(mine().queryByText(/1 folder and 2 files,/)).toBeNull()
+
+    await user.click(mine().getByRole('checkbox', { name: 'Letters on this PC' }))
+    await user.click(mine().getByRole('checkbox', { name: 'Budget.xlsx on this PC' }))
+    await user.click(mine().getByRole('checkbox', { name: 'Garden plan.pdf on this PC' }))
+    expect(mine().queryByText('2 files, 2.1 MB, about 2 minutes')).toBeNull()
+    expect(mine().getByRole('button', { name: 'Copy to Office PC' })).toBeDisabled()
   })
 
   it('forget what was chosen when somebody goes on', async () => {
