@@ -83,8 +83,8 @@ class WireTest {
             val json = passedOn(line.getString("to"), line.getJSONObject("json")) ?: continue
             val read = event("$json")
             when {
-                // The engine answers these itself.
-                json.optJSONObject("message")?.optString("t") in listOf("file", "paste", "alive", "ground") -> assertNull("$json", read)
+                // The engine answers these itself, and the last two are only for a browser.
+                json.optJSONObject("message")?.optString("t") in listOf("file", "paste", "alive", "ground", "film", "direct") -> assertNull("$json", read)
                 !line.has("reads") -> assertNotNull("$json", read)
                 line.isNull("reads") -> assertNull("$json", read)
                 else -> assertEquals("$json", event("${passedOn(line.getString("to"), line.getJSONObject("reads"))}"), read)
