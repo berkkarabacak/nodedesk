@@ -823,6 +823,11 @@ Buttons: Send files · Choose files · Choose a folder · Open folder · Open Do
 | `sides: nothing in it` | This folder is empty. |
 | `sides: more` | Only the first 5,000 are shown. |
 | `sides: this PC is closed` | Connections to this PC are off, so nothing can come in. Turn them on in the settings. |
+| `sides: choice, one file` | 1 file, 48 KB |
+| `sides: choice, files and time` | 12 files, 3.4 GB, about 6 minutes |
+| `sides: choice, folder` | 1 folder and 3 files |
+| `sides: choice, time` | less than a minute, about a minute, about 6 minutes, about an hour, about 2 hours |
+| `sides: choice, cable` | A cable would be faster. |
 | `sides: locked` | {pc} is locked. Unlock it there to see its folders. |
 | `sides: gone` | This folder is not there any more. |
 | `sides: denied` | NodeDesk has no access to this folder. |

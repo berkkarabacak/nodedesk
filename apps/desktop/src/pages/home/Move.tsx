@@ -1,10 +1,11 @@
-import { useEffect, useLayoutEffect, useReducer, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, type ReactNode } from 'react'
 import { useAttempt } from '../../components/attempt'
 import { Past } from '../../components/Past'
 import { SendTo, Which } from '../../components/SendTo'
 import { Strips } from '../../components/Strip'
 import { goal, useHeld, type Goal } from '../../lib/drop'
 import { choices, files, type Device, type Post, type PostJob, type Remote } from '../../lib/remote'
+import { transferSpeeds } from '../../lib/speed'
 import { BESIDE, grey, LAND, letGo, type Around, type Notice } from '../../lib/words'
 
 /** Files are held over the window: over this device, or it could take them, or it cannot. */
@@ -147,11 +148,16 @@ function follow({ post, ends }: Seen, next: Post | { forget: string }): Seen {
 /** Files on their way to and from any device, and what ended while the page was open. */
 export function usePost() {
   const [{ post, ends }, tell] = useReducer(follow, { post: null, ends: [] })
-  useTold(files, tell)
+  const heard = useCallback((next: Post | { forget: string }) => {
+    if (!('forget' in next)) transferSpeeds.add(next.jobs)
+    tell(next)
+  }, [])
+  useTold(files, heard)
   const { jobs = [], past = [], older = [] } = post ?? {}
   return {
     post: { jobs, past, older }, ends: past.filter(({ id }) => ends.includes(id)),
     forget: (id: string) => tell({ forget: id }),
+    speed: (pc: string) => transferSpeeds.get(pc, jobs),
   }
 }
 

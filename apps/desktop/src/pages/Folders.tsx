@@ -4,6 +4,7 @@ import { useAttempt } from '../components/attempt'
 import { Button, card, Icon, Spinner, Title } from '../components/parts'
 import { Strips } from '../components/Strip'
 import { folders, sentence, type Folder, type Item } from '../lib/remote'
+import { transferEstimate } from '../lib/speed'
 import type { Pc } from '../lib/tabs'
 import { amount, LAND, place, received, sides } from '../lib/words'
 import { useFolder, usePost } from './home/Move'
@@ -23,7 +24,7 @@ type Props = {
 
 /** The folders of this PC and of another one beside each other. Copying is all that can be done here. */
 export default function Folders({ pc, name, access, onBack }: Props) {
-  const { post, ends, forget } = usePost()
+  const { post, ends, forget, speed } = usePost()
   const folder = useFolder()
   const { problem, attempt } = useAttempt()
   // What has just arrived should be there to see, on both sides.
@@ -51,11 +52,11 @@ export default function Folders({ pc, name, access, onBack }: Props) {
         <p role="alert" className={problem ? 'shrink-0 pb-3 text-fail' : 'sr-only'}>{problem}</p>
         <div className="grid flex-1 grid-cols-1 gap-3 two:min-h-0 two:grid-cols-2 two:grid-rows-[minmax(0,1fr)]">
           <Side
-            name={name} here other={pc.name} over={over} lands={LAND}
+            name={name} here other={pc.name} over={over} lands={LAND} speed={speed(pc.id)}
             onCopy={(path, names) => attempt(() => folders.send(pc.id, path, names))}
           />
           <Side
-            key={pc.id} name={pc.name} device={pc.id} other="this PC" over={over} lands={received(folder)} off={access ? undefined : sides.closed}
+            key={pc.id} name={pc.name} device={pc.id} other="this PC" over={over} lands={received(folder)} off={access ? undefined : sides.closed} speed={speed(pc.id)}
             onCopy={(path, names) => attempt(() => folders.get(pc.id, path, names))}
           />
         </div>
@@ -75,12 +76,14 @@ type SideProps = {
   /** Changes when files have arrived somewhere. */
   over: string
   lands: string
+  /** Bytes a second in the last transfer with the other PC, if known. */
+  speed: number
   /** Why nothing can be copied from here now. */
   off?: string
   onCopy: (path: string[], names: string[]) => Promise<boolean>
 }
 
-function Side({ name, here = false, device, other, over, lands, off, onCopy }: SideProps) {
+function Side({ name, here = false, device, other, over, lands, speed, off, onCopy }: SideProps) {
   const [path, setPath] = useState<string[]>([])
   const { folder, problem, busy, read } = useFolderOf(device, path, over)
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set())
@@ -92,8 +95,10 @@ function Side({ name, here = false, device, other, over, lands, off, onCopy }: S
   const items = folder?.items ?? []
   /** For the names of buttons, because both sides have the same ones. */
   const where = here ? 'this PC' : name
-  const names = items.filter(item => chosen.has(item.name)).map(item => item.name)
+  const marked = items.filter(item => chosen.has(item.name))
+  const names = marked.map(item => item.name)
   const all = items.length > 0 && names.length === items.length
+  const estimate = transferEstimate(marked, speed)
 
   function go(to: string[]) {
     setPath(to)
@@ -151,7 +156,10 @@ function Side({ name, here = false, device, other, over, lands, off, onCopy }: S
         {folder?.more && <p className="p-3 text-quiet">{sides.more}</p>}
       </div>
       <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-line px-4 py-3 low:py-1.5">
-        <p id={hint} role={why ? 'status' : undefined} className="min-w-40 flex-1 text-pretty text-note text-quiet">{off && (why || names.length) ? off : lands}</p>
+        <div className="min-w-40 flex-1">
+          <p id={hint} role={why ? 'status' : undefined} className="text-pretty text-note text-quiet">{off && (why || names.length) ? off : lands}</p>
+          {estimate && <p className="mt-1 text-pretty text-note text-quiet">{estimate}</p>}
+        </div>
         <Button
           look={names.length ? 'main' : 'plain'} busy={copying} disabled={!names.length} off={off} onOff={setWhy} aria-describedby={hint} onClick={() => void copy()}
           aria-label={`Copy ${names.length || ''} to ${other}`.replace('  ', ' ')} className="max-w-full"
