@@ -6,6 +6,8 @@
 //! - [`door`]: waits for NodeDesk. Only the people for whom it was turned on get in, and only from this PC.
 //! - [`child`]: for each connection it starts this program once more, at the desktop that the monitor shows. That one
 //!   looks at the lock screen, see `crates/night`, and ends with the connection.
+//! - [`alone`]: while nobody is signed in to Windows, NodeDesk itself does not run. Then the guard is this PC for the
+//!   devices of the account, with nothing but the sign-in screen. What it needs for that is in [`secret`].
 //! - [`place`]: turning it on and off, which takes an approval of Windows.
 //!
 //! Without a word Windows starts it as a service. `on <person>` and `off <person>` change this PC, `eye` is the child.
@@ -13,11 +15,17 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 #[cfg(windows)]
+mod alone;
+#[cfg(windows)]
 mod child;
+#[cfg(windows)]
+mod desk;
 #[cfg(windows)]
 mod door;
 #[cfg(windows)]
 mod place;
+#[cfg(windows)]
+mod secret;
 #[cfg(windows)]
 mod service;
 

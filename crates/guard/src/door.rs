@@ -1,8 +1,8 @@
 //! Where NodeDesk comes in.
 
-use crate::{child, place};
+use crate::{alone, child, place};
 use nodedesk_night::state;
-use nodedesk_night::talk::{self, hear, Hello};
+use nodedesk_night::talk::{self, hear, say, Answer, Hello};
 use std::fs::File;
 use std::io;
 use std::os::windows::io::{AsRawHandle, FromRawHandle};
@@ -22,6 +22,7 @@ static INSIDE: AtomicUsize = AtomicUsize::new(0);
 
 /// Lets in whoever may come, until Windows ends the service.
 pub fn serve() -> io::Result<()> {
+    alone::begin();
     serve_at(&talk::door(""), &rules(&place::people()), |way| _ = receive(way))
 }
 
@@ -57,6 +58,14 @@ fn serve_at(door: &Path, rules: &str, receive: fn(File)) -> io::Result<()> {
             INSIDE.fetch_sub(1, SeqCst);
         });
     }
+}
+
+/// Two ends of a way inside of this program.
+pub fn pair() -> io::Result<(File, File)> {
+    static COUNT: AtomicUsize = AtomicUsize::new(0);
+    let door = talk::door(&format!(".own.{}.{}", std::process::id(), COUNT.fetch_add(1, SeqCst)));
+    let there = make(&door, &rules(&[]), FILE_FLAG_FIRST_PIPE_INSTANCE)?;
+    Ok((nodedesk_night::glass::knock(&door)?, there))
 }
 
 fn make(door: &Path, rules: &str, more: FILE_FLAGS_AND_ATTRIBUTES) -> io::Result<File> {
@@ -98,8 +107,13 @@ fn receive(mut way: File) -> io::Result<()> {
             let person = nodedesk_admin::person_of(program).ok_or(io::ErrorKind::NotFound)?;
             child::start(way, session, nodedesk_admin::is_on_for(&person))
         }
-        // Not yet: this PC is only reachable after somebody has signed in to Windows.
-        Hello::Here => Err(io::ErrorKind::Unsupported.into()),
+        Hello::Keep(keep) => {
+            let answer = match alone::keep(&keep) {
+                Ok(()) => Answer::Done,
+                Err(error) => Answer::Failed(error.kind().to_string()),
+            };
+            say(&mut way, &answer)
+        }
     }
 }
 
@@ -107,7 +121,6 @@ fn receive(mut way: File) -> io::Result<()> {
 mod tests {
     use super::*;
     use nodedesk_night::glass::knock;
-    use nodedesk_night::talk::{say, Answer};
     use std::time::Duration;
 
     fn here(name: &str) -> std::path::PathBuf {

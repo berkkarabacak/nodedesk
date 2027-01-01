@@ -52,6 +52,23 @@ pub fn of(session: u32) -> Option<State> {
     }
 }
 
+/// Nobody at all is signed in to this PC. False if Windows does not say it.
+pub fn empty() -> bool {
+    let (mut all, mut count) = (std::ptr::null_mut(), 0);
+    // SAFETY: Windows allocates the list, which has as many entries as it says, and it is freed once.
+    let sessions: Vec<u32> = unsafe {
+        if WTSEnumerateSessionsW(None, 0, 1, &mut all, &mut count).is_err() {
+            return false;
+        }
+        let sessions = std::slice::from_raw_parts(all, count as usize).iter().map(|one| one.SessionId).collect();
+        WTSFreeMemory(all.cast());
+        sessions
+    };
+    // The first one belongs to the services.
+    console().is_some_and(|console| of(console) == Some(State::Nobody))
+        && sessions.into_iter().filter(|session| *session != 0).all(|one| !matches!(of(one), Some(State::Open | State::Locked)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -60,5 +77,6 @@ mod tests {
     fn somebody_is_signed_in_while_a_test_runs() {
         assert!(matches!(of(own().unwrap()), Some(State::Open | State::Locked)));
         assert_eq!(of(u32::MAX - 7), None);
+        assert!(!empty());
     }
 }

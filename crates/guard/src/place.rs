@@ -18,6 +18,11 @@ pub fn people() -> Vec<String> {
     list.lines().filter(|line| is_person(line)).map(String::from).collect()
 }
 
+/// Where everything of the guard is. Only an administrator can change something there.
+pub fn folder() -> Option<PathBuf> {
+    Some(program()?.parent()?.into())
+}
+
 fn list() -> Option<PathBuf> {
     Some(program()?.with_file_name("people.txt"))
 }

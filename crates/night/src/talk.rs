@@ -22,27 +22,26 @@ const LARGEST: usize = 64 << 20;
 pub enum Hello {
     /// To see and use the lock screen. An [`Ask`] comes next.
     Eye,
-    /// NodeDesk runs for its person now and wants to be the one that is online. The guard answers [`Answer::Done`] as
-    /// soon as it is not, and stays away until this connection ends. [`Keep`] may come at any time.
-    Here,
+    /// What the guard needs while nobody is signed in to Windows. NodeDesk says it at each start and when something of
+    /// it has changed. The guard answers [`Answer::Done`] as soon as it has that and is not online itself any more.
+    Keep(Box<Keep>),
 }
 
 /// What the guard needs to be this PC while nobody is signed in to Windows.
-#[derive(Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Keep {
     /// The permanent key of this PC.
     pub key: [u8; 32],
-    /// What keeps this PC in the account. `None`: it is signed out, and the guard has to forget everything.
+    /// What keeps this PC in the account. `None`: it is signed out or takes no connections, and the guard has to
+    /// forget everything.
     pub sign_in: Option<String>,
     /// What NodeDesk is registered with at Google.
     pub client: (String, String),
     pub name: String,
     pub version: String,
     pub machine: String,
-    /// Other devices may connect.
-    pub access: bool,
-    /// The list of devices as this PC saw it last.
+    /// The list of devices as this PC saw it last, in the words of `crates/account`.
     pub list: Option<String>,
 }
 
@@ -197,7 +196,7 @@ mod tests {
     fn what_the_guard_keeps_is_never_written_to_a_log() {
         let keep = Keep {
             key: [7; 32], sign_in: Some("secret".into()), client: ("id".into(), "secret".into()), name: "PC".into(),
-            version: "1".into(), machine: "m".into(), access: true, list: None,
+            version: "1".into(), machine: "m".into(), list: None,
         };
         assert_eq!(format!("{keep:?}"), "Keep(signed in)");
     }

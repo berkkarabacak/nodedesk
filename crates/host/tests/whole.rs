@@ -50,6 +50,8 @@ type Opened = (u32, (u32, u32), u32);
 #[derive(Default)]
 struct Pretend {
     locked: AtomicBool,
+    /// Something on the PC can look at the lock screen.
+    guard: AtomicBool,
     /// Something moves on the screen all the time.
     busy: AtomicBool,
     /// A click and a turn of the wheel change something on the screen, and so often they did.
@@ -213,8 +215,8 @@ impl Desk for PretendDesk {
         self.0.opened.lock().unwrap().push((id, limit, fps));
         self.0.open.fetch_add(1, SeqCst);
         let whole = (shown.width, shown.height);
-        let (pc, size) = (self.0.clone(), nodedesk_wire::fit(whole, limit));
-        Ok(Box::new(PretendScreen { pc, id, whole, size, fresh: true, key: true, again: false, push: false, drawn: 0, reactions: 0 }))
+        let (pc, size, dark) = (self.0.clone(), nodedesk_wire::fit(whole, limit), self.locked());
+        Ok(Box::new(PretendScreen { pc, dark, id, whole, size, fresh: true, key: true, again: false, push: false, drawn: 0, reactions: 0 }))
     }
 
     fn still(&self, id: u32, part: Option<Part>) -> Result<Still, ScreenError> {
@@ -324,6 +326,10 @@ impl Desk for PretendDesk {
         self.0.locked.load(SeqCst)
     }
 
+    fn hidden(&self) -> bool {
+        self.locked() && !self.0.guard.load(SeqCst)
+    }
+
     fn patience(&self) -> Duration {
         match self.0.patience.load(SeqCst) {
             0 => Duration::from_secs(60),
@@ -372,6 +378,8 @@ impl Drop for PretendCheck {
 }
 
 struct PretendScreen {
+    /// It shows the lock screen.
+    dark: bool,
     pc: Arc<Pretend>,
     id: u32,
     whole: (u32, u32),
@@ -403,8 +411,8 @@ impl Screen for PretendScreen {
     }
 
     fn next(&mut self, wait: Duration) -> Result<Option<Encoded>, ScreenError> {
-        if self.pc.locked.load(SeqCst) {
-            return Err(ScreenError::Locked);
+        if self.pc.locked.load(SeqCst) != self.dark {
+            return Err(if self.dark { ScreenError::Changed } else { ScreenError::Locked });
         }
         assert!(!self.pc.crash.swap(false, SeqCst), "a crash on purpose");
         if self.pc.hang.swap(false, SeqCst) {
@@ -1124,6 +1132,29 @@ async fn the_lock_screen_is_announced_and_the_picture_comes_back() {
     pc.pretend.locked.store(false, SeqCst);
     let shown = |s: &Seen| message(s, "screen").is_some_and(|m| m["state"] == "shown");
     phone.all("the screen again", &[&shown, &|s| matches!(s, Seen::Picture(p) if p.key)]).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn with_a_guard_the_lock_screen_is_a_picture_like_the_others() {
+    let world = World::new().await;
+    let (pc, mut phone) = world.both().await;
+    pc.pretend.guard.store(true, SeqCst);
+    phone.connect(&pc);
+    phone.picture().await;
+    for locked in [true, false] {
+        pc.pretend.locked.store(locked, SeqCst);
+        // The screen is opened again, so there is a new key picture, and nobody hears that something is missing.
+        phone.wait("the picture of the other desktop", |seen| {
+            assert!(message(seen, "screen").is_none_or(|m| m["state"] == "shown"), "it was announced");
+            matches!(seen, Seen::Picture(p) if p.key).then_some(())
+        })
+        .await;
+    }
+    // It is turned off while the PC is locked.
+    pc.pretend.locked.store(true, SeqCst);
+    phone.picture().await;
+    pc.pretend.guard.store(false, SeqCst);
+    assert_eq!(phone.message("screen").await["state"], "locked");
 }
 
 #[tokio::test(flavor = "multi_thread")]
