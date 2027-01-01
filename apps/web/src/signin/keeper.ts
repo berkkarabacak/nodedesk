@@ -1,0 +1,58 @@
+import { endConnections } from '../native/remote'
+import { HOUR, type SignIn, type Yes } from './access'
+
+/** Holds one yes, and ends every connection when it is taken back or becomes too old. */
+export class Keeper {
+  private grant: Yes | null = null
+  private timer: ReturnType<typeof setTimeout> | null = null
+  private generation = 0
+
+  constructor(
+    private readonly onEnd: () => void,
+    private readonly onDeadline: (until: number) => void,
+    private readonly now: () => number = Date.now,
+  ) {}
+
+  get token(): string | null {
+    if (this.grant && this.grant.until <= this.now()) this.end()
+    return this.grant?.token ?? null
+  }
+
+  get until(): number {
+    return this.grant?.until ?? 0
+  }
+
+  async yes(signIn: SignIn): Promise<void> {
+    const generation = this.generation
+    const yes = await signIn.yes()
+    if (generation === this.generation) this.accept(yes)
+  }
+
+  accept(yes: Yes): void {
+    this.clearTimer()
+    const until = Math.min(yes.until, this.now() + HOUR)
+    this.grant = { token: yes.token, until }
+    this.onDeadline(until)
+    this.timer = setTimeout(() => this.end(), Math.max(0, until - this.now()))
+  }
+
+  listen(target: Window): () => void {
+    const end = () => this.end()
+    target.addEventListener('pagehide', end)
+    return () => target.removeEventListener('pagehide', end)
+  }
+
+  end(): void {
+    this.generation++
+    this.clearTimer()
+    this.grant = null
+    this.onDeadline(0)
+    endConnections()
+    this.onEnd()
+  }
+
+  private clearTimer(): void {
+    if (this.timer !== null) clearTimeout(this.timer)
+    this.timer = null
+  }
+}

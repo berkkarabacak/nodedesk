@@ -1,0 +1,24 @@
+:root {
+  color-scheme: dark;
+  --ground: 9 9 11; --low: 18 18 21; --card: 28 28 32; --high: 39 39 44; --top: 50 50 56;
+  --line: 39 39 42; --edge: 113 113 122; --off: 138 138 148;
+  --ink: 250 250 250; --soft: 201 201 209; --quiet: 161 161 170;
+  --accent: 110 231 183; --accent-ink: 2 44 34; --accent-deep: 15 61 49; --accent-soft: 167 243 208;
+  --warn: 252 211 77; --warn-deep: 58 46 5; --fail: 252 165 165; --fail-deep: 74 27 27;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    color-scheme: light;
+    --ground: 250 250 250; --low: 255 255 255; --card: 244 244 245; --high: 228 228 231; --top: 212 212 216;
+    --line: 228 228 231; --edge: 161 161 170; --off: 113 113 122;
+    --ink: 24 24 27; --soft: 63 63 70; --quiet: 82 82 91;
+    --accent: 4 120 87; --accent-ink: 236 253 245; --accent-deep: 209 250 229; --accent-soft: 6 95 70;
+    --warn: 146 64 14; --warn-deep: 254 243 199; --fail: 185 28 28; --fail-deep: 254 226 226;
+  }
+}
+
+html, body, #root {
+  height: 100%;
+  margin: 0;
+}
