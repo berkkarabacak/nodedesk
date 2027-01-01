@@ -1,0 +1,131 @@
+//! Lets the devices see and use the lock screen of this PC, and the sign-in screen after a restart. See `crates/guard`.
+//!
+//! Turning it on takes an approval of Windows. From then on NodeDesk leaves with the guard what it needs to be this PC
+//! while nobody is signed in to Windows: at each start, before NodeDesk itself goes online, and whenever it changes.
+
+use crate::home::Home;
+use crate::remote::{hold, Answer, Remote};
+use crate::{admin, log, signin};
+use nodedesk_admin::Trouble;
+use nodedesk_night::glass::{self, knows, program};
+use nodedesk_night::talk::{hear, Answer as Said, Hello, Keep};
+use std::path::PathBuf;
+use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::Mutex;
+use std::time::Duration;
+use tauri::async_runtime::spawn_blocking;
+use tauri::{AppHandle, Manager, State};
+
+/// After a change others usually follow at once, such as the list after signing in.
+const PAUSE: Duration = Duration::from_secs(2);
+
+/// Tells the guard what it needs.
+#[derive(Default)]
+pub struct Guard {
+    /// The key of this PC, as soon as it is known.
+    key: Mutex<Option<[u8; 32]>>,
+    /// What it has already.
+    last: Mutex<Option<Keep>>,
+    wake: Mutex<Option<Sender<()>>>,
+}
+
+impl Guard {
+    /// Waits until the guard is not online any more, because there may be only one with this key.
+    pub fn begin(&self, home: &Home, key: [u8; 32]) {
+        *hold(&self.key) = Some(key);
+        self.tell(home);
+    }
+
+    /// Something may have changed. Returns at once.
+    pub fn changed(&self) {
+        if let Some(wake) = &*hold(&self.wake) {
+            wake.send(()).ok();
+        }
+    }
+
+    fn tell(&self, home: &Home) {
+        let Some(key) = *hold(&self.key) else { return };
+        // The guard of this PC belongs to the real NodeDesk and not to one that is being tested.
+        if home.test || !glass::is_on() {
+            return;
+        }
+        let mut last = hold(&self.last);
+        let Some(keep) = signin::keep(home, key) else { return };
+        if last.as_ref() == Some(&keep) {
+            return;
+        }
+        match leave(&keep) {
+            Ok(()) => *last = Some(keep),
+            Err(why) => log::say(&format!("The part for the lock screen did not take what it needs: {why}")),
+        }
+    }
+}
+
+fn leave(keep: &Keep) -> Result<(), String> {
+    let mut way = glass::reach(&Hello::Keep(Box::new(keep.clone()))).ok_or("it does not answer")?;
+    match hear(&mut way) {
+        Ok(Said::Done) => Ok(()),
+        Ok(Said::Failed(why)) => Err(why),
+        Ok(_) => Err("it said something else".into()),
+        Err(error) => Err(error.kind().to_string()),
+    }
+}
+
+/// Follows every change from now on.
+pub fn start(app: &AppHandle) {
+    let (wake, woken) = channel();
+    *hold(&app.state::<Remote>().guard.wake) = Some(wake);
+    let app = app.clone();
+    std::thread::Builder::new().name("guard".into()).spawn(move || follow(&app, &woken)).ok();
+}
+
+fn follow(app: &AppHandle, woken: &Receiver<()>) {
+    while woken.recv().is_ok() {
+        std::thread::sleep(PAUSE);
+        while woken.try_recv().is_ok() {}
+        let remote = app.state::<Remote>();
+        remote.guard.tell(&remote.home);
+    }
+}
+
+/// Whether devices reach the lock screen of this PC.
+#[tauri::command]
+pub async fn guard_status() -> bool {
+    glass::is_on()
+}
+
+/// Windows asks the person at this PC first, so this can take a while. Counts from the next connection on.
+#[tauri::command]
+pub async fn guard_change(remote: State<'_, Remote>, on: bool) -> Answer {
+    change(on).await?;
+    *hold(&remote.guard.last) = None;
+    remote.guard.changed();
+    Ok(())
+}
+
+/// A new version may bring a new guard. Where Windows has no question about it, it is replaced at once. Elsewhere the
+/// old one stays as long as both understand each other.
+pub async fn renew() {
+    let other = || Some(std::fs::read(own()?).ok()? != std::fs::read(program()?).ok()?);
+    let silent = nodedesk_admin::approval() == nodedesk_admin::Approval::Silent;
+    if knows() && silent && spawn_blocking(other).await.is_ok_and(|other| other == Some(true)) {
+        change(true).await.ok();
+    }
+}
+
+fn own() -> Option<PathBuf> {
+    Some(std::env::current_exe().ok()?.with_file_name("payload").join("nodedesk-guard.exe"))
+}
+
+async fn change(on: bool) -> Answer {
+    let done = spawn_blocking(move || {
+        let person = nodedesk_admin::person().ok_or(Trouble::Other)?;
+        nodedesk_admin::run(&own().ok_or(Trouble::Other)?, &format!("{} {person}", if on { "on" } else { "off" }))
+    });
+    let done = done.await.unwrap_or(Err(Trouble::Other));
+    log::say(&match done {
+        Ok(()) => format!("The lock screen for other devices: turned {}", if on { "on" } else { "off" }),
+        Err(trouble) => format!("The lock screen for other devices: not changed, {trouble:?}"),
+    });
+    done.map_err(|trouble| admin::sentence(trouble).into())
+}

@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url'
 const [app, out, maven] = process.argv.slice(2)
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const apps = {
-  windows: { crates: ['apps/desktop/src-tauri', 'crates/admin', 'crates/speech'], target: 'x86_64-pc-windows-msvc', npm: 'apps/desktop' },
+  windows: { crates: ['apps/desktop/src-tauri', 'crates/admin', 'crates/guard', 'crates/speech'], target: 'x86_64-pc-windows-msvc', npm: 'apps/desktop' },
   android: { crates: ['apps/android/core'], target: 'aarch64-linux-android' },
 }
 if (!apps[app] || !out) throw new Error('Usage: node installer/licences.mjs windows|android <file>')

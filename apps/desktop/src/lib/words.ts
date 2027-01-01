@@ -274,6 +274,11 @@ export const ADMIN = {
   asking: 'Windows asks for your approval, so that your devices can also use programs that run as administrator.',
   refused: 'Your devices cannot use programs that run as administrator here. You can turn that on in the settings.',
 }
+/** The lock screen of this PC, in the settings. */
+export const GUARD: Notice = [
+  'Reach this PC when it is locked',
+  'Your devices can then unlock it, and sign in after a restart. Windows asks for your approval here. NodeDesk adds a small service to Windows for it, which keeps what this PC needs to be in your account.',
+]
 /** Its licence asks for these words, so it is the only other product that is named. */
 export const CABLE_FROM = ['NodeDesk brings VB-CABLE by VB-Audio for it, a donationware. All participations are welcome:', 'www.vb-cable.com'] as const // names-ok: its licence asks for it
 

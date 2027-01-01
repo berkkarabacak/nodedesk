@@ -24,6 +24,7 @@ use nodedesk_account::{Account, State};
 use nodedesk_link::{Knock, Link, Reader, Session, Writer};
 use nodedesk_wire::End;
 use serde::Serialize;
+pub use settings::access;
 use settings::Settings;
 use std::collections::{HashSet, VecDeque};
 use std::path::Path;

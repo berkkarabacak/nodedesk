@@ -23,7 +23,7 @@ mod place;
 mod rights;
 
 #[cfg(windows)]
-pub use approve::{change, set_up_cable};
+pub use approve::{change, run, set_up_cable};
 #[cfg(windows)]
 pub use door::{serve, serve_at, Door};
 #[cfg(windows)]

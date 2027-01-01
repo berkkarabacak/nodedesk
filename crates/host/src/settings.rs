@@ -57,6 +57,12 @@ impl Settings {
     }
 }
 
+/// The same without a running host, for a folder as in [`crate::Host::start`]. `None` if it cannot be read.
+pub fn access(folder: &Path) -> Option<bool> {
+    let settings = Settings::open(&folder.join("devices.json"));
+    settings.is_read().then(|| settings.access())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

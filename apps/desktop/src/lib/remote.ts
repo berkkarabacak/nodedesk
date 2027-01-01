@@ -451,6 +451,13 @@ export const admin = {
   first: () => invoke<boolean>('admin_first'),
 }
 
+/** Whether devices reach the lock screen of this PC, and the sign-in screen after a restart. */
+export const guard = {
+  status: () => invoke<boolean>('guard_status'),
+  /** Windows asks the person at this PC first. */
+  change: (on: boolean) => invoke<void>('guard_change', { on }),
+}
+
 /** The virtual microphone of this PC, for the voices from other devices. */
 export const cable = {
   /** `none`: there is none, and NodeDesk cannot set one up. */

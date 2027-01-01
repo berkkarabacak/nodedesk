@@ -10,7 +10,8 @@
 //!   devices of the account, with nothing but the sign-in screen. What it needs for that is in [`secret`].
 //! - [`place`]: turning it on and off, which takes an approval of Windows.
 //!
-//! Without a word Windows starts it as a service. `on <person>` and `off <person>` change this PC, `eye` is the child.
+//! Without a word Windows starts it as a service. `on <person>`, `off <person>` and `gone` change this PC, `eye` is
+//! the child.
 
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
@@ -39,6 +40,7 @@ fn main() {
         ["eye", "all"] => child::look(nodedesk_night::eye::covered),
         ["on", person] => place::turn_on(person),
         ["off", person] => place::turn_off(person),
+        ["gone"] => place::gone(),
         _ => Err(std::io::ErrorKind::InvalidInput.into()),
     };
     std::process::exit(done.is_err().into());

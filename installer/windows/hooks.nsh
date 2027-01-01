@@ -185,6 +185,10 @@ FunctionEnd
   ; The part for programs that run as administrator, if somebody has turned it on.
   ; Windows asks, because this folder belongs to the administrator.
   ${If} $UpdateMode <> 1
+  ${AndIf} ${FileExists} "$PROGRAMFILES64\NodeDesk Guard\*.*"
+    ; Takes both away with one approval
+    ExecShellWait "runas" "$INSTDIR\payload\nodedesk-guard.exe" "gone" SW_HIDE
+  ${ElseIf} $UpdateMode <> 1
   ${AndIf} ${FileExists} "$PROGRAMFILES64\NodeDesk Admin\*.*"
     ExecShellWait "runas" "$INSTDIR\payload\nodedesk-admin.exe" "off" SW_HIDE
   ${EndIf}

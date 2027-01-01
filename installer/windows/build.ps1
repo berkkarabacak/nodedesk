@@ -37,7 +37,7 @@ function Test-Installation {
     if (Test-Path -LiteralPath $target) { throw 'NodeDesk is already installed here.' }
 
     Install
-    foreach ($file in @('nodedesk.exe', 'payload/LICENSE', 'payload/THIRD_PARTY_NOTICES.md', 'payload/LIBRARIES.txt', 'payload/SOURCES.txt', 'payload/nodedesk-admin.exe',
+    foreach ($file in @('nodedesk.exe', 'payload/LICENSE', 'payload/THIRD_PARTY_NOTICES.md', 'payload/LIBRARIES.txt', 'payload/SOURCES.txt', 'payload/nodedesk-admin.exe', 'payload/nodedesk-guard.exe',
         'payload/Voice/NodeDesk.Voice.exe', 'payload/Voice/libvosk.dll', 'payload/Voice/model/am/final.mdl', 'payload/Voice/Voice-Apache-2.0.txt',
         'payload/Speech/nodedesk-speech.exe', 'payload/Speech/languages.tzf', 'payload/Speech/voices.onnx', 'payload/Cable/readme.txt')) {
         if (!(Test-Path -LiteralPath "$target/$file" -PathType Leaf)) { throw "$file is missing after the installation." }
@@ -100,6 +100,10 @@ try {
     try { cargo build --locked --release --target-dir "$root/crates/admin/target" } finally { Pop-Location }
     if ($LASTEXITCODE -ne 0) { throw 'The part for programs that run as administrator could not be built.' }
     Copy-Item -LiteralPath "$root/crates/admin/target/release/nodedesk-admin.exe" -Destination $stage
+    Push-Location "$root/crates/guard"
+    try { cargo build --locked --release --target-dir "$root/crates/admin/target" } finally { Pop-Location }
+    if ($LASTEXITCODE -ne 0) { throw 'The part for the lock screen could not be built.' }
+    Copy-Item -LiteralPath "$root/crates/admin/target/release/nodedesk-guard.exe" -Destination $stage
     node "$root/installer/licences.mjs" windows "$stage/LIBRARIES.txt"
     if ($LASTEXITCODE -ne 0) { throw 'The licences of the libraries could not be collected.' }
     Push-Location $app

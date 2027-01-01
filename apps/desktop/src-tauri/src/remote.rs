@@ -9,7 +9,7 @@ use crate::signin::{sentence, Membership};
 use crate::vault::{Vault, KEY};
 use crate::visits::{self, Book};
 use crate::ways::{Page, Ways, FORMAT, PICTURE, RESTART, SOUND};
-use crate::{admin, autostart, choices, files, helper, key, log, post, rightclick, toast, tray, window};
+use crate::{admin, autostart, choices, files, guard, helper, key, log, post, rightclick, toast, tray, window};
 use nodedesk_account::{Device, Problem, Safe, State as Signed, Status as Account};
 use nodedesk_controls::pasted::Promise;
 use nodedesk_controls::{clipboard, desk};
@@ -193,6 +193,8 @@ pub struct Remote {
     pub question: post::Question,
     /// Who was connected to this PC.
     pub visits: Book,
+    /// What the lock screen needs.
+    pub guard: guard::Guard,
 }
 
 /// A panic in one place must not take the whole app down with it.
@@ -216,12 +218,16 @@ pub fn start(app: &AppHandle, home: Home) {
         apart: Apart::default(),
         helping: Mutex::default(),
         question: post::Question::default(),
+        guard: guard::Guard::default(),
     });
+    guard::start(app);
     let (teller, opener) = (app.clone(), app.clone());
     std::thread::Builder::new().name("news".into()).spawn(move || tell(&teller, inbox)).ok();
     tauri::async_runtime::spawn(async move {
         opener.state::<Remote>().open().await;
         admin::by_itself(&opener).await;
+        guard::renew().await;
+        opener.state::<Remote>().guard.changed();
     });
 }
 
@@ -244,6 +250,7 @@ fn tell(app: &AppHandle, inbox: Receiver<Option<nodedesk_host::Status>>) {
         // Whoever is here now stands directly in the menu of files.
         rightclick::refresh(app);
         choices::look(app);
+        remote.guard.changed();
         for id in visits.begin(&status.host.connected, Instant::now()) {
             let title = format!("{} connected to this PC", status.guest(id));
             toast::show(app, &title, "It can see and control this PC until it leaves.");
@@ -448,6 +455,7 @@ impl Remote {
         });
         self.refresh();
         choices_can_be_read(&self.home.data)?;
+        tokio::task::block_in_place(|| self.guard.begin(&self.home, key));
         Link::open(&key, Net::Public).await
     }
 

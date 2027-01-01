@@ -18,6 +18,7 @@ This page is the contract between the parts. Change it in the same commit as the
 | `crates/host` | Lets the devices of the account in, up to eight at a time. |
 | `crates/screen` | Windows: reads a screen and encodes it with the PC's video hardware. |
 | `crates/controls` | Windows: pointer, keyboard, cursor, fields for text, sound, microphone, clipboard, staying awake. |
+| `crates/guard`, `crates/night` | Optional: a service of Windows that lets a person see and use the lock screen, also before somebody has signed in. |
 | `crates/speech` | Windows: a program of its own that turns speech into text. |
 | `crates/admin` | Optional: a small program that passes clicks and keys on to programs that run as administrator. It also sets up the virtual microphone. |
 | `crates/helper` | An AI that uses the host as the person asks it to, while they watch. |
@@ -346,6 +347,20 @@ Lets a person use programs that run as administrator. Since 2.21.0 it is turned 
 - **`cable`** sets up the virtual microphone, after one approval of Windows (since 2.12.0). It works whether the rest is on or off. The files of the cable lie unchanged in the folder `Cable` beside the program. It copies the seven that Windows 10 and 11 need to `Program Files\NodeDesk Cable`, where only an administrator can change them, compares each with the SHA-256 in `crates/admin/src/cable.rs`, starts the setup of the cable without a window, waits two minutes at most and removes the copies. Nothing is started that is not exactly as it should be.
 - **What it costs.** NodeDesk lies where every program of this person can change it, so the small program cannot tell NodeDesk from another program of the same person. While it is on, such a program could click its way to the rights of an administrator. The switch in the settings says so.
 
+## Contract: `crates/guard` and `crates/night`
+
+Let a person see and use the lock screen of a PC, and its sign-in screen after a restart. Somebody has to turn it on at that PC.
+
+- **Why it takes a service.** Windows shows the lock screen on a desktop of its own, and only programs that Windows itself has started get to it. `nodedesk-guard.exe` is such a service, from the start of the PC on. `crates/night` is the language between it and NodeDesk, and the part that looks at that desktop.
+- **Turning it on and off** takes one approval of Windows each. `on <person>` copies the program to `Program Files\NodeDesk Guard`, where only an administrator can change it, writes the person into `people.txt` beside it, and makes the service. `off <person>` takes the person out, and the last one removes everything. So does uninstalling NodeDesk (`gone`).
+- **The way there** is a named pipe, only for the people in the list and not from other PCs. NodeDesk checks that the program at the other end is the one in `Program Files`. The first word says what the connection is for.
+- **`eye`**: the picture, the mouse and the keyboard of the lock screen. For each connection the guard starts itself once more at the desktop that the monitor shows. That child ends with the connection, and it shows and does nothing while the usual desktop is there, because that is the business of NodeDesk. If the part for programs that run as administrator is on for this person too, the permission questions of Windows are seen and answered in the same way.
+- **On the host** the lock screen is then a screen like any other. Without the guard everything is as before: `screen: locked`. The helper never acts there. Files, folders, the clipboard and the sound stay closed while the PC is locked.
+- **`keep`**: what the guard needs while nobody is signed in to Windows and NodeDesk does not run: the key of the PC, its sign-in, its name and the list of devices. NodeDesk leaves it there at each start, before it goes online, and whenever something of it changes. The guard keeps it in a folder that only Windows itself can open, and closed in such a way that only this PC can read it. Signing out, or turning connections off, deletes it there.
+- **While nobody is signed in** the guard is this PC for the devices of the account, with the same rules about who may come in. They see the sign-in screen and can type there. As soon as somebody signs in, it says goodbye and goes offline, and NodeDesk takes over a few seconds later. The devices connect again by themselves. There is never more than one program online with the key of a PC.
+- **New versions.** The guard stays when NodeDesk gets a new version. `version.txt` beside it says which language it speaks. Another one counts as turned off. Where Windows approves without a question, the app replaces it at its next start.
+- **What it costs.** Every program of this person can talk to the guard, because it cannot tell them from NodeDesk. Such a program could look at the lock screen and type there, but it still needs the password or PIN to get in. And whoever gets into the account of the person at Google can try that from far away.
+
 ## Contract: phone app
 
 `dev.nodedesk.app.Core` is a Kotlin `object` with these native methods, implemented in `apps/android/core` as library `nodedesk`. Every method returns at once and may be called from any thread unless noted.
@@ -509,6 +524,8 @@ helper_settings({ on, model })                             // with the key that 
 helper_forget({ maker })                                   // deletes the key for this service, and turns the helper off if it worked with it
 admin_status(): boolean                                    // whether devices reach programs that run as administrator
 admin_first(): boolean                                     // nobody has decided yet and Windows would ask now. True only once
+guard_status(): boolean                                    // whether devices reach the lock screen of this PC
+guard_change({ on })                                       // Windows asks the person at this PC first. Counts from the next connection on
 admin_change({ on })                                       // Windows asks the person at this PC first. Counts from the next connection on
 type Update = { state: 'none' | 'ready' | 'installing' | 'failed'; version: string }   // a newer version, see docs/adr/0004
 update_status(): Update                                    // also sent as the event "update-changed" with an Update

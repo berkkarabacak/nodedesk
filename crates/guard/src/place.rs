@@ -1,8 +1,9 @@
 //! Turning the guard on and off. This runs with the rights of an administrator, after an approval of Windows.
 
 use crate::service::NAME;
-use nodedesk_admin::{clear, level, ADMIN};
+use nodedesk_admin::{clear, level, person, ADMIN};
 use nodedesk_night::glass::program;
+use nodedesk_night::talk::VERSION;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use std::{fs, io, thread};
@@ -46,12 +47,20 @@ pub fn turn_on(person: &str) -> io::Result<()> {
     clear(folder)?;
     fs::create_dir_all(folder)?;
     fs::copy(std::env::current_exe()?, &program)?;
+    fs::write(program.with_file_name("version.txt"), VERSION.to_string())?;
     fs::write(program.with_file_name("people.txt"), people.join("\n"))?;
     let made = make(&program);
     if made.is_err() {
         remove(folder).ok();
     }
     made
+}
+
+/// NodeDesk is being uninstalled for the person this runs for: also without the part for administrator programs.
+pub fn gone() -> io::Result<()> {
+    let person = person().ok_or(io::ErrorKind::NotFound)?;
+    nodedesk_admin::turn_off().ok();
+    turn_off(&person)
 }
 
 /// It stays as long as it is on for somebody else.

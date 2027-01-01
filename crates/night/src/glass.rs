@@ -1,6 +1,6 @@
 //! NodeDesk's side: the lock screen as a screen like the others, and hands for it.
 
-use crate::talk::{self, hear, hear_picture, say, Answer, Ask, Hello};
+use crate::talk::{self, hear, hear_picture, say, Answer, Ask, Hello, VERSION};
 use nodedesk_screen::{Encoded, ScreenError};
 use nodedesk_wire::{Display, Input, ToViewer};
 use serde::Serialize;
@@ -24,9 +24,19 @@ pub fn program() -> Option<PathBuf> {
     Some(nodedesk_admin::programs()?.join("NodeDesk Guard").join("nodedesk-guard.exe"))
 }
 
-/// Somebody has turned the guard on at this PC.
+/// The person of this program has turned the guard on at this PC, and it speaks the same language.
 pub fn is_on() -> bool {
-    program().is_some_and(|program| program.is_file())
+    knows() && read("version.txt").is_some_and(|version| version.trim() == VERSION.to_string())
+}
+
+/// The same, also if the guard is too old.
+pub fn knows() -> bool {
+    let person = nodedesk_admin::person();
+    person.is_some_and(|person| read("people.txt").is_some_and(|people| people.lines().any(|one| one == person)))
+}
+
+fn read(file: &str) -> Option<String> {
+    std::fs::read_to_string(program()?.with_file_name(file)).ok()
 }
 
 /// A way to the guard of this PC. `None` if there is none or if it is not the real one.

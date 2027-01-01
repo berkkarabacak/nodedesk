@@ -29,7 +29,7 @@ While a device is connected, the PC shows a notification and a different icon ne
 
 ## What a connected device can do
 
-Everything that you can do at the PC with your own account: open programs, read and change files, type. It cannot see or use the Windows lock screen, the sign-in screen or permission questions. It can use programs that run as administrator too, once Windows got an approval for that at the PC. [You can turn that off](#programs-that-run-as-administrator). If the [AI helper](#the-ai-helper) is turned on there, a device can also let an AI do all this.
+Everything that you can do at the PC with your own account: open programs, read and change files, type. It cannot see or use the Windows lock screen, the sign-in screen or permission questions, unless you turn on the part for [the lock screen](#the-lock-screen). It can use programs that run as administrator too, once Windows got an approval for that at the PC. [You can turn that off](#programs-that-run-as-administrator). If the [AI helper](#the-ai-helper) is turned on there, a device can also let an AI do all this.
 
 Plain text and pictures on the clipboard go both ways while a device is connected, so that you can copy on one and paste on the other. What a password manager marks as private is left out. If you connect from a PC, what you copied there last goes over at once, also if you copied it before. What was on the clipboard of the PC that you connect to stays there. A phone sends what is on its clipboard only when you tap **Paste**. A picture that comes to a PC is unpacked and packed again by NodeDesk before any other program sees it. **Share the clipboard** in the settings turns all this off, on each device for itself: what is copied there stays there, and nothing gets onto its clipboard from outside. A PC then does not offer copied files either.
 
@@ -76,8 +76,19 @@ Some programs, such as the Task Manager, run with the rights of an administrator
 - A small part of NodeDesk then runs as administrator while a device is connected. All it can do is click and type. It lies in the folder `NodeDesk Admin` under `Program Files`, where only an administrator can change it.
 - **What you give up.** Windows keeps ordinary programs away from those windows so that a harmful one cannot take over the PC. While a device is connected, this part takes clicks from every program in your Windows account, because it cannot tell NodeDesk from another one. A harmful program that already runs there could use it to get the rights of an administrator. So turn it off if you do not need it.
 - A connected device can then do what an administrator can do, for example install programs for everybody on this PC.
-- The AI helper does not get these rights, and the lock screen and permission questions stay out of reach.
+- The AI helper does not get these rights. The lock screen and permission questions stay out of reach, unless you turn on the part for [the lock screen](#the-lock-screen).
 - It only works in a Windows account that is an administrator itself. Turning it off, or uninstalling NodeDesk, removes this part.
+
+## The lock screen
+
+Windows does not show its lock screen to ordinary programs, and NodeDesk is one. So a PC that is locked cannot be used from other devices, and after a restart somebody has to sign in there first. **Settings → Reach this PC when it is locked** changes that. It is a switch of each PC, and Windows asks for an approval.
+
+- NodeDesk then adds a small service to Windows. It lies in the folder `NodeDesk Guard` under `Program Files`, where only an administrator can change it. It shows your devices the lock screen and passes on what you type there. You still need the PIN or password of Windows. NodeDesk never saves it.
+- While nobody is signed in, this service answers your devices in place of NodeDesk. For that it keeps what this PC needs to be in your account. Only Windows itself can open that folder, and what is in it can be read on this PC only. Signing out of NodeDesk, or turning connections off, deletes it.
+- It lets the same devices in as NodeDesk does, and nobody else. Files, folders, the clipboard, the sound and the AI helper stay closed until somebody has unlocked the PC.
+- If programs that run as administrator are on as well, your devices also see the permission questions of Windows and can answer them.
+- **What you give up.** Whoever gets into your Google account, or holds your unlocked phone, can try to sign in to this PC from far away. They need your PIN or password for it, and Windows allows only a few wrong tries. Choose one that nobody can guess.
+- Turning it off, or uninstalling NodeDesk, removes the service and everything it kept.
 
 ## How signing in works
 

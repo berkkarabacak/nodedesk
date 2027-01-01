@@ -63,7 +63,7 @@ async fn change(on: bool) -> Answer {
     done.map_err(|trouble| sentence(trouble).into())
 }
 
-fn sentence(trouble: Trouble) -> &'static str {
+pub fn sentence(trouble: Trouble) -> &'static str {
     match trouble {
         Trouble::Refused => "Windows did not get your approval, so nothing has changed.",
         Trouble::Account => "This only works in a Windows account that is an administrator itself.",
