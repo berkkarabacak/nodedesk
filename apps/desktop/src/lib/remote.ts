@@ -447,10 +447,10 @@ export const admin = {
   status: () => invoke<boolean>('admin_status'),
   /** Windows asks the person at this PC first. */
   change: (on: boolean) => invoke<void>('admin_change', { on }),
-  /** True if nobody has decided yet and Windows would ask now. It says so only once. */
-  first: () => invoke<boolean>('admin_first'),
-  /** This and the lock screen, with one approval. */
-  all: () => invoke<void>('admin_all'),
+  /** Not null if nobody has decided yet and Windows would ask now. It says so only once. True for this and the lock screen, false for the lock screen alone. */
+  first: () => invoke<boolean | null>('admin_first'),
+  /** Turns on what `first` said, with one approval. */
+  all: (both: boolean) => invoke<void>('admin_all', { both }),
 }
 
 /** Whether devices reach the lock screen of this PC, and the sign-in screen after a restart. */

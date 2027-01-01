@@ -271,8 +271,11 @@ export const HEAR = ['Programs on this PC cannot hear your phone yet. NodeDesk c
 /** In the settings, and on the first page, once, while Windows asks about it. */
 export const ADMIN = {
   hint: 'For windows such as the Task Manager or a terminal with all rights. Windows asks for your approval here. While a device is connected, other programs in your Windows account could misuse it to get the same rights.',
-  asking: 'Windows asks for your approval, so that your devices can use this PC as if you sat in front of it: also when it is locked, and also programs that run as administrator.',
-  refused: 'Your devices cannot use the lock screen or programs that run as administrator here. You can turn that on in the settings.',
+  asking: {
+    both: 'Windows asks for your approval, so that your devices can use this PC as if you sat in front of it: also when it is locked, and also programs that run as administrator.',
+    lock: 'Windows asks for your approval, so that your devices can use this PC also when it is locked.',
+  },
+  refused: 'Nothing has changed for your devices. You can turn that on in the settings.',
 }
 /** The lock screen of this PC, in the settings. */
 export const GUARD: Notice = [

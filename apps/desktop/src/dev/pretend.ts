@@ -195,7 +195,7 @@ export const shown: Record<string, Item[]> = {
 export type Args = Want & {
   path: string[]; names: string[]
   tab: number; to: string; device: string | null; folder: boolean; patch: Partial<Choices>
-  id: string; name: string; pc: string | null; on: boolean; keepAwake: boolean; startWithWindows: boolean
+  id: string; name: string; pc: string | null; on: boolean; both: boolean; keepAwake: boolean; startWithWindows: boolean
   key: string; model: string; maker: Maker; paths: string[]; offer: number; job: Job; message: ToHost; events: Channel<RemoteEvent>; media: Channel<ArrayBuffer>
 }
 export type Other = { take(message: ToHost): void; shown(id: number): void; stop(): void; files?(job: Job, cancel: boolean): void; board?(): Board | null }
@@ -371,8 +371,11 @@ export function pretend(remote = usual, connect?: (args: Args) => Other, signing
     helper_settings: ({ on, model }) => void (helper = { ...helper, on, model }),
     helper_forget: args => void (helper = { ...helper, on: helper.on && maker(helper.model) !== args.maker, makers: keep(args.maker, false) }),
     admin_status: () => admin,
-    admin_first: () => false,
-    admin_all: () => void (admin = guard = true),
+    admin_first: () => null,
+    admin_all({ both }) {
+      admin ||= both
+      guard = true
+    },
     admin_change({ on }) {
       if (refuse) throw 'Windows did not get your approval, so nothing has changed.'
       admin = on

@@ -17,18 +17,20 @@ pub async fn admin_status() -> bool {
     nodedesk_admin::is_on()
 }
 
-/// The window is in front, and nobody has decided yet: now is the moment for the question of Windows. True only once.
+/// The window is in front, and nobody has decided yet: now is the moment for the question of Windows. It says
+/// so only once: true for both parts, false for the lock screen alone, because somebody has decided about this one.
 #[tauri::command]
-pub async fn admin_first(remote: State<'_, Remote>) -> Answer<bool> {
+pub async fn admin_first(remote: State<'_, Remote>) -> Answer<Option<bool>> {
     // Somebody far away would only see that the picture stops.
-    let open = undecided(&remote) || guard::undecided(&remote);
-    Ok(open && remote.guests().is_empty() && approval() == Approval::Asks && decided(&remote) && guard::decided(&remote))
+    let (both, lock) = (undecided(&remote), guard::undecided(&remote));
+    let now = (both || lock) && remote.guests().is_empty() && approval() == Approval::Asks;
+    Ok((now && decided(&remote) && guard::decided(&remote)).then_some(both))
 }
 
-/// After [`admin_first`]: turns on both parts with one approval.
+/// After [`admin_first`]: turns on what it said, with one approval.
 #[tauri::command]
-pub async fn admin_all(remote: State<'_, Remote>) -> Answer {
-    guard::change(&remote, if nodedesk_admin::is_on() { "on" } else { "all" }).await
+pub async fn admin_all(remote: State<'_, Remote>, both: bool) -> Answer {
+    guard::change(&remote, if both { "all" } else { "on" }).await
 }
 
 /// Windows asks the person at this PC first, so this can take a while. Counts from the next connection on.

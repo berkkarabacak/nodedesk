@@ -236,7 +236,7 @@ describe('This PC', () => {
     expect(await screen.findByText(/^Windows asks for your approval/)).toBeVisible()
     expect(asked('admin_all')).toBe(0)
     await act(() => vi.advanceTimersByTimeAsync(1600))
-    expect(asked('admin_all')).toBe(1)
+    expect(calls).toContainEqual(['admin_all', { both: true }])
     expect(screen.queryByText(/^Windows asks for your approval/)).toBeNull()
     await act(async () => void window.dispatchEvent(new Event('focus')))
     expect(asked('admin_first')).toBe(1)
@@ -245,13 +245,14 @@ describe('This PC', () => {
 
   it('says where to turn that on after somebody refused it', async () => {
     const front = vi.spyOn(document, 'hasFocus').mockReturnValue(true)
-    const { answers } = pretend()
-    answers.admin_first = () => true
+    const { answers, calls } = pretend()
+    answers.admin_first = () => false
     answers.admin_all = () => { throw 'Windows did not get your approval, so nothing has changed.' }
     vi.useFakeTimers({ shouldAdvanceTime: true })
     render(<App />)
-    await screen.findByText(/^Windows asks for your approval/)
+    expect(await screen.findByText(/^Windows asks for your approval/)).not.toHaveTextContent('administrator')
     await act(() => vi.advanceTimersByTimeAsync(1600))
+    expect(calls).toContainEqual(['admin_all', { both: false }])
     expect(screen.getByText(/You can turn that on in the settings/)).toBeVisible()
     fireEvent.click(button('Dismiss'))
     expect(screen.queryByText(/You can turn that on in the settings/)).toBeNull()

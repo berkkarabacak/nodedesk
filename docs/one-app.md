@@ -353,7 +353,7 @@ Let a person see and use the lock screen of a PC, and its sign-in screen after a
 
 - **Why it takes a service.** Windows shows the lock screen on a desktop of its own, and only programs that Windows itself has started get to it. `nodedesk-guard.exe` is such a service, from the start of the PC on. `crates/night` is the language between it and NodeDesk, and the part that looks at that desktop.
 - **Turning it on and off** takes one approval of Windows each. `on <person>` copies the program to `Program Files\NodeDesk Guard`, where only an administrator can change it, writes the person into `people.txt` beside it, and makes the service. `off <person>` takes the person out, and the last one removes everything. Uninstalling NodeDesk does the same for its person (`leave`), together with the part for administrator programs.
-- **By itself, once**, under the same rules as the part for administrator programs, and `guardAsked` in the settings keeps it. Where Windows asks, `all <person>` turns on both parts, so that it asks only once.
+- **By itself, once**, under the same rules as the part for administrator programs, and `guardAsked` in the settings keeps it. Where Windows asks, `all <person>` turns on both parts, so that it asks only once. If somebody has decided about the other part before, it stays as it is.
 - **The way there** is a named pipe, only for the people in the list and not from other PCs. NodeDesk checks that the other end is the program that Windows runs as this service. The guard asks Windows who came in, and whoever says nothing for five seconds has to go. The first word says what the connection is for.
 - **`eye`**: the picture, the mouse and the keyboard of the lock screen. For each connection the guard starts itself once more at the desktop that the monitor shows. That child ends with the connection, and it shows and does nothing while the usual desktop is there, because that is the business of NodeDesk. If the part for programs that run as administrator is on for this person too, the permission questions of Windows are seen and answered in the same way.
 - **On the host** the lock screen is then a screen like any other. Without the guard everything is as before: `screen: locked`. The helper never acts there. Files, folders, the clipboard and the sound stay closed while the PC is locked.
@@ -524,9 +524,9 @@ helper_status(): Helper
 helper_start({ key, model })                               // asks the AI service of this model whether the key works, keeps it and turns the helper on
 helper_settings({ on, model })                             // with the key that is there
 helper_forget({ maker })                                   // deletes the key for this service, and turns the helper off if it worked with it
-admin_all(): void                                          // after `admin_first`: this and the lock screen, with one approval
+admin_all({ both }): void                                  // after `admin_first`: the lock screen, and with `both` this too, with one approval
 admin_status(): boolean                                    // whether devices reach programs that run as administrator
-admin_first(): boolean                                     // nobody has decided yet and Windows would ask now. True only once
+admin_first(): boolean | null                              // not null, only once: nobody has decided yet and Windows would ask now. False: only about the lock screen
 guard_status(): boolean                                    // whether devices reach the lock screen of this PC
 guard_change({ on })                                       // Windows asks the person at this PC first. Counts from the next connection on
 admin_change({ on })                                       // Windows asks the person at this PC first. Counts from the next connection on

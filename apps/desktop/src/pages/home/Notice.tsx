@@ -59,23 +59,24 @@ const READ = 1500
 /** Programs that run as administrator and the lock screen work from other devices without a visit to the settings.
  *  Windows has to approve it once, and that question must not come out of nowhere: only while somebody has this page in front. */
 function useAdmin(): Line | null {
-  const [state, setState] = useState<'quiet' | 'asking' | 'refused'>('quiet')
+  const [state, setState] = useState<'quiet' | 'both' | 'lock' | 'refused'>('quiet')
   useEffect(() => {
     let looking = false
     async function look() {
       if (looking || !document.hasFocus()) return
       looking = true
-      if (!await admin.first().catch(() => false)) return void (looking = false)
-      setState('asking')
+      const both = await admin.first().catch(() => null)
+      if (both === null) return void (looking = false)
+      setState(both ? 'both' : 'lock')
       // Also if somebody leaves this page meanwhile, because it does not come back by itself.
-      setTimeout(() => admin.all().then(() => setState('quiet'), () => setState('refused')), READ)
+      setTimeout(() => admin.all(both).then(() => setState('quiet'), () => setState('refused')), READ)
     }
     void look()
     window.addEventListener('focus', look)
     return () => window.removeEventListener('focus', look)
   }, [])
   if (state === 'quiet') return null
-  if (state === 'asking') return { icon: ShieldCheck, text: ADMIN.asking }
+  if (state !== 'refused') return { icon: ShieldCheck, text: ADMIN.asking[state] }
   return { icon: Info, text: ADMIN.refused, end: <Dismiss onClick={() => setState('quiet')} /> }
 }
 

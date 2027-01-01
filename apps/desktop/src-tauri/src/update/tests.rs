@@ -323,5 +323,9 @@ fn a_running_setup_is_noticed() {
     assert!(runs_in(&folder.0));
     run.kill().unwrap();
     run.wait().unwrap();
-    assert!(!runs_in(&folder.0));
+    // Windows may hold the file for a moment longer.
+    assert!((0..50).any(|_| {
+        std::thread::sleep(Duration::from_millis(100));
+        !runs_in(&folder.0)
+    }));
 }
