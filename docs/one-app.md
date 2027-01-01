@@ -13,6 +13,7 @@ This page is the contract between the parts. Change it in the same commit as the
 | `crates/wire` | Messages, picture records, H.264 header repair, speed control. No I/O. |
 | `crates/account` | Whose devices belong together: signing in with Google and the list of devices. |
 | `crates/link` | Connects devices by their ids. Encrypted, direct where possible. |
+| `crates/web` | A viewer connection for JavaScript in a browser. Its key lives only in memory. |
 | `crates/files` | Sends and receives files without a screen. Being built, no app uses it yet. |
 | `crates/viewer` | What a viewer does on every platform: which PCs answer, connecting, coming back, events. |
 | `crates/host` | Lets the devices of the account in, up to eight at a time. |
@@ -79,6 +80,7 @@ Since 2.16.0. Whoever signs in on another device finds their own settings there.
 ## Link
 
 - Each installation makes one permanent Ed25519 key. Its public half is the device's id. Connections are QUIC with TLS 1.3 between these keys. They go directly between the devices when the networks allow it. Otherwise a public forwarding server passes on data it cannot read. Each device stays with a server that is near, measured by the time it needs to answer.
+- A browser makes a key that lives only in memory. It connects as a viewer through a forwarding server. It cannot accept connections, use UDP, look for a direct way or wake a PC. `crates/web` sends and receives the same messages and media records as the PC window.
 - **Connecting.** `nodedesk/session/1`. The viewer connects to the PC's id. A viewer can be connected to several PCs at once, each with a connection of its own.
 - **Several viewers on one PC.** Up to eight, and none of them notices the others. Each has its own pictures, screen, quality, sound and keys that are held. The PC is silent as long as one of them wants that. All move the one pointer of Windows, so the last one to move it wins.
   - The ninth one takes the place of the one that is there for the longest time, which hears `replaced`. One that only comes back by itself hears that instead of taking a place. The same device a second time also takes the place of its older connection.

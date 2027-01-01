@@ -8,7 +8,10 @@ use std::io::{Error, ErrorKind, Read, Result, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, PoisonError};
+#[cfg(not(target_family = "wasm"))]
 use std::time::SystemTime;
+#[cfg(target_family = "wasm")]
+use web_time::SystemTime;
 
 /// The longest name, in bytes. Windows and Android allow 255, and " (2)" has to fit as well.
 const LONGEST: usize = 180;

@@ -1,5 +1,6 @@
 //! Sends patches along with a stream and uses those that come, see [`nodedesk_wire::mend`].
 
+use crate::clock::{sleep, spawn, AbortHandle, Duration, Instant};
 use crate::fair::{line, Line};
 use crate::session::forwarded;
 use iroh::endpoint::{Connection, PathId, ReadError, RecvStream, SendStream, UnorderedRecvStream, VarInt};
@@ -7,11 +8,8 @@ use nodedesk_wire::mend::{needed, patches, stream, Quilt, HEAD, MORE, ROWS};
 use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::{Duration, Instant};
 use tokio::sync::mpsc::{channel, error::TrySendError, Receiver, Sender};
 use tokio::sync::Notify;
-use tokio::task::AbortHandle;
-use tokio::time::sleep;
 
 /// Records up to this size are sent a second time instead, together with others that are as small.
 const SMALL: usize = 900;
@@ -100,7 +98,7 @@ impl Drop for Mends {
 impl Mends {
     pub(crate) fn new(connection: &Connection) -> Arc<Self> {
         let doors = Arc::<Mutex<Doors>>::default();
-        let porter = tokio::spawn({
+        let porter = spawn({
             let (connection, doors) = (connection.clone(), doors.clone());
             async move {
                 while let Ok(patch) = connection.read_datagram().await {
@@ -126,7 +124,7 @@ impl Mends {
         .abort_handle();
         let share = Mutex::new(Share { looked: Instant::now(), before: (0, 0), sent: 0.0, lost: 0.0, lines: vec![], full: false });
         let waits = Arc::new(Notify::new());
-        let asker = tokio::spawn(ask(connection.clone(), waits.clone())).abort_handle();
+        let asker = spawn(ask(connection.clone(), waits.clone())).abort_handle();
         let (connection, known) = (connection.clone(), AtomicBool::new(false));
         Arc::new(Self { connection, known, share, doors, waits, workers: [porter, asker] })
     }
@@ -240,7 +238,7 @@ impl Tailor {
         let parts = record.chunks(size).enumerate();
         let all = parts.flat_map(|(n, part)| patches(self.stream, start + (n * size) as u64, part, count, room)).collect();
         let mends = Arc::downgrade(&self.mends);
-        tokio::spawn(async move {
+        spawn(async move {
             sleep(LATER).await;
             if let Some(mends) = mends.upgrade() {
                 mends.send(all);
@@ -261,7 +259,7 @@ impl Tailor {
             return;
         }
         let (last, mends, stream) = (self.last.clone(), Arc::downgrade(&self.mends), self.stream);
-        tokio::spawn(async move {
+        spawn(async move {
             sleep(LATER).await;
             let (start, bytes) = {
                 let mut last = hold(&last);
