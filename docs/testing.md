@@ -16,6 +16,7 @@
 | [`crates/screen`](../crates/screen/), [`crates/controls`](../crates/controls/) | Picture sizes, encoding, that a picture without news changes nothing for the viewer (with the encoders of the PC and made-up pictures), that eight viewers get pictures at the same time, pointer positions, keys, clipboard rules. Tests that need a real screen or sound device are ignored by default. GitHub runs those that click and type in windows of their own |
 | [`apps/desktop`](../apps/desktop/) | The window's pages with a pretended engine, tabs with several PCs, the commands, the settings, and that the microphone of a device is announced once in a visit. A look at every page in windows of many sizes: text that is cut off, too small or hard to read, buttons without a name, and lists without room. Then the look goes through each page with the keyboard alone: everything can be reached, the line around it can be seen whole, and what a screen reader reads has names, headings and no doubles |
 | [`apps/android`](../apps/android/) | Touch, zoom and keyboard translation, the texts for every event. Thousands of made-up movements of fingers: no button stays down, a resting finger is one right-click, a slow phone sends the same clicks as a fast one. The microphone is never on without the permission, while nobody sees it or against the last choice, tried with every combination of its rules. On networks that cost by the amount, silence is not sent and no first word is cut. The buttons beside the round button leave the line that is typed into and the microphone's sign free, in 20,000 made-up windows. Messages of every version are understood, and damaged ones do not stop the app. The Kotlin and the Rust half know the same functions. A script uses the whole app on a simulated phone |
+| [`apps/web`](../apps/web/) | The browser page with a pretended PC: signing in and out, the temporary entry, the short way in the right order, and the same rules for browsers at every server. `crates/host` tests that a browser which claims everything gets no files and no microphone, and has to go when its time is over or its entry is gone |
 | [`installer/names.mjs`](../installer/names.mjs) | Nothing that people read names another product |
 
 [CI](../.github/workflows/ci.yml) runs them for every change. Two of its jobs are new and may fail for now without stopping a change:
@@ -112,6 +113,12 @@ For voice control, follow [its guide](voice.md) with a real headset: start, list
 Write each result into the table below with the date, version, devices, network and what you saw. Leave out names, addresses and pictures of private content.
 
 ## Results
+
+### 1 January 2027, control from a browser (not published yet)
+
+- **In a real browser on one laptop, with a pretended PC:** signing in, the list, the picture, a click, typed text, Enter, the wheel, going back to the list, signing out, and a PC that disappears, which the page said after 14 seconds. The direct way was there after 2 seconds each time and brought 28 to 30 pictures a second, which is all that the pretended PC draws. Over the forwarding server it were 4.
+- **A look for weak places** found no way in for a stranger, but the PC had trusted the page to leave out files and the microphone. Now the PC refuses them itself. Before that, a test with a browser that claims everything saved a file on the PC. An entry that somebody took away is noticed in half a minute instead of five.
+- **Not tried yet:** a real PC, two devices, the real Google, other browsers, sound and the clipboard in the browser, and hours of use.
 
 ### 1 January 2027, version 2.22.0
 

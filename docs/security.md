@@ -4,7 +4,7 @@ NodeDesk lets another device see and control a PC. This page says who can do tha
 
 ## Who can connect
 
-Every device that is signed in to NodeDesk with the same Google account as the PC. No other.
+Every device that is signed in to NodeDesk with the same Google account as the PC. No other, unless you turn on [control from a browser](#control-from-a-browser).
 
 - **Your Google account is the key to your PCs.** Whoever gets into it can add a device and control them. Use a password that you use nowhere else, and turn on [two-step verification](https://myaccount.google.com/signinoptions/twosv).
 - Every PC shows a notification when a device was added to the account. If it was not you, remove the device at once and change the password of the account. Then [take the permission of NodeDesk back](https://myaccount.google.com/connections), because a new password alone does not end a sign-in. This signs out all your devices too. Sign in again on your own ones, remove every device from the list that is not yours, and look for strangers under [your devices](https://myaccount.google.com/device-activity) at Google.
@@ -91,6 +91,17 @@ Windows does not show its lock screen to ordinary programs, and NodeDesk is one.
 - **Also good to know.** While nobody is signed in, this service talks to the network with all rights of Windows. It lets nobody in who is not in your list, but a mistake in it would weigh more than one in NodeDesk itself. And only approve it when NodeDesk has just said why Windows asks: a harmful program that already runs in your account could put itself in its place.
 - Turning it off, or uninstalling NodeDesk, removes what it kept for you. The service goes with the last person on this PC who uses it.
 
+## Control from a browser
+
+**Allow control from a browser** is off on every PC until somebody turns it on there. Then you can also use that PC from a computer without NodeDesk, on a page of NodeDesk where you sign in with the same Google account.
+
+- **It ends by itself.** The key of a browser lives only in the open tab. It counts for an hour at most, and no longer than the tab is open. After that you sign in again.
+- **It may do less than a device.** The PC gives a browser its screen, its sound, the mouse, the keyboard and copied text, and takes nothing else from it: no files, no copied pictures, no microphone, no orders to the AI helper. The PC itself refuses these, whatever the page asks for. Programs that run as administrator and the lock screen stay out of reach.
+- **But a mouse and a keyboard are a lot.** Whoever has them can click what you could click at the PC, also in NodeDesk's own window.
+- **The computer in front of you has to be yours or one that you trust.** Whoever controls it can see your screen and everything that you type, also your password at Google. The page says so before you sign in.
+- **To stop it at once**, choose **End connection** at the PC, or turn the switch off. Signing out on the page does it too. If the entry of a browser is taken out of the list elsewhere, the connection ends within about half a minute, as long as the PC can reach Google.
+- **The way.** The connection begins over a public forwarding server and is encrypted from the browser to the PC. Over it the two agree on a direct way with keys of its own, so nobody in between can take its place. To find it, both ask a public server of Google for their own internet address. If there is no direct way, everything stays on the forwarding server.
+
 ## How signing in works
 
 - NodeDesk asks Google for one permission: to keep its own data in your Google Drive. With it NodeDesk sees one hidden folder that belongs to it and the e-mail address of the account, and nothing else: no files, no mail, no contacts. It shows the address and keeps it only on your devices. You can [take the permission back](https://myaccount.google.com/connections) at any time. Then all your devices are signed out.
@@ -109,6 +120,7 @@ Windows does not show its lock screen to ordinary programs, and NodeDesk is one.
 
 - **Google** keeps the list of your devices in your account. It can see when a device asks for the list and from which internet address. A PC also asks whenever one of your devices connects to it, so Google can tell when that happens. It does not see what your devices send.
 - **Public servers.** Two devices find each other through a public directory on the internet. If their networks do not allow a direct path, a public forwarding server passes the encrypted data on. Both are run by another company, free of charge and without a promise that they are always available. They can see the ids and internet addresses of your devices, when they are connected and how much they send. They cannot see your screen, your input, your sound, or names.
+- **With a browser**, Google also sees the internet addresses of the browser and of the PC, because both ask one of its servers for them. It sees nothing of the connection itself.
 - **Your own devices** tell each other which addresses they have in their networks and whether a VPN is on, so that NodeDesk can say why a connection is not direct. That goes over the encrypted connection, is not kept, and the log file has no address in it.
 - **The AI service that you choose** (Anthropic, OpenAI or Google) gets pictures of the screen and what you write to the AI helper, but only if you turned it on and while it works, see [below](#the-ai-helper).
 - **The makers of NodeDesk** do not see your account, your devices or what you do. NodeDesk has no server of its own and sends no usage data. Google tells them only how many requests all copies of NodeDesk make together.

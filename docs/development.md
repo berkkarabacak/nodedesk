@@ -58,6 +58,19 @@ cargo run --example look -- C:/temp/look --google http://127.0.0.1:8800 --person
 
 The first one is a pretended PC, the second one connects to it and saves what it sees for five seconds. With `--real`, `pc` shows this PC instead. The first lines of both files list everything they can do. This is also the easiest way to try the phone app in an Android emulator.
 
+## The browser page
+
+`apps/web` needs the part from `crates/web`, which `npm run native` builds. That takes the WebAssembly target of Rust, the program `wasm-bindgen` in the version that [`native.mjs`](../apps/web/scripts/native.mjs) names, and a `clang` that knows WebAssembly, for example the one of the Android NDK. To try it without Google, with the pretended Google and a pretended PC of Ann running as above, and control from a browser allowed at the PC (its command `browsers`):
+
+```bash
+cd apps/web
+VITE_PRETEND=1 VITE_PRETEND_PERSON=ann@example.com NODEDESK_GOOGLE=http://127.0.0.1:8800 npm run dev
+```
+
+Keep the page in view: a hidden page is drawn only about once a second, and then the PC sends no more than that.
+
+Only the finished folder `dist` goes to the server, because the rules for browsers are in it (`vercel.json`, `_headers`). Look at the real address with `curl -I` afterwards: `Content-Security-Policy` and `X-Frame-Options` have to be there.
+
 ## The helper without an AI service
 
 Trying the helper with a real AI costs money and never does the same thing twice. A small program pretends to be the AI service and does exactly what you write to it, for example `click 500 300; type hello`:
