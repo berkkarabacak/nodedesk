@@ -123,7 +123,8 @@ Write each result into the table below with the date, version, devices, network 
   - For eight seconds there was no picture. A locked PC first shows a clock, which is an ordinary window, and behind a closed lid the screen is off. Now NodeDesk gets past it by itself. On the real lock screen the picture came after one to two seconds.
   - The field for the PIN was not there. Windows had chosen the face of the person, and behind a closed lid the camera sees nobody. Now the part that looks at the lock screen picks the PIN, or the password if there is no PIN, when no field has come after about a second.
 - **The same laptop once more with both changes:** the field for the PIN came by itself, about two seconds after the picture. One digit was typed, it was seen as a dot, and it was deleted again. After half a minute Windows went back to the clock, and the picture and the field were there again about two seconds later. Afterwards nothing of the service was left.
-- **Not tried yet:** unlocking a PC with the real PIN, the sign-in screen after a restart, a PC with several people, and the real phone. The 13 tests for copying and pasting cannot run while the PC is locked. That part has not changed since 2.21.0.
+- **With the real phone:** the owner opened the locked laptop from their phone, typed the PIN and was in. The laptop had updated itself to 2.22.0 and set up the service by itself.
+- **Not tried yet:** the sign-in screen after a restart, and a PC with several people.
 
 ### 1 January 2027, version 2.21.0
 

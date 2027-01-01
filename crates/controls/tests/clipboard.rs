@@ -242,6 +242,8 @@ fn copied_text_is_noticed_once() {
 #[test]
 fn what_was_there_before_counts_for_a_fresh_one() {
     apart("what_was_there_before_counts_for_a_fresh_one", || {
+        // Windows gives each test the same place while another program still holds it, with what was copied before.
+        copy(&[]);
         let mut watch = Watch::fresh();
         assert_eq!(news(&mut watch, 200), None, "nothing was copied yet");
         copy(&[("", text("there before"))]);
