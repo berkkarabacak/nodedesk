@@ -182,15 +182,13 @@ FunctionEnd
     DeleteRegKey HKCU "Software\Classes\AllFilesystemObjects\shell\NodeDesk 2"
     DeleteRegKey HKCU "Software\Classes\AllFilesystemObjects\shell\NodeDesk 3"
   ${EndIf}
-  ; The part for programs that run as administrator, if somebody has turned it on.
-  ; Windows asks, because this folder belongs to the administrator.
+  ; The parts for programs that run as administrator and for the lock screen, if they are on.
+  ; The program asks Windows for the rights, because these folders belong to the administrator.
   ${If} $UpdateMode <> 1
-  ${AndIf} ${FileExists} "$PROGRAMFILES64\NodeDesk Guard\*.*"
-    ; Takes both away with one approval
-    ExecShellWait "runas" "$INSTDIR\payload\nodedesk-guard.exe" "gone" SW_HIDE
-  ${ElseIf} $UpdateMode <> 1
-  ${AndIf} ${FileExists} "$PROGRAMFILES64\NodeDesk Admin\*.*"
-    ExecShellWait "runas" "$INSTDIR\payload\nodedesk-admin.exe" "off" SW_HIDE
+    ${If} ${FileExists} "$PROGRAMFILES64\NodeDesk Admin\*.*"
+    ${OrIf} ${FileExists} "$PROGRAMFILES64\NodeDesk Guard\*.*"
+      ExecWait '"$INSTDIR\payload\nodedesk-guard.exe" leave'
+    ${EndIf}
   ${EndIf}
 !macroend
 

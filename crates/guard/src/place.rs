@@ -1,5 +1,6 @@
 //! Turning the guard on and off. This runs with the rights of an administrator, after an approval of Windows.
 
+use crate::secret;
 use crate::service::NAME;
 use nodedesk_admin::{clear, level, person, ADMIN};
 use nodedesk_night::glass::program;
@@ -56,11 +57,22 @@ pub fn turn_on(person: &str) -> io::Result<()> {
     made
 }
 
-/// NodeDesk is being uninstalled for the person this runs for: also without the part for administrator programs.
-pub fn gone() -> io::Result<()> {
+/// NodeDesk is being uninstalled for the person this runs for. Asks Windows for the rights to remove what needs them,
+/// once for everything.
+pub fn leave() -> io::Result<()> {
     let person = person().ok_or(io::ErrorKind::NotFound)?;
-    nodedesk_admin::turn_off().ok();
-    turn_off(&person)
+    let words = format!("gone {person}");
+    nodedesk_admin::run(&std::env::current_exe()?, &words).map_err(|_| io::ErrorKind::PermissionDenied.into())
+}
+
+/// The rest of [`leave`]. The approval may have come with the password of somebody else, so this says who is meant.
+pub fn gone(person: &str) -> io::Result<()> {
+    if !is_person(person) {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    let admin = nodedesk_admin::turn_off_for(person);
+    turn_off(person)?;
+    admin.map_err(|_| io::ErrorKind::Other.into())
 }
 
 /// It stays as long as it is on for somebody else.
@@ -72,6 +84,10 @@ pub fn turn_off(person: &str) -> io::Result<()> {
         return remove(folder);
     }
     stop()?;
+    let data = folder.join("data");
+    if secret::owner(&data).is_some_and(|owner| owner == person) {
+        clear(&data)?;
+    }
     fs::write(program.with_file_name("people.txt"), others.join("\n"))?;
     start()
 }

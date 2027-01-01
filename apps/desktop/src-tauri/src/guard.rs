@@ -10,7 +10,7 @@ use nodedesk_admin::Trouble;
 use nodedesk_night::glass::{self, knows, program};
 use nodedesk_night::talk::{hear, Answer as Said, Hello, Keep};
 use std::path::PathBuf;
-use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::Mutex;
 use std::time::Duration;
 use tauri::async_runtime::spawn_blocking;
@@ -18,6 +18,8 @@ use tauri::{AppHandle, Manager, State};
 
 /// After a change others usually follow at once, such as the list after signing in.
 const PAUSE: Duration = Duration::from_secs(2);
+
+const AGAIN: Duration = Duration::from_secs(30);
 
 /// Tells the guard what it needs.
 #[derive(Default)]
@@ -33,7 +35,13 @@ impl Guard {
     /// Waits until the guard is not online any more, because there may be only one with this key.
     pub fn begin(&self, home: &Home, key: [u8; 32]) {
         *hold(&self.key) = Some(key);
-        self.tell(home);
+        for _ in 0..3 {
+            if self.tell(home) {
+                return;
+            }
+            std::thread::sleep(Duration::from_secs(1));
+        }
+        // Somebody is signed in to Windows, so the guard goes offline by itself. NodeDesk must not wait for ever.
     }
 
     /// Something may have changed. Returns at once.
@@ -43,21 +51,24 @@ impl Guard {
         }
     }
 
-    fn tell(&self, home: &Home) {
-        let Some(key) = *hold(&self.key) else { return };
+    /// False if the guard has to hear it again later. An older one understands it too.
+    fn tell(&self, home: &Home) -> bool {
+        let Some(key) = *hold(&self.key) else { return true };
         // The guard of this PC belongs to the real NodeDesk and not to one that is being tested.
-        if home.test || !glass::is_on() {
-            return;
+        if home.test || !knows() {
+            return true;
         }
         let mut last = hold(&self.last);
-        let Some(keep) = signin::keep(home, key) else { return };
+        let Some(keep) = signin::keep(home, key) else { return false };
         if last.as_ref() == Some(&keep) {
-            return;
+            return true;
         }
-        match leave(&keep) {
+        let done = leave(&keep);
+        match &done {
             Ok(()) => *last = Some(keep),
             Err(why) => log::say(&format!("The part for the lock screen did not take what it needs: {why}")),
         }
+        done.is_ok()
     }
 }
 
@@ -80,11 +91,16 @@ pub fn start(app: &AppHandle) {
 }
 
 fn follow(app: &AppHandle, woken: &Receiver<()>) {
-    while woken.recv().is_ok() {
-        std::thread::sleep(PAUSE);
+    let mut done = true;
+    loop {
+        // After a failure also without a change: a sign-out must reach the guard.
+        match woken.recv_timeout(if done { Duration::MAX } else { AGAIN }) {
+            Err(RecvTimeoutError::Disconnected) => return,
+            _ => std::thread::sleep(PAUSE),
+        }
         while woken.try_recv().is_ok() {}
         let remote = app.state::<Remote>();
-        remote.guard.tell(&remote.home);
+        done = remote.guard.tell(&remote.home);
     }
 }
 

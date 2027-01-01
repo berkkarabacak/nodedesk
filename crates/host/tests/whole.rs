@@ -16,7 +16,7 @@ use nodedesk_wire::{
     Order as Task, ToHost, ToViewer, Trouble, FILES, VERSION,
     VOICE,
 };
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::SeqCst};
 use std::sync::{Arc, Mutex};
@@ -1155,6 +1155,44 @@ async fn with_a_guard_the_lock_screen_is_a_picture_like_the_others() {
     phone.picture().await;
     pc.pretend.guard.store(false, SeqCst);
     assert_eq!(phone.message("screen").await["state"], "locked");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_browser_gets_in_for_a_while_if_the_pc_wants_that_and_may_do_less() {
+    let world = World::new().await;
+    let pc = world.pc(&new_key()).await;
+    let browser = world.device().await;
+    let (here, there) = (browser.id(), pc.link.id());
+    let now = || std::time::UNIX_EPOCH.elapsed().unwrap().as_secs();
+    let end = now() + 15;
+    world.google.add(ANN, json!({ "browser": here, "name": "Edge", "until": end.to_string() }));
+    assert_eq!(refused(&browser, &there).await, Some(End::Off), "it is off at first");
+
+    pc.host.allow_browsers(true);
+    pc.pretend.guard.store(true, SeqCst);
+    let (session, mut out, mut inn) = browser.connect(&there).await.unwrap();
+    out.send(&frame(&hello())).await.unwrap();
+    assert!(matches!(parse(&inn.next().await.unwrap()), Some(ToViewer::Welcome { .. })));
+    until("the browser", || (pc.host.status().connected == [here.clone()]).then_some(())).await;
+    assert!(pc.account.devices().is_empty() && pc.account.newcomers().is_empty(), "it is no device");
+
+    // Neither programs that run as administrator, nor the lock screen.
+    let click = Input::Button { button: Button::Left, down: true };
+    let applied = |event: &Input| pc.pretend.applied.lock().unwrap().contains(event).then_some(());
+    out.send(&frame(&input(click.clone()))).await.unwrap();
+    until("the click", || applied(&click)).await;
+    assert!(!pc.pretend.person.load(SeqCst));
+    pc.pretend.locked.store(true, SeqCst);
+    let key = Input::Key { vk: 65, down: true };
+    out.send(&frame(&input(key.clone()))).await.unwrap();
+    while !matches!(parse(&inn.next().await.unwrap()), Some(ToViewer::Screen { state: ScreenState::Locked })) {}
+    sleep(Duration::from_millis(300)).await;
+    assert!(applied(&key).is_none());
+
+    // Its time is over.
+    assert_eq!(timeout(Duration::from_secs(30), session.ended()).await.unwrap(), Some(End::Removed));
+    assert!(now() >= end);
+    assert_eq!(refused(&browser, &there).await, Some(End::Removed));
 }
 
 #[tokio::test(flavor = "multi_thread")]

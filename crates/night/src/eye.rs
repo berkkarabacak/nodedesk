@@ -1,13 +1,13 @@
 //! Looks at the lock screen and clicks there, for whoever is at the other end.
 
 use crate::state::{self, State};
-use nodedesk_controls::desk;
 use crate::talk::{hear, say, say_picture, Answer, Ask};
 use nodedesk_controls::controls::Controls;
 use nodedesk_controls::cursor::Watch;
 use nodedesk_screen::{Checks, Screen, ScreenError};
 use std::io::{self, Read, Write};
 use std::time::Duration;
+use windows::Win32::Foundation::HANDLE;
 use windows::Win32::System::StationsAndDesktops::*;
 use windows::Win32::System::SystemServices::MAXIMUM_ALLOWED;
 
@@ -19,8 +19,13 @@ const LONGEST: u64 = 1000;
 pub struct Place(Option<HDESK>);
 
 impl Place {
-    /// Goes to the desktop that is shown now. False if that is not possible.
-    fn follow(&mut self) -> bool {
+    /// Goes to the desktop that is shown now. False if that is not possible, or if it is one that the rule forbids:
+    /// somebody may have unlocked the PC a moment ago. What this thread does from then on gets to no other desktop.
+    fn follow(&mut self, rule: Rule) -> bool {
+        self.go() && rule()
+    }
+
+    fn go(&mut self) -> bool {
         // SAFETY: the desktop before is closed only after this thread has left it.
         unsafe {
             let access = DESKTOP_ACCESS_FLAGS(MAXIMUM_ALLOWED);
@@ -50,7 +55,21 @@ pub fn night() -> bool {
 /// The same with the permission questions of Windows, for a person whose devices have the rights of an administrator
 /// anyway.
 pub fn covered() -> bool {
-    state::own().is_some() && state::own() == state::console() && desk::locked()
+    state::own().is_some() && state::own() == state::console() && shown().is_some_and(|name| name == "Winlogon")
+}
+
+/// The name of the desktop that is shown now. Windows has one of its own for the lock screen and its questions, where
+/// no other program gets.
+fn shown() -> Option<String> {
+    let mut name = [0u16; 64];
+    // SAFETY: the desktop is closed once, and the size says how much may be written.
+    unsafe {
+        let desk = OpenInputDesktop(DESKTOP_CONTROL_FLAGS(0), false, DESKTOP_READOBJECTS).ok()?;
+        let asked = GetUserObjectInformationW(HANDLE(desk.0), UOI_NAME, Some(name.as_mut_ptr().cast()), size_of_val(&name) as u32, None);
+        let _ = CloseDesktop(desk);
+        asked.ok()?;
+    }
+    Some(String::from_utf16_lossy(name.split(|unit| *unit == 0).next()?))
 }
 
 /// Answers until the other side is gone or the rule says no. Everything stays on this thread.
@@ -84,7 +103,7 @@ pub fn serve(way: &mut (impl Read + Write), rule: Rule) -> io::Result<()> {
             Ask::Displays => Answer::Displays(nodedesk_screen::displays()),
             Ask::Open { display, limit, fps, bitrate } => {
                 screen = None;
-                if !place.follow() {
+                if !place.follow(rule) {
                     Answer::Off
                 } else {
                     let checks = Checks { plain: true, ..Checks::default() };
@@ -99,7 +118,7 @@ pub fn serve(way: &mut (impl Read + Write), rule: Rule) -> io::Result<()> {
                 }
             }
             Ask::Show(display) => {
-                if place.follow() {
+                if place.follow(rule) {
                     let (controls, watch) = hands.get_or_insert_with(|| (Controls::new(display), Watch::new(display)));
                     controls.show(display);
                     watch.show(display);
@@ -125,7 +144,10 @@ pub fn serve(way: &mut (impl Read + Write), rule: Rule) -> io::Result<()> {
                     Answer::Done
                 } else if let Some((controls, watch)) = &mut hands {
                     // Windows may have gone from the lock picture to the field for the password.
-                    place.follow();
+                    if !place.follow(rule) {
+                        say(way, &Answer::Shut)?;
+                        return Ok(());
+                    }
                     match other {
                         Ask::Input(input) => controls.apply(&input),
                         Ask::Write(text) => controls.write(&text, &|| true),

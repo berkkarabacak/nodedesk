@@ -10,11 +10,14 @@ use std::os::windows::fs::OpenOptionsExt;
 use std::os::windows::io::AsRawHandle;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
-use windows::core::{Owned, PWSTR};
+use windows::core::{w, Owned, PCWSTR};
 use windows::Win32::Foundation::HANDLE;
 use windows::Win32::Storage::FileSystem::{FILE_GENERIC_READ, FILE_WRITE_DATA, SECURITY_IDENTIFICATION};
 use windows::Win32::System::Pipes::GetNamedPipeServerProcessId;
-use windows::Win32::System::Threading::*;
+use windows::Win32::System::Services::*;
+
+/// The name of the service.
+pub const NAME: PCWSTR = w!("NodeDeskGuard");
 
 /// To the guard, see [`reach`].
 pub type Way = File;
@@ -41,9 +44,9 @@ fn read(file: &str) -> Option<String> {
 
 /// A way to the guard of this PC. `None` if there is none or if it is not the real one.
 pub fn reach(hello: &Hello) -> Option<Way> {
-    let program = program().filter(|program| program.is_file())?;
+    program().filter(|program| program.is_file())?;
     let mut way = knock(&talk::door("")).ok()?;
-    if !leads_to(&way, &program) {
+    if !leads_to_guard(&way) {
         return None;
     }
     say(&mut way, hello).ok()?;
@@ -58,21 +61,23 @@ pub fn knock(door: &Path) -> io::Result<File> {
     OpenOptions::new().access_mode(access).security_qos_flags(SECURITY_IDENTIFICATION.0).open(door)
 }
 
-/// Another program could wait behind this door, and it would get the key of this PC.
-fn leads_to(way: &File, program: &Path) -> bool {
-    let mut path = [0u16; 1024];
-    let mut length = path.len() as u32;
-    // SAFETY: the handle of the process is closed when it goes away, and at most `length` is written.
-    let found = unsafe {
-        let mut number = 0;
-        GetNamedPipeServerProcessId(HANDLE(way.as_raw_handle()), &mut number)
-            .and_then(|()| OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, number))
-            .map(|process| Owned::new(process))
-            .and_then(|process| {
-                QueryFullProcessImageNameW(*process, PROCESS_NAME_WIN32, PWSTR(path.as_mut_ptr()), &mut length)
+/// Another program could wait behind this door, and it would get the key of this PC. So it has to be the one that
+/// Windows runs as this service, and only an administrator can say which program that is.
+fn leads_to_guard(way: &File) -> bool {
+    let (mut there, mut state, mut length) = (0, SERVICE_STATUS_PROCESS::default(), 0);
+    // SAFETY: the handles are closed when they go away, and Windows writes no more than the state.
+    let asked = unsafe {
+        GetNamedPipeServerProcessId(HANDLE(way.as_raw_handle()), &mut there)
+            .and_then(|()| OpenSCManagerW(None, None, SC_MANAGER_CONNECT))
+            .map(|windows| Owned::new(windows))
+            .and_then(|windows| OpenServiceW(*windows, NAME, SERVICE_QUERY_STATUS))
+            .map(|service| Owned::new(service))
+            .and_then(|service| {
+                let to = std::slice::from_raw_parts_mut((&raw mut state).cast(), size_of::<SERVICE_STATUS_PROCESS>());
+                QueryServiceStatusEx(*service, SC_STATUS_PROCESS_INFO, Some(to), &mut length)
             })
     };
-    found.is_ok() && Path::new(&String::from_utf16_lossy(&path[..length as usize])) == program
+    asked.is_ok() && there != 0 && there == state.dwProcessId
 }
 
 fn ask(mut way: &File, what: &impl Serialize) -> io::Result<Answer> {

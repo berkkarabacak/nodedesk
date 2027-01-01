@@ -15,6 +15,25 @@ pub(crate) fn tidy(name: &str) -> String {
     cut(clean.trim(), 64).trim().to_string()
 }
 
+/// A browser that somebody has signed in with. It is no device, and is only in the list for a short time.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Visitor {
+    pub id: String,
+    /// Such as `Edge on Windows`.
+    pub name: String,
+    /// In seconds since 1970.
+    pub until: u64,
+}
+
+impl Visitor {
+    /// The longest time that one may have, with a little more for clocks that differ.
+    const LONGEST: u64 = 60 * 60 + 5 * 60;
+
+    pub fn counts(&self, now: u64) -> bool {
+        (now + 1..=now + Self::LONGEST).contains(&self.until)
+    }
+}
+
 /// How a device describes itself.
 pub(crate) fn describe(me: &Me) -> Value {
     json!({
@@ -30,7 +49,19 @@ impl File {
 
     /// Whose entry it is. `None` if it is not one.
     pub fn device(&self) -> Option<&str> {
-        let id = self.get("id");
+        self.key("id")
+    }
+
+    /// The entry of a browser. It has another name than the one of a device, so that versions of NodeDesk which know
+    /// nothing of browsers and their end let none in.
+    pub fn visitor(&self) -> Option<Visitor> {
+        let id = self.key("browser")?.to_string();
+        let name = Some(tidy(self.get("name"))).filter(|name| !name.is_empty()).unwrap_or_else(|| "Browser".into());
+        Some(Visitor { id, name, until: self.get("until").parse().unwrap_or(0) })
+    }
+
+    fn key(&self, property: &str) -> Option<&str> {
+        let id = self.get(property);
         let good = id.len() == 64 && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
         good.then_some(id)
     }
@@ -65,6 +96,8 @@ pub(crate) struct Saved {
     /// The name that a person gave this device.
     pub called: Option<String>,
     pub devices: Vec<Device>,
+    /// Those that may still count.
+    pub visitors: Vec<Visitor>,
     /// Signed out, but not gone from the account yet.
     pub leaving: Option<Leaving>,
 }
@@ -82,7 +115,10 @@ pub(crate) struct Leaving {
 
 impl Saved {
     /// The same after Google has sent the list. `own` is the entry of the device `me`.
-    pub fn after(&self, files: &[File], me: &str, own: &File) -> Self {
+    pub fn after(&self, files: &[File], me: &str, own: &File, now: u64) -> Self {
+        let mut visitors: Vec<_> = files.iter().filter_map(File::visitor).filter(|visitor| visitor.counts(now)).collect();
+        visitors.sort_by(|a, b| a.id.cmp(&b.id).then(b.until.cmp(&a.until)));
+        visitors.dedup_by(|a, b| a.id == b.id);
         let mut devices: Vec<Device> = vec![];
         let mut files: Vec<_> = files.iter().filter_map(|file| Some((file.device()?, file))).collect();
         // Two entries of one device can only be a leftover. The newest counts.
@@ -94,7 +130,7 @@ impl Saved {
             }
         }
         devices.sort_by(|a, b| b.used.cmp(&a.used).then_with(|| a.name.cmp(&b.name)).then_with(|| a.id.cmp(&b.id)));
-        Self { own: Some(own.id.clone()), called: own.called(), devices, ..self.clone() }
+        Self { own: Some(own.id.clone()), called: own.called(), devices, visitors, ..self.clone() }
     }
 }
 
@@ -143,14 +179,30 @@ mod tests {
             file("nonsense", "4", &[("name", "Strange")]),
             file(&"D".repeat(64), "4", &[]),
         ];
-        let after = before.after(&files, &me().id, &files[0]);
+        let after = before.after(&files, &me().id, &files[0], 0);
         let list: Vec<_> = after.devices.iter().map(|d| (d.id.as_str(), d.name.as_str(), d.used)).collect();
         assert_eq!(list, [(c.as_str(), "Mine", Some(7)), (b.as_str(), "New", None)]);
         assert_eq!((after.own.as_deref(), &after.called, &after.email), (Some("own"), &None, &before.email));
         // Without any name it is still called something.
         let files = [own(), file(&b, "2", &[("platform", "windows")]), file(&c, "2", &[])];
-        let names: Vec<_> = before.after(&files, &me().id, &files[0]).devices.into_iter().map(|d| d.name).collect();
+        let names: Vec<_> = before.after(&files, &me().id, &files[0], 0).devices.into_iter().map(|d| d.name).collect();
         assert_eq!(names, ["Phone", "PC"]);
+    }
+
+    #[test]
+    fn a_browser_counts_for_an_hour_and_is_never_a_device() {
+        let browser = |letter: &str, until: &str| {
+            let properties = [("browser", letter.repeat(64)), ("until", until.into()), ("name", "Edge\n".into())];
+            let properties = properties.map(|(key, value): (&str, String)| (key.to_string(), value)).into();
+            File { id: "f".into(), properties, modified: "1".into() }
+        };
+        let files =
+            [own(), browser("b", "5000"), browser("c", "1000"), browser("d", "9999"), browser("e", ""), browser("X", "5000")];
+        let after = Saved::default().after(&files, &me().id, &files[0], 1000);
+        assert_eq!(after.visitors, [Visitor { id: "b".repeat(64), name: "Edge".into(), until: 5000 }]);
+        assert!(after.devices.is_empty());
+        let one = &after.visitors[0];
+        assert!(one.counts(4999) && !one.counts(5000) && !one.counts(5001) && !one.counts(1000 - 1));
     }
 
     #[test]

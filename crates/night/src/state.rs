@@ -56,17 +56,19 @@ pub fn of(session: u32) -> Option<State> {
 pub fn empty() -> bool {
     let (mut all, mut count) = (std::ptr::null_mut(), 0);
     // SAFETY: Windows allocates the list, which has as many entries as it says, and it is freed once.
-    let sessions: Vec<u32> = unsafe {
+    let sessions: Vec<_> = unsafe {
         if WTSEnumerateSessionsW(None, 0, 1, &mut all, &mut count).is_err() {
             return false;
         }
-        let sessions = std::slice::from_raw_parts(all, count as usize).iter().map(|one| one.SessionId).collect();
+        let sessions = std::slice::from_raw_parts(all, count as usize).iter().map(|one| (one.SessionId, one.State)).collect();
         WTSFreeMemory(all.cast());
         sessions
     };
-    // The first one belongs to the services.
+    // The first one belongs to the services, and some only wait for somebody from another PC. About every other one
+    // Windows has to say that nobody is there.
+    let real = sessions.into_iter().filter(|(session, state)| *session != 0 && *state != WTSListen);
     console().is_some_and(|console| of(console) == Some(State::Nobody))
-        && sessions.into_iter().filter(|session| *session != 0).all(|one| !matches!(of(one), Some(State::Open | State::Locked)))
+        && real.map(|(session, _)| of(session)).all(|state| state == Some(State::Nobody))
 }
 
 #[cfg(test)]

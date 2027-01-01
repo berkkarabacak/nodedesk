@@ -48,8 +48,12 @@ pub fn turn_on(wanted: &str) -> Result<(), Trouble> {
 }
 
 pub fn turn_off() -> Result<(), Trouble> {
-    let person = person().ok_or(Trouble::Other)?;
-    remove(&person).map_err(|_| Trouble::Other)
+    turn_off_for(&person().ok_or(Trouble::Other)?)
+}
+
+/// The same for somebody else, whose name Windows gave. An approval may come with the password of another account.
+pub fn turn_off_for(person: &str) -> Result<(), Trouble> {
+    remove(person).map_err(|_| Trouble::Other)
 }
 
 /// Asks Windows to start the program with its rights.

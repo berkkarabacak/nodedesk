@@ -5,6 +5,7 @@ use windows::core::{w, Owned, PCWSTR, PWSTR};
 use windows::Win32::Foundation::*;
 use windows::Win32::Security::Authorization::ConvertSidToStringSidW;
 use windows::Win32::Security::*;
+use windows::Win32::System::Pipes::ImpersonateNamedPipeClient;
 use windows::Win32::System::Registry::*;
 use windows::Win32::System::Threading::*;
 
@@ -26,12 +27,33 @@ pub fn level(program: u32) -> Option<u32> {
 
 /// The name that Windows gives the person this program runs for, such as `S-1-5-21-…`.
 pub fn person() -> Option<String> {
-    person_of(std::process::id())
+    // SAFETY: the handle is closed when it goes away.
+    let token = unsafe {
+        let mut token = HANDLE::default();
+        OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token).ok()?;
+        Owned::new(token)
+    };
+    name(*token)
 }
 
-/// The same for another program.
-pub fn person_of(program: u32) -> Option<String> {
-    ask(program, TokenUser, |answer| {
+/// The same for whoever is at the other end of this pipe. Something must have been read from it before.
+pub fn person_at(pipe: HANDLE) -> Option<String> {
+    let mut token = HANDLE::default();
+    // SAFETY: this thread is the other one only while it asks who that is. If it could not be itself again, everything
+    // after this would be done as somebody else.
+    unsafe {
+        ImpersonateNamedPipeClient(pipe).ok()?;
+        let open = OpenThreadToken(GetCurrentThread(), TOKEN_QUERY, true, &mut token);
+        if RevertToSelf().is_err() {
+            std::process::abort();
+        }
+        open.ok()?;
+        name(*Owned::new(token))
+    }
+}
+
+fn name(token: HANDLE) -> Option<String> {
+    ask_token(token, TokenUser, |answer| {
         let mut text = PWSTR::null();
         // SAFETY: as above. The text is copied before it goes away.
         unsafe {
@@ -84,17 +106,24 @@ fn policy(name: PCWSTR) -> Option<u32> {
 }
 
 fn ask<T>(program: u32, what: TOKEN_INFORMATION_CLASS, read: impl Fn(*const c_void) -> Option<T>) -> Option<T> {
+    let mut token = HANDLE::default();
+    // SAFETY: both handles are closed when they go away.
+    let token = unsafe {
+        let process = Owned::new(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, program).ok()?);
+        OpenProcessToken(*process, TOKEN_QUERY, &mut token).ok()?;
+        Owned::new(token)
+    };
+    ask_token(*token, what, read)
+}
+
+fn ask_token<T>(token: HANDLE, what: TOKEN_INFORMATION_CLASS, read: impl Fn(*const c_void) -> Option<T>) -> Option<T> {
     // Large enough for the longest answer, and arranged as Windows expects it.
     let mut answer = [0u64; 16];
     let mut length = 0;
-    // SAFETY: both handles are closed when they go away. The size says how much may be written.
+    // SAFETY: the size says how much may be written.
     unsafe {
-        let process = Owned::new(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, program).ok()?);
-        let mut token = HANDLE::default();
-        OpenProcessToken(*process, TOKEN_QUERY, &mut token).ok()?;
-        let token = Owned::new(token);
         let to: *mut c_void = answer.as_mut_ptr().cast();
-        GetTokenInformation(*token, what, Some(to), size_of_val(&answer) as u32, &mut length).ok()?;
+        GetTokenInformation(token, what, Some(to), size_of_val(&answer) as u32, &mut length).ok()?;
     }
     read(answer.as_ptr().cast())
 }

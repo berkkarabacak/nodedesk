@@ -88,6 +88,8 @@ pub struct Show {
     pub size: (u32, u32),
     pub fps: u32,
     pub quality: Quality,
+    /// Without the lock screen. It is announced instead.
+    pub browser: bool,
     /// The viewer is in the background from the beginning.
     pub paused: bool,
     pub way: Box<dyn Fn() -> Way + Send>,
@@ -332,13 +334,19 @@ impl Show {
 
 impl Run {
     /// Shows one screen until something about it changes. Breaks when the session is over.
+    /// The lock screen shows, and this viewer does not get it.
+    fn hidden(&self) -> bool {
+        let desk = &self.show.desk;
+        desk.hidden() || self.show.browser && desk.locked()
+    }
+
     fn one_screen(&mut self) -> ControlFlow<()> {
         if self.paused {
             self.show.pulse.rest();
             return self.wait(Duration::from_secs(3600));
         }
         self.show.pulse.beat();
-        if self.show.desk.hidden() {
+        if self.hidden() {
             return self.unavailable(ScreenState::Locked);
         }
         self.changed = None;
@@ -346,7 +354,7 @@ impl Run {
         let opened = Instant::now();
         let mut screen = match self.show.desk.screen(self.show.display, limit, fps, self.pacer.rate()) {
             Ok(screen) => screen,
-            Err(ScreenError::Locked) if self.show.desk.hidden() => return self.unavailable(ScreenState::Locked),
+            Err(ScreenError::Locked) if self.hidden() => return self.unavailable(ScreenState::Locked),
             Err(ScreenError::Locked | ScreenError::Changed) => return self.wait(Duration::from_millis(50)),
             Err(error) => {
                 if self.told != Some(ScreenState::Off) {
@@ -384,7 +392,7 @@ impl Run {
         });
         match end {
             Ok(Reopen(_)) | Err(ScreenError::Changed) => Continue(()),
-            Err(ScreenError::Locked) if self.show.desk.hidden() => self.unavailable(ScreenState::Locked),
+            Err(ScreenError::Locked) if self.hidden() => self.unavailable(ScreenState::Locked),
             // It can be reached in another way.
             Err(ScreenError::Locked) => Continue(()),
             Err(error) => {
@@ -427,7 +435,7 @@ impl Run {
             }
             if looked.elapsed() > CHECK {
                 looked = Instant::now();
-                if self.show.desk.hidden() {
+                if self.hidden() {
                     return Continue(Err(ScreenError::Locked));
                 }
                 if !self.paused {
@@ -904,6 +912,7 @@ mod tests {
                 size: (2712, 2712),
                 fps: 60,
                 quality: Quality::Auto,
+                browser: false,
                 paused: false,
                 way: Box::new({ let way = way.clone(); move || *way.lock().unwrap() }),
                 pulse: Pulse::default(),

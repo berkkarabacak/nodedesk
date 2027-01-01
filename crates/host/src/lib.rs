@@ -56,6 +56,8 @@ pub struct Status {
     pub name: String,
     /// The other devices of the account may connect.
     pub access: bool,
+    /// Browsers too, see [`Host::allow_browsers`].
+    pub browsers: bool,
     /// This PC can be reached from the internet.
     pub online: bool,
     /// The devices that see the screen now, in the order in which they came.
@@ -193,6 +195,7 @@ impl Host {
         Status {
             name: self.0.account.name(),
             access: self.0.settings.access(),
+            browsers: self.0.settings.browsers(),
             online: *hold(&self.0.online),
             microphone: self.0.floor.heard().filter(|device| connected.contains(device)),
             connected,
@@ -217,6 +220,14 @@ impl Host {
     /// Turns connections to this PC on or off. Off ends the running ones.
     pub fn allow(&self, on: bool) {
         self.0.settings.allow(on);
+        self.check();
+        self.tell();
+    }
+
+    /// Lets somebody in who signed in with a browser, or not any more. It is off at first. A browser has less rights
+    /// than a device, and has to leave after an hour at most.
+    pub fn allow_browsers(&self, on: bool) {
+        self.0.settings.allow_browsers(on);
         self.check();
         self.tell();
     }
@@ -338,6 +349,8 @@ impl Host {
                 self.check();
                 self.keep_awake(self.keeps_awake());
             }
+            // The time of a browser may be over.
+            self.check();
             let online = self.0.link.has_internet();
             let before = std::mem::replace(&mut *hold(&self.0.online), online);
             if before != online {
@@ -376,19 +389,25 @@ impl Host {
 
     /// Why this device must stay outside, if there is a reason.
     fn objection(&self, device: &str) -> Option<End> {
-        if !self.0.account.knows(device) {
-            Some(End::Removed)
-        } else if !self.0.settings.access() {
-            Some(End::Off)
+        let (account, settings) = (&self.0.account, &self.0.settings);
+        let may = if account.knows(device) {
+            settings.access()
+        } else if account.visitor(device).is_some() {
+            settings.browsers()
         } else {
-            None
-        }
+            return Some(End::Removed);
+        };
+        (!may).then_some(End::Off)
+    }
+
+    fn is_browser(&self, device: &str) -> bool {
+        !self.0.account.knows(device)
     }
 
     /// The same for one that is at the door. Only a device that is not in the list has to wait.
     async fn judge(&self, knock: &Knock) -> Option<End> {
         let (account, device) = (&self.0.account, knock.id());
-        if !account.knows(&device) {
+        if !account.knows(&device) && account.visitor(&device).is_none() {
             // Too many strangers are in the way of each other, but of nobody else.
             let Ok(_place) = self.0.strangers.try_acquire() else { return Some(End::Closing) };
             // It may have signed in just now.
@@ -439,6 +458,11 @@ impl Host {
             }
             return knock.end(objection.unwrap_or(End::Closed));
         }
+        // A browser sees and controls this PC, and that is all.
+        let more = knock.asks_to_wake() || knock.brings_files() || knock.looks();
+        if objection.is_none() && more && self.is_browser(&device) {
+            return knock.end(End::Off);
+        }
         if knock.asks_to_wake() {
             if let (None, Some(cards)) = (objection, knock.cards().await) {
                 self.0.log.say("Calls a PC that is asleep, because another device wants to connect to it");
@@ -460,7 +484,8 @@ impl Host {
         }
         let Ok((session, out, mut inn)) = knock.welcome().await else { return };
         let hello = match serve::greeting(&mut inn).await {
-            Ok(hello) => hello,
+            // What it says about itself does not count.
+            Ok(hello) => serve::Greeting { browser: self.is_browser(&device), ..hello },
             Err(why) => return session.end(why),
         };
         // One after the other, because the same device has to be gone before it comes back.
@@ -495,7 +520,7 @@ impl Host {
 
     /// From the greeting of a device until it is gone.
     async fn serve(self, number: u64, device: String, session: Session, hello: serve::Greeting, ways: (Writer, Reader)) {
-        let (again, kind) = (if hello.again { " again" } else { "" }, if hello.phone { "a phone" } else { "a PC" });
+        let (again, kind) = (if hello.again { " again" } else { "" }, if hello.browser { "a browser" } else if hello.phone { "a phone" } else { "a PC" });
         self.0.log.say(&format!("Connected{again}: {kind}"));
         let (host, id) = (self.clone(), device.clone());
         // Saving takes a moment that the first picture should not wait for.

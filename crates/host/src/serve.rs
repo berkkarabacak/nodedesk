@@ -57,6 +57,8 @@ pub struct Greeting {
     pastes: bool,
     /// It knows patches for lost packets.
     mends: bool,
+    /// Somebody who signed in with a browser, and no device of the account.
+    pub browser: bool,
 }
 
 pub async fn greeting(inn: &mut Reader) -> Result<Greeting, End> {
@@ -66,6 +68,7 @@ pub async fn greeting(inn: &mut Reader) -> Result<Greeting, End> {
             version: VERSION, width, height, fps, sound, again, files, quality, display, paused, copied, pastes, mends, platform, ..
         }) => Ok(Greeting {
             size: (width, height), fps, sound, again, phone: platform == "android", files, quality, display, paused, copied, pastes, mends,
+            browser: false,
         }),
         Some(ToHost::Hello { .. }) => Err(End::OldVersion),
         _ => Err(End::Closed),
@@ -87,7 +90,7 @@ pub async fn serve(
     (mut out, mut inn): (Writer, Reader),
     mouth: Mouth,
 ) {
-    let Greeting { size, fps, sound: loud, files: with_files, quality, display: wanted, mut paused, copied: with_copied, pastes, .. } = hello;
+    let Greeting { size, fps, sound: loud, files: with_files, quality, display: wanted, mut paused, copied: with_copied, pastes, browser, .. } = hello;
     if hello.mends {
         session.mend();
     }
@@ -97,7 +100,7 @@ pub async fn serve(
     let mut display = wanted.unwrap_or_else(|| main_display(&displays));
     let microphone = tokio::task::spawn_blocking({ let desk = desk.clone(); move || {
         let microphone = desk.microphone();
-        (microphone, desk.wakers(), !microphone && desk.wants_cable(), desk.languages())
+        (microphone, desk.wakers(), !microphone && !browser && desk.wants_cable(), desk.languages())
     } });
     let (microphone, wake, cable, languages) = microphone.await.unwrap_or_default();
     let welcome = ToViewer::Welcome {
@@ -154,6 +157,7 @@ pub async fn serve(
         // Phones say how quick their screen is, but nobody has tried yet whether their decoders keep up with that.
         fps: if pastes { fps } else { fps.min(PHONE) },
         quality,
+        browser,
         paused,
         way: Box::new({ let session = session.clone(); move || session.way() }),
         pulse: pulse.clone(),
@@ -176,7 +180,7 @@ pub async fn serve(
                     copies.send(picture.map(Arc::from)).ok();
                 }
             };
-            move || hands(desk, display, touch_box, say, &vital.log, &delay, copied, || vital.session.over())
+            move || hands(desk, display, browser, touch_box, say, &vital.log, &delay, copied, || vital.session.over())
         }),
         thread("sound", { let (desk, log) = (desk.clone(), log.clone()); move || sound(desk, log, switch_box, noise) }),
         thread("voice", {
@@ -229,7 +233,8 @@ pub async fn serve(
         say: say.clone(),
     });
     // The helper works only while somebody watches.
-    let mut watching = (!paused).then(|| helper.sit(place.clone()));
+    let sit = |on: bool| (on && !browser).then(|| helper.sit(place.clone()));
+    let mut watching = sit(!paused);
 
     let (mut wants_sound, mut quiet, mut fields) = (loud, false, false);
     let setting_up = Arc::new(AtomicBool::new(false));
@@ -318,10 +323,12 @@ pub async fn serve(
                 touch = wanted.then_some(Touch::Input(event));
             }
             ToHost::Paste { what } => drop(pasting.send(pasted::Order::Heard(what))),
+            // A browser can change nothing about the PC that stays after it, and gives no orders to the AI.
+            ToHost::Helper { .. } | ToHost::Cable | ToHost::Choose { .. } if browser => {}
             ToHost::Helper { order } => {
                 // The helper talks to one device, and that is the one that spoke to it last.
                 if watching.as_ref().is_some_and(|seat| !seat.counts()) {
-                    watching = Some(helper.sit(place.clone()));
+                    watching = sit(true);
                 }
                 helper.order(order);
             }
@@ -339,7 +346,7 @@ pub async fn serve(
                     // The clock of a phone stands still while it sleeps.
                     late = Late::new(Instant::now());
                 }
-                watching = (!on).then(|| helper.sit(place.clone()));
+                watching = sit(!on);
                 // Nobody is there any more to let go of a key.
                 touch = on.then_some(Touch::Input(Input::Release));
                 orders.send(Order::Pause(on)).ok();

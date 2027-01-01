@@ -3,10 +3,10 @@
 use crate::door;
 use std::io;
 use std::sync::OnceLock;
-use windows::core::{w, PWSTR};
+use windows::core::PWSTR;
 use windows::Win32::System::Services::*;
 
-pub const NAME: windows::core::PCWSTR = w!("NodeDeskGuard");
+pub use nodedesk_night::glass::NAME;
 
 /// How this program tells Windows what it is doing.
 static TELL: OnceLock<Status> = OnceLock::new();

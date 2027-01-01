@@ -4,11 +4,12 @@ use crate::{alone, child, place};
 use nodedesk_night::state;
 use nodedesk_night::talk::{self, hear, say, Answer, Hello};
 use std::fs::File;
-use std::io;
+use std::io::{self, Read};
 use std::os::windows::io::{AsRawHandle, FromRawHandle};
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
 use std::thread;
+use std::time::{Duration, Instant};
 use windows::core::HSTRING;
 use windows::Win32::Foundation::*;
 use windows::Win32::Security::Authorization::{ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1};
@@ -18,6 +19,8 @@ use windows::Win32::System::Pipes::*;
 
 /// Nobody needs more at once: a picture and the hands for each of a few viewers.
 const MOST: usize = 24;
+/// The first words have to be there by then.
+const PATIENCE: Duration = Duration::from_secs(5);
 static INSIDE: AtomicUsize = AtomicUsize::new(0);
 
 /// Lets in whoever may come, until Windows ends the service.
@@ -88,27 +91,48 @@ fn make(door: &Path, rules: &str, more: FILE_FLAGS_AND_ATTRIBUTES) -> io::Result
     }
 }
 
+/// Gives up on somebody who came in and says nothing, because the places are few.
+struct Patient<'a> {
+    way: &'a mut File,
+    until: Instant,
+}
+
+impl Read for Patient<'_> {
+    fn read(&mut self, to: &mut [u8]) -> io::Result<usize> {
+        let mut there = 0;
+        loop {
+            // SAFETY: only fills in how much can be read.
+            unsafe { PeekNamedPipe(HANDLE(self.way.as_raw_handle()), None, 0, None, Some(&mut there), None)? };
+            if there > 0 {
+                let most = to.len().min(there as usize);
+                return self.way.read(&mut to[..most]);
+            }
+            if Instant::now() > self.until {
+                return Err(io::ErrorKind::TimedOut.into());
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
+    }
+}
+
 /// Runs until this connection is over.
 fn receive(mut way: File) -> io::Result<()> {
-    let hello: Hello = hear(&mut way)?;
-    let (mut program, mut session) = (0, 0);
+    let mut session = 0;
     let pipe = HANDLE(way.as_raw_handle());
-    // SAFETY: both fill in a number.
-    unsafe {
-        GetNamedPipeClientProcessId(pipe, &mut program)?;
-        GetNamedPipeClientSessionId(pipe, &mut session)?;
-    }
+    // SAFETY: fills in a number.
+    unsafe { GetNamedPipeClientSessionId(pipe, &mut session)? };
     // Somebody else may sit at this PC while this person is signed in too. Their lock screen is none of its business.
     if state::console() != Some(session) {
         return Err(io::ErrorKind::PermissionDenied.into());
     }
+    let hello: Hello = hear(&mut Patient { way: &mut way, until: Instant::now() + PATIENCE })?;
+    let person = nodedesk_admin::person_at(pipe).ok_or(io::ErrorKind::NotFound)?;
     match hello {
         Hello::Eye => {
-            let person = nodedesk_admin::person_of(program).ok_or(io::ErrorKind::NotFound)?;
             child::start(way, session, nodedesk_admin::is_on_for(&person))
         }
         Hello::Keep(keep) => {
-            let answer = match alone::keep(&keep) {
+            let answer = match alone::keep(&person, &keep) {
                 Ok(()) => Answer::Done,
                 Err(error) => Answer::Failed(error.kind().to_string()),
             };
@@ -121,7 +145,6 @@ fn receive(mut way: File) -> io::Result<()> {
 mod tests {
     use super::*;
     use nodedesk_night::glass::knock;
-    use std::time::Duration;
 
     fn here(name: &str) -> std::path::PathBuf {
         talk::door(&format!(".door.{name}.{}", std::process::id()))
@@ -146,6 +169,20 @@ mod tests {
             assert_eq!(hear::<Answer>(&mut way).unwrap(), Answer::Done);
         }
         assert!(make(&door, "D:P(A;;GA;;;WD)", FILE_FLAG_FIRST_PIPE_INSTANCE).is_err());
+    }
+
+    #[test]
+    fn whoever_says_nothing_has_to_go_and_the_others_are_known() {
+        let door = here("silent");
+        let mut way = make(&door, "D:P(A;;GA;;;OW)", FILE_FLAG_FIRST_PIPE_INSTANCE).unwrap();
+        let mut person = knock(&door).unwrap();
+        let until = Instant::now() + Duration::from_millis(50);
+        let silent = hear::<Hello>(&mut Patient { way: &mut way, until }).unwrap_err();
+        assert_eq!(silent.kind(), io::ErrorKind::TimedOut);
+        say(&mut person, &Hello::Eye).unwrap();
+        let until = Instant::now() + PATIENCE;
+        assert_eq!(hear::<Hello>(&mut Patient { way: &mut way, until }).unwrap(), Hello::Eye);
+        assert_eq!(nodedesk_admin::person_at(HANDLE(way.as_raw_handle())), nodedesk_admin::person());
     }
 
     #[test]

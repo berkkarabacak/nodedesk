@@ -1,5 +1,5 @@
-//! What the guard keeps between two starts of the PC. Only Windows itself gets into the folder, and what is in the file
-//! can be read on this PC only.
+//! What the guard keeps between two starts of the PC. It belongs to one person, whoever used NodeDesk last. Only Windows
+//! itself and administrators get into the folder, and what is in the file can only be read by Windows itself on this PC.
 
 use crate::place;
 use nodedesk_night::talk::Keep;
@@ -11,6 +11,10 @@ use windows::Win32::Security::Authorization::{ConvertStringSecurityDescriptorToS
 use windows::Win32::Security::Cryptography::*;
 use windows::Win32::Security::{PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES};
 use windows::Win32::Storage::FileSystem::CreateDirectoryW;
+
+/// The name that `crates/account` gives the list.
+pub const LIST: &str = "account.json";
+const OWNER: &str = "owner.txt";
 
 /// It lies where only an administrator can change something, so nobody can have put one there before.
 pub fn folder() -> io::Result<PathBuf> {
@@ -25,7 +29,8 @@ fn make(folder: &Path) -> io::Result<()> {
     let mut who = PSECURITY_DESCRIPTOR::default();
     // SAFETY: the rules live until the folder is made, and are freed once.
     unsafe {
-        let rules = w!("D:P(A;OICI;FA;;;SY)");
+        // Whoever turns the guard off is an administrator, and has to be able to delete this.
+        let rules = w!("D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)");
         ConvertStringSecurityDescriptorToSecurityDescriptorW(rules, SDDL_REVISION_1, &mut who, None)?;
         let security = SECURITY_ATTRIBUTES {
             nLength: size_of::<SECURITY_ATTRIBUTES>() as u32,
@@ -40,6 +45,29 @@ fn make(folder: &Path) -> io::Result<()> {
 
 pub fn read(folder: &Path) -> Option<Keep> {
     serde_json::from_slice(&open(&fs::read(folder.join("keep")).ok()?)?).ok()
+}
+
+/// What NodeDesk of this person has left. It takes the place of what somebody else had here.
+pub fn take(folder: &Path, person: &str, keep: &Keep) -> io::Result<()> {
+    let own = owner(folder).is_none_or(|owner| owner == person);
+    if keep.sign_in.is_none() {
+        // Nobody signs somebody else out.
+        return if own { forget(folder) } else { Ok(()) };
+    }
+    if !own {
+        forget(folder)?;
+    }
+    // A list from before could still have a device that the person has removed since then.
+    match fs::remove_file(folder.join(LIST)) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+        _ => fs::write(folder.join(OWNER), person)?,
+    }
+    write(folder, keep)
+}
+
+/// Whose it is, by the name that Windows gives this person.
+pub fn owner(folder: &Path) -> Option<String> {
+    fs::read_to_string(folder.join(OWNER)).ok()
 }
 
 /// Nothing stays if there is no sign-in any more.
@@ -109,6 +137,21 @@ mod tests {
         fs::write(folder.join("account.json"), "{}").unwrap();
         keep.sign_in = None;
         write(&folder, &keep).unwrap();
+        assert!(read(&folder).is_none() && fs::read_dir(&folder).unwrap().next().is_none());
+
+        // It is Ann's until Bob uses this PC.
+        for (person, name) in [("ann", "A"), ("bob", "B")] {
+            fs::write(folder.join(LIST), "old").unwrap();
+            fs::write(folder.join("shared.json"), name).unwrap();
+            let keep = Keep { sign_in: Some(name.into()), ..keep.clone() };
+            take(&folder, person, &keep).unwrap();
+            assert!(!folder.join(LIST).exists(), "a list from before never counts again");
+            assert_eq!(folder.join("shared.json").exists(), person == "ann", "nothing of Ann gets to Bob");
+            assert_eq!((owner(&folder).as_deref(), read(&folder)), (Some(person), Some(keep)));
+        }
+        take(&folder, "ann", &keep).unwrap();
+        assert!(read(&folder).is_some(), "Ann signs out, and Bob stays");
+        take(&folder, "bob", &keep).unwrap();
         assert!(read(&folder).is_none() && fs::read_dir(&folder).unwrap().next().is_none());
         fs::remove_dir(&folder).unwrap();
     }

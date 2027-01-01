@@ -3,7 +3,7 @@
 //! PC again.
 
 use crate::desk::Entrance;
-use crate::secret;
+use crate::secret::{self, LIST};
 use nodedesk_account::{Account, Browser, Client, Google, Me, Safe};
 use nodedesk_host::{Host, Log};
 use nodedesk_link::{Link, Net};
@@ -26,9 +26,6 @@ const PATIENCE: Duration = Duration::from_secs(8);
 const AGAIN: Duration = Duration::from_secs(5);
 /// The log begins anew when it is longer.
 const LONG: u64 = 256 << 10;
-
-/// The name that `crates/account` gives the list.
-const LIST: &str = "account.json";
 
 /// Whether the guard is online now.
 static ONLINE: Mutex<bool> = Mutex::new(false);
@@ -54,7 +51,7 @@ pub fn begin() {
 }
 
 /// NodeDesk runs again and leaves here what the guard needs next time.
-pub fn keep(keep: &Keep) -> io::Result<()> {
+pub fn keep(person: &str, keep: &Keep) -> io::Result<()> {
     let begun = Instant::now();
     while online() {
         if begun.elapsed() > PATIENCE {
@@ -62,15 +59,7 @@ pub fn keep(keep: &Keep) -> io::Result<()> {
         }
         thread::sleep(Duration::from_millis(50));
     }
-    take(&secret::folder()?, keep)
-}
-
-fn take(folder: &Path, keep: &Keep) -> io::Result<()> {
-    // A list from before could still have a device that the person has removed since then.
-    match fs::remove_file(folder.join(LIST)) {
-        Err(error) if error.kind() != ErrorKind::NotFound => return Err(error),
-        _ => secret::write(folder, keep),
-    }
+    secret::take(&secret::folder()?, person, keep)
 }
 
 /// Returns when somebody has signed in.
@@ -149,25 +138,5 @@ fn log(file: PathBuf) -> impl Fn(&str) + Clone + Send + Sync + 'static {
         if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(&file) {
             writeln!(file, "{now}  {line}").ok();
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_list_from_before_never_counts_again() {
-        let folder = std::env::temp_dir().join(format!("nodedesk-alone-{}", std::process::id()));
-        fs::create_dir_all(&folder).unwrap();
-        fs::write(folder.join(LIST), "old").unwrap();
-        let keep = Keep {
-            key: [7; 32], sign_in: Some("x".into()), client: Default::default(), name: "PC".into(),
-            version: "1".into(), machine: "m".into(), list: Some("new".into()),
-        };
-        take(&folder, &keep).unwrap();
-        assert!(!folder.join(LIST).exists());
-        assert_eq!(secret::read(&folder), Some(keep));
-        fs::remove_dir_all(&folder).unwrap();
     }
 }
