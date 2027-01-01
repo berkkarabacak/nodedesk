@@ -234,9 +234,9 @@ describe('This PC', () => {
     front.mockReturnValue(true)
     await act(async () => void window.dispatchEvent(new Event('focus')))
     expect(await screen.findByText(/^Windows asks for your approval/)).toBeVisible()
-    expect(asked('admin_change')).toBe(0)
+    expect(asked('admin_all')).toBe(0)
     await act(() => vi.advanceTimersByTimeAsync(1600))
-    expect(calls).toContainEqual(['admin_change', { on: true }])
+    expect(asked('admin_all')).toBe(1)
     expect(screen.queryByText(/^Windows asks for your approval/)).toBeNull()
     await act(async () => void window.dispatchEvent(new Event('focus')))
     expect(asked('admin_first')).toBe(1)
@@ -247,7 +247,7 @@ describe('This PC', () => {
     const front = vi.spyOn(document, 'hasFocus').mockReturnValue(true)
     const { answers } = pretend()
     answers.admin_first = () => true
-    answers.admin_change = () => { throw 'Windows did not get your approval, so nothing has changed.' }
+    answers.admin_all = () => { throw 'Windows did not get your approval, so nothing has changed.' }
     vi.useFakeTimers({ shouldAdvanceTime: true })
     render(<App />)
     await screen.findByText(/^Windows asks for your approval/)

@@ -1,6 +1,6 @@
 # Handover
 
-**1 January 2027 · version 2.21.0 · test release, open to every Google account**
+**1 January 2027 · version 2.22.0 · test release, open to every Google account**
 
 NodeDesk 2 is one app on the PC and one app on the phone, and people sign in to both with their Google account. Everything that version 1 needed around it is gone: other programs, a private network, services with administrator rights. Read [one app on each device](one-app.md) for the rules and the structure, and [testing](testing.md#results) for what was really tried.
 
@@ -29,7 +29,7 @@ The other goal is to use a PC by talking to it. [Voice control](voice.md) covers
 4. **Get the name confirmed by Google.** Until then, people see the address of the website in place of the name when they sign in. The second try on 27 December 2026 was refused, because the proof covers only a part of the address. What is missing is one file in another repository of the owner, and that needs a yes: [these steps](releases.md#the-project-at-google). Also look at what happens when two devices sign in at the same moment.
 5. **Try the rest with real devices and over mobile data.** [The list](testing.md#try-it-with-real-devices) takes about half an hour. Fix the first thing that needs an explanation.
 6. **Publish version 2 for everybody.** [Some decisions](releases.md#still-to-decide-before-everybody-can-use-version-2) are open. Since 2.1.0 the versions have no "preview" in their names any more, as the owner wanted, but the text of each release still says what has not been tried with real devices.
-7. **The lock screen.** Built for 2.22.0 as a small service of Windows that people turn on: [the contract](one-app.md), [the risks](security.md#the-lock-screen). Next: lock, restart, sleep and Ctrl+Alt+Del from another device, and fewer rights for the part that talks to the network while nobody is signed in.
+7. **The lock screen.** Built for 2.22.0 as a small service of Windows that is on by itself after one approval: [the contract](one-app.md), [the risks](security.md#the-lock-screen). Next: lock, restart, sleep and Ctrl+Alt+Del from another device, and fewer rights for the part that talks to the network while nobody is signed in.
 8. **Own servers for finding and forwarding.** The public ones are free, limited and without a promise. Everything about them is in [`crates/link`](../crates/link/src/lib.rs).
 9. **A page that controls a PC from a browser.** [The plan](browser.md). The owner said yes to it on 1 January 2027. The PC's side is built and off. The page is being made. It needs an address, a client at Google and a server before it can be public.
 10. **A microphone for every PC.** Windows needs a virtual microphone for this. Where there is one already, NodeDesk uses it for the phone since 2.0.0-preview.10. Everywhere else NodeDesk sets up a ready-made one with one button since 2.12.0. Its setup was not tried on a PC without it yet, because the owner's laptop has one already. A driver of its own would need a signature from Microsoft. Between two PCs, Windows Remote Desktop does it.

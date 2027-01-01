@@ -243,8 +243,9 @@ pub fn start(app: &AppHandle, home: Home) {
     tauri::async_runtime::spawn(async move {
         opener.state::<Remote>().open().await;
         admin::by_itself(&opener).await;
-        guard::renew().await;
-        opener.state::<Remote>().guard.changed();
+        let remote = opener.state::<Remote>();
+        guard::renew(&remote).await;
+        remote.guard.changed();
     });
 }
 

@@ -46,6 +46,8 @@ pub struct Settings {
     pub hear_read: bool,
     /// The part for programs that run as administrator was turned on by itself once, or the person has decided about it.
     pub admin_asked: bool,
+    /// The same for the lock screen.
+    pub guard_asked: bool,
     /// The picture of a PC for which the person has not chosen one.
     #[serde(deserialize_with = "or_usual")]
     pub quality: Quality,

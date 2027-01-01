@@ -76,19 +76,19 @@ Some programs, such as the Task Manager, run with the rights of an administrator
 - A small part of NodeDesk then runs as administrator while a device is connected. All it can do is click and type. It lies in the folder `NodeDesk Admin` under `Program Files`, where only an administrator can change it.
 - **What you give up.** Windows keeps ordinary programs away from those windows so that a harmful one cannot take over the PC. While a device is connected, this part takes clicks from every program in your Windows account, because it cannot tell NodeDesk from another one. A harmful program that already runs there could use it to get the rights of an administrator. So turn it off if you do not need it.
 - A connected device can then do what an administrator can do, for example install programs for everybody on this PC.
-- The AI helper does not get these rights. The lock screen and permission questions stay out of reach, unless you turn on the part for [the lock screen](#the-lock-screen).
+- The AI helper does not get these rights. The lock screen and permission questions have [a part of their own](#the-lock-screen).
 - It only works in a Windows account that is an administrator itself. Turning it off, or uninstalling NodeDesk, removes this part.
 
 ## The lock screen
 
-Windows does not show its lock screen to ordinary programs, and NodeDesk is one. So a PC that is locked cannot be used from other devices, and after a restart somebody has to sign in there first. **Settings → Reach this PC when it is locked** changes that. It is a switch of each PC, and Windows asks for an approval.
+Windows does not show its lock screen to ordinary programs, and NodeDesk is one. So a PC that is locked cannot be used from other devices, and after a restart somebody has to sign in there first. NodeDesk changes that by itself (since 2.22.0), together with the part for programs that run as administrator and with the same approval. If you say no, or turn off **Settings → Reach this PC when it is locked**, it stays off, and NodeDesk does not ask again.
 
 - NodeDesk then adds a small service to Windows. It lies in the folder `NodeDesk Guard` under `Program Files`, where only an administrator can change it. It shows your devices the lock screen and passes on what you type there. You still need the PIN or password of Windows. NodeDesk never saves it.
 - While nobody is signed in, this service answers your devices in place of NodeDesk. For that it keeps what this PC needs to be in your account. Only Windows itself can read it, and only on this PC. It belongs to whoever used NodeDesk last on this PC. Signing out of NodeDesk, or turning connections off, deletes it.
 - It lets the same devices in as NodeDesk does, and nobody else. Files, folders, the clipboard, the sound and the AI helper stay closed until somebody has unlocked the PC.
 - If programs that run as administrator are on as well, your devices also see the permission questions of Windows and can answer them.
 - **What you give up.** Whoever gets into your Google account, or holds your unlocked phone, can try to sign in to this PC from far away. They need your PIN or password for it, and Windows allows only a few wrong tries. Choose one that nobody can guess.
-- **Also good to know.** While nobody is signed in, this service talks to the network with all rights of Windows. It lets nobody in who is not in your list, but a mistake in it would weigh more than one in NodeDesk itself. And only approve it when you have turned it on yourself: a harmful program that already runs in your account could put itself in its place.
+- **Also good to know.** While nobody is signed in, this service talks to the network with all rights of Windows. It lets nobody in who is not in your list, but a mistake in it would weigh more than one in NodeDesk itself. And only approve it when NodeDesk has just said why Windows asks: a harmful program that already runs in your account could put itself in its place.
 - Turning it off, or uninstalling NodeDesk, removes what it kept for you. The service goes with the last person on this PC who uses it.
 
 ## How signing in works

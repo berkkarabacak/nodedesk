@@ -449,6 +449,8 @@ export const admin = {
   change: (on: boolean) => invoke<void>('admin_change', { on }),
   /** True if nobody has decided yet and Windows would ask now. It says so only once. */
   first: () => invoke<boolean>('admin_first'),
+  /** This and the lock screen, with one approval. */
+  all: () => invoke<void>('admin_all'),
 }
 
 /** Whether devices reach the lock screen of this PC, and the sign-in screen after a restart. */

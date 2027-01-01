@@ -56,8 +56,8 @@ export function TheOneLine({ remote, offline, problem, why, onClose }: Props) {
 /** Long enough to read why Windows is about to ask. */
 const READ = 1500
 
-/** Programs that run as administrator work from other devices without a visit to the settings. Windows has to approve
- *  it once, and that question must not come out of nowhere: only while somebody has this page in front. */
+/** Programs that run as administrator and the lock screen work from other devices without a visit to the settings.
+ *  Windows has to approve it once, and that question must not come out of nowhere: only while somebody has this page in front. */
 function useAdmin(): Line | null {
   const [state, setState] = useState<'quiet' | 'asking' | 'refused'>('quiet')
   useEffect(() => {
@@ -68,7 +68,7 @@ function useAdmin(): Line | null {
       if (!await admin.first().catch(() => false)) return void (looking = false)
       setState('asking')
       // Also if somebody leaves this page meanwhile, because it does not come back by itself.
-      setTimeout(() => admin.change(true).then(() => setState('quiet'), () => setState('refused')), READ)
+      setTimeout(() => admin.all().then(() => setState('quiet'), () => setState('refused')), READ)
     }
     void look()
     window.addEventListener('focus', look)

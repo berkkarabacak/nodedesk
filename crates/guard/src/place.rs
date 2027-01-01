@@ -42,10 +42,12 @@ pub fn turn_on(person: &str) -> io::Result<()> {
     let folder = program.parent().ok_or(io::ErrorKind::NotFound)?;
     let mut people = people();
     people.retain(|one| one != person);
-    people.push(person.into());
     stop()?;
-    // Anew each time, so that nothing old or strange stays in it.
-    clear(folder)?;
+    // Anew, so that nothing old or strange stays in it. Only what it keeps for somebody else does.
+    if people.is_empty() {
+        clear(folder)?;
+    }
+    people.push(person.into());
     fs::create_dir_all(folder)?;
     fs::copy(std::env::current_exe()?, &program)?;
     fs::write(program.with_file_name("version.txt"), VERSION.to_string())?;
@@ -55,6 +57,18 @@ pub fn turn_on(person: &str) -> io::Result<()> {
         remove(folder).ok();
     }
     made
+}
+
+/// The same together with the part for programs that run as administrator, so that Windows asks only once. That part
+/// lies beside this program.
+pub fn turn_all_on(person: &str) -> io::Result<()> {
+    if !is_person(person) {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    let admin = std::env::current_exe()?.with_file_name("nodedesk-admin.exe");
+    let admin = std::process::Command::new(admin).args(["on", person]).status();
+    turn_on(person)?;
+    if admin?.success() { Ok(()) } else { Err(io::ErrorKind::Other.into()) }
 }
 
 /// NodeDesk is being uninstalled for the person this runs for. Asks Windows for the rights to remove what needs them,

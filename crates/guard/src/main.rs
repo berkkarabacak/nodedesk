@@ -11,8 +11,8 @@
 //! - [`place`]: turning it on and off, which takes an approval of Windows.
 //!
 //! Without a word Windows starts it as a service. `on <person>`, `off <person>` and `gone <person>` change this
-//! PC, `leave` asks for the rights to do the last one, and `eye` is
-//! the child.
+//! PC, `all <person>` also turns on the part for administrator programs, `leave` asks for the rights to do `gone`, and
+//! `eye` is the child.
 
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
@@ -40,6 +40,7 @@ fn main() {
         // Permission questions too.
         ["eye", "all"] => child::look(nodedesk_night::eye::covered),
         ["on", person] => place::turn_on(person),
+        ["all", person] => place::turn_all_on(person),
         ["off", person] => place::turn_off(person),
         ["leave"] => place::leave(),
         ["gone", person] => place::gone(person),

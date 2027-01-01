@@ -129,6 +129,7 @@ fn main() {
             admin::admin_status,
             admin::admin_change,
             admin::admin_first,
+            admin::admin_all,
             guard::guard_status,
             guard::guard_change,
             cable::cable_status,

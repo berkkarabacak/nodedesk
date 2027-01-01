@@ -113,6 +113,13 @@ Write each result into the table below with the date, version, devices, network 
 
 ## Results
 
+### 1 January 2027, version 2.22.0
+
+**Reach a PC that is locked, or that has just started again.**
+
+- **Automatic tests:** 457 tests of the pages, 114 of the app's own part, 6 of the new service, 8 of the part that looks at the lock screen, 11 of the part for administrator programs, 32 of the account and 158 of the PC's side, all good. New ones: only people in the list get in, a silent visitor has to go, the kept data belongs to one person, and a browser may do less than a device.
+- **A look for weak places** before it was finished found ten. Nine are closed, and [the contract](one-app.md) names what is left.
+
 ### 1 January 2027, version 2.21.0
 
 **The microphone and programs that run as administrator are on by themselves.**

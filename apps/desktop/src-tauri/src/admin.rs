@@ -1,10 +1,10 @@
 //! Lets the devices use programs that run as administrator on this PC. See `crates/admin`.
 //!
-//! It is on by itself, because people want to use a PC as if they sat in front of it. Windows has to approve it once.
+//! This and the lock screen, see `guard.rs`, are on by themselves, because people want to use a PC as if they sat in front of it. Windows has to approve that once.
 //! Where it does that without a question, it happens at the start. Otherwise the window does it when somebody has it in
 //! front, so that nobody gets a question out of nowhere. Whoever says no, or turns it off, is never asked again.
 
-use crate::log;
+use crate::{guard, log};
 use crate::remote::{Answer, Remote};
 use nodedesk_admin::{approval, Approval, Trouble};
 use std::path::PathBuf;
@@ -21,7 +21,14 @@ pub async fn admin_status() -> bool {
 #[tauri::command]
 pub async fn admin_first(remote: State<'_, Remote>) -> Answer<bool> {
     // Somebody far away would only see that the picture stops.
-    Ok(undecided(&remote) && remote.guests().is_empty() && approval() == Approval::Asks && decided(&remote))
+    let open = undecided(&remote) || guard::undecided(&remote);
+    Ok(open && remote.guests().is_empty() && approval() == Approval::Asks && decided(&remote) && guard::decided(&remote))
+}
+
+/// After [`admin_first`]: turns on both parts with one approval.
+#[tauri::command]
+pub async fn admin_all(remote: State<'_, Remote>) -> Answer {
+    guard::change(&remote, if nodedesk_admin::is_on() { "on" } else { "all" }).await
 }
 
 /// Windows asks the person at this PC first, so this can take a while. Counts from the next connection on.
@@ -36,6 +43,9 @@ pub async fn by_itself(app: &AppHandle) {
     let remote = app.state::<Remote>();
     if undecided(&remote) && approval() == Approval::Silent && decided(&remote) {
         change(true).await.ok();
+    }
+    if guard::undecided(&remote) && approval() == Approval::Silent && guard::decided(&remote) {
+        guard::change(&remote, "on").await.ok();
     }
 }
 

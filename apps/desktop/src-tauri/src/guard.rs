@@ -82,6 +82,14 @@ fn leave(keep: &Keep) -> Result<(), String> {
     }
 }
 
+impl Guard {
+    /// Another guard is there, which knows nothing yet.
+    fn anew(&self) {
+        *hold(&self.last) = None;
+        self.changed();
+    }
+}
+
 /// Follows every change from now on.
 pub fn start(app: &AppHandle) {
     let (wake, woken) = channel();
@@ -113,19 +121,28 @@ pub async fn guard_status() -> bool {
 /// Windows asks the person at this PC first, so this can take a while. Counts from the next connection on.
 #[tauri::command]
 pub async fn guard_change(remote: State<'_, Remote>, on: bool) -> Answer {
-    change(on).await?;
-    *hold(&remote.guard.last) = None;
-    remote.guard.changed();
-    Ok(())
+    decided(&remote);
+    change(&remote, if on { "on" } else { "off" }).await
+}
+
+/// Nobody has decided about it yet, and it can be turned on.
+pub fn undecided(remote: &Remote) -> bool {
+    let there = own().is_some_and(|program| program.is_file());
+    !remote.home.test && there && !remote.home.settings().guard_asked && !knows()
+}
+
+/// False if that could not be saved, see `admin.rs`.
+pub fn decided(remote: &Remote) -> bool {
+    remote.home.change(|settings| settings.guard_asked = true).is_ok()
 }
 
 /// A new version may bring a new guard. Where Windows has no question about it, it is replaced at once. Elsewhere the
 /// old one stays as long as both understand each other.
-pub async fn renew() {
+pub async fn renew(remote: &Remote) {
     let other = || Some(std::fs::read(own()?).ok()? != std::fs::read(program()?).ok()?);
     let silent = nodedesk_admin::approval() == nodedesk_admin::Approval::Silent;
     if knows() && silent && spawn_blocking(other).await.is_ok_and(|other| other == Some(true)) {
-        change(true).await.ok();
+        change(remote, "on").await.ok();
     }
 }
 
@@ -133,15 +150,17 @@ fn own() -> Option<PathBuf> {
     Some(std::env::current_exe().ok()?.with_file_name("payload").join("nodedesk-guard.exe"))
 }
 
-async fn change(on: bool) -> Answer {
+/// `how` is the word for `nodedesk-guard.exe`.
+pub async fn change(remote: &Remote, how: &'static str) -> Answer {
     let done = spawn_blocking(move || {
         let person = nodedesk_admin::person().ok_or(Trouble::Other)?;
-        nodedesk_admin::run(&own().ok_or(Trouble::Other)?, &format!("{} {person}", if on { "on" } else { "off" }))
+        nodedesk_admin::run(&own().ok_or(Trouble::Other)?, &format!("{how} {person}"))
     });
     let done = done.await.unwrap_or(Err(Trouble::Other));
     log::say(&match done {
-        Ok(()) => format!("The lock screen for other devices: turned {}", if on { "on" } else { "off" }),
+        Ok(()) => format!("The lock screen for other devices: done, {how}"),
         Err(trouble) => format!("The lock screen for other devices: not changed, {trouble:?}"),
     });
+    remote.guard.anew();
     done.map_err(|trouble| admin::sentence(trouble).into())
 }

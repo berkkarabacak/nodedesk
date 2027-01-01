@@ -124,7 +124,7 @@ The AI is Claude by Anthropic, GPT by OpenAI or Gemini by Google. You pay that c
 - Leave it plugged in and signed in to Windows. NodeDesk starts with Windows and keeps running next to the clock. If you minimize its window, only that icon stays, and a click on it brings the window back.
 - NodeDesk keeps the laptop awake while it is plugged in. If it would sleep when you close the lid, NodeDesk shows a button that changes this.
 - If the laptop sleeps, open it in NodeDesk all the same. Your device and your other PCs then try to wake it. This works if you were connected to it before, if one of them is in the same network, and if the laptop allows it. A laptop that was shut down stays off.
-- To reach it after a restart and when it is locked, turn on **Reach this PC when it is locked** in the settings of NodeDesk on that PC (since 2.22.0). Windows asks once. Your devices then see the lock screen, and you type your PIN or password there. Without this, somebody has to sign in at the PC first. [What to think of](docs/security.md#the-lock-screen)
+- To reach it after a restart and when it is locked, open NodeDesk once on that PC and approve what Windows asks (since 2.22.0). Your devices then see the lock screen, and you type your PIN or password there. You can turn it off in the settings under **Reach this PC when it is locked**. Without it, somebody has to sign in at the PC first. [What to think of](docs/security.md#the-lock-screen)
 - Some laptops have no screen at all while the lid is closed. Then leave the lid open or connect a monitor.
 - Try it once before you leave: close the lid and connect over mobile data.
 
