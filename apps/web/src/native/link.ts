@@ -9,6 +9,8 @@ export type WebLink = {
   ) => void
   connect: (id: string) => void
   send: (json: string) => void
+  /** The same message with the time of now, for the short way. */
+  dated: (json: string) => string
   shown: (id: number) => void
   close: () => void
   free: () => void

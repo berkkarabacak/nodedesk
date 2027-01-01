@@ -193,6 +193,11 @@ pub enum ToHost {
     Ground { ground: ground::Ground },
     /// The PC gets a virtual microphone, if it has said that it can. It answers with [`ToViewer::Cable`].
     Cable,
+    /// A browser offers the connection that browsers have for video calls. The PC answers with [`ToViewer::Film`].
+    Film { offer: String },
+    /// That connection works, and the browser says everything after this over it. The PC answers with
+    /// [`ToViewer::Direct`]. Long messages still come this way.
+    Direct,
     /// Sent by a newer version. Ignore it.
     #[serde(other)]
     Unknown,
@@ -247,6 +252,9 @@ pub enum ToViewer {
         /// The PC knows [`ToHost::Fit`].
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         fit: bool,
+        /// The PC knows [`ToHost::Film`].
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        film: bool,
     },
     /// The size of every picture after this one, in pixels.
     Picture { width: u32, height: u32 },
@@ -359,6 +367,10 @@ pub enum ToViewer {
     Alive,
     /// The network that the PC is in, soon after the beginning and when it changes.
     Ground { ground: ground::Ground },
+    /// The answer to [`ToHost::Film`].
+    Film { answer: String },
+    /// The PC says everything after this over the other connection, and the pictures come over it as a film.
+    Direct,
     #[serde(other)]
     Unknown,
 }

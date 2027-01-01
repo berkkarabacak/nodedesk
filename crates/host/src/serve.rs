@@ -3,6 +3,7 @@
 use crate::delay::{counts, Delay};
 use crate::desk::{Desk, Wish};
 use crate::files;
+use crate::film::{self, Film};
 use crate::check;
 use crate::hands::{hands, sound, Hearing, Noise, Touch};
 use crate::late::Late;
@@ -16,11 +17,11 @@ use nodedesk_link::{copied, pasted, Link, Reader, Session, Writer};
 use nodedesk_wire::ground::Watch;
 use nodedesk_wire::{
     frame, parse, Button, Cable, Display, End, Input, Pace, Quality, ToHost, ToViewer, COPIED, FILES, FIRST_COPIED,
-    MAX_CLIPBOARD, PASTED, PICTURES, SOUND, SPEECH, VERSION, VOICE,
+    Way, MAX_CLIPBOARD, PASTED, PICTURES, SOUND, SPEECH, VERSION, VOICE,
 };
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
-use std::sync::{mpsc as threads, Arc};
+use std::sync::{mpsc as threads, Arc, OnceLock};
 use std::time::{Duration, Instant};
 use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
 use tokio::sync::oneshot;
@@ -122,6 +123,7 @@ pub async fn serve(
         speech: languages,
         marked: cfg!(windows),
         fit: cfg!(windows),
+        film: browser && cfg!(windows),
     };
     if out.send(&frame(&welcome)).await.is_err() {
         return;
@@ -147,6 +149,8 @@ pub async fn serve(
     switch.send(Hearing { on: loud && !paused, quiet: false }).ok();
 
     let (pulse, delay) = (Pulse::default(), Delay::default());
+    // The short way to a browser, and whether it is in use.
+    let short = Arc::new(Short::default());
     let show = Show {
         desk: desk.clone(),
         log: log.clone(),
@@ -160,7 +164,7 @@ pub async fn serve(
         quality,
         browser,
         paused,
-        way: Box::new({ let session = session.clone(); move || session.way() }),
+        way: Box::new({ let (session, short) = (session.clone(), short.clone()); move || short.way().unwrap_or_else(|| session.way()) }),
         pulse: pulse.clone(),
         delay: delay.clone(),
     };
@@ -194,8 +198,8 @@ pub async fn serve(
         }),
     ];
     let writers = [
-        tokio::spawn(tell(out, news)),
-        tokio::spawn(send_pictures(session.clone(), picture_records)),
+        tokio::spawn(tell(out, news, short.clone())),
+        tokio::spawn(send_pictures(session.clone(), picture_records, short.clone())),
         tokio::spawn(send_sound(session.clone(), noises)),
         tokio::spawn(files::offer(session.clone(), log.clone(), say.clone(), counter.clone(), counter_box)),
         tokio::spawn(sort(session.clone(), file, voices, speeches, copied_there, pasting.clone())),
@@ -246,21 +250,42 @@ pub async fn serve(
     // What both sides know about their networks, and whether they found a direct way.
     let (begun, mut watch) = (Instant::now(), Watch::default());
     let (mut here, mut there) = (None, None);
+    let (open, mut opened) = mpsc::channel(1);
+    let (mut offered, mut film): (bool, Option<Film>) = (false, None);
     loop {
         let record = tokio::select! {
             record = inn.next() => match record {
                 Ok(record) => record,
                 Err(_) => break,
             },
+            record = heard_directly(&mut film), if short.used() => match record {
+                Some(record) => record,
+                None => {
+                    log.say("The direct way to the browser is gone");
+                    break;
+                }
+            },
+            Some(made) = opened.recv() => {
+                match made {
+                    Ok(made) => {
+                        let made: Film = made;
+                        say.send(ToViewer::Film { answer: made.answer.clone() }).ok();
+                        short.out.set(made.out.clone()).ok();
+                        film = Some(made);
+                    }
+                    Err(why) => log.say(&format!("No direct way to the browser: {why}")),
+                }
+                continue;
+            }
             _ = second.tick() => {
                 let before = std::mem::replace(&mut heard, session.heard());
                 if heard != before {
                     say.send(ToViewer::Alive).ok();
                 }
                 let now = begun.elapsed();
-                let direct = session.way().direct;
+                let direct = short.used() || session.way().direct;
                 let says = watch.look(direct, now);
-                if !direct && now.as_secs() % WAY == 1 {
+                if !direct && !browser && now.as_secs() % WAY == 1 {
                     link.wants_direct_way();
                 }
                 if says || here.is_none() || now.as_secs() % GROUND == 0 {
@@ -275,7 +300,7 @@ pub async fn serve(
                     log.say(&if watch.far() {
                         format!("No direct way after {after} s. {}", here.clone().unwrap_or_default().compare(there.as_ref()))
                     } else {
-                        format!("{} after {after} s", if session.way().direct { "Direct" } else { "Not direct any more" })
+                        format!("{} after {after} s", if direct { "Direct" } else { "Not direct any more" })
                     });
                 }
                 if pulse.silent_for() > HANGING {
@@ -383,7 +408,20 @@ pub async fn serve(
             ToHost::File { id, news } if id >= FIRST_COPIED => drop(heard_of.send((id, news))),
             ToHost::File { id, news } => drop(counter.send(files::Order::News(id, news))),
             ToHost::Ground { ground } => there = Some(ground),
-            ToHost::Hello { .. } | ToHost::Fit { .. } | ToHost::Display { .. } | ToHost::Clipboard { .. } | ToHost::Cable | ToHost::Unknown => {}
+            ToHost::Film { offer } if browser && !offered => {
+                offered = true;
+                let (open, addresses) = (open.clone(), link.addresses());
+                tokio::spawn(async move {
+                    let made = film::open(&offer, addresses).await.map_err(|error| error.to_string());
+                    open.send(made).await.ok();
+                });
+            }
+            ToHost::Direct if film.is_some() && !short.used() => {
+                say.send(ToViewer::Direct).ok();
+                short.used.store(true, Relaxed);
+                orders.send(Order::NeedKey).ok();
+            }
+            ToHost::Hello { .. } | ToHost::Fit { .. } | ToHost::Display { .. } | ToHost::Clipboard { .. } | ToHost::Cable | ToHost::Film { .. } | ToHost::Direct | ToHost::Unknown => {}
         }
         for touch in [came, touch, clicked].into_iter().flatten() {
             touches.send(touch).ok();
@@ -449,15 +487,54 @@ fn thread(name: &str, run: impl FnOnce() + Send + 'static) -> Option<std::thread
     std::thread::Builder::new().name(format!("nodedesk-{name}")).spawn(run).ok()
 }
 
-async fn tell(mut out: Writer, mut news: UnboundedReceiver<ToViewer>) {
+/// What the short way to a browser has room for in one message. Longer ones take the long way.
+const SHORT: usize = 16 * 1024;
+
+#[derive(Default)]
+struct Short {
+    out: OnceLock<film::Out>,
+    used: AtomicBool,
+}
+
+impl Short {
+    fn used(&self) -> bool {
+        self.used.load(Relaxed)
+    }
+
+    fn way(&self) -> Option<Way> {
+        let out = self.out.get().filter(|_| self.used())?;
+        Some(Way { direct: true, trip: out.trip() })
+    }
+}
+
+async fn heard_directly(film: &mut Option<Film>) -> Option<Vec<u8>> {
+    film.as_mut()?.heard.recv().await
+}
+
+async fn tell(mut out: Writer, mut news: UnboundedReceiver<ToViewer>, short: Arc<Short>) {
     let mut batch = vec![];
+    let mut direct = None;
     while news.recv_many(&mut batch, 64).await > 0 {
         // Only the newest pointer position counts.
         let last = batch.iter().rposition(|m| matches!(m, ToViewer::Cursor { .. }));
         for (n, message) in batch.drain(..).enumerate() {
             let old = matches!(message, ToViewer::Cursor { .. }) && Some(n) != last;
-            if !old && out.send(&frame(&message)).await.is_err() {
+            if old {
+                continue;
+            }
+            if let Some(direct) = &direct {
+                let direct: &film::Out = direct;
+                let text = serde_json::to_vec(&message).unwrap_or_default();
+                if text.len() <= SHORT {
+                    direct.messages.send(text).ok();
+                    continue;
+                }
+            }
+            if out.send(&frame(&message)).await.is_err() {
                 return;
+            }
+            if message == ToViewer::Direct {
+                direct = short.out.get().cloned();
             }
         }
     }
@@ -480,9 +557,15 @@ async fn sort(
     }
 }
 
-async fn send_pictures(session: Session, mut records: mpsc::Receiver<Vec<u8>>) {
+async fn send_pictures(session: Session, mut records: mpsc::Receiver<Vec<u8>>, short: Arc<Short>) {
     let Ok(mut out) = session.open(PICTURES).await else { return };
     while let Some(record) = records.recv().await {
+        if let Some(film) = short.out.get().filter(|_| short.used()) {
+            if film.pictures.send(record).await.is_err() {
+                return;
+            }
+            continue;
+        }
         if out.send(&record).await.is_err() {
             return;
         }

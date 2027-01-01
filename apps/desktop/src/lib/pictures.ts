@@ -25,6 +25,7 @@ export class Pictures {
   private waiting = 0
   /** The decoder in use has shown a picture. */
   private works = false
+  private filmed = false
   private hardware: HardwareAcceleration = 'prefer-hardware'
 
   constructor(private readonly canvas: HTMLCanvasElement, private readonly tell: Tell) {
@@ -32,6 +33,7 @@ export class Pictures {
   }
 
   take({ id, key, data }: Picture) {
+    if (this.filmed) return
     this.last = id
     if (this.wantKey && !key) return this.drop()
     try {
@@ -42,6 +44,15 @@ export class Pictures {
     } catch {
       this.drop()
     }
+  }
+
+  /** Shows a picture that the browser decoded by itself. From then on no other ones count. */
+  film(film: HTMLVideoElement) {
+    if (!this.filmed) {
+      this.close()
+      this.filmed = true
+    }
+    this.draw(film, film.videoWidth, film.videoHeight)
   }
 
   /** What comes next has nothing to do with what came before. */
@@ -76,16 +87,20 @@ export class Pictures {
   }
 
   private show(picture: VideoFrame) {
-    const { displayWidth: width, displayHeight: height, timestamp } = picture
+    const { timestamp } = picture
+    this.draw(picture, picture.displayWidth, picture.displayHeight)
+    picture.close()
+    this.works = true
+    this.wait(timestamp !== this.last)
+    this.tell.shown(timestamp)
+  }
+
+  private draw(picture: VideoFrame | HTMLVideoElement, width: number, height: number) {
     if (this.canvas.width !== width || this.canvas.height !== height) {
       Object.assign(this.canvas, { width, height })
       this.tell.resized()
     }
     this.paper?.drawImage(picture, 0, 0)
-    picture.close()
-    this.works = true
-    this.wait(timestamp !== this.last)
-    this.tell.shown(timestamp)
   }
 
   /** Watches the time until the next picture, if there is one to wait for. */

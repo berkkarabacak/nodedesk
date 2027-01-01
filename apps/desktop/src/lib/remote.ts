@@ -320,6 +320,8 @@ export type RemoteEvent =
   | { e: 'out' }
   /** The first word for a page that goes on with a connection: what the one before knew. */
   | { e: 'in'; known: Known }
+  /** In a browser: the next picture, which the browser decoded by itself. */
+  | { e: 'film'; film: HTMLVideoElement }
   | ({ e: 'link' } & Link) | { e: 'message'; message: ToViewer } | ({ e: 'files' } & Files) | ({ e: 'stats' } & Stats)
 
 export type Want = { width: number; height: number; fps: number; sound: boolean }

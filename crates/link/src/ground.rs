@@ -80,6 +80,14 @@ impl Link {
         self.0.asked.notify_one();
     }
 
+    /// The addresses of this device. Some of them may belong to its router.
+    pub fn addresses(&self) -> Vec<std::net::IpAddr> {
+        let mut all: Vec<_> = self.endpoint().addr().ip_addrs().filter(|address| **address != NOBODY).map(SocketAddr::ip).collect();
+        all.sort();
+        all.dedup();
+        all
+    }
+
     pub fn ground(&self) -> Ground {
         let mut ground = Ground::default();
         for address in self.endpoint().addr().ip_addrs() {

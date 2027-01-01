@@ -3,6 +3,7 @@ import { googleDrive, type GoogleDrive } from '../signin/google'
 import type {
   Board, Choices, Device, Folder, OtherPc, Post, RemoteEvent, ToHost, ToViewer, Want,
 } from '@desktop/lib/remote'
+import { Film } from './film'
 import type { WebLink } from './link'
 import { makeWebLink } from './wasm'
 
@@ -110,6 +111,9 @@ function textBoard(text: string, here: boolean): Board {
   return { here, at: Date.now() / 1000, kind: 'text', text: letters.slice(0, 2000).join(''), letters: letters.length }
 }
 
+/** What the two sides say about the short way. The viewer does not need to know it. */
+type Short = { t: 'film'; answer: string } | { t: 'direct' } | { t: 'alive' } | { t: 'ground' }
+
 /** Only capabilities that work in a browser reach the shared viewer. */
 function visible(message: ToViewer): ToViewer | null {
   if (message.t === 'welcome') {
@@ -127,6 +131,7 @@ export function pcIn(tab: number, environment: Environment = live) {
   let board: Board | null = null
   let events: ((event: RemoteEvent) => void) | null = null
   let leaveEntry: Leave | null = null
+  let film: Film | null = null
   let ending: boolean | null = null
 
   function later(work: () => void): Promise<void> {
@@ -146,16 +151,40 @@ export function pcIn(tab: number, environment: Environment = live) {
   }
 
   function onMessage(text: string, tell: (event: RemoteEvent) => void) {
-    const parsed = JSON.parse(text) as ToViewer
+    const parsed = JSON.parse(text) as ToViewer | Short
+    if (parsed.t === 'film') return film?.answered(parsed.answer)
+    if (parsed.t === 'direct') {
+      film?.direct()
+      return tell({ e: 'stats', fps: 0, ms: 0, direct: true, kbps: 0 })
+    }
+    if (parsed.t === 'alive' || parsed.t === 'ground') return
+    if (parsed.t === 'welcome' && 'film' in parsed && parsed.film) begin(tell)
     if (parsed.t === 'clipboard') board = textBoard(parsed.text, false)
     const message = visible(parsed)
     if (message) tell({ e: 'message', message })
     if (parsed.t === 'clipboard') tell({ e: 'board' })
   }
 
+  /** Looks for a short way to the PC. Until there is one, or if there is none, everything goes on as before. */
+  function begin(tell: (event: RemoteEvent) => void) {
+    const made = link
+    if (!made || film || !('RTCPeerConnection' in window)) return
+    film = new Film({
+      say: json => made.send(json),
+      dated: json => made.dated(json),
+      heard: text => onMessage(text, tell),
+      show: video => tell({ e: 'film', film: video }),
+      gone() {
+        connection.end()
+        tell({ e: 'link', state: 'ended', why: 'unreachable' })
+      },
+    })
+  }
+
   const send = (message: ToHost) => {
     if (['choose', 'cable', 'check', 'helper', 'fetch', 'file', 'paste'].includes(message.t)) return Promise.resolve()
-    return later(() => link?.send(JSON.stringify(message)))
+    const text = JSON.stringify(message)
+    return later(() => { if (!film?.send(text)) link?.send(text) })
   }
   const connection: OtherPc & { end: (keepalive?: boolean) => void } = {
     connect(id: string, want: Want, onEvent: (event: RemoteEvent) => void, onMedia: (record: ArrayBuffer) => void) {
@@ -213,6 +242,8 @@ export function pcIn(tab: number, environment: Environment = live) {
       events = null
       document.removeEventListener('copy', copied)
       connections.delete(connection)
+      film?.close()
+      film = null
       const old = link
       link = null
       old?.close()

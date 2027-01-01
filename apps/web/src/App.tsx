@@ -105,7 +105,7 @@ export default function App({ access: given, read: givenRead }: Props) {
 
   const change = useCallback((what: Turn) => setTabs(old => turn(old, what)), [])
   const choose = (pc: Pc) => setTabs(old => turn({ ...old, open: [], front: 0 }, { t: 'open', pc }))
-  const list = () => setTabs(old => turn(old, { t: 'front', tab: 0 }))
+  const list = () => setTabs(old => ({ ...old, open: [], front: 0 }))
 
   if (!inside) {
     return (

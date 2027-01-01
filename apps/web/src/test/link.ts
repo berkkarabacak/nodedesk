@@ -7,6 +7,7 @@ export class FakeLink implements WebLink {
   id = vi.fn(() => 'a'.repeat(64))
   connect = vi.fn()
   send = vi.fn()
+  dated = vi.fn((json: string) => json)
   shown = vi.fn()
   close = vi.fn()
   free = vi.fn()

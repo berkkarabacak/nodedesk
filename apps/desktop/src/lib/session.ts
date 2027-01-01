@@ -33,7 +33,7 @@ export type Parts = {
 }
 
 export type News =
-  | Exclude<RemoteEvent, { e: 'stats' }> | { e: 'speed'; speed: Speed } | { e: 'road'; road: Road } | { e: 'seen' } | { e: 'failed'; sentence: string }
+  | Exclude<RemoteEvent, { e: 'stats' | 'film' }> | { e: 'speed'; speed: Speed } | { e: 'road'; road: Road } | { e: 'seen' } | { e: 'failed'; sentence: string }
   /** The person saves the files that the other PC offers. */
   | { e: 'taken' }
   /** The person wants the screens there to be black, or not any more. */
@@ -325,6 +325,7 @@ export function open(otherPc: OtherPc, id: string, parts: Parts, { whole, touchp
     if (over || !begun) return
     // Without a connection, nobody there would hear that something was lifted.
     if (event.e === 'link' && (event.state === 'reconnecting' || event.state === 'ended')) hand.letGo()
+    if (event.e === 'film') return pictures.film(event.film)
     if (event.e === 'stats') {
       goes(event.direct ? 'direct' : event.detour ?? null)
       return quick(pace.add(event.ms))

@@ -117,11 +117,20 @@ impl WebLink {
 
     /// Sends one `ToHost` message as JSON text.
     pub fn send(&self, text: String) -> Result<(), JsValue> {
-        let mut message: ToHost = serde_json::from_str(&text).map_err(|_| JsValue::from_str("The message could not be understood."))?;
+        self.order(self.read(&text)?)
+    }
+
+    /// The same message with the time of now, for another way to the PC.
+    pub fn dated(&self, text: String) -> Result<String, JsValue> {
+        Ok(serde_json::to_string(&self.read(&text)?).unwrap_or_default())
+    }
+
+    fn read(&self, text: &str) -> Result<ToHost, JsValue> {
+        let mut message: ToHost = serde_json::from_str(text).map_err(|_| JsValue::from_str("The message could not be understood."))?;
         if let ToHost::Input { at, .. } = &mut message {
             *at = (self.begun.elapsed().as_millis() as u32).max(1);
         }
-        self.order(message)
+        Ok(message)
     }
 
     /// Answers that a picture is on the screen or was dropped, with the pace of unacknowledged pictures.
