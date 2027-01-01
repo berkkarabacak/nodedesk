@@ -28,7 +28,7 @@ const signedIn: Account = { state: 'in', email: 'ann@example.com', problem: null
 
 export const usual: Remote = {
   name: 'Desk PC', access: true, online: true, account: signedIn, devices: [office, phone, living, laptop], asking: false, connected: [],
-  microphone: null, keepAwake: true, startWithWindows: true, lidSleeps: false,
+  browsers: false, visitors: [], microphone: null, keepAwake: true, startWithWindows: true, lidSleeps: false,
 }
 /** Nobody is signed in on this PC. */
 export const out = (problem: Problem | null = null): Partial<Remote> =>
@@ -321,6 +321,7 @@ export function pretend(remote = usual, connect?: (args: Args) => Other, signing
     update_install: () => offer({ ...update, state: 'installing' }),
     remote_status: () => remote,
     remote_access: ({ on }) => change({ access: on, connected: [], microphone: null }),
+    remote_browsers: ({ on }) => change({ browsers: on }),
     remote_end({ device }) {
       const connected = device ? remote.connected.filter(id => id !== device) : []
       return change({ connected, microphone: connected.find(id => id === remote.microphone) ?? null })

@@ -497,6 +497,7 @@ device_rename({ id, name })                                // an empty name brin
 device_remove({ id })
 device_cancel()                                            // ends a rename or remove that has no answer yet
 remote_access({ on })                                      // allow connections to this PC
+remote_browsers({ on })                                    // allow control from a browser
 remote_end({ device: string | null })                      // end the connection of this device to this PC, or of all
 remote_settings({ keepAwake, startWithWindows })
 remote_lid()                                               // keep working with the lid closed while plugged in

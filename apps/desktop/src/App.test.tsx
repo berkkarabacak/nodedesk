@@ -81,6 +81,13 @@ describe('This PC', () => {
     expect(screen.getByText('A device is connected to this PC')).toBeVisible()
   })
 
+  it('names a browser that is connected, and can end it', async () => {
+    const { user, asked } = await show({ connected: ['b'], browsers: true, visitors: [{ id: 'b', name: 'Browser on Windows', until: 9 }] })
+    expect(screen.getByText('Browser on Windows is connected to this PC')).toBeVisible()
+    await user.click(button('End connection'))
+    expect(asked('remote_end')).toHaveLength(1)
+  })
+
   it('can turn connections off and allow them again', async () => {
     const { user, asked } = await show()
     await user.click(reach())

@@ -50,6 +50,10 @@ export type Remote = {
   asking: boolean
   /** The ids of the devices that control this PC now, in the order in which they came. */
   connected: string[]
+  /** Whether somebody who signed in with a browser may control this PC. */
+  browsers: boolean
+  /** The browsers that may come in now, until this time in seconds since 1970. */
+  visitors: { id: string; name: string; until: number }[]
   /** The programs on this PC hear the microphone of this one of them in place of the PC's own. */
   microphone: string | null
   keepAwake: boolean
@@ -341,6 +345,7 @@ export const thisPc = {
   /** The others are looked for more often while somebody can see the list. */
   looking: (yes: boolean) => forThisPc<void>('remote_looking', { yes }),
   access: (on: boolean) => forThisPc<void>('remote_access', { on }),
+  browsers: (on: boolean) => forThisPc<void>('remote_browsers', { on }),
   /** Ends the connection of this device, or of all. */
   end: (device: string | null = null) => forThisPc<void>('remote_end', { device }),
   settings: (keepAwake: boolean, startWithWindows: boolean) =>

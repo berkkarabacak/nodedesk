@@ -9,7 +9,7 @@ import { useChoices } from '../lib/choices'
 import { chooseMicrophoneDefault, microphoneDefault, onChoice } from '../lib/devices'
 import { CONTROLS, jumps, keysOf, shown, wrong, type Jump } from '../lib/jumps'
 import { account, admin, cable, choices, files, guard, helper, PRIVACY, thisPc, update, type Choices, type Remote } from '../lib/remote'
-import { ADMIN, CABLE, CABLE_FROM, CABLE_POSSIBLE, DOWNLOADS, GUARD, LID, LOOKS, MENU, MICROPHONE_DEFAULT, NEWEST, PICTURES, pictureSaved, reachable, received, REPORT, SAVE_IN, SHARE, TELL, TOGETHER, UPDATES, vkName, WINDOWS } from '../lib/words'
+import { ADMIN, BROWSERS, CABLE, CABLE_FROM, CABLE_POSSIBLE, DOWNLOADS, GUARD, LID, LOOKS, MENU, MICROPHONE_DEFAULT, NEWEST, PICTURES, pictureSaved, reachable, received, REPORT, SAVE_IN, SHARE, TELL, TOGETHER, UPDATES, vkName, WINDOWS } from '../lib/words'
 import { LID_DONE } from './home/Notice'
 import { useUpdate } from './home/Update'
 
@@ -70,7 +70,7 @@ function Account({ email, together }: { email: string | null; together: boolean 
 }
 
 function ThisPc({ remote, kept: chosen }: { remote: Remote; kept?: Choices | null }) {
-  const { access, keepAwake, startWithWindows, lidSleeps } = remote
+  const { access, browsers, keepAwake, startWithWindows, lidSleeps } = remote
   const [reaching, setReaching] = useState(false)
   const [guarded, setGuarded] = useState(false)
   const lid = useAttempt()
@@ -91,6 +91,7 @@ function ThisPc({ remote, kept: chosen }: { remote: Remote; kept?: Choices | nul
           label="Allow connections to this PC" hint="When this is off, no device can connect. Your devices stay in the list."
           on={access} change={thisPc.access}
         />
+        {access && <Setting label={BROWSERS[0]} hint={BROWSERS[1]} on={browsers} change={thisPc.browsers} />}
         <Setting
           label="Start with Windows" hint="NodeDesk then waits next to the clock for your devices."
           on={startWithWindows} change={on => thisPc.settings(keepAwake, on)}

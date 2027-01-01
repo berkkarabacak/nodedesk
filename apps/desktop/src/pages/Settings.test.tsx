@@ -330,6 +330,20 @@ describe('The microphone for other devices', () => {
   })
 })
 
+describe('Control from a browser', () => {
+  const browsers = () => screen.queryByRole('switch', { name: 'Allow control from a browser' })
+
+  it('is off until somebody allows it, and not offered while nobody may come in', async () => {
+    const { user } = await show()
+    await user.click(button('Settings'))
+    expect(browsers()).not.toBeChecked()
+    await user.click(browsers()!)
+    await waitFor(() => expect(browsers()).toBeChecked())
+    await user.click(screen.getByRole('switch', { name: 'Allow connections to this PC' }))
+    await waitFor(() => expect(browsers()).toBeNull())
+  })
+})
+
 describe('The lock screen', () => {
   const guarded = () => screen.getByRole('switch', { name: 'Reach this PC when it is locked' })
 

@@ -104,12 +104,14 @@ export function grey(device: Device, around: Around = {}): string | null {
   return around.older ? `NodeDesk on ${device.name} is older. It updates itself.` : null
 }
 
-/** What a device that is connected to this PC is called. It may have been removed a moment ago. */
-export const guest = (devices: Device[], id: string) => devices.find(device => device.id === id)?.name ?? 'A device'
+/** What a device or a browser that is connected to this PC is called. It may have been removed a moment ago. */
+export const guest = ({ devices, visitors }: Pick<Remote, 'devices' | 'visitors'>, id: string) =>
+  [...devices, ...visitors].find(one => one.id === id)?.name ?? 'A device'
 
 /** The row of this PC: a title, a line below it, and what stands beside the switch. That is null while a device is connected. */
-export function reachable({ name, access, connected, microphone, devices }: Remote, offline = false): [title: string, text: string, beside: string | null] {
-  const guests = connected.map(id => guest(devices, id))
+export function reachable(remote: Remote, offline = false): [title: string, text: string, beside: string | null] {
+  const { name, access, connected, microphone } = remote
+  const guests = connected.map(id => guest(remote, id))
   if (guests.length === 1) {
     return microphone
       ? [`${guests[0]} is connected to this PC, its microphone is on`, "Programs on this PC hear it in place of the PC's own microphone.", null]
@@ -117,7 +119,7 @@ export function reachable({ name, access, connected, microphone, devices }: Remo
   }
   if (guests.length) {
     const all = `${guests.slice(0, -1).join(', ')} and ${guests.at(-1)}`
-    const text = microphone ? `Programs on this PC hear the microphone of ${guest(devices, microphone)}.`
+    const text = microphone ? `Programs on this PC hear the microphone of ${guest(remote, microphone)}.`
       : guests.length > 2 ? all : 'They see this screen and can use the pointer and the keyboard.'
     return [guests.length > 2 ? `${guests.length} devices are connected to this PC` : `${all} are connected to this PC`, text, null]
   }
@@ -281,6 +283,11 @@ export const ADMIN = {
 export const GUARD: Notice = [
   'Reach this PC when it is locked',
   'Your devices can then unlock it, and sign in after a restart. Windows asks for your approval here. NodeDesk adds a small service to Windows for it, which keeps what this PC needs to be in your account.',
+]
+/** A browser on any computer may control this PC, in the settings. */
+export const BROWSERS: Notice = [
+  'Allow control from a browser',
+  'You can then use this PC on a computer without NodeDesk. You sign in there with the same Google account, each time for an hour at most. A browser gets no files, and it cannot unlock this PC.',
 ]
 /** Its licence asks for these words, so it is the only other product that is named. */
 export const CABLE_FROM = ['NodeDesk brings VB-CABLE by VB-Audio for it, a donationware. All participations are welcome:', 'www.vb-cable.com'] as const // names-ok: its licence asks for it
