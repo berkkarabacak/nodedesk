@@ -113,6 +113,13 @@ Write each result into the table below with the date, version, devices, network 
 
 ## Results
 
+### 1 January 2027, version 2.21.0
+
+**The microphone and programs that run as administrator are on by themselves.**
+
+- **Automatic tests:** 456 tests of the pages and 114 of the app's own part, all good. New ones: the microphone is on when a PC is opened, a PC where somebody turned it off stays off and the others do not, nothing is opened for a PC that cannot hear it, and no error appears by itself. For the administrator part: Windows is asked only while somebody has the page in front, only once, and a refusal says where the switch is.
+- **Not tried yet:** the question of Windows on a PC where it really asks, and both between two real PCs.
+
 ### 1 January 2027, version 2.20.0
 
 **The direct way is found again, and how much a copy is.**
