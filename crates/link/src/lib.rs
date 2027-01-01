@@ -32,7 +32,7 @@ use iroh::{Endpoint, EndpointId, SecretKey};
 use nodedesk_wire::window::MOST_ALONE;
 use std::sync::{Arc, PoisonError};
 use std::time::Duration;
-use tokio::sync::{watch, Mutex};
+use tokio::sync::{watch, Mutex, Notify};
 
 const SESSION: &[u8] = b"nodedesk/session/1";
 /// Only asks whether this device could connect.
@@ -105,6 +105,8 @@ struct Inner {
     endpoint: watch::Sender<Endpoint>,
     /// Looks for a near forwarding server for this endpoint.
     near: std::sync::Mutex<Option<near::Near>>,
+    /// Tells it that a device waits for a direct way.
+    asked: Arc<Notify>,
     /// True after [`Link::close`]. Held while the endpoint is replaced or closed.
     closed: Mutex<bool>,
     /// Every network card that was called.
@@ -132,6 +134,7 @@ impl Link {
             net,
             endpoint,
             near: std::sync::Mutex::default(),
+            asked: Arc::default(),
             closed: Mutex::new(false),
             #[cfg(any(test, feature = "pretend"))]
             woken: std::sync::Mutex::default(),
@@ -142,7 +145,7 @@ impl Link {
 
     /// The one before ends.
     fn look_near(&self) {
-        let near = matches!(self.0.net, Net::Public).then(|| near::Near::keep(&self.endpoint()));
+        let near = matches!(self.0.net, Net::Public).then(|| near::Near::keep(&self.endpoint(), self.0.asked.clone()));
         *self.0.near.lock().unwrap_or_else(PoisonError::into_inner) = near;
     }
 

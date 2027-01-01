@@ -32,6 +32,8 @@ const GREETING: Duration = Duration::from_secs(10);
 const HANGING: Duration = Duration::from_secs(20);
 /// So often, in seconds, this PC looks whether something about its network is different.
 const GROUND: u64 = 10;
+/// And so often it asks again how the internet sees it, while there is no direct way.
+const WAY: u64 = 20;
 /// The most pictures per second for a phone.
 const PHONE: u32 = 60;
 
@@ -250,7 +252,11 @@ pub async fn serve(
                     say.send(ToViewer::Alive).ok();
                 }
                 let now = begun.elapsed();
-                let says = watch.look(session.way().direct, now);
+                let direct = session.way().direct;
+                let says = watch.look(direct, now);
+                if !direct && now.as_secs() % WAY == 1 {
+                    link.wants_direct_way();
+                }
                 if says || here.is_none() || now.as_secs() % GROUND == 0 {
                     let ground = link.ground();
                     if here.as_ref() != Some(&ground) {

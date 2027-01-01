@@ -9,7 +9,9 @@ use iroh::endpoint::Connection;
 use iroh::Endpoint;
 use nodedesk_wire::ground::Ground;
 use std::net::{Ipv4Addr, SocketAddr};
+use std::sync::Arc;
 use std::time::Duration;
+use tokio::sync::Notify;
 use tokio::task::AbortHandle;
 use tokio::time::{sleep, Instant};
 
@@ -37,12 +39,13 @@ impl Drop for Seek {
 }
 
 impl Seek {
-    pub(crate) fn keep(endpoint: Endpoint, connection: Connection) -> Self {
-        Self(tokio::spawn(seek(endpoint.clone(), connection)).abort_handle(), endpoint)
+    /// `asked` is told that somebody waits for a direct way, see [`crate::near`].
+    pub(crate) fn keep(endpoint: Endpoint, connection: Connection, asked: Arc<Notify>) -> Self {
+        Self(tokio::spawn(seek(endpoint.clone(), connection, asked)).abort_handle(), endpoint)
     }
 }
 
-async fn seek(endpoint: Endpoint, connection: Connection) {
+async fn seek(endpoint: Endpoint, connection: Connection, asked: Arc<Notify>) {
     let mut since = Instant::now();
     loop {
         sleep(if since.elapsed() < LONG { OFTEN } else { SELDOM }).await;
@@ -52,6 +55,7 @@ async fn seek(endpoint: Endpoint, connection: Connection) {
         if is_direct(&connection) {
             since = Instant::now();
         } else {
+            asked.notify_one();
             look_again(&endpoint).await;
         }
     }
@@ -63,7 +67,19 @@ async fn look_again(endpoint: &Endpoint) {
     }
 }
 
+/// An address that the internet sees, and not one inside a network.
+pub(crate) fn is_outside(address: &SocketAddr) -> bool {
+    let SocketAddr::V4(v4) = address else { return false };
+    let ip = v4.ip();
+    *address != NOBODY && !ip.is_loopback() && !ip.is_link_local() && !ip.is_private()
+}
+
 impl Link {
+    /// Call this when a device is connected and there is no direct way to it yet.
+    pub fn wants_direct_way(&self) {
+        self.0.asked.notify_one();
+    }
+
     pub fn ground(&self) -> Ground {
         let mut ground = Ground::default();
         for address in self.endpoint().addr().ip_addrs() {
@@ -156,6 +172,28 @@ mod tests {
         link.close().await;
     }
 
+    /// Prints when this device learns how the internet sees it, and when it forgets it again. `SECONDS` says for how long.
+    #[tokio::test]
+    #[ignore = "uses the internet"]
+    async fn it_keeps_knowing_how_the_internet_sees_it() {
+        let seconds = std::env::var("SECONDS").ok().and_then(|text| text.parse().ok()).unwrap_or(50);
+        let link = Link::open(&crate::new_key(), crate::Net::Public).await.unwrap();
+        let plain = Endpoint::builder(presets::N0).bind().await.unwrap();
+        let outside = |endpoint: &Endpoint| endpoint.addr().ip_addrs().any(is_outside);
+        let (begun, mut before, mut lost) = (Instant::now(), [false; 2], 0);
+        while begun.elapsed() < Duration::from_secs(seconds) {
+            let now = [outside(&link.endpoint()), outside(&plain)];
+            if now != before {
+                println!("{:>5} s  NodeDesk: {}, library alone: {}", begun.elapsed().as_secs(), now[0], now[1]);
+                lost += u32::from(before[0] && !now[0]);
+                before = now;
+            }
+            sleep(Duration::from_millis(250)).await;
+        }
+        println!("NodeDesk lost it {lost} times");
+        assert!(before[0] && lost == 0);
+    }
+
     /// Neither has a card, so only the forwarding server is left. The library counts how often it looked for more.
     #[tokio::test]
     #[ignore = "uses the internet"]
@@ -169,7 +207,7 @@ mod tests {
         let other = tokio::spawn(async move { door.accept().await.unwrap().await.unwrap() });
         let connection = here.connect(there.addr(), DOOR).await.unwrap();
         let _other = other.await.unwrap();
-        let _seek = Seek::keep(here.clone(), connection.clone());
+        let _seek = Seek::keep(here.clone(), connection.clone(), Arc::default());
         sleep(Duration::from_secs(5)).await;
         let before = here.metrics().socket.holepunch_attempts.get();
         sleep(Duration::from_secs(30)).await;

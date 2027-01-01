@@ -212,7 +212,7 @@ impl Link {
         let (send, receive) = connection.open_bi().await.map_err(refused)?;
         // On a slow line a voice would take everything, and no click would ever arrive.
         send.set_priority(FIRST).ok();
-        let seek = matches!(self.0.net, Net::Public).then(|| Arc::new(Seek::keep(self.endpoint(), connection.clone())));
+        let seek = matches!(self.0.net, Net::Public).then(|| Arc::new(Seek::keep(self.endpoint(), connection.clone(), self.0.asked.clone())));
         let (session, writer, reader) = Session::new(connection, send, receive);
         Ok((Session { _seek: seek, ..session }, writer, reader))
     }
