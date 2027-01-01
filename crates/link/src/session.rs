@@ -3,7 +3,7 @@
 use crate::clock::{sleep, timeout, Duration, Instant};
 #[cfg(not(target_family = "wasm"))]
 use crate::ground::Seek;
-use crate::mend::{losses, Mended, Mends, Tailor};
+use crate::mend::{losses, Mended, Mends, Tailor, Tells};
 use crate::{parse_id, Link, Net, HERE, LOOK, POST, SESSION};
 use iroh::endpoint::{
     Path,
@@ -78,6 +78,8 @@ pub struct Session {
     fate: Arc<OnceLock<String>>,
     /// Not for files, which nobody waits for one by one.
     mends: Option<Arc<Mends>>,
+    /// Where there are no patches.
+    _tells: Option<Arc<Tells>>,
     /// Only at the side that connected, because the library looks for direct ways there.
     #[cfg(not(target_family = "wasm"))]
     _seek: Option<Arc<Seek>>,
@@ -318,11 +320,13 @@ pub static NO_PATCHES: std::sync::atomic::AtomicBool = std::sync::atomic::Atomic
 impl Session {
     fn new(connection: Connection, send: SendStream, receive: RecvStream) -> (Self, Writer, Reader) {
         let mends = (connection.alpn() == SESSION).then(|| Mends::new(&connection));
+        let tells = mends.is_none().then(|| Arc::new(Tells::new(&connection)));
         let session = Self {
             connection,
             heard: Arc::default(),
             fate: Arc::default(),
             mends,
+            _tells: tells,
             #[cfg(not(target_family = "wasm"))]
             _seek: None,
         };

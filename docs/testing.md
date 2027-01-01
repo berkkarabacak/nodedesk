@@ -114,6 +114,21 @@ Write each result into the table below with the date, version, devices, network 
 
 ## Results
 
+### 2 January 2027, version 2.24.0: files over a Wi-Fi
+
+- **Before, between two real laptops (2.23.0 and older):** three files of 400 MB over the Wi-Fi at home, direct, 26 to 37 MB a second with everything, and about 45 while the bytes travel.
+- **Pretended networks that can carry a known amount,** 300 MB each, in a build as for a release. "Used" is the part of what the network can carry:
+
+| Network | 2.23.0 | 2.24.0 | Used now |
+|---|---|---|---|
+| Wi-Fi, 500 Mbit/s, calm | 59 MB/s | 59 MB/s | 95 % |
+| The same, loses 1 in 100 packets | 4 MB/s | 58 MB/s | 94 % |
+| Wi-Fi, 800 Mbit/s, pauses, loses 2 in 1,000 | 8 MB/s | 79 MB/s | 91 % |
+| Cable, 940 Mbit/s | 108 MB/s | 109 MB/s | 93 % |
+
+- **A network that breaks off:** 2 GB over the restless Wi-Fi, which was gone four times for 43 seconds in all. The file went on by itself each time and was the same at the end.
+- **Not tried yet:** the new version between two real PCs, 100 GB, and a phone.
+
 ### 2 January 2027, version 2.23.0: control from a browser
 
 - **In a real browser on one laptop, with a pretended PC:** signing in, the list, the picture, a click, typed text, Enter, the wheel, going back to the list, signing out, and a PC that disappears, which the page said after 14 seconds. The direct way was there after 2 seconds each time and brought 28 to 30 pictures a second, which is all that the pretended PC draws. Over the forwarding server it were 4.

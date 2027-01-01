@@ -18,6 +18,9 @@ tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
 
 [dev-dependencies]
 iroh = { version = "1.7", default-features = false }
+iroh-base = { version = "1.7", default-features = false }
+n0-watcher = "1"
 nodedesk-account = { path = "../account", features = ["pretend"] }
 nodedesk-link = { path = "../link", features = ["pretend"] }
 tokio = { version = "1", features = ["rt-multi-thread"] }
+noq-udp = { version = "1.7", default-features = false }

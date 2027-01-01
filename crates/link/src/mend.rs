@@ -62,6 +62,8 @@ struct Share {
     lost: f64,
     /// The direct ways.
     lines: Vec<(PathId, Option<Arc<Line>>)>,
+    /// Nothing else goes over this connection.
+    files: bool,
     full: bool,
 }
 
@@ -72,6 +74,10 @@ struct Doors {
 }
 
 impl Share {
+    fn new() -> Self {
+        Self { looked: Instant::now(), before: (0, 0), sent: 0.0, lost: 0.0, lines: vec![], files: false, full: false }
+    }
+
     /// Tells the rule of each way that it is a direct one, and asks it whether the line is full.
     fn look(&mut self, connection: &Connection) {
         self.full = false;
@@ -83,9 +89,37 @@ impl Share {
             });
             if let Some(line) = &self.lines[known].1 {
                 line.direct.store(true, Relaxed);
+                line.files.store(self.files, Relaxed);
                 self.full |= path.is_selected() && line.full.load(Relaxed);
             }
         }
+    }
+}
+
+/// Tells the rule of each way that it is a direct one, for a connection without patches. Without this, a file would slow
+/// down for every packet that gets lost. Ends when it is dropped.
+#[derive(Debug)]
+pub(crate) struct Tells(AbortHandle);
+
+impl Drop for Tells {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
+impl Tells {
+    pub(crate) fn new(connection: &Connection) -> Self {
+        let connection = connection.clone();
+        Self(
+            spawn(async move {
+                let mut share = Share { files: true, ..Share::new() };
+                while connection.close_reason().is_none() {
+                    share.look(&connection);
+                    sleep(LOOK).await;
+                }
+            })
+            .abort_handle(),
+        )
     }
 }
 
@@ -122,7 +156,7 @@ impl Mends {
             }
         })
         .abort_handle();
-        let share = Mutex::new(Share { looked: Instant::now(), before: (0, 0), sent: 0.0, lost: 0.0, lines: vec![], full: false });
+        let share = Mutex::new(Share::new());
         let waits = Arc::new(Notify::new());
         let asker = spawn(ask(connection.clone(), waits.clone())).abort_handle();
         let (connection, known) = (connection.clone(), AtomicBool::new(false));

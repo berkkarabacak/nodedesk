@@ -11,6 +11,16 @@ Your PC is in the list on the phone. Tap it, and its screen appears. Do the same
 
 You need Windows 10 (64-bit, version 2004) or later and Android 9 or later. The setup is not signed yet. If Windows warns, choose **More info → Run anyway**. Android asks once whether you allow the installation. `SHA256SUMS.txt` has the checksums of both files.
 
+### New in 2.24.0
+
+**Files travel much faster over a Wi-Fi that is not perfect.**
+
+- **A lost packet no longer slows a file down.** Every Wi-Fi loses a few now and then. Until now each of them was a reason to brake, so a file could fall to a tenth of what the network can carry. In pretended networks it went up from 4 to 58 MB a second where 1 in 100 packets gets lost, and from 8 to 79 on a restless Wi-Fi.
+- **Over a cable or a calm Wi-Fi it is as fast as before.** There NodeDesk already used more than 90 % of the network.
+- **The sending device needs this version.** The other one only needs any version since 2.0.0-preview.16.
+- **The log says what a large transfer was like:** how many packets got lost and how long they took. No names and no addresses.
+- Measured in pretended networks so far, not yet between two real PCs.
+
 ### New in 2.23.0
 
 **Use your PC from a browser, on a computer without NodeDesk.**

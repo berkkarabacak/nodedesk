@@ -1,6 +1,6 @@
 # Handover
 
-**2 January 2027 · version 2.23.0 · test release, open to every Google account**
+**2 January 2027 · version 2.24.0 · test release, open to every Google account**
 
 NodeDesk 2 is one app on the PC and one app on the phone, and people sign in to both with their Google account. Everything that version 1 needed around it is gone: other programs, a private network, services with administrator rights. Read [one app on each device](one-app.md) for the rules and the structure, and [testing](testing.md#results) for what was really tried.
 

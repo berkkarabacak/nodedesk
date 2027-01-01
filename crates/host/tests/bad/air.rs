@@ -134,6 +134,13 @@ impl Air {
         self.doors.lock().unwrap().values_mut().for_each(|lane| lane.dark = until);
     }
 
+    /// The network is busy with something else for so long. Nothing gets lost, it only waits.
+    #[allow(dead_code)] // For `crates/files/tests/wifi.rs`, which uses this file too.
+    pub fn holds(&self, time: Duration) {
+        let now = Instant::now();
+        self.doors.lock().unwrap().values_mut().for_each(|lane| lane.free = lane.free.max(now) + time);
+    }
+
     /// The packets to this device, and how many of them got lost.
     pub fn count(&self, id: &str) -> (u64, u64) {
         let doors = self.doors.lock().unwrap();

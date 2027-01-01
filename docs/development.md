@@ -35,6 +35,16 @@ cargo test --locked --release --test whole a_gigabyte -- --ignored --nocapture
 
 The first one fails if a click takes longer to show beside a file, or if pictures are missing. The second one only prints how fast 1 GB goes in both ways. Both PCs of these tests are on the same computer, so they say nothing about a slow line. The test for that is `a_film_stays_fluent_beside_a_file` in `crates/wire/src/pacer.rs`. `Net::Slow` cannot show it, because it slows down each connection alone.
 
+How much of a network files use is measured over pretended networks that can carry a known amount. Run it after a change to `crates/link/src/fair.rs` or to `Window`. The first line takes a minute and prints a table. The second one lets the network break off four times and compares the file at the end:
+
+```bash
+cd crates/files
+cargo test --locked --release --test wifi how_much -- --ignored --nocapture
+cargo test --locked --release --test wifi gets_through -- --ignored --nocapture
+```
+
+`HOME_NETWORK=cable` chooses one of the networks by a part of its name.
+
 ## Signing in without Google
 
 Tests and tries never use a real account. A small program pretends to be Google on your computer and takes everybody at their word:

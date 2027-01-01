@@ -23,6 +23,9 @@ const WAITS: Duration = Duration::from_millis(15);
 const PART: u32 = 4;
 /// When more of all packets get lost than this, the line is too full, whatever the trip says.
 const MANY: f64 = 0.12;
+/// Where only files go, packets also wait behind every short pause of a Wi-Fi, and a few always get lost meanwhile. So
+/// this part has to get lost besides. Files give way to others by themselves, see [`nodedesk_wire::window`].
+const SOME: f64 = 0.01;
 /// The part is worked out from the last packets, at least so many.
 const ENOUGH: f64 = 60.0;
 const RECENT: f64 = 400.0;
@@ -33,7 +36,9 @@ pub(crate) struct Fair;
 impl ControllerFactory for Fair {
     fn build(self: Arc<Self>, now: Instant, mtu: u16) -> Box<dyn Controller> {
         Box::new(Rule {
-            usual: Box::new(Cubic::new(Arc::new(CubicConfig::default()), now, mtu)),
+            usual: usual(now, mtu),
+            mtu,
+            begun: false,
             least: [Duration::MAX; 2],
             turned: now,
             group: Duration::MAX,
@@ -45,9 +50,16 @@ impl ControllerFactory for Fair {
     }
 }
 
+fn usual(now: Instant, mtu: u16) -> Box<dyn Controller> {
+    Box::new(Cubic::new(Arc::new(CubicConfig::default()), now, mtu))
+}
+
 #[derive(Debug)]
 struct Rule {
     usual: Box<dyn Controller>,
+    mtu: u16,
+    /// It is known that only files go here.
+    begun: bool,
     /// The shortest trip since `turned`, and in the time before.
     least: [Duration; 2],
     turned: Instant,
@@ -66,6 +78,8 @@ struct Rule {
 pub(crate) struct Line {
     /// No server is in between.
     pub(crate) direct: AtomicBool,
+    /// Only files go here.
+    pub(crate) files: AtomicBool,
     /// Packets wait at the moment, so nothing should go that is not needed.
     pub(crate) full: AtomicBool,
 }
@@ -92,7 +106,9 @@ impl Rule {
 
     /// Whether the line is full, or packets only get lost.
     fn full(&self) -> bool {
-        !self.line.direct.load(Relaxed) || self.waits() || (self.sent >= ENOUGH && self.lost > self.sent * MANY)
+        let lose = |part: f64| self.sent >= ENOUGH && self.lost > self.sent * part;
+        let waits = self.waits() && (!self.line.files.load(Relaxed) || lose(SOME));
+        !self.line.direct.load(Relaxed) || waits || lose(MANY)
     }
 }
 
@@ -119,6 +135,10 @@ impl Controller for Rule {
     }
 
     fn on_end_acks(&mut self, now: Instant, flying: u64, idle: bool, last: Option<u64>) {
+        if !self.begun && self.line.files.load(Relaxed) {
+            // One packet that got lost during the greeting would keep the whole file slow for seconds.
+            (self.begun, self.usual) = (true, usual(now, self.mtu));
+        }
         let took = std::mem::replace(&mut self.group, Duration::MAX);
         if took != Duration::MAX {
             self.trip(took, now);
@@ -145,6 +165,7 @@ impl Controller for Rule {
     }
 
     fn on_mtu_update(&mut self, mtu: u16) {
+        self.mtu = mtu;
         self.usual.on_mtu_update(mtu);
     }
 
@@ -159,7 +180,7 @@ impl Controller for Rule {
     fn clone_box(&self) -> Box<dyn Controller> {
         let (least, turned, group, trip) = (self.least, self.turned, self.group, self.trip);
         let (usual, sent, lost, line) = (self.usual.clone_box(), self.sent, self.lost, self.line.clone());
-        Box::new(Self { usual, least, turned, group, trip, sent, lost, line })
+        Box::new(Self { usual, mtu: self.mtu, begun: self.begun, least, turned, group, trip, sent, lost, line })
     }
 
     fn initial_window(&self) -> u64 {
@@ -180,13 +201,19 @@ mod tests {
     /// Sends 300 packets, of which every `nth` gets lost, and then says so. Returns whether that braked, and what the
     /// connection hears of the line.
     fn brakes(direct: bool, trip: impl Fn(u64) -> u64, nth: u64) -> (bool, bool) {
+        brakes_for(false, direct, trip, nth)
+    }
+
+    /// `files`: nothing else goes there.
+    fn brakes_for(files: bool, direct: bool, trip: impl Fn(u64) -> u64, nth: u64) -> (bool, bool) {
         let start = Instant::now();
         let line = Arc::<Line>::default();
         line.direct.store(direct, Relaxed);
-        let usual = Box::new(Cubic::new(Arc::new(CubicConfig::default()), start, MTU));
+        line.files.store(files, Relaxed);
+        let usual = usual(start, MTU);
         let least = [Duration::MAX; 2];
         let (group, trip_now) = (Duration::MAX, None);
-        let mut rule = Rule { usual, least, turned: start, group, trip: trip_now, sent: 0.0, lost: 0.0, line };
+        let mut rule = Rule { usual, mtu: MTU, begun: false, least, turned: start, group, trip: trip_now, sent: 0.0, lost: 0.0, line };
         let mut now = start;
         for n in 0..300 {
             let sent = start + Duration::from_millis(n * 5);
@@ -218,6 +245,17 @@ mod tests {
         assert_eq!(brakes(true, |n| 40 + n / 5, 20), (true, true));
         // Nothing waits, but very many get lost.
         assert_eq!(brakes(true, |_| 40, 5), (true, false));
+    }
+
+    #[test]
+    fn a_file_brakes_only_if_packets_wait_and_some_get_lost() {
+        let waits = |n| 40 + n / 5;
+        assert_eq!(brakes_for(true, true, waits, 150), (false, true));
+        assert_eq!(brakes_for(true, true, waits, 50), (true, true));
+        // The same as for pictures.
+        assert_eq!(brakes_for(true, true, |_| 40, 20), (false, false));
+        assert_eq!(brakes_for(true, true, |_| 40, 5), (true, false));
+        assert_eq!(brakes_for(true, false, |_| 40, 100), (true, false));
     }
 
     #[test]

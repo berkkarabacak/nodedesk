@@ -68,6 +68,40 @@ enum Bit {
     End,
 }
 
+/// What a journey was like, for the log. It is the only way to see what held a file back in somebody's home.
+#[derive(Default)]
+struct Journey {
+    answers: u32,
+    trips: Duration,
+    longest: Duration,
+    /// Answers at which as much was on its way as NodeDesk allows itself.
+    full: u32,
+    /// Answers while nobody looked at a screen.
+    alone: u32,
+}
+
+impl Journey {
+    fn saw(&mut self, trip: Duration, full: bool, alone: bool) {
+        self.answers += 1;
+        self.trips += trip;
+        self.longest = self.longest.max(trip);
+        self.full += u32::from(full);
+        self.alone += u32::from(alone);
+    }
+
+    /// Nothing for the few files that are there at once. `packets`: all, and those that got lost.
+    fn line(&self, packets: (u64, u64)) -> Option<String> {
+        let part = |some: u32| u64::from(some) * 100 / u64::from(self.answers.max(1));
+        (self.answers >= 100).then(|| {
+            format!(
+                "Files: {:.2} % of the packets lost, trip {} ms (at worst {}), as much as allowed on its way for {} % of the time, nobody looked for {} %",
+                packets.1 as f64 * 100.0 / packets.0.max(1) as f64, (self.trips / self.answers).as_millis(), self.longest.as_millis(),
+                part(self.full), part(self.alone),
+            )
+        })
+    }
+}
+
 /// What both threads look at.
 struct Shared {
     stop: AtomicBool,
@@ -241,6 +275,7 @@ async fn send(
     let (mut ended, mut closed) = (false, None);
     // So much of the batch has arrived.
     let mut there = order.now.bytes;
+    let mut journey = Journey::default();
     let given = loop {
         let now = rest.get(from..).unwrap_or_default();
         let now = now.get(..now.len().min(window.room())).unwrap_or_default();
@@ -259,17 +294,18 @@ async fn send(
                         continue;
                     }
                     (got, heard) = (bytes, Instant::now());
-                    window.alone(alone && inner.place.alone());
+                    let (way, alone) = (line.session.way(), alone && inner.place.alone());
+                    journey.saw(way.trip, window.room() == 0, alone);
+                    window.alone(alone);
                     window.answered(bytes, Duration::from_millis(held.into()), start.elapsed());
                     let mut here = None;
                     while let Some((_, mark)) = flying.pop_front_if(|(end, _)| *end <= bytes) {
                         here = Some(mark);
                     }
                     inner.moved();
-                    let direct = line.session.way().direct;
-                    inner.went(batch, next, here.map(|mark| (mark.nth, mark.bytes)), direct);
+                    inner.went(batch, next, here.map(|mark| (mark.nth, mark.bytes)), way.direct);
                     there = here.map_or(there, |mark| mark.bytes);
-                    if detour.is_too_far(direct, there, Instant::now()) {
+                    if detour.is_too_far(way.direct, there, Instant::now()) {
                         break Given::Far;
                     }
                 }
@@ -323,6 +359,9 @@ async fn send(
         }
     };
     shared.stop.store(true, Relaxed);
+    if let Some(said) = journey.line(line.session.losses()) {
+        inner.say(&said);
+    }
     if !matches!(given, Given::Over { .. }) {
         // Otherwise it would look complete.
         stream.break_off();
@@ -489,6 +528,19 @@ impl Source {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_journey_is_told_if_it_was_not_over_at_once() {
+        let mut journey = Journey::default();
+        for n in 0..99 {
+            journey.saw(Duration::from_millis(10), n % 2 == 0, true);
+        }
+        assert_eq!(journey.line((1000, 5)), None);
+        journey.saw(Duration::from_millis(110), false, false);
+        let said = "Files: 0.50 % of the packets lost, trip 11 ms (at worst 110), as much as allowed on its way for 50 % of the time, nobody looked for 99 %";
+        assert_eq!(journey.line((1000, 5)).as_deref(), Some(said));
+        assert!(journey.line((0, 0)).is_some());
+    }
 
     #[test]
     fn a_detour_is_too_far_only_after_a_while_and_only_for_much() {

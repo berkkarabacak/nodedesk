@@ -1771,9 +1771,12 @@ name = "nodedesk-files"
 version = "2.0.0"
 dependencies = [
  "iroh",
+ "iroh-base",
+ "n0-watcher",
  "nodedesk-account",
  "nodedesk-link",
  "nodedesk-wire",
+ "noq-udp",
  "ring",
  "serde",
  "serde_json",
