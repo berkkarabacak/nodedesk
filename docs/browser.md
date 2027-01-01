@@ -24,7 +24,7 @@ The two sides are in `crates/host/src/film.rs` and `apps/web/src/native/film.ts`
 4. From then on the picture comes as a film, and clicks, keys and short messages go the same way. Long messages and the sound stay on the forwarding server.
 5. If no way is found within 20 seconds, everything stays as it was. If it breaks later, the connection ends and the page offers to try again.
 
-What was tried is in [the results](testing.md#1-january-2027-control-from-a-browser-not-published-yet).
+What was tried is in [the results](testing.md#2-january-2027-version-2230-control-from-a-browser).
 
 ## How a browser gets into the list
 

@@ -114,11 +114,12 @@ Write each result into the table below with the date, version, devices, network 
 
 ## Results
 
-### 1 January 2027, control from a browser (not published yet)
+### 2 January 2027, version 2.23.0: control from a browser
 
 - **In a real browser on one laptop, with a pretended PC:** signing in, the list, the picture, a click, typed text, Enter, the wheel, going back to the list, signing out, and a PC that disappears, which the page said after 14 seconds. The direct way was there after 2 seconds each time and brought 28 to 30 pictures a second, which is all that the pretended PC draws. Over the forwarding server it were 4.
 - **A look for weak places** found no way in for a stranger, but the PC had trusted the page to leave out files and the microphone. Now the PC refuses them itself. Before that, a test with a browser that claims everything saved a file on the PC. An entry that somebody took away is noticed in half a minute instead of five.
-- **Not tried yet:** a real PC, two devices, the real Google, other browsers, sound and the clipboard in the browser, and hours of use.
+- **With the real screen of a laptop,** made by its graphics card and shown in a browser on the same laptop: direct after 2 seconds and 11.5 pictures a second, nothing lost. The lid was closed, and Windows draws only about 13 times a second then.
+- **Not tried yet:** two devices, signing in at the real Google, other browsers, sound and the clipboard in the browser, and hours of use.
 
 ### 1 January 2027, version 2.22.0
 

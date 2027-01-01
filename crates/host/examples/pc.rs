@@ -1,6 +1,6 @@
 //! A PC for trying out viewers, without the NodeDesk window.
 //!
-//!     cargo run --example pc -- <folder> --google <address> --person <e-mail address> [--real] [--speech <folder>] [--port 5599]
+//!     cargo run --example pc -- <folder> --google <address> --person <e-mail address> [--real] [--apart] [--speech <folder>] [--port 5599]
 //!         [--helper <address>] [--name <name>]
 //!
 //! It signs in as this person at the pretended Google at this address, which is
@@ -8,7 +8,7 @@
 //! It pretends to have two screens that play test videos with a 10 by 10 grid,
 //! a pointer that goes where the viewer puts it, and a beeping sound. The videos
 //! are made with ffmpeg when they are first needed. With `--real` it shows and
-//! controls this very PC instead. `--helper` turns the helper on with the
+//! controls this very PC instead, and `--apart` keeps its clipboard out of that. `--helper` turns the helper on with the
 //! pretended AI service at this address, which is `crates/helper/examples/service.rs`. `--name` tells several of them
 //! apart.
 //!
@@ -488,7 +488,7 @@ async fn main() -> Fallible<()> {
     }
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     let folder = PathBuf::from(args.first().ok_or("give a folder")?);
-    let real = args.iter().any(|a| a == "--real");
+    let (real, apart) = (args.iter().any(|a| a == "--real"), args.iter().any(|a| a == "--apart"));
     let port = take(&mut args, "--port").map_or(Ok(5599), |port| port.parse())?;
     let service = take(&mut args, "--helper");
     let name = take(&mut args, "--name").unwrap_or_else(|| if real { "This PC" } else { "Test PC" }.into());
@@ -498,7 +498,7 @@ async fn main() -> Fallible<()> {
     shared.lock().unwrap().speech = take(&mut args, "--speech").map(PathBuf::from);
     let desk: Arc<dyn Desk> = if real {
         let downloads = folder.join("downloads");
-        Arc::new(ThisPc::new(&folder, move || downloads.clone(), || true, |device, names| println!("notice about files from {device}: {names:?}")))
+        Arc::new(ThisPc::new(&folder, move || downloads.clone(), move || !apart, |device, names| println!("notice about files from {device}: {names:?}")))
     } else {
         Arc::new(PretendDesk(shared.clone()))
     };
