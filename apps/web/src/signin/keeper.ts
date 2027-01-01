@@ -1,6 +1,9 @@
 import { endConnections } from '../native/remote'
 import { HOUR, type SignIn, type Yes } from './access'
 
+/** Google must still accept the delete request. */
+const BEFORE_EXPIRY = 60_000
+
 /** Holds one yes, and ends every connection when it is taken back or becomes too old. */
 export class Keeper {
   private grant: Yes | null = null
@@ -30,10 +33,12 @@ export class Keeper {
 
   accept(yes: Yes): void {
     this.clearTimer()
-    const until = Math.min(yes.until, this.now() + HOUR)
+    const now = this.now()
+    const until = Math.min(yes.until, now + HOUR)
+    const cleanupAt = yes.until < now + HOUR ? Math.max(now, until - BEFORE_EXPIRY) : until
     this.grant = { token: yes.token, until }
     this.onDeadline(until, yes.token)
-    this.timer = setTimeout(() => this.end(), Math.max(0, until - this.now()))
+    this.timer = setTimeout(() => this.end(), Math.max(0, cleanupAt - now))
   }
 
   listen(target: Window): () => void {

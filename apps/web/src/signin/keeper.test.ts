@@ -36,6 +36,18 @@ describe('memory-only access', () => {
     expect(onEnd).toHaveBeenCalledOnce()
   })
 
+  it('cleans up before an earlier Google token expires', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(100_000)
+    const { keeper: access, onEnd } = keeper()
+    const expires = Date.now() + 30 * 60_000
+    access.accept({ token: 'secret', until: expires })
+    vi.advanceTimersByTime(29 * 60_000)
+    expect(Date.now()).toBeLessThan(expires)
+    expect(onEnd).toHaveBeenCalledOnce()
+    expect(access.token).toBeNull()
+  })
+
   it('forgets the token and frees every key at sign-out', async () => {
     vi.useFakeTimers()
     const { keeper: access } = keeper()

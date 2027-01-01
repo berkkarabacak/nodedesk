@@ -160,6 +160,7 @@ export function pcIn(tab: number, environment: Environment = live) {
   const connection: OtherPc & { end: (keepalive?: boolean) => void } = {
     connect(id: string, want: Want, onEvent: (event: RemoteEvent) => void, onMedia: (record: ArrayBuffer) => void) {
       const own = ++serial
+      ending = null
       events = onEvent
       ready = (async () => {
         const made = await environment.make()
@@ -206,7 +207,7 @@ export function pcIn(tab: number, environment: Environment = live) {
       return Promise.resolve()
     },
     end(keepalive = false) {
-      ending = keepalive
+      ending = ending === true || keepalive
       serial++
       ready = null
       events = null

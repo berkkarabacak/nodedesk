@@ -108,9 +108,11 @@ describe('temporary browser entry', () => {
       enter: (id: string, until: number) => temporary.enter(id, until),
     }
     const { pcIn } = await import('./native/remote')
-    const waiting = pcIn(1, environment).connect('b'.repeat(64), { width: 1, height: 1, fps: 60, sound: true }, () => {}, () => {})
+    const other = pcIn(1, environment)
+    const waiting = other.connect('b'.repeat(64), { width: 1, height: 1, fps: 60, sound: true }, () => {}, () => {})
     await Promise.resolve()
     window.dispatchEvent(new Event('pagehide'))
+    await other.disconnect()
     finishCreate()
     await waiting
     unlisten()
