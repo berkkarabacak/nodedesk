@@ -119,6 +119,8 @@ Write each result into the table below with the date, version, devices, network 
 - **In a real browser on one laptop, with a pretended PC:** signing in, the list, the picture, a click, typed text, Enter, the wheel, going back to the list, signing out, and a PC that disappears, which the page said after 14 seconds. The direct way was there after 2 seconds each time and brought 28 to 30 pictures a second, which is all that the pretended PC draws. Over the forwarding server it were 4.
 - **A look for weak places** found no way in for a stranger, but the PC had trusted the page to leave out files and the microphone. Now the PC refuses them itself. Before that, a test with a browser that claims everything saved a file on the PC. An entry that somebody took away is noticed in half a minute instead of five.
 - **With the real screen of a laptop,** made by its graphics card and shown in a browser on the same laptop: direct after 2 seconds and 11.5 pictures a second, nothing lost. The lid was closed, and Windows draws only about 13 times a second then.
+- **Automatic tests:** 459 tests of the pages, 45 of the browser page, 114 of the app's own part and 163 of the PC's side, all good. All 42 steps on the simulated phone worked too, and the finished Windows program was started.
+- **The public page** opens, and Google accepts it and refuses the same question from another website.
 - **Not tried yet:** two devices, signing in at the real Google, other browsers, sound and the clipboard in the browser, and hours of use.
 
 ### 1 January 2027, version 2.22.0

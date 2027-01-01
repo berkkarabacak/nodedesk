@@ -6,7 +6,7 @@ import {
 import Devices from '../sections/Devices'
 
 const repo = 'https://github.com/berkkarabacak/nodedesk'
-const version = '2.22.0'
+const version = '2.23.0'
 const release = `${repo}/releases/download/v${version}/`
 const windows = release + 'NodeDesk-Setup-x64.exe'
 const android = release + 'NodeDesk-Android.apk'
@@ -166,6 +166,7 @@ const questions = [
   ['How do I stop access?', <>Open NodeDesk on the PC. <strong>End connection</strong> stops the running connection. If several devices are there, <strong>Disconnect</strong> lets you choose which one leaves. <strong>Remove</strong> in the menu of a device signs it out. <strong>Allow connections to this PC</strong> under <strong>Settings</strong> turns everything off.</>],
   ['Can somebody at the PC watch what I do?', <>Not if you choose <strong>Black screen there</strong>, in the toolbar of the phone or under <strong>More</strong> on a PC. You still see everything. Any key pressed at that PC shows its screen again, so it is no lock.</>],
   ['Can I help a friend with their PC?', <>Not with this version. It connects the devices of one Google account. Do not sign in with your account on somebody else’s PC.</>],
+  ['Can I use my PC from a computer without NodeDesk?', <>Yes, since 2.23.0, in a browser. On the PC, turn on <strong>Allow control from a browser</strong> under <strong>Settings</strong>. Then open <a href="control/">this page</a> on the other computer and sign in with the same Google account. It ends when you close the page, and after an hour at most. Do it only on computers that you trust, and read <a href={docs + 'security.md#control-from-a-browser'}>what it means</a>.</>],
   ['Can I use a PC that is locked?', <>Yes, since 2.22.0. Open NodeDesk once on that PC and choose <strong>Yes</strong> when Windows asks. Then you see its lock screen and unlock it with its PIN or password. Programs that run as administrator, such as the Task Manager, work too. You can turn off both under <strong>Settings</strong>. Read <a href={docs + 'security.md#the-lock-screen'}>what that means</a>.</>],
   ['How do I use the mouse and the keyboard from my phone?', <>Your phone works like the touchpad of a laptop. Move the pointer with one finger and tap to click. Tap with two fingers for a right-click, and drag with two fingers to scroll. If you would rather tap on the picture itself, choose <strong>Touch</strong> in the toolbar. The keyboard of your phone opens by itself when you tap a field for text on the PC. From another PC there is nothing to choose: the pointer goes straight to the place where yours is.</>],
   ['Can I copy and paste between the devices?', <>Yes, text and pictures in both directions while you are connected, and between two PCs also files and folders. What you copied on your PC just before you connected can be pasted, too. What a password manager marks as private stays where it is. <strong>Share the clipboard</strong> in the settings turns this off.</>],
