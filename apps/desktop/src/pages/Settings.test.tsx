@@ -330,6 +330,22 @@ describe('The microphone for other devices', () => {
   })
 })
 
+describe('The lock screen', () => {
+  const guarded = () => screen.getByRole('switch', { name: 'Reach this PC when it is locked' })
+
+  it('can be reached after one approval, and the PC only has to stay awake then', async () => {
+    const { user, asked } = await show()
+    await user.click(button('Settings'))
+    expect(screen.getByText(/cannot use a PC that is asleep or locked/)).toBeVisible()
+    await user.click(guarded())
+    await waitFor(() => expect(guarded()).toBeChecked())
+    expect(screen.queryByText(/asleep or locked/)).toBeNull()
+    await user.click(guarded())
+    await waitFor(() => expect(guarded()).not.toBeChecked())
+    expect(asked('guard_change')).toEqual([{ on: true }, { on: false }])
+  })
+})
+
 describe('Programs that run as administrator', () => {
   const reaching = () => screen.getByRole('switch', { name: 'Control programs that run as administrator' })
 

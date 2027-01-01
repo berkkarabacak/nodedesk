@@ -9,8 +9,8 @@ use crate::signin::{sentence, Membership};
 use crate::vault::{Vault, KEY};
 use crate::visits::{self, Book};
 use crate::ways::{Page, Ways, FORMAT, PICTURE, RESTART, SOUND};
-use crate::{admin, autostart, choices, files, helper, key, log, post, rightclick, toast, tray, window};
-use nodedesk_account::{Device, Problem, Safe, State as Signed, Status as Account};
+use crate::{admin, autostart, choices, files, guard, helper, key, log, post, rightclick, toast, tray, window};
+use nodedesk_account::{Device, Problem, Safe, State as Signed, Status as Account, Visitor};
 use nodedesk_controls::pasted::Promise;
 use nodedesk_controls::{clipboard, desk};
 use nodedesk_files::Files;
@@ -58,6 +58,8 @@ pub struct Status {
     pub account: Account,
     /// The other devices of the account.
     pub devices: Vec<Other>,
+    /// Browsers that somebody has signed in with. They are gone after an hour at most.
+    pub visitors: Vec<Visitor>,
     /// The list was opened just now, and not all PCs have answered yet.
     pub asking: bool,
     pub keep_awake: bool,
@@ -68,7 +70,22 @@ pub struct Status {
 impl Status {
     /// What the person calls a device that is connected now. It may have been removed a moment ago.
     pub fn guest(&self, id: &str) -> &str {
-        self.devices.iter().find(|other| other.device.id == id).map_or("A device", |other| &other.device.name)
+        let device = self.devices.iter().find(|other| other.device.id == id).map(|other| &other.device.name);
+        device.or_else(|| self.visitor(id).map(|visitor| &visitor.name)).map_or("A device", |name| name)
+    }
+
+    fn visitor(&self, id: &str) -> Option<&Visitor> {
+        self.visitors.iter().find(|visitor| visitor.id == id)
+    }
+
+    /// What the person at this PC hears about somebody who has just connected.
+    fn arrival(&self, id: &str) -> (String, &'static str) {
+        if self.visitor(id).is_some() {
+            let text = "Somebody signed in to your Google account there and can control this PC for up to an hour.";
+            (format!("A browser connected to this PC: {}", self.guest(id)), text)
+        } else {
+            (format!("{} connected to this PC", self.guest(id)), "It can see and control this PC until it leaves.")
+        }
     }
 }
 
@@ -193,6 +210,8 @@ pub struct Remote {
     pub question: post::Question,
     /// Who was connected to this PC.
     pub visits: Book,
+    /// What the lock screen needs.
+    pub guard: guard::Guard,
 }
 
 /// A panic in one place must not take the whole app down with it.
@@ -216,12 +235,16 @@ pub fn start(app: &AppHandle, home: Home) {
         apart: Apart::default(),
         helping: Mutex::default(),
         question: post::Question::default(),
+        guard: guard::Guard::default(),
     });
+    guard::start(app);
     let (teller, opener) = (app.clone(), app.clone());
     std::thread::Builder::new().name("news".into()).spawn(move || tell(&teller, inbox)).ok();
     tauri::async_runtime::spawn(async move {
         opener.state::<Remote>().open().await;
         admin::by_itself(&opener).await;
+        guard::renew().await;
+        opener.state::<Remote>().guard.changed();
     });
 }
 
@@ -244,9 +267,10 @@ fn tell(app: &AppHandle, inbox: Receiver<Option<nodedesk_host::Status>>) {
         // Whoever is here now stands directly in the menu of files.
         rightclick::refresh(app);
         choices::look(app);
+        remote.guard.changed();
         for id in visits.begin(&status.host.connected, Instant::now()) {
-            let title = format!("{} connected to this PC", status.guest(id));
-            toast::show(app, &title, "It can see and control this PC until it leaves.");
+            let (title, text) = status.arrival(id);
+            toast::show(app, &title, text);
         }
         // Before the account is read, this PC only seems to be signed out.
         let changed = if status.account.state == Signed::Out && member.account.is_read() {
@@ -353,12 +377,13 @@ impl Visits {
 #[serde(default)]
 struct Kept {
     access: bool,
+    browsers: bool,
     awake: bool,
 }
 
 impl Default for Kept {
     fn default() -> Self {
-        Self { access: true, awake: true }
+        Self { access: true, browsers: false, awake: true }
     }
 }
 
@@ -448,6 +473,7 @@ impl Remote {
         });
         self.refresh();
         choices_can_be_read(&self.home.data)?;
+        tokio::task::block_in_place(|| self.guard.begin(&self.home, key));
         Link::open(&key, Net::Public).await
     }
 
@@ -504,7 +530,8 @@ impl Remote {
                 let kept: Kept = serde_json::from_slice(&file).unwrap_or_default();
                 // Nobody knows yet whether there is a connection to the internet.
                 let (name, access) = (account.name(), kept.access);
-                let host = nodedesk_host::Status { name, access, online: true, connected: vec![], microphone: None };
+                let (browsers, connected) = (access && kept.browsers, vec![]);
+                let host = nodedesk_host::Status { name, access, browsers, online: true, connected, microphone: None };
                 (host, Overview::of(account, memory), kept.awake)
             }
         };
@@ -512,6 +539,7 @@ impl Remote {
             host: settled(host, &overview.account),
             account: overview.account,
             devices: overview.devices,
+            visitors: account.visitors(),
             asking: overview.asking,
             keep_awake,
             start_with_windows: autostart::is_on(&self.home),
@@ -938,6 +966,13 @@ pub async fn remote_access(remote: State<'_, Remote>, on: bool) -> Answer {
     Ok(())
 }
 
+/// Lets somebody in who signed in with a browser, or not any more.
+#[tauri::command]
+pub async fn remote_browsers(remote: State<'_, Remote>, on: bool) -> Answer {
+    remote.engine()?.host.allow_browsers(on);
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn remote_end(remote: State<'_, Remote>, device: Option<String>) -> Answer {
     remote.engine()?.host.end_session(device.as_deref()).await;
@@ -1090,6 +1125,7 @@ pub mod tests {
             host: nodedesk_host::Status {
                 name: "Desk".into(),
                 access: true,
+                browsers: false,
                 online: true,
                 connected: vec!["b".into()],
                 microphone: Some("b".into()),
@@ -1099,6 +1135,7 @@ pub mod tests {
                 other("c", "Laptop", "windows", Some(3), Some(Here::Yes)),
                 other("b", "My phone", "android", None, None),
             ],
+            visitors: vec![Visitor { id: "e".into(), name: "Edge on Windows".into(), until: 9 }],
             asking: true,
             keep_awake: true,
             start_with_windows: false,
@@ -1111,7 +1148,7 @@ pub mod tests {
         assert_eq!(
             serde_json::to_value(status()).unwrap(),
             json!({
-                "name": "Desk", "access": true, "online": true,
+                "name": "Desk", "access": true, "browsers": false, "online": true,
                 "account": { "state": "in", "email": "ann@example.com", "problem": null },
                 "devices": [
                     {
@@ -1123,6 +1160,7 @@ pub mod tests {
                         "here": null, "last": null, "seen": null,
                     },
                 ],
+                "visitors": [{ "id": "e", "name": "Edge on Windows", "until": 9 }],
                 "asking": true,
                 "connected": ["b"], "microphone": "b",
                 "keepAwake": true, "startWithWindows": false, "lidSleeps": true,
@@ -1134,6 +1172,8 @@ pub mod tests {
     fn the_connected_device_has_a_name_even_after_it_was_removed() {
         let mut now = status();
         assert_eq!(now.guest("b"), "My phone");
+        assert_eq!(now.arrival("b").0, "My phone connected to this PC");
+        assert_eq!(now.arrival("e").0, "A browser connected to this PC: Edge on Windows");
         now.devices.clear();
         assert_eq!(now.guest("b"), "A device");
     }

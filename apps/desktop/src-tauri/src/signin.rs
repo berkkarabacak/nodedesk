@@ -4,6 +4,7 @@
 use crate::home::Home;
 use crate::vault::{Paper, Vault, SIGN_IN};
 use crate::{log, window};
+use nodedesk_night::talk::Keep;
 use nodedesk_account::{Account, Browser, Client, Google, Me, Problem, Safe, State};
 use nodedesk_viewer::Memory;
 use std::path::Path;
@@ -79,6 +80,16 @@ fn me(folder: &Path, id: String) -> Me {
     // Another person at the same PC has a folder of their own.
     let machine = Me::machine(&format!("{}|{}", windows_id(), folder.to_string_lossy().to_lowercase()));
     Me { id, name: pc_name(), platform: "windows".into(), version: env!("CARGO_PKG_VERSION").into(), machine }
+}
+
+/// What the guard needs to be this PC while nobody is signed in to Windows, see `guard.rs`. `None` if something cannot
+/// be read at the moment.
+pub fn keep(home: &Home, key: [u8; 32]) -> Option<Keep> {
+    let access = nodedesk_host::access(&home.data)?;
+    let sign_in = if access { Vault(SIGN_IN.into()).read().ok()? } else { None };
+    let list = std::fs::read_to_string(home.data.join("account.json")).ok();
+    let Me { name, version, machine, .. } = me(&home.data, String::new());
+    Some(Keep { key, sign_in, client: (CLIENT.0.into(), CLIENT.1.into()), name, version, machine, list })
 }
 
 /// Windows makes it when it is installed.

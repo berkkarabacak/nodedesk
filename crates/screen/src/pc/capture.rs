@@ -2,6 +2,8 @@
 
 use super::displays::Monitor;
 use super::now;
+use super::plain::Plain;
+use std::cell::Cell;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 use windows::core::{factory, Interface, Ref, Result};
@@ -18,8 +20,17 @@ use windows::Win32::System::WinRT::Graphics::Capture::IGraphicsCaptureItemIntero
 
 /// Windows tells in which pictures nothing changed. This often one of them is looked at all the same.
 const DOUBT: Duration = Duration::from_millis(500);
+/// The time between two pictures of [`Plain`], which cost the processor a lot.
+const SELDOM: Duration = Duration::from_millis(80);
 
-pub struct Capture {
+/// Where the pictures come from.
+pub enum Capture {
+    Usual(Usual),
+    /// The lock screen too, for programs that Windows lets look at it. With the time of the last picture.
+    Plain(Plain, (u32, u32), Cell<Option<Instant>>),
+}
+
+pub struct Usual {
     session: GraphicsCaptureSession,
     pool: Direct3D11CaptureFramePool,
     /// Kept, because it tells when the screen is gone.
@@ -45,8 +56,13 @@ struct State {
 
 /// A picture on the graphics card. Windows reuses its memory after this is dropped.
 pub struct Frame {
-    frame: Direct3D11CaptureFrame,
+    source: Source,
     pub at: u64,
+}
+
+enum Source {
+    Usual(Direct3D11CaptureFrame),
+    Plain(ID3D11Texture2D, (u32, u32)),
 }
 
 pub enum News {
@@ -57,6 +73,43 @@ pub enum News {
 }
 
 impl Capture {
+    pub fn plain(device: &ID3D11Device, monitor: &Monitor) -> Result<Self> {
+        Ok(Self::Plain(Plain::start(device, monitor)?, monitor.size, Cell::new(None)))
+    }
+
+    /// The most pictures per second that Windows sends.
+    pub fn set_fps(&self, fps: u32) {
+        if let Self::Usual(usual) = self {
+            usual.set_fps(fps);
+        }
+    }
+
+    pub fn size(&self) -> (u32, u32) {
+        match self {
+            Self::Usual(usual) => usual.size,
+            Self::Plain(_, size, _) => *size,
+        }
+    }
+
+    /// Waits for a picture that has not been looked at.
+    pub fn wait(&self, until: Instant) -> News {
+        let (plain, size, last) = match self {
+            Self::Usual(usual) => return usual.wait(until),
+            Self::Plain(plain, size, last) => (plain, *size, last),
+        };
+        let due = last.get().map_or_else(Instant::now, |last| last + SELDOM);
+        std::thread::sleep(due.min(until).saturating_duration_since(Instant::now()));
+        if due > Instant::now() {
+            return News::Nothing;
+        }
+        last.set(Some(Instant::now()));
+        let at = now();
+        // While Windows changes from one desktop to the other, there is nothing to copy.
+        plain.copy().map_or(News::Nothing, |picture| News::Frame(Frame { source: Source::Plain(picture, size), at }))
+    }
+}
+
+impl Usual {
     /// `pointer`: the mouse pointer is part of the pictures.
     pub fn start(
         device: &ID3D11Device,
@@ -81,7 +134,7 @@ impl Capture {
         let sender = inbox.clone();
         pool.FrameArrived(&TypedEventHandler::new(move |pool: Ref<Direct3D11CaptureFramePool>, _| {
             while let Some(frame) = pool.as_ref().and_then(|p| p.TryGetNextFrame().ok()) {
-                sender.put(Frame { frame, at: now() }, find_changes);
+                sender.put(Frame { source: Source::Usual(frame), at: now() }, find_changes);
             }
             Ok(())
         }))?;
@@ -102,18 +155,12 @@ impl Capture {
         Ok(capture)
     }
 
-    /// The most pictures per second that Windows sends.
-    pub fn set_fps(&self, fps: u32) {
+    fn set_fps(&self, fps: u32) {
         // A little less than the time of a picture, because the screen has its own rhythm.
         let _ = self.session.SetMinUpdateInterval(TimeSpan { Duration: 7_500_000 / i64::from(fps.max(1)) });
     }
 
-    pub fn size(&self) -> (u32, u32) {
-        self.size
-    }
-
-    /// Waits for a picture that has not been looked at.
-    pub fn wait(&self, until: Instant) -> News {
+    fn wait(&self, until: Instant) -> News {
         let mut state = self.inbox.lock();
         loop {
             if state.gone {
@@ -131,7 +178,7 @@ impl Capture {
     }
 }
 
-impl Drop for Capture {
+impl Drop for Usual {
     fn drop(&mut self) {
         let _ = self.session.Close();
         // The pool keeps the inbox alive, and a picture in there keeps the pool and all its memory alive.
@@ -163,22 +210,34 @@ impl Inbox {
 
 impl Frame {
     pub fn texture(&self) -> Result<ID3D11Texture2D> {
-        unsafe { self.frame.Surface()?.cast::<IDirect3DDxgiInterfaceAccess>()?.GetInterface() }
+        match &self.source {
+            // SAFETY: only asks for another view of the same picture.
+            Source::Usual(frame) => unsafe { frame.Surface()?.cast::<IDirect3DDxgiInterfaceAccess>()?.GetInterface() },
+            Source::Plain(picture, _) => Ok(picture.clone()),
+        }
     }
 
     pub fn size(&self) -> Result<(u32, u32)> {
-        let size = self.frame.ContentSize()?;
-        Ok((size.Width.max(0) as u32, size.Height.max(0) as u32))
+        match &self.source {
+            Source::Usual(frame) => {
+                let size = frame.ContentSize()?;
+                Ok((size.Width.max(0) as u32, size.Height.max(0) as u32))
+            }
+            Source::Plain(_, size) => Ok(*size),
+        }
     }
 
     /// Only newer Windows versions can tell. Otherwise the picture itself is compared later.
     fn is_unchanged(&self) -> bool {
-        self.frame.DirtyRegions().and_then(|regions| regions.Size()).is_ok_and(|count| count == 0)
+        let Source::Usual(frame) = &self.source else { return false };
+        frame.DirtyRegions().and_then(|regions| regions.Size()).is_ok_and(|count| count == 0)
     }
 }
 
 impl Drop for Frame {
     fn drop(&mut self) {
-        let _ = self.frame.Close();
+        if let Source::Usual(frame) = &self.source {
+            let _ = frame.Close();
+        }
     }
 }

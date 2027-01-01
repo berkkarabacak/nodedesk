@@ -19,7 +19,9 @@ pub fn change(program: &Path, on: bool) -> Result<(), Trouble> {
     if on { run(program, &format!("on {}", person().ok_or(Trouble::Other)?)) } else { run(program, "off") }
 }
 
-fn run(program: &Path, words: &str) -> Result<(), Trouble> {
+/// Starts a program of NodeDesk with the rights of an administrator, and waits until it is done. Anything but 0 is a
+/// [`Trouble`].
+pub fn run(program: &Path, words: &str) -> Result<(), Trouble> {
     let (file, words) = (HSTRING::from(program), HSTRING::from(words));
     let mut what = SHELLEXECUTEINFOW {
         cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,

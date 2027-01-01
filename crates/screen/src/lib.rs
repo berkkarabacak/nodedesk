@@ -85,8 +85,7 @@ pub struct Screen {
     _here: PhantomData<*const ()>,
 }
 
-/// For the checks of this crate only.
-#[doc(hidden)]
+/// How a screen is opened. Mostly for the checks of this crate.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Checks {
     /// Use only this way to encode: 0 the video hardware of the screen's graphics
@@ -94,6 +93,9 @@ pub struct Checks {
     pub way: Option<usize>,
     /// Do as if Windows could not say what changed.
     pub find_changes: bool,
+    /// Copy the screen in a slower way that also works on the lock screen. Nothing looks then whether the PC is locked,
+    /// so that is up to the caller.
+    pub plain: bool,
 }
 
 impl Screen {
@@ -102,7 +104,6 @@ impl Screen {
         Self::open_checked(display, limit, fps, bitrate, Checks::default())
     }
 
-    #[doc(hidden)]
     pub fn open_checked(
         display: u32,
         limit: (u32, u32),

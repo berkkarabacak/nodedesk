@@ -1,6 +1,6 @@
 # Plan: control a PC from a browser
 
-The owner asked for this plan on 25 December 2026. Step 1, the trial, was done on the same day and went well, see [below](#what-the-trial-showed). Nothing of it is part of NodeDesk yet, and the next step needs a yes.
+The owner asked for this plan on 25 December 2026. Step 1, the trial, was done on the same day and went well, see [below](#what-the-trial-showed). The owner said yes to the rest on 1 January 2027. The PC's side of step 2 is there, without a switch that people can see, until the page is public.
 
 ## What it is for
 
@@ -13,6 +13,16 @@ You sit at a computer without NodeDesk. You open the address of NodeDesk, sign i
 3. **The picture** goes directly between the PC and the browser, over the connection that browsers have built in for video calls. The PC needs a new part for this. It sends the picture as a film, as in a video call, and not as data that the page decodes itself: the trial showed that data gets stuck on a connection that loses some of it. Everything else goes as data, with the messages of `crates/wire`.
 4. **If the networks allow no direct way**, which studies see in 10 to 25 percent of connections, everything goes through the forwarding server. The free ones are limited, so the picture is worse then, and the page says why.
 5. **The page itself** is mostly there. The viewer of the PC app (`pictures.ts`, `sound.ts`, `hands.ts`, `pointer.ts`, `Viewer.tsx`) already works with what browsers have, the trial used it unchanged. Only the way in and out and the element that shows the film are new.
+
+## How a browser gets into the list
+
+The page makes one more entry in the hidden folder, with these properties: `browser` is its public key as a device has it in `id`, `name` is what the person at the PC reads, such as `Edge on Windows`, and `until` is the time when it ends, in seconds since 1970.
+
+- It has no `id`. So versions of NodeDesk that know nothing of browsers see no device in it and let none in.
+- A PC lets it in only before `until`, and not at all if that is more than 65 minutes away. When the time is over, the connection ends within five seconds.
+- The page deletes the entry when it is closed. What stays behind counts for nobody, and the devices delete it after a day.
+- The PC says no to everything but the screen of a browser: no files, no folders, no waking of other PCs, no orders to the AI helper, no other microphone or loudspeaker, no virtual microphone. Its clicks and keys do not reach programs that run as administrator. It hears that the PC is locked, and sees nothing of the lock screen.
+- `host` keeps the switch as `browsers` in `devices.json`. It is off at first, and off as long as connections are off.
 
 ## Safe without anybody doing anything
 

@@ -25,7 +25,11 @@ pub enum Trouble {
 
 /// Somebody has turned it on for the person this program runs for.
 pub fn is_on() -> bool {
-    program().is_some_and(|program| program.is_file())
+    person().is_some_and(|person| is_on_for(&person))
+}
+
+pub fn is_on_for(person: &str) -> bool {
+    folder(person).is_some_and(|folder| folder.join("nodedesk-admin.exe").is_file())
 }
 
 /// Copies this program and makes the task. `wanted` is the person that asked. It is somebody else if the approval came
@@ -44,8 +48,12 @@ pub fn turn_on(wanted: &str) -> Result<(), Trouble> {
 }
 
 pub fn turn_off() -> Result<(), Trouble> {
-    let person = person().ok_or(Trouble::Other)?;
-    remove(&person).map_err(|_| Trouble::Other)
+    turn_off_for(&person().ok_or(Trouble::Other)?)
+}
+
+/// The same for somebody else, whose name Windows gave. An approval may come with the password of another account.
+pub fn turn_off_for(person: &str) -> Result<(), Trouble> {
+    remove(person).map_err(|_| Trouble::Other)
 }
 
 /// Asks Windows to start the program with its rights.
@@ -63,7 +71,7 @@ fn folder(person: &str) -> Option<PathBuf> {
 }
 
 /// Where Windows has its programs. Only an administrator can change something there.
-pub(crate) fn programs() -> Option<PathBuf> {
+pub fn programs() -> Option<PathBuf> {
     // The settings of the person could name another folder, so Windows itself is asked.
     // SAFETY: the text is copied before it goes away.
     unsafe {
@@ -136,7 +144,7 @@ fn remove(person: &str) -> io::Result<()> {
 }
 
 /// Removes the folder with everything in it, if it is there.
-pub(crate) fn clear(folder: &Path) -> io::Result<()> {
+pub fn clear(folder: &Path) -> io::Result<()> {
     let mut tries = 0;
     while let Err(error) = fs::remove_dir_all(folder) {
         if error.kind() == io::ErrorKind::NotFound {

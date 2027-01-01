@@ -56,6 +56,7 @@ impl Touch {
 pub fn hands(
     desk: Arc<dyn Desk>,
     display: u32,
+    browser: bool,
     touches: Receiver<Touch>,
     say: UnboundedSender<ToViewer>,
     log: &Log,
@@ -78,7 +79,13 @@ pub fn hands(
             Some(touch) => Ok(touch),
             None => touches.recv_timeout(Duration::from_millis(10)),
         };
-        hands.person_acts(!matches!(next, Ok(Touch::Help(_))));
+        // Like the helper, a browser does not get to programs that run as administrator.
+        hands.person_acts(!browser && !matches!(next, Ok(Touch::Help(_))));
+        // It does not get to the lock screen either.
+        let next = match next {
+            Ok(Touch::Input(_) | Touch::Paste(_)) if browser && desk.locked() => Ok(Touch::Input(Input::Release)),
+            next => next,
+        };
         let measured = if matches!(next, Ok(Touch::Input(_))) { came.take() } else { None };
         match next {
             Ok(touch) if waiting.len() > MANY && touch.is_move() && waiting[0].is_move() => {}

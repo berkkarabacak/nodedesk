@@ -29,7 +29,7 @@ While a device is connected, the PC shows a notification and a different icon ne
 
 ## What a connected device can do
 
-Everything that you can do at the PC with your own account: open programs, read and change files, type. It cannot see or use the Windows lock screen, the sign-in screen or permission questions. It can use programs that run as administrator too, once Windows got an approval for that at the PC. [You can turn that off](#programs-that-run-as-administrator). If the [AI helper](#the-ai-helper) is turned on there, a device can also let an AI do all this.
+Everything that you can do at the PC with your own account: open programs, read and change files, type. It cannot see or use the Windows lock screen, the sign-in screen or permission questions, unless you turn on the part for [the lock screen](#the-lock-screen). It can use programs that run as administrator too, once Windows got an approval for that at the PC. [You can turn that off](#programs-that-run-as-administrator). If the [AI helper](#the-ai-helper) is turned on there, a device can also let an AI do all this.
 
 Plain text and pictures on the clipboard go both ways while a device is connected, so that you can copy on one and paste on the other. What a password manager marks as private is left out. If you connect from a PC, what you copied there last goes over at once, also if you copied it before. What was on the clipboard of the PC that you connect to stays there. A phone sends what is on its clipboard only when you tap **Paste**. A picture that comes to a PC is unpacked and packed again by NodeDesk before any other program sees it. **Share the clipboard** in the settings turns all this off, on each device for itself: what is copied there stays there, and nothing gets onto its clipboard from outside. A PC then does not offer copied files either.
 
@@ -76,8 +76,20 @@ Some programs, such as the Task Manager, run with the rights of an administrator
 - A small part of NodeDesk then runs as administrator while a device is connected. All it can do is click and type. It lies in the folder `NodeDesk Admin` under `Program Files`, where only an administrator can change it.
 - **What you give up.** Windows keeps ordinary programs away from those windows so that a harmful one cannot take over the PC. While a device is connected, this part takes clicks from every program in your Windows account, because it cannot tell NodeDesk from another one. A harmful program that already runs there could use it to get the rights of an administrator. So turn it off if you do not need it.
 - A connected device can then do what an administrator can do, for example install programs for everybody on this PC.
-- The AI helper does not get these rights, and the lock screen and permission questions stay out of reach.
+- The AI helper does not get these rights. The lock screen and permission questions stay out of reach, unless you turn on the part for [the lock screen](#the-lock-screen).
 - It only works in a Windows account that is an administrator itself. Turning it off, or uninstalling NodeDesk, removes this part.
+
+## The lock screen
+
+Windows does not show its lock screen to ordinary programs, and NodeDesk is one. So a PC that is locked cannot be used from other devices, and after a restart somebody has to sign in there first. **Settings → Reach this PC when it is locked** changes that. It is a switch of each PC, and Windows asks for an approval.
+
+- NodeDesk then adds a small service to Windows. It lies in the folder `NodeDesk Guard` under `Program Files`, where only an administrator can change it. It shows your devices the lock screen and passes on what you type there. You still need the PIN or password of Windows. NodeDesk never saves it.
+- While nobody is signed in, this service answers your devices in place of NodeDesk. For that it keeps what this PC needs to be in your account. Only Windows itself can read it, and only on this PC. It belongs to whoever used NodeDesk last on this PC. Signing out of NodeDesk, or turning connections off, deletes it.
+- It lets the same devices in as NodeDesk does, and nobody else. Files, folders, the clipboard, the sound and the AI helper stay closed until somebody has unlocked the PC.
+- If programs that run as administrator are on as well, your devices also see the permission questions of Windows and can answer them.
+- **What you give up.** Whoever gets into your Google account, or holds your unlocked phone, can try to sign in to this PC from far away. They need your PIN or password for it, and Windows allows only a few wrong tries. Choose one that nobody can guess.
+- **Also good to know.** While nobody is signed in, this service talks to the network with all rights of Windows. It lets nobody in who is not in your list, but a mistake in it would weigh more than one in NodeDesk itself. And only approve it when you have turned it on yourself: a harmful program that already runs in your account could put itself in its place.
+- Turning it off, or uninstalling NodeDesk, removes what it kept for you. The service goes with the last person on this PC who uses it.
 
 ## How signing in works
 
@@ -91,7 +103,7 @@ Some programs, such as the Task Manager, run with the rights of an administrator
 
 - Every installation makes one permanent key. It is kept in the Windows Credential Manager on the PC and in the app's private storage on the phone. Its public half is the device's id. The list tells every device the ids of the others.
 - Connections are encrypted from device to device with TLS 1.3 over QUIC. Both sides prove that they own their key, so nobody in between can read or change anything or pretend to be your PC. This also holds for Google: it knows the list, but it is not part of a connection.
-- NodeDesk installs no service or driver, adds no firewall rule, and needs no setting on your router. If the router allows it, NodeDesk asks it for a temporary way in, because that makes direct connections more likely. Whoever arrives there without a key from your list is refused before NodeDesk reads anything from them.
+- NodeDesk adds no firewall rule, and needs no setting on your router. If the router allows it, NodeDesk asks it for a temporary way in, because that makes direct connections more likely. Whoever arrives there without a key from your list is refused before NodeDesk reads anything from them.
 
 ## What others can see
 

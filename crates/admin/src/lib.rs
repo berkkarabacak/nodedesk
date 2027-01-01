@@ -23,10 +23,10 @@ mod place;
 mod rights;
 
 #[cfg(windows)]
-pub use approve::{change, set_up_cable};
+pub use approve::{change, run, set_up_cable};
 #[cfg(windows)]
 pub use door::{serve, serve_at, Door};
 #[cfg(windows)]
-pub use place::{is_on, turn_off, turn_on, Trouble};
+pub use place::{clear, is_on, is_on_for, programs, turn_off, turn_off_for, turn_on, Trouble};
 #[cfg(windows)]
-pub use rights::{approval, level, Approval};
+pub use rights::{approval, level, person, person_at, Approval, ADMIN};

@@ -13,6 +13,7 @@ pub mod pretend;
 
 pub use browser::{Browser, Client, Safe};
 pub use google::{web, Google};
+pub use list::Visitor;
 
 use data_encoding::HEXLOWER;
 use google::{File, Trouble, Web};
@@ -43,8 +44,15 @@ const APART: Duration = Duration::from_secs(3);
 const NEWCOMER: Duration = Duration::from_secs(8);
 /// The longest time for leaving the account at Google. Whoever signs in again meanwhile waits for it.
 const LEAVE: Duration = Duration::from_secs(10);
+/// A browser that was over for so long is surely over, also if the clock of this device is a little wrong.
+const OVER: u64 = 24 * 60 * 60;
 /// Strangers can make this device read the list so many times in so long.
 const STRANGERS: (usize, Duration) = (20, Duration::from_secs(600));
+
+/// In seconds since 1970.
+fn now() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |time| time.as_secs())
+}
 
 type Log = Box<dyn Fn(&str) + Send + Sync>;
 pub type Wait<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
@@ -268,19 +276,30 @@ impl Account {
         self.inner.knows(id)
     }
 
-    /// The same for a device that may have signed in just now. Asks Google and takes up to eight seconds.
+    /// The browsers that somebody has signed in with and whose time is not over.
+    pub fn visitors(&self) -> Vec<Visitor> {
+        let (saved, now) = (self.inner.saved.read(), now());
+        saved.visitors.iter().filter(|visitor| saved.signed_in && visitor.counts(now)).cloned().collect()
+    }
+
+    /// The browser with this key, if somebody has signed in with it and its time is not over.
+    pub fn visitor(&self, id: &str) -> Option<Visitor> {
+        self.visitors().into_iter().find(|visitor| visitor.id == id)
+    }
+
+    /// The same as [`Self::knows`] for a device or a browser that may have signed in just now. Asks Google and takes up to eight seconds.
     pub async fn finds(&self, id: &str) -> bool {
         let begin = Instant::now();
         let mut looks = self.inner.looks.subscribe();
         for pause in [0, 2, 5] {
             sleep_until(begin + Duration::from_secs(pause)).await;
-            if self.knows(id) || !self.inner.signed_in() {
+            if self.knows(id) || self.visitor(id).is_some() || !self.inner.signed_in() {
                 break;
             }
             self.inner.knocked.notify_one();
             timeout_at(begin + NEWCOMER, looks.changed()).await.ok();
         }
-        self.knows(id)
+        self.knows(id) || self.visitor(id).is_some()
     }
 
     /// Tells after every change of the status, the name, the devices or the settings.
@@ -302,7 +321,7 @@ impl Account {
 
     /// This device is connected to the other one now.
     pub fn used(&self, id: &str) {
-        let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |time| time.as_secs());
+        let now = now();
         self.inner.saved.change(|saved| {
             if let Some(at) = saved.devices.iter().position(|device| device.id == id) {
                 let device = saved.devices.remove(at);
@@ -573,7 +592,7 @@ impl Inner {
         }
         files.retain(|file| !old(file));
         let own = self.own(&files, None).await?;
-        Ok(Saved { signed_in: true, email, ..Saved::default() }.after(&files, &me.id, &own))
+        Ok(Saved { signed_in: true, email, ..Saved::default() }.after(&files, &me.id, &own, now()))
     }
 
     /// Reads the list and keeps the own entry in it right.
@@ -581,6 +600,11 @@ impl Inner {
         let known = self.known()?;
         let files = self.files().await?;
         self.follow(&files, known).await?;
+        // A browser whose tab was closed in a hurry leaves its entry behind. It counts for nobody any more.
+        let over = |file: &&File| file.visitor().is_some_and(|visitor| visitor.until + OVER < now());
+        for file in files.iter().filter(over) {
+            self.drop_file(&file.id).await.ok();
+        }
         self.moment().settings = Some(shared::among(&files));
         Ok(())
     }
@@ -622,7 +646,7 @@ impl Inner {
     fn take_in(&self, files: &[File], own: &File) {
         let same = {
             let saved = self.saved.read();
-            saved.after(files, &self.me.id, own) == *saved
+            saved.after(files, &self.me.id, own, now()) == *saved
         };
         if same {
             return;
@@ -632,7 +656,7 @@ impl Inner {
             if !saved.signed_in {
                 return vec![];
             }
-            let before = std::mem::replace(saved, saved.after(files, &self.me.id, own));
+            let before = std::mem::replace(saved, saved.after(files, &self.me.id, own, now()));
             let new = |device: &&Device| before.devices.iter().all(|old| old.id != device.id);
             saved.devices.iter().filter(new).cloned().collect()
         });

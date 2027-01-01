@@ -10,11 +10,13 @@ use std::path::Path;
 struct Saved {
     access: bool,
     awake: bool,
+    /// Browsers may connect too, each for an hour at most.
+    browsers: bool,
 }
 
 impl Default for Saved {
     fn default() -> Self {
-        Self { access: true, awake: true }
+        Self { access: true, awake: true, browsers: false }
     }
 }
 
@@ -45,6 +47,15 @@ impl Settings {
         self.0.change(|saved| saved.access = on);
     }
 
+    /// Somebody who is signed in with a browser may connect too.
+    pub fn browsers(&self) -> bool {
+        self.access() && self.0.read().browsers
+    }
+
+    pub fn allow_browsers(&self, on: bool) {
+        self.0.change(|saved| saved.browsers = on);
+    }
+
     pub fn awake(&self) -> bool {
         self.0.read().awake
     }
@@ -55,6 +66,12 @@ impl Settings {
             self.0.change(|saved| saved.awake = on);
         }
     }
+}
+
+/// The same without a running host, for a folder as in [`crate::Host::start`]. `None` if it cannot be read.
+pub fn access(folder: &Path) -> Option<bool> {
+    let settings = Settings::open(&folder.join("devices.json"));
+    settings.is_read().then(|| settings.access())
 }
 
 #[cfg(test)]
@@ -68,8 +85,11 @@ mod tests {
         std::fs::create_dir_all(&folder).unwrap();
         let file = folder.join("devices.json");
         let settings = Settings::open(&file);
-        assert!(settings.access() && settings.awake());
+        assert!(settings.access() && settings.awake() && !settings.browsers());
+        settings.allow_browsers(true);
+        assert!(Settings::open(&file).browsers());
         settings.allow(false);
+        assert!(!settings.browsers(), "nobody at all may connect");
         settings.keep_awake(false);
         let again = Settings::open(&file);
         assert!(!again.access() && !again.awake());
@@ -80,7 +100,7 @@ mod tests {
         assert!(!settings.access() && settings.awake());
         settings.allow(true);
         let new: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
-        assert_eq!(new, json!({ "access": true, "awake": true }));
+        assert_eq!(new, json!({ "access": true, "awake": true, "browsers": false }));
 
         std::fs::write(&file, b"[broken").unwrap();
         assert!(Settings::open(&file).awake());

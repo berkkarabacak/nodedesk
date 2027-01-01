@@ -2030,6 +2030,7 @@ dependencies = [
  "nodedesk-files",
  "nodedesk-helper",
  "nodedesk-link",
+ "nodedesk-night",
  "nodedesk-screen",
  "nodedesk-viewer",
  "nodedesk-wire",
@@ -2048,6 +2049,19 @@ dependencies = [
  "nodedesk-wire",
  "noq-proto",
  "tokio",
+ "windows",
+]
+
+[[package]]
+name = "nodedesk-night"
+version = "2.0.0"
+dependencies = [
+ "nodedesk-admin",
+ "nodedesk-controls",
+ "nodedesk-screen",
+ "nodedesk-wire",
+ "serde",
+ "serde_json",
  "windows",
 ]
 

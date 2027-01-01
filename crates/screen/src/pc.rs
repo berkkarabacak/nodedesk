@@ -7,11 +7,12 @@ mod decode;
 mod displays;
 mod encode;
 mod paint;
+mod plain;
 mod still;
 
 use crate::budget::Budget;
 use crate::{Checks, Encoded, ScreenError};
-use capture::{Capture, Frame, News};
+use capture::{Capture, Frame, News, Usual};
 use card::Card;
 use displays::Monitor;
 use encode::{Encoder, Way};
@@ -66,6 +67,8 @@ pub struct Screen {
     paint: Paint,
     card: Card,
     display: u32,
+    /// See [`Checks::plain`].
+    plain: bool,
     monitor: Monitor,
     size: (u32, u32),
     fps: u32,
@@ -117,7 +120,7 @@ impl Screen {
     pub fn open(display: u32, limit: (u32, u32), fps: u32, bitrate: u32, checks: Checks) -> Result<Self, ScreenError> {
         let priority = Priority::raise();
         let mut steps = Steps::default();
-        let (monitor, card, capture) = begin(display, fps, checks.find_changes, false, &mut steps)?;
+        let (monitor, card, capture) = begin(display, fps, &checks, false, &mut steps)?;
         let begun = Instant::now();
         let trouble = |what: &'static str| {
             let card = &card;
@@ -151,6 +154,7 @@ impl Screen {
             paint,
             card,
             display,
+            plain: checks.plain,
             monitor,
             size,
             fps,
@@ -279,10 +283,10 @@ impl Screen {
 
     fn check(&mut self) -> Result<(), ScreenError> {
         self.checked = Instant::now();
-        if locked() {
+        if !self.plain && locked() {
             return Err(ScreenError::Locked);
         }
-        let monitor = displays::find(self.display).ok_or(ScreenError::Off)?;
+        let monitor = find(self.display, self.plain)?;
         if monitor != self.monitor || self.card.is_lost() {
             return Err(ScreenError::Changed);
         }
@@ -290,24 +294,38 @@ impl Screen {
     }
 }
 
+fn find(display: u32, plain: bool) -> Result<Monitor, ScreenError> {
+    let mut monitor = displays::find(display).ok_or(ScreenError::Off)?;
+    if plain {
+        // This way always gives ordinary colours.
+        monitor.white = None;
+    }
+    Ok(monitor)
+}
+
 /// Starts to receive the pictures of a screen.
 fn begin(
     display: u32,
     fps: u32,
-    find_changes: bool,
+    checks: &Checks,
     pointer: bool,
     steps: &mut Steps,
 ) -> Result<(Monitor, Card, Capture), ScreenError> {
     let begun = Instant::now();
     prepare().map_err(|e| failed("prepare", e))?;
-    if locked() {
+    if !checks.plain && locked() {
         return Err(ScreenError::Locked);
     }
-    let monitor = displays::find(display).ok_or(ScreenError::Off)?;
+    let monitor = find(display, checks.plain)?;
     let card = Card::of(&monitor).map_err(|e| failed("graphics", e))?;
     steps.card = begun.elapsed();
     let begun = Instant::now();
-    let capture = Capture::start(&card.device, &monitor, fps, find_changes, pointer).map_err(|e| match e.code() {
+    let capture = if checks.plain {
+        Capture::plain(&card.device, &monitor)
+    } else {
+        Usual::start(&card.device, &monitor, fps, checks.find_changes, pointer).map(Capture::Usual)
+    };
+    let capture = capture.map_err(|e| match e.code() {
         // The screen has just been switched off, or it has no size for a moment.
         E_INVALIDARG => ScreenError::Off,
         _ => trouble(&card, "capture", e),

@@ -24,6 +24,7 @@ nodedesk-admin = { path = "../../../crates/admin" }
 nodedesk-controls = { path = "../../../crates/controls" }
 nodedesk-files = { path = "../../../crates/files" }
 nodedesk-host = { path = "../../../crates/host" }
+nodedesk-night = { path = "../../../crates/night" }
 nodedesk-link = { path = "../../../crates/link" }
 nodedesk-viewer = { path = "../../../crates/viewer" }
 nodedesk-wire = { path = "../../../crates/wire" }

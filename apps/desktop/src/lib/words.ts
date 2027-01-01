@@ -247,7 +247,7 @@ export function news(link: Link, screen: ScreenState, seen: boolean, pc: string,
   if (link.state === 'ended') return ended(link.why, pc)
   if (link.state === 'reconnecting') return 'The connection was lost. Trying again…'
   if (link.state === 'connected') {
-    if (screen === 'locked') return `${pc} is locked or Windows asks for permission. Only someone at the PC can continue here.`
+    if (screen === 'locked') return `${pc} is locked or Windows asks for permission. Only someone at the PC can continue here. You can change that in NodeDesk on the PC, under Settings.`
     if (screen === 'off') return `${pc} has no screen to show right now. If it is a laptop with a closed lid, open the lid or connect a monitor. Trying again…`
     if (seen) return null
   }
@@ -274,6 +274,11 @@ export const ADMIN = {
   asking: 'Windows asks for your approval, so that your devices can also use programs that run as administrator.',
   refused: 'Your devices cannot use programs that run as administrator here. You can turn that on in the settings.',
 }
+/** The lock screen of this PC, in the settings. */
+export const GUARD: Notice = [
+  'Reach this PC when it is locked',
+  'Your devices can then unlock it, and sign in after a restart. Windows asks for your approval here. NodeDesk adds a small service to Windows for it, which keeps what this PC needs to be in your account.',
+]
 /** Its licence asks for these words, so it is the only other product that is named. */
 export const CABLE_FROM = ['NodeDesk brings VB-CABLE by VB-Audio for it, a donationware. All participations are welcome:', 'www.vb-cable.com'] as const // names-ok: its licence asks for it
 

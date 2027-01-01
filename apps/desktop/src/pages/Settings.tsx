@@ -8,8 +8,8 @@ import { Button, Halves, Page, Question, Switch } from '../components/parts'
 import { useChoices } from '../lib/choices'
 import { chooseMicrophoneDefault, microphoneDefault, onChoice } from '../lib/devices'
 import { CONTROLS, jumps, keysOf, shown, wrong, type Jump } from '../lib/jumps'
-import { account, admin, cable, choices, files, helper, PRIVACY, thisPc, update, type Choices, type Remote } from '../lib/remote'
-import { ADMIN, CABLE, CABLE_FROM, CABLE_POSSIBLE, DOWNLOADS, LID, LOOKS, MENU, MICROPHONE_DEFAULT, NEWEST, PICTURES, pictureSaved, reachable, received, REPORT, SAVE_IN, SHARE, TELL, TOGETHER, UPDATES, vkName, WINDOWS } from '../lib/words'
+import { account, admin, cable, choices, files, guard, helper, PRIVACY, thisPc, update, type Choices, type Remote } from '../lib/remote'
+import { ADMIN, CABLE, CABLE_FROM, CABLE_POSSIBLE, DOWNLOADS, GUARD, LID, LOOKS, MENU, MICROPHONE_DEFAULT, NEWEST, PICTURES, pictureSaved, reachable, received, REPORT, SAVE_IN, SHARE, TELL, TOGETHER, UPDATES, vkName, WINDOWS } from '../lib/words'
 import { LID_DONE } from './home/Notice'
 import { useUpdate } from './home/Update'
 
@@ -72,12 +72,17 @@ function Account({ email, together }: { email: string | null; together: boolean 
 function ThisPc({ remote, kept: chosen }: { remote: Remote; kept?: Choices | null }) {
   const { access, keepAwake, startWithWindows, lidSleeps } = remote
   const [reaching, setReaching] = useState(false)
+  const [guarded, setGuarded] = useState(false)
   const lid = useAttempt()
   const [pressed, setPressed] = useState(false)
   const kept = useFocusKept(headOf(HERE))
   /** What is shown is what really holds, also after something went wrong. */
   const reach = (on: boolean) => admin.change(on).finally(async () => setReaching(await admin.status()))
-  useEffect(() => void admin.status().then(setReaching, () => {}), [])
+  const watch = (on: boolean) => guard.change(on).finally(async () => setGuarded(await guard.status()))
+  useEffect(() => {
+    admin.status().then(setReaching, () => {})
+    guard.status().then(setGuarded, () => {})
+  }, [])
 
   return (
     <div {...kept}>
@@ -93,7 +98,7 @@ function ThisPc({ remote, kept: chosen }: { remote: Remote; kept?: Choices | nul
         <Setting
           label="Stay awake while plugged in" on={keepAwake} change={on => thisPc.settings(on, startWithWindows)}
           // Whoever turned it off has to know what is missing now.
-          hint={`Your devices cannot use a PC that is asleep or locked.${keepAwake ? '' : ' Many laptops lock themselves when the screen goes off. When this is on, NodeDesk keeps the screen on with the lid closed, so the PC stays unlocked.'}`}
+          hint={`Your devices cannot use a PC that is asleep${guarded ? '' : ' or locked'}.${keepAwake ? '' : ' Many laptops lock themselves when the screen goes off. When this is on, NodeDesk keeps the screen on with the lid closed, so the PC stays unlocked.'}`}
         />
         {(lidSleeps || pressed) && (
           <Row
@@ -106,6 +111,7 @@ function ThisPc({ remote, kept: chosen }: { remote: Remote; kept?: Choices | nul
           label="Control programs that run as administrator" hint={ADMIN.hint}
           on={reaching} change={reach}
         />
+        <Setting label={GUARD[0]} hint={GUARD[1]} on={guarded} change={watch} />
         <Microphone />
       </Fold>
     </div>
