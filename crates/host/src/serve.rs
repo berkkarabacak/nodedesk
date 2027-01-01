@@ -61,14 +61,15 @@ pub struct Greeting {
     pub browser: bool,
 }
 
-pub async fn greeting(inn: &mut Reader) -> Result<Greeting, End> {
+/// `browser`: what it says about itself does not count for that.
+pub async fn greeting(inn: &mut Reader, browser: bool) -> Result<Greeting, End> {
     let record = timeout(GREETING, inn.next()).await.ok().and_then(Result::ok);
     match record.and_then(|record| parse(&record)) {
         Some(ToHost::Hello {
             version: VERSION, width, height, fps, sound, again, files, quality, display, paused, copied, pastes, mends, platform, ..
         }) => Ok(Greeting {
             size: (width, height), fps, sound, again, phone: platform == "android", files, quality, display, paused, copied, pastes, mends,
-            browser: false,
+            browser,
         }),
         Some(ToHost::Hello { .. }) => Err(End::OldVersion),
         _ => Err(End::Closed),

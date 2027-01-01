@@ -74,6 +74,7 @@ fn main() {
             remote::device_remove,
             remote::device_cancel,
             remote::remote_access,
+            remote::remote_browsers,
             remote::remote_end,
             remote::remote_settings,
             remote::remote_lid,

@@ -197,12 +197,12 @@ mod tests {
             File { id: "f".into(), properties, modified: "1".into() }
         };
         let files =
-            [own(), browser("b", "5000"), browser("c", "1000"), browser("d", "9999"), browser("e", ""), browser("X", "5000")];
+            [own(), browser("b", "4600"), browser("c", "1000"), browser("d", "9999"), browser("e", ""), browser("X", "5000")];
         let after = Saved::default().after(&files, &me().id, &files[0], 1000);
-        assert_eq!(after.visitors, [Visitor { id: "b".repeat(64), name: "Edge".into(), until: 5000 }]);
+        assert_eq!(after.visitors, [Visitor { id: "b".repeat(64), name: "Edge".into(), until: 4600 }]);
         assert!(after.devices.is_empty());
         let one = &after.visitors[0];
-        assert!(one.counts(4999) && !one.counts(5000) && !one.counts(5001) && !one.counts(1000 - 1));
+        assert!(one.counts(4599) && !one.counts(4600) && !one.counts(4601) && !one.counts(600));
     }
 
     #[test]

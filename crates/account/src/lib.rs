@@ -276,11 +276,15 @@ impl Account {
         self.inner.knows(id)
     }
 
+    /// The browsers that somebody has signed in with and whose time is not over.
+    pub fn visitors(&self) -> Vec<Visitor> {
+        let (saved, now) = (self.inner.saved.read(), now());
+        saved.visitors.iter().filter(|visitor| saved.signed_in && visitor.counts(now)).cloned().collect()
+    }
+
     /// The browser with this key, if somebody has signed in with it and its time is not over.
     pub fn visitor(&self, id: &str) -> Option<Visitor> {
-        let saved = self.inner.saved.read();
-        let mut all = saved.visitors.iter().filter(|_| saved.signed_in);
-        all.find(|visitor| visitor.id == id && visitor.counts(now())).cloned()
+        self.visitors().into_iter().find(|visitor| visitor.id == id)
     }
 
     /// The same as [`Self::knows`] for a device or a browser that may have signed in just now. Asks Google and takes up to eight seconds.

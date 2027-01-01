@@ -13,7 +13,7 @@ use nodedesk_viewer::{Fetch, Here, Job, Memory, Other, Stage, Viewer, Want};
 use nodedesk_wire::files::{Landing, Source, Target};
 use nodedesk_wire::{
     frame, parse, Area, Button, Cable, Display, End, Entry, FileHead, FileInfo, Input, News, Paste, Picture, Quality, SoundDevice, SoundFormat, SoundKind, SoundPacket,
-    Order as Task, ToHost, ToViewer, Trouble, FILES, VERSION,
+    Order as Task, ScreenState, ToHost, ToViewer, Trouble, FILES, VERSION,
     VOICE,
 };
 use serde_json::{json, Value};
@@ -1171,7 +1171,12 @@ async fn a_browser_gets_in_for_a_while_if_the_pc_wants_that_and_may_do_less() {
     pc.host.allow_browsers(true);
     pc.pretend.guard.store(true, SeqCst);
     let (session, mut out, mut inn) = browser.connect(&there).await.unwrap();
-    out.send(&frame(&hello())).await.unwrap();
+    let (name, platform) = ("Edge".into(), "windows".into());
+    let hello = ToHost::Hello {
+        version: VERSION, name, platform, width: 1280, height: 1280, fps: 30, sound: false, again: false, files: false,
+        quality: Quality::Auto, display: None, paused: false, copied: false, pastes: false, mends: true,
+    };
+    out.send(&frame(&hello)).await.unwrap();
     assert!(matches!(parse(&inn.next().await.unwrap()), Some(ToViewer::Welcome { .. })));
     until("the browser", || (pc.host.status().connected == [here.clone()]).then_some(())).await;
     assert!(pc.account.devices().is_empty() && pc.account.newcomers().is_empty(), "it is no device");

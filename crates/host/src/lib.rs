@@ -483,9 +483,8 @@ impl Host {
             return knock.end(why);
         }
         let Ok((session, out, mut inn)) = knock.welcome().await else { return };
-        let hello = match serve::greeting(&mut inn).await {
-            // What it says about itself does not count.
-            Ok(hello) => serve::Greeting { browser: self.is_browser(&device), ..hello },
+        let hello = match serve::greeting(&mut inn, self.is_browser(&device)).await {
+            Ok(hello) => hello,
             Err(why) => return session.end(why),
         };
         // One after the other, because the same device has to be gone before it comes back.
