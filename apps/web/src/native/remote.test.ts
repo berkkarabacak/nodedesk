@@ -6,7 +6,7 @@ import { FakeLink, fakeEnvironment } from '../test/link'
 const want = { width: 800, height: 600, fps: 60, sound: true }
 
 async function connect(link = new FakeLink()) {
-  const enter = vi.fn(() => Promise.resolve())
+  const enter = vi.fn(() => Promise.resolve(() => Promise.resolve()))
   const environment = fakeEnvironment(link, enter)
   const other = pcIn(7, environment)
   const events: RemoteEvent[] = []
@@ -49,6 +49,11 @@ describe('browser adapter', () => {
     expect(events.at(-1)).toMatchObject({ e: 'stats', direct: false, detour: 'other' })
     await other.send({ t: 'pause', on: true })
     expect(JSON.parse(link.send.mock.calls.at(-1)![0])).toEqual({ t: 'pause', on: true })
+    await other.send({ t: 'display', id: 2 })
+    await other.send({ t: 'quality', level: 'sharp' })
+    expect(link.send.mock.calls.slice(-2).map(([json]) => JSON.parse(json))).toEqual([
+      { t: 'display', id: 2 }, { t: 'quality', level: 'sharp' },
+    ])
     await other.shown(9)
     expect(link.shown).toHaveBeenCalledWith(9)
   })
@@ -76,6 +81,19 @@ describe('browser adapter', () => {
     expect(two.link.close).toHaveBeenCalledOnce()
     expect(two.link.free).toHaveBeenCalledOnce()
     setEntryUntil(0)
+  })
+
+  it('does not send commands that a PC refuses from a browser', async () => {
+    const { link, other } = await connect()
+    const before = link.send.mock.calls.length
+    await other.send({ t: 'choose', kind: 'speaker', id: 'one' })
+    await other.send({ t: 'cable' })
+    await other.send({ t: 'check', on: true })
+    await other.send({ t: 'helper', order: { k: 'stop' } })
+    expect(link.send.mock.calls.length).toBe(before)
+    await other.give(['one'])
+    await other.save(1)
+    expect(link.send.mock.calls.length).toBe(before)
   })
 
   it('makes unsupported native calls harmless', async () => {

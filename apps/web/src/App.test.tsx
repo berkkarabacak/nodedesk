@@ -17,7 +17,7 @@ describe('pages', () => {
     const user = userEvent.setup()
     render(<App access={access} read={() => Promise.resolve([])} />)
     expect(screen.getByText(/Whoever controls this computer can see your screen and what you type/)).toBeInTheDocument()
-    expect(screen.getByText('Signing in is not set up yet.')).toBeInTheDocument()
+    expect(screen.getByText('This page is not ready yet.')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Sign in with Google' }))
     expect(access.yes).not.toHaveBeenCalled()
   })

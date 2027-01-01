@@ -9,7 +9,7 @@ export class Keeper {
 
   constructor(
     private readonly onEnd: () => void,
-    private readonly onDeadline: (until: number) => void,
+    private readonly onDeadline: (until: number, token: string) => void,
     private readonly now: () => number = Date.now,
   ) {}
 
@@ -32,22 +32,22 @@ export class Keeper {
     this.clearTimer()
     const until = Math.min(yes.until, this.now() + HOUR)
     this.grant = { token: yes.token, until }
-    this.onDeadline(until)
+    this.onDeadline(until, yes.token)
     this.timer = setTimeout(() => this.end(), Math.max(0, until - this.now()))
   }
 
   listen(target: Window): () => void {
-    const end = () => this.end()
+    const end = () => this.end(true)
     target.addEventListener('pagehide', end)
     return () => target.removeEventListener('pagehide', end)
   }
 
-  end(): void {
+  end(keepalive = false): void {
     this.generation++
     this.clearTimer()
     this.grant = null
-    this.onDeadline(0)
-    endConnections()
+    this.onDeadline(0, '')
+    endConnections(keepalive)
     this.onEnd()
   }
 

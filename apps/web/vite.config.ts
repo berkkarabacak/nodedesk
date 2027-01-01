@@ -22,6 +22,7 @@ export default defineConfig({
           if (source.includes('nodedesk_web_bg.wasm?url')) return native('testWasmUrl.ts')
         }
         if (tauri[source]) return tauri[source]
+        if (importer === `${desktop}/pages/Viewer.tsx` && source === '../lib/words') return native('words.ts')
         if (importer?.startsWith(desktop) && /(^|\/)remote$/.test(source)) return native('remote.ts')
       },
     },

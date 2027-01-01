@@ -4,9 +4,9 @@ import Viewer from '@desktop/pages/Viewer'
 import { Button, Mark, Tile } from '@desktop/components/parts'
 import { useChoices } from '@desktop/lib/choices'
 import { useFullScreen } from '@desktop/lib/fullscreen'
-import { begin, nothing, turn, type Turn } from '@desktop/lib/tabs'
+import { nothing, turn, type Turn } from '@desktop/lib/tabs'
 import { readPcs, type Pc } from './list'
-import { inFront, setEntryUntil } from './native/remote'
+import { inFront, setEntryDrive, setEntryUntil } from './native/remote'
 import { type SignIn } from './signin/access'
 import { Keeper } from './signin/keeper'
 import { signInHere } from './signin'
@@ -28,7 +28,8 @@ export default function App({ access: given, read: givenRead }: Props) {
   const [barOpen, setBarOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const open = tabs.open[0]
-  const full = useFullScreen(root, !!open && inside, true)
+  const watching = !!open
+  const full = useFullScreen(root, watching && inside, true)
   const kept = useChoices()
   const [keeper] = useState(() => new Keeper(() => {
     setInside(false)
@@ -42,6 +43,7 @@ export default function App({ access: given, read: givenRead }: Props) {
     let here = true
     void signInHere().then(next => {
       if (!here) return
+      setEntryDrive(next.drive)
       if (!given) setAccess(next.access)
       if (!givenRead) setRead(() => next.read)
     })
@@ -52,7 +54,7 @@ export default function App({ access: given, read: givenRead }: Props) {
   useEffect(() => { void inFront(open?.tab ?? 0) }, [open?.tab])
 
   useEffect(() => {
-    if (!inside || open) return
+    if (!inside || watching) return
     let here = true
     let working = false
     const load = async () => {
@@ -83,7 +85,7 @@ export default function App({ access: given, read: givenRead }: Props) {
       clearInterval(timer)
       window.removeEventListener('online', load)
     }
-  }, [inside, !!open, keeper, read])
+  }, [inside, watching, keeper, read])
 
   async function yes() {
     if (!access?.configured || busy) return
@@ -102,7 +104,7 @@ export default function App({ access: given, read: givenRead }: Props) {
   }
 
   const change = useCallback((what: Turn) => setTabs(old => turn(old, what)), [])
-  const choose = (pc: Pc) => setTabs(turn(begin(Date.now()), { t: 'open', pc }))
+  const choose = (pc: Pc) => setTabs(old => turn({ ...old, open: [], front: 0 }, { t: 'open', pc }))
   const list = () => setTabs(old => turn(old, { t: 'front', tab: 0 }))
 
   if (!inside) {
@@ -118,9 +120,9 @@ export default function App({ access: given, read: givenRead }: Props) {
             Whoever controls this computer can see your screen and what you type, including your password at Google.
           </p>
           <p className="text-note text-quiet">Your yes lasts at most one hour. Nothing is kept when this tab closes.</p>
-          {access && !access.configured && <p role="status" className="text-warn">Signing in is not set up yet.</p>}
+          {access && !access.configured && <p role="status" className="text-warn">This page is not ready yet.</p>}
           {problem && <p role="alert" className="text-fail">{problem}</p>}
-          <Button look="main" busy={busy} off={access && !access.configured ? 'Signing in is not set up yet.' : undefined} onClick={yes} className="w-full">
+          <Button look="main" busy={busy} off={access && !access.configured ? 'This page is not ready yet.' : undefined} onClick={yes} className="w-full">
             {busy ? 'Signing in…' : 'Sign in with Google'}
           </Button>
         </section>

@@ -1,4 +1,5 @@
-import { enter } from '../list'
+import { Entry, type Leave } from '../entry'
+import { googleDrive, type GoogleDrive } from '../signin/google'
 import type {
   Board, Choices, Device, Folder, OtherPc, Post, RemoteEvent, ToHost, ToViewer, Want,
 } from '@desktop/lib/remote'
@@ -11,20 +12,26 @@ export const PRIVACY = WEBSITE + 'privacy.html'
 export type Environment = {
   make: () => Promise<WebLink>
   until: () => number
-  enter: (id: string, until: number) => Promise<void>
+  enter: (id: string, until: number) => Promise<Leave>
 }
 
 let deadline = 0
-const live: Environment = { make: makeWebLink, until: () => deadline, enter }
-const connections = new Set<{ end: () => void }>()
+const browserEntry = new Entry(googleDrive)
+const live: Environment = { make: makeWebLink, until: () => deadline, enter: (id, until) => browserEntry.enter(id, until) }
+const connections = new Set<{ end: (keepalive: boolean) => void }>()
 
-export function setEntryUntil(until: number) {
-  deadline = until
+export function setEntryDrive(drive: GoogleDrive) {
+  browserEntry.use(drive)
 }
 
-/** Ends every link and frees every temporary key. */
-export function endConnections() {
-  for (const connection of [...connections]) connection.end()
+export function setEntryUntil(until: number, token = '') {
+  deadline = until
+  browserEntry.configure(token, until)
+}
+
+/** Ends every link, deletes temporary entries, and frees every key. */
+export function endConnections(keepalive = false) {
+  for (const connection of [...connections]) connection.end(keepalive)
   connections.clear()
 }
 
@@ -50,7 +57,7 @@ export const files = {
 }
 
 export const folders = {
-  list: (_device: string | null, _path: string[]): Promise<Folder> => Promise.resolve({ items: [], more: false }),
+  list: (): Promise<Folder> => Promise.resolve({ items: [], more: false }),
   get: () => Promise.resolve(),
   marked: () => Promise.resolve(),
   send: () => Promise.resolve(),
@@ -119,6 +126,8 @@ export function pcIn(tab: number, environment: Environment = live) {
   let serial = 0
   let board: Board | null = null
   let events: ((event: RemoteEvent) => void) | null = null
+  let leaveEntry: Leave | null = null
+  let ending: boolean | null = null
 
   function later(work: () => void): Promise<void> {
     if (!ready) return Promise.reject(new Error('This PC is not connected.'))
@@ -144,8 +153,11 @@ export function pcIn(tab: number, environment: Environment = live) {
     if (parsed.t === 'clipboard') tell({ e: 'board' })
   }
 
-  const send = (message: ToHost) => later(() => link?.send(JSON.stringify(message)))
-  const connection: OtherPc & { end: () => void } = {
+  const send = (message: ToHost) => {
+    if (['choose', 'cable', 'check', 'helper', 'fetch', 'file', 'paste'].includes(message.t)) return Promise.resolve()
+    return later(() => link?.send(JSON.stringify(message)))
+  }
+  const connection: OtherPc & { end: (keepalive?: boolean) => void } = {
     connect(id: string, want: Want, onEvent: (event: RemoteEvent) => void, onMedia: (record: ArrayBuffer) => void) {
       const own = ++serial
       events = onEvent
@@ -158,7 +170,12 @@ export function pcIn(tab: number, environment: Environment = live) {
         }
         link = made
         connections.add(connection)
-        await environment.enter(made.id(), environment.until())
+        const leave = await environment.enter(made.id(), environment.until())
+        if (own !== serial) {
+          await leave(ending ?? false).catch(() => {})
+          return
+        }
+        leaveEntry = leave
         made.listen(
           text => { if (own === serial) onMessage(text, onEvent) },
           bytes => { if (own === serial) onMedia(Uint8Array.from(bytes).buffer) },
@@ -181,14 +198,15 @@ export function pcIn(tab: number, environment: Environment = live) {
     },
     send,
     shown(id: number) { return later(() => link?.shown(id)) },
-    take(_onEvent: (event: RemoteEvent) => void, _onMedia: (record: ArrayBuffer) => void) { return Promise.resolve(false) },
+    take() { return Promise.resolve(false) },
     out: () => Promise.resolve(false),
     hand: () => Promise.resolve(),
     disconnect() {
       connection.end()
       return Promise.resolve()
     },
-    end() {
+    end(keepalive = false) {
+      ending = keepalive
       serial++
       ready = null
       events = null
@@ -198,6 +216,9 @@ export function pcIn(tab: number, environment: Environment = live) {
       link = null
       old?.close()
       old?.free()
+      const leave = leaveEntry
+      leaveEntry = null
+      if (leave) void leave(keepalive).catch(() => {})
     },
     pick: () => Promise.resolve(),
     give: () => Promise.resolve(),

@@ -10,7 +10,8 @@ export function invoke<T>(): Promise<T> {
   return Promise.reject(new Error('That is not available in a browser.'))
 }
 
-export function listen<T>(_: string, tell: (event: { payload: T }) => void): Promise<() => void> {
+export function listen<T>(name: string, tell: (event: { payload: T }) => void): Promise<() => void> {
+  void name
   void tell
   return Promise.resolve(() => {})
 }
@@ -20,5 +21,10 @@ export function getCurrentWindow() {
 }
 
 export function getCurrentWebview() {
-  return { onDragDropEvent: (_: (event: never) => void) => Promise.resolve(() => {}) }
+  return {
+    onDragDropEvent: (tell: (event: never) => void) => {
+      void tell
+      return Promise.resolve(() => {})
+    },
+  }
 }

@@ -20,6 +20,6 @@ export class FakeLink implements WebLink {
   }
 }
 
-export function fakeEnvironment(link: FakeLink, enter = vi.fn(() => Promise.resolve())): Environment {
+export function fakeEnvironment(link: FakeLink, enter = vi.fn(() => Promise.resolve(() => Promise.resolve()))): Environment {
   return { make: () => Promise.resolve(link), until: () => 123_456, enter }
 }

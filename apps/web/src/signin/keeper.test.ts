@@ -14,7 +14,7 @@ describe('memory-only access', () => {
     vi.setSystemTime(100_000)
     const { keeper: access, onEnd, onDeadline } = keeper()
     access.accept({ token: 'first', until: Date.now() + 2 * HOUR })
-    expect(onDeadline).toHaveBeenLastCalledWith(100_000 + HOUR)
+    expect(onDeadline).toHaveBeenLastCalledWith(100_000 + HOUR, 'first')
     vi.advanceTimersByTime(HOUR / 2)
     access.accept({ token: 'second', until: Date.now() + HOUR })
     vi.advanceTimersByTime(HOUR - 1)
@@ -23,7 +23,7 @@ describe('memory-only access', () => {
     vi.advanceTimersByTime(1)
     expect(access.token).toBeNull()
     expect(onEnd).toHaveBeenCalledOnce()
-    expect(onDeadline).toHaveBeenLastCalledWith(0)
+    expect(onDeadline).toHaveBeenLastCalledWith(0, '')
   })
 
   it('honours an earlier token expiry', () => {
@@ -64,7 +64,7 @@ describe('memory-only access', () => {
 
   it('does not accept a yes that arrives after the page ended', async () => {
     const { keeper: access } = keeper()
-    let answer = (_: { token: string; until: number }) => {}
+    let answer: (yes: { token: string; until: number }) => void = () => {}
     const waiting = access.yes({ configured: true, yes: () => new Promise(resolve => { answer = resolve }) })
     access.end()
     answer({ token: 'late', until: Date.now() + HOUR })
