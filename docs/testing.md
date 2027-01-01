@@ -119,6 +119,9 @@ Write each result into the table below with the date, version, devices, network 
 
 - **Automatic tests:** 457 tests of the pages, 114 of the app's own part, 6 of the new service, 8 of the part that looks at the lock screen, 11 of the part for administrator programs, 32 of the account and 158 of the PC's side, all good. New ones: only people in the list get in, a silent visitor has to go, the kept data belongs to one person, and a browser may do less than a device.
 - **A look for weak places** before it was finished found ten. Nine are closed, and [the contract](one-app.md) names what is left.
+- **On a real laptop, with the lid closed:** the service was turned on, a viewer of a pretended account connected, the laptop was locked, and the service was turned off again. The viewer stayed connected and saw the lock screen with its picture and name, keys arrived there, and nothing of the service was left behind. Two things were not right:
+  - For eight seconds there was no picture. Behind a closed lid Windows switches the screen off when it locks, and only the first key switched it on. Now the part that looks at the lock screen wakes it as soon as a viewer wants the picture. Not tried on the real lock screen yet.
+  - **Open:** the field for the PIN is not in the picture, and so nobody can see whether a digit arrived. Why is not known yet.
 
 ### 1 January 2027, version 2.21.0
 
