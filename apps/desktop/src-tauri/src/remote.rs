@@ -9,7 +9,7 @@ use crate::signin::{sentence, Membership};
 use crate::vault::{Vault, KEY};
 use crate::visits::{self, Book};
 use crate::ways::{Page, Ways, FORMAT, PICTURE, RESTART, SOUND};
-use crate::{autostart, choices, files, helper, key, log, post, rightclick, toast, tray, window};
+use crate::{admin, autostart, choices, files, helper, key, log, post, rightclick, toast, tray, window};
 use nodedesk_account::{Device, Problem, Safe, State as Signed, Status as Account};
 use nodedesk_controls::pasted::Promise;
 use nodedesk_controls::{clipboard, desk};
@@ -219,7 +219,10 @@ pub fn start(app: &AppHandle, home: Home) {
     });
     let (teller, opener) = (app.clone(), app.clone());
     std::thread::Builder::new().name("news".into()).spawn(move || tell(&teller, inbox)).ok();
-    tauri::async_runtime::spawn(async move { opener.state::<Remote>().open().await });
+    tauri::async_runtime::spawn(async move {
+        opener.state::<Remote>().open().await;
+        admin::by_itself(&opener).await;
+    });
 }
 
 /// Passes on every change, in order, to the window, the icon and the person.

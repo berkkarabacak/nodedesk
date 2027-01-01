@@ -334,16 +334,17 @@ A phone can open its keyboard by itself when the person taps a field for text on
 
 ## Contract: `crates/admin`
 
-Lets a person use programs that run as administrator, if somebody at that PC has turned it on. It is off by default.
+Lets a person use programs that run as administrator. Since 2.21.0 it is turned on by itself, as soon as Windows has approved it at that PC. Before, somebody had to turn it on.
 
 - **What it is.** One small program, `nodedesk-admin.exe`. While it runs for a device, it does one thing: take mouse and keyboard events from NodeDesk and give them to Windows. It opens nothing, reads nothing and has no way into the network. Started with `cable` it does something else and then ends, see below.
 - **Turning it on and off** takes one approval of Windows each. `on <person>` copies the program to `Program Files\NodeDesk Admin\<person>`, where only an administrator can change it, and makes a task of Windows that starts it with these rights. Only this person may start the task, and only an administrator may change it. `off` removes both, and so does uninstalling NodeDesk. An approval with the password of another account changes nothing, because that account could not click in this person's windows.
+- **By itself, once.** `approval()` says what Windows would do. `Silent`: it approves without a question, so the app turns the part on right after the start, also without its window. `Asks`: the app waits until somebody has its first page in front and no device is connected, says in one line why Windows is about to ask, and then lets it ask. `Never`: this account is no administrator, so nothing happens. `adminAsked` in the settings keeps that this has happened, or that the person has decided. From then on only the switch in the settings changes it.
 - **When it runs.** NodeDesk starts it when a device connects. It ends with the connection, and after ten seconds if nobody comes.
 - **The way there** is a named pipe for this person and this desktop, one at a time, not from other PCs and not for programs with few rights. NodeDesk checks that the program at the other end is the one in `Program Files`. First comes one byte with the version of this contract. The program stays when NodeDesk gets a new version, so an old one has to be understood or refused.
 - **What goes through** is everything that the person does while the program is there, also for ordinary windows. A window comes to the front a moment after a click, so a choice for each window would tear a drag or a shortcut apart. Nothing of the helper ever goes through, except letting go of keys.
 - **If it is off, missing or broken**, everything is as without it: see `Controls` above.
 - **`cable`** sets up the virtual microphone, after one approval of Windows (since 2.12.0). It works whether the rest is on or off. The files of the cable lie unchanged in the folder `Cable` beside the program. It copies the seven that Windows 10 and 11 need to `Program Files\NodeDesk Cable`, where only an administrator can change them, compares each with the SHA-256 in `crates/admin/src/cable.rs`, starts the setup of the cable without a window, waits two minutes at most and removes the copies. Nothing is started that is not exactly as it should be.
-- **What it costs.** NodeDesk lies where every program of this person can change it, so the small program cannot tell NodeDesk from another program of the same person. While it is on, such a program could click its way to the rights of an administrator. The settings say so before somebody turns it on.
+- **What it costs.** NodeDesk lies where every program of this person can change it, so the small program cannot tell NodeDesk from another program of the same person. While it is on, such a program could click its way to the rights of an administrator. The switch in the settings says so.
 
 ## Contract: phone app
 
@@ -507,6 +508,7 @@ helper_start({ key, model })                               // asks the AI servic
 helper_settings({ on, model })                             // with the key that is there
 helper_forget({ maker })                                   // deletes the key for this service, and turns the helper off if it worked with it
 admin_status(): boolean                                    // whether devices reach programs that run as administrator
+admin_first(): boolean                                     // nobody has decided yet and Windows would ask now. True only once
 admin_change({ on })                                       // Windows asks the person at this PC first. Counts from the next connection on
 type Update = { state: 'none' | 'ready' | 'installing' | 'failed'; version: string }   // a newer version, see docs/adr/0004
 update_status(): Update                                    // also sent as the event "update-changed" with an Update

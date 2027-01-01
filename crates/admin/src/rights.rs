@@ -1,10 +1,11 @@
-//! Who a program runs for, and with which rights.
+//! Who a program runs for, and with which rights. Also what it takes to get more.
 
 use std::ffi::c_void;
-use windows::core::{Owned, PWSTR};
+use windows::core::{w, Owned, PCWSTR, PWSTR};
 use windows::Win32::Foundation::*;
 use windows::Win32::Security::Authorization::ConvertSidToStringSidW;
 use windows::Win32::Security::*;
+use windows::Win32::System::Registry::*;
 use windows::Win32::System::Threading::*;
 
 /// The rights of an administrator, see [`level`].
@@ -37,6 +38,46 @@ pub fn person() -> Option<String> {
     })
 }
 
+/// What happens when this program asks for the rights of an administrator.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Approval {
+    /// Windows says yes without a question, because somebody has set up this PC like that.
+    Silent,
+    /// Windows asks the person, who only has to press "Yes".
+    Asks,
+    /// This account is no administrator. Another one could approve it, but that would not help.
+    Never,
+}
+
+pub fn approval() -> Approval {
+    let kind = ask(std::process::id(), TokenElevationType, |answer| {
+        // SAFETY: Windows has filled in this number.
+        Some(unsafe { *answer.cast::<TOKEN_ELEVATION_TYPE>() })
+    });
+    let more = level(std::process::id()).is_some_and(|level| level >= ADMIN);
+    // An administrator who usually works with fewer rights.
+    let could = kind == Some(TokenElevationTypeLimited);
+    if more || could && policy(w!("ConsentPromptBehaviorAdmin")) == Some(0) {
+        Approval::Silent
+    } else if could {
+        Approval::Asks
+    } else {
+        Approval::Never
+    }
+}
+
+/// A rule of this PC about approvals.
+fn policy(name: PCWSTR) -> Option<u32> {
+    let (mut value, mut length) = (0u32, size_of::<u32>() as u32);
+    let place = w!(r"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System");
+    // SAFETY: at most the four bytes of the number are written.
+    let found = unsafe {
+        let to: *mut u32 = &mut value;
+        RegGetValueW(HKEY_LOCAL_MACHINE, place, name, RRF_RT_REG_DWORD, None, Some(to.cast()), Some(&mut length))
+    };
+    found.is_ok().then_some(value)
+}
+
 fn ask<T>(program: u32, what: TOKEN_INFORMATION_CLASS, read: impl Fn(*const c_void) -> Option<T>) -> Option<T> {
     // Large enough for the longest answer, and arranged as Windows expects it.
     let mut answer = [0u64; 16];
@@ -56,6 +97,13 @@ fn ask<T>(program: u32, what: TOKEN_INFORMATION_CLASS, read: impl Fn(*const c_vo
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn who_has_all_rights_already_is_not_asked() {
+        let more = level(std::process::id()).unwrap() >= ADMIN;
+        assert!(!more || approval() == Approval::Silent);
+        assert_eq!(policy(w!("NodeDeskHasNoSuchRule")), None);
+    }
 
     #[test]
     fn a_program_knows_its_rights_and_its_person() {

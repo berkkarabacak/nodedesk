@@ -29,7 +29,7 @@ While a device is connected, the PC shows a notification and a different icon ne
 
 ## What a connected device can do
 
-Everything that you can do at the PC with your own account: open programs, read and change files, type. It cannot see or use the Windows lock screen, the sign-in screen or permission questions. It sees programs that run as administrator but cannot use them, because NodeDesk itself runs without administrator rights. Everything next to them stays usable. [You can change that](#programs-that-run-as-administrator). If the [AI helper](#the-ai-helper) is turned on there, a device can also let an AI do all this.
+Everything that you can do at the PC with your own account: open programs, read and change files, type. It cannot see or use the Windows lock screen, the sign-in screen or permission questions. It can use programs that run as administrator too, once Windows got an approval for that at the PC. [You can turn that off](#programs-that-run-as-administrator). If the [AI helper](#the-ai-helper) is turned on there, a device can also let an AI do all this.
 
 Plain text and pictures on the clipboard go both ways while a device is connected, so that you can copy on one and paste on the other. What a password manager marks as private is left out. If you connect from a PC, what you copied there last goes over at once, also if you copied it before. What was on the clipboard of the PC that you connect to stays there. A phone sends what is on its clipboard only when you tap **Paste**. A picture that comes to a PC is unpacked and packed again by NodeDesk before any other program sees it. **Share the clipboard** in the settings turns all this off, on each device for itself: what is copied there stays there, and nothing gets onto its clipboard from outside. A PC then does not offer copied files either.
 
@@ -71,10 +71,10 @@ The phone listens only while the bar for it is on the page. It stops with **Stop
 
 ## Programs that run as administrator
 
-Some programs, such as the Task Manager, run with the rights of an administrator. Windows keeps clicks and keys of ordinary programs away from them, and NodeDesk is one. If you want to use them from your devices, turn on **Settings → Control programs that run as administrator** on that PC. Windows asks for your approval there.
+Some programs, such as the Task Manager, run with the rights of an administrator. Windows keeps clicks and keys of ordinary programs away from them, and NodeDesk is one. So that you can use a PC as if you sat in front of it, NodeDesk makes them work from your devices by itself (since 2.21.0). Windows has to approve that once at the PC. Where Windows is set up to approve such things without a question, it happens without one. Otherwise Windows asks when you open the window of NodeDesk. If you say no, or turn off **Settings → Control programs that run as administrator**, it stays off, and NodeDesk does not ask again.
 
 - A small part of NodeDesk then runs as administrator while a device is connected. All it can do is click and type. It lies in the folder `NodeDesk Admin` under `Program Files`, where only an administrator can change it.
-- **What you give up.** Windows keeps ordinary programs away from those windows so that a harmful one cannot take over the PC. While a device is connected, this part takes clicks from every program in your Windows account, because it cannot tell NodeDesk from another one. A harmful program that already runs there could use it to get the rights of an administrator. So leave it off if you do not need it.
+- **What you give up.** Windows keeps ordinary programs away from those windows so that a harmful one cannot take over the PC. While a device is connected, this part takes clicks from every program in your Windows account, because it cannot tell NodeDesk from another one. A harmful program that already runs there could use it to get the rights of an administrator. So turn it off if you do not need it.
 - A connected device can then do what an administrator can do, for example install programs for everybody on this PC.
 - The AI helper does not get these rights, and the lock screen and permission questions stay out of reach.
 - It only works in a Windows account that is an administrator itself. Turning it off, or uninstalling NodeDesk, removes this part.

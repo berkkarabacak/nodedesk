@@ -1,5 +1,5 @@
 import { emit } from '@tauri-apps/api/event'
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { UserEvent } from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import App from './App'
@@ -220,6 +220,42 @@ describe('This PC', () => {
     await user.click(button('Dismiss'))
     expect(asked('choices_change')).toEqual([{ patch: { hearRead: true } }])
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Set it up' })).toBeNull())
+  })
+
+  it('lets devices use programs that run as administrator by itself, once somebody has the window in front', async () => {
+    const front = vi.spyOn(document, 'hasFocus').mockReturnValue(false)
+    const { calls, answers } = pretend()
+    const asked = (what: string) => calls.filter(([name]) => name === what).length
+    answers.admin_first = () => true
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    render(<App />)
+    await screen.findByText('Office PC')
+    expect(asked('admin_first')).toBe(0)
+    front.mockReturnValue(true)
+    await act(async () => void window.dispatchEvent(new Event('focus')))
+    expect(await screen.findByText(/^Windows asks for your approval/)).toBeVisible()
+    expect(asked('admin_change')).toBe(0)
+    await act(() => vi.advanceTimersByTimeAsync(1600))
+    expect(calls).toContainEqual(['admin_change', { on: true }])
+    expect(screen.queryByText(/^Windows asks for your approval/)).toBeNull()
+    await act(async () => void window.dispatchEvent(new Event('focus')))
+    expect(asked('admin_first')).toBe(1)
+    front.mockRestore()
+  })
+
+  it('says where to turn that on after somebody refused it', async () => {
+    const front = vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+    const { answers } = pretend()
+    answers.admin_first = () => true
+    answers.admin_change = () => { throw 'Windows did not get your approval, so nothing has changed.' }
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    render(<App />)
+    await screen.findByText(/^Windows asks for your approval/)
+    await act(() => vi.advanceTimersByTimeAsync(1600))
+    expect(screen.getByText(/You can turn that on in the settings/)).toBeVisible()
+    fireEvent.click(button('Dismiss'))
+    expect(screen.queryByText(/You can turn that on in the settings/)).toBeNull()
+    front.mockRestore()
   })
 
   it('offers nothing where it cannot be done, or where nobody has a phone', async () => {

@@ -1,6 +1,6 @@
 //! Clicks and keys for programs that run as administrator.
 //!
-//! Windows keeps them away from NodeDesk, which has the usual rights. If a person wants it, a small program of
+//! Windows keeps them away from NodeDesk, which has the usual rights. After an approval of Windows, a small program of
 //! NodeDesk gets more rights. While a device is connected it does one thing: pass on what NodeDesk sends to the mouse and the keyboard.
 //!
 //! - Turning it on takes one approval of Windows. The program is then copied to the folder for programs, where only an
@@ -29,4 +29,4 @@ pub use door::{serve, serve_at, Door};
 #[cfg(windows)]
 pub use place::{is_on, turn_off, turn_on, Trouble};
 #[cfg(windows)]
-pub use rights::level;
+pub use rights::{approval, level, Approval};

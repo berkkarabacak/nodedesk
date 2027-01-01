@@ -1,11 +1,11 @@
-import { Info, Laptop, Mic, TriangleAlert, WifiOff, X, type LucideIcon } from 'lucide-react'
+import { Info, Laptop, Mic, ShieldCheck, TriangleAlert, WifiOff, X, type LucideIcon } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useAttempt } from '../../components/attempt'
 import { useFocusKept } from '../../components/focus'
 import { Button, Icon } from '../../components/parts'
 import { useChoices } from '../../lib/choices'
-import { cable, choices, thisPc, type Remote } from '../../lib/remote'
-import { HEAR } from '../../lib/words'
+import { admin, cable, choices, thisPc, type Remote } from '../../lib/remote'
+import { ADMIN, HEAR } from '../../lib/words'
 import { useUpdate } from './Update'
 
 export type Line = { tone?: 'plain' | 'warn' | 'fail'; icon: LucideIcon; text: string; end?: ReactNode }
@@ -35,6 +35,7 @@ type Props = {
 /** What needs a look now: one line below the title, and only the most important one. */
 export function TheOneLine({ remote, offline, problem, why, onClose }: Props) {
   const update = useUpdate()
+  const rights = useAdmin()
   const lid = useLid(remote)
   const hear = useHear(remote)
   const kept = useFocusKept()
@@ -44,12 +45,38 @@ export function TheOneLine({ remote, offline, problem, why, onClose }: Props) {
         tone: 'warn', icon: WifiOff,
         text: `This PC has no internet connection.${remote.access ? ' Your devices can connect again as soon as it is back.' : ''}`,
       }
-    : update ?? lid ?? hear
+    : rights ?? update ?? lid ?? hear
   return (
     <div role="status" id="news" className="shrink-0" {...kept}>
       {line && <div className="mb-3"><Notice {...line} /></div>}
     </div>
   )
+}
+
+/** Long enough to read why Windows is about to ask. */
+const READ = 1500
+
+/** Programs that run as administrator work from other devices without a visit to the settings. Windows has to approve
+ *  it once, and that question must not come out of nowhere: only while somebody has this page in front. */
+function useAdmin(): Line | null {
+  const [state, setState] = useState<'quiet' | 'asking' | 'refused'>('quiet')
+  useEffect(() => {
+    let looking = false
+    async function look() {
+      if (looking || !document.hasFocus()) return
+      looking = true
+      if (!await admin.first().catch(() => false)) return void (looking = false)
+      setState('asking')
+      // Also if somebody leaves this page meanwhile, because it does not come back by itself.
+      setTimeout(() => admin.change(true).then(() => setState('quiet'), () => setState('refused')), READ)
+    }
+    void look()
+    window.addEventListener('focus', look)
+    return () => window.removeEventListener('focus', look)
+  }, [])
+  if (state === 'quiet') return null
+  if (state === 'asking') return { icon: ShieldCheck, text: ADMIN.asking }
+  return { icon: Info, text: ADMIN.refused, end: <Dismiss onClick={() => setState('quiet')} /> }
 }
 
 /** How to undo it stands in the settings too. */
