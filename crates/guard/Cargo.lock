@@ -2043,6 +2043,7 @@ name = "nodedesk-link"
 version = "2.0.0"
 dependencies = [
  "iroh",
+ "n0-future",
  "nodedesk-wire",
  "noq-proto",
  "tokio",
@@ -2077,6 +2078,7 @@ version = "2.0.0"
 dependencies = [
  "serde",
  "serde_json",
+ "web-time",
 ]
 
 [[package]]

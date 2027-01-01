@@ -1,13 +1,17 @@
 //! An open connection between a viewer and a host.
 
+use crate::clock::{sleep, timeout, Duration, Instant};
+#[cfg(not(target_family = "wasm"))]
 use crate::ground::Seek;
 use crate::mend::{losses, Mended, Mends, Tailor};
 use crate::{parse_id, Link, Net, HERE, LOOK, POST, SESSION};
 use iroh::endpoint::{
     Path,
-    ConnectError as Trouble, ConnectWithOptsError, ConnectingError, Connection, ConnectionError, Incoming, RecvStream,
+    ConnectError as Trouble, ConnectWithOptsError, ConnectingError, Connection, ConnectionError, RecvStream,
     SendStream, TransportErrorCode, VarInt,
 };
+#[cfg(not(target_family = "wasm"))]
+use iroh::endpoint::Incoming;
 #[cfg(feature = "pretend")]
 use iroh::TransportAddr;
 use iroh::{EndpointId, Watcher};
@@ -16,10 +20,9 @@ use nodedesk_wire::window::MOST_ALONE;
 use nodedesk_wire::{End, Pace, COPIED, FILES, MARK, MAX_MESSAGE, MAX_PICTURE, PICTURES, SOUND, VOICE};
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, OnceLock};
-use std::time::{Duration, Instant};
-use tokio::time::{sleep, timeout};
 
 /// A device that does not finish connecting within this time is ignored.
+#[cfg(not(target_family = "wasm"))]
 const PATIENCE: Duration = Duration::from_secs(10);
 /// A PC that says nothing for so long is not there.
 pub(crate) const LISTEN: Duration = Duration::from_secs(6);
@@ -57,9 +60,11 @@ pub enum PostError {
 }
 
 /// Someone at the door, not yet known.
+#[cfg(not(target_family = "wasm"))]
 pub struct Arrival(Incoming);
 
 /// A device that proved its id and waits for an answer.
+#[cfg(not(target_family = "wasm"))]
 pub struct Knock {
     pub(crate) connection: Connection,
 }
@@ -74,6 +79,7 @@ pub struct Session {
     /// Not for files, which nobody waits for one by one.
     mends: Option<Arc<Mends>>,
     /// Only at the side that connected, because the library looks for direct ways there.
+    #[cfg(not(target_family = "wasm"))]
     _seek: Option<Arc<Seek>>,
 }
 
@@ -147,6 +153,7 @@ impl Clock {
 
 impl Link {
     /// The next device at the door. `None` after [`Link::close`].
+    #[cfg(not(target_family = "wasm"))]
     pub async fn accept(&self) -> Option<Arrival> {
         let mut endpoints = self.0.endpoint.subscribe();
         loop {
@@ -212,9 +219,14 @@ impl Link {
         let (send, receive) = connection.open_bi().await.map_err(refused)?;
         // On a slow line a voice would take everything, and no click would ever arrive.
         send.set_priority(FIRST).ok();
+        #[cfg(not(target_family = "wasm"))]
         let seek = matches!(self.0.net, Net::Public).then(|| Arc::new(Seek::keep(self.endpoint(), connection.clone(), self.0.asked.clone())));
         let (session, writer, reader) = Session::new(connection, send, receive);
-        Ok((Session { _seek: seek, ..session }, writer, reader))
+        Ok((Session {
+            #[cfg(not(target_family = "wasm"))]
+            _seek: seek,
+            ..session
+        }, writer, reader))
     }
 
     /// Asks a PC whether this device could control it now. [`End::Closed`] means yes, [`End::Off`] and
@@ -249,6 +261,7 @@ impl Link {
     }
 }
 
+#[cfg(not(target_family = "wasm"))]
 impl Arrival {
     pub async fn knock(self) -> Option<Knock> {
         let connection = timeout(PATIENCE, self.0).await.ok()?.ok()?;
@@ -256,6 +269,7 @@ impl Arrival {
     }
 }
 
+#[cfg(not(target_family = "wasm"))]
 impl Knock {
     /// The proven permanent id of the device.
     pub fn id(&self) -> String {
@@ -304,7 +318,14 @@ pub static NO_PATCHES: std::sync::atomic::AtomicBool = std::sync::atomic::Atomic
 impl Session {
     fn new(connection: Connection, send: SendStream, receive: RecvStream) -> (Self, Writer, Reader) {
         let mends = (connection.alpn() == SESSION).then(|| Mends::new(&connection));
-        let session = Self { connection, heard: Arc::default(), fate: Arc::default(), mends, _seek: None };
+        let session = Self {
+            connection,
+            heard: Arc::default(),
+            fate: Arc::default(),
+            mends,
+            #[cfg(not(target_family = "wasm"))]
+            _seek: None,
+        };
         let reader = session.reader(receive, 0, true, MAX_MESSAGE);
         let tailor = session.mends.as_ref().map(|mends| Tailor::new(mends, &send, 0, true));
         (session, Writer(send, tailor), reader)
@@ -417,6 +438,7 @@ impl Session {
 }
 
 /// No server is in between at the moment.
+#[cfg(not(target_family = "wasm"))]
 pub(crate) fn is_direct(connection: &Connection) -> bool {
     connection.paths().iter().any(|path| path.is_selected() && !forwarded(&path))
 }

@@ -7,6 +7,8 @@ import type { open, News, View } from '../../lib/session'
 export type Place = 'here' | 'there'
 
 export type SoundControls = {
+  /** Hides the microphone in a browser. */
+  browser?: boolean
   /** The other PC says which devices it has and how loud they are. An older one does not. */
   checks: boolean
   /** Its programs can hear the microphone here. */
@@ -44,12 +46,14 @@ type Around = {
   live: boolean
   /** The person has used no other PC since. Only one at a time hears them. */
   latest: boolean
+  /** A browser has no microphone for the other PC. */
+  browser?: boolean
 }
 
 const kept = (kind: Kind) => () => chosen(kind)
 
 /** Everything about the loudspeakers and microphones of both PCs. */
-export function useSound({ session, otherPc, id, view, tell, live, latest }: Around): SoundControls {
+export function useSound({ session, otherPc, id, view, tell, live, latest, browser = false }: Around): SoundControls {
   const [watched, watch] = useState(false)
   const [here, setHere] = useState<Record<Kind, Device[]>>({ speaker: [], microphone: [] })
   const [microphone, setMicrophone] = useState<Microphone | null>(null)
@@ -66,7 +70,7 @@ export function useSound({ session, otherPc, id, view, tell, live, latest }: Aro
   }, [watched, live, checks, session])
 
   // It is on only while somebody looks at its level or the other PC hears it.
-  const wanted = live && (watched || (talks && hears && latest))
+  const wanted = live && !browser && (watched || (talks && hears && latest))
   useEffect(() => {
     if (!wanted) return
     let over = false
@@ -87,7 +91,7 @@ export function useSound({ session, otherPc, id, view, tell, live, latest }: Aro
   useEffect(() => {
     if (!watched) return
     let over = false
-    const look = () => void Promise.all([devices('speaker'), devices('microphone')]).then(([speaker, microphone]) => {
+    const look = () => void Promise.all([devices('speaker'), browser ? [] : devices('microphone')]).then(([speaker, microphone]) => {
       if (!over) setHere({ speaker, microphone })
     })
     look()
@@ -117,7 +121,7 @@ export function useSound({ session, otherPc, id, view, tell, live, latest }: Aro
   }, [speaks, microphone, otherPc, tell])
 
   return {
-    checks, hears, cable, cabling, talks, here, watch,
+    browser, checks, hears, cable, cabling, talks, here, watch,
     // An automatic start says nothing until somebody opens the panel.
     problem: watched ? problem : null,
     there: view.devices,

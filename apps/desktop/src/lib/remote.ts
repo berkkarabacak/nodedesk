@@ -106,6 +106,7 @@ export type ToHost =
   | { t: 'cable' }
   | { t: 'quality'; level: Quality }
   | { t: 'input'; event: Input }
+  | { t: 'clipboard'; text: string }
   | { t: 'helper'; order: Order }
 
 /** What the person wants from the helper of the other PC. `go` ends a pause. */
@@ -156,7 +157,7 @@ export type ToViewer =
    * `microphone` its programs can hear the microphone here. `cable` they could, after `cable`. With `marked` it sends
    * what is marked there.
    */
-  | { t: 'welcome'; displays: Display[]; display: number; files?: boolean; door?: boolean; quiet?: boolean; dark?: boolean; check?: boolean; microphone?: boolean; cable?: boolean; marked?: boolean }
+  | { t: 'welcome'; displays: Display[]; display: number; files?: boolean; door?: boolean; copied?: boolean; quiet?: boolean; dark?: boolean; check?: boolean; microphone?: boolean; cable?: boolean; marked?: boolean }
   | { t: 'displays'; displays: Display[]; display: number }
   | ({ t: 'files' } & Offer)
   | { t: 'screen'; state: ScreenState }
@@ -166,6 +167,7 @@ export type ToViewer =
   | { t: 'admin'; all?: boolean }
   | { t: 'cursor'; x: number; y: number; shown: boolean }
   | ({ t: 'cursorShape' } & Shape)
+  | { t: 'clipboard'; text: string }
   /** It never comes from a PC that has no helper, because its NodeDesk is older. */
   | { t: 'helper'; state: HelperState }
   | ({ t: 'helperLine' } & HelperLine)

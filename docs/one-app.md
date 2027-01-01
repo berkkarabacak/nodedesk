@@ -13,6 +13,7 @@ This page is the contract between the parts. Change it in the same commit as the
 | `crates/wire` | Messages, picture records, H.264 header repair, speed control. No I/O. |
 | `crates/account` | Whose devices belong together: signing in with Google and the list of devices. |
 | `crates/link` | Connects devices by their ids. Encrypted, direct where possible. |
+| `crates/web` | A viewer connection for JavaScript in a browser. Its key lives only in memory. |
 | `crates/files` | Sends and receives files without a screen. Being built, no app uses it yet. |
 | `crates/viewer` | What a viewer does on every platform: which PCs answer, connecting, coming back, events. |
 | `crates/host` | Lets the devices of the account in, up to eight at a time. |
@@ -23,6 +24,7 @@ This page is the contract between the parts. Change it in the same commit as the
 | `crates/admin` | Optional: a small program that passes clicks and keys on to programs that run as administrator. It also sets up the virtual microphone. |
 | `crates/helper` | An AI that uses the host as the person asks it to, while they watch. |
 | `apps/desktop` | The PC app: window, tray, settings, and a viewer for other PCs. |
+| `apps/web` | The browser page: sign-in, the PCs of the account, and the same viewer. |
 | `apps/android/core` | The phone app's Rust half: `crates/viewer` plus video decoder, sound and microphone. |
 | `apps/android/app` | The phone app's Kotlin half: screens, touch, keyboard. |
 
@@ -44,12 +46,13 @@ The **host** is the PC being controlled. The **viewer** is the phone or PC that 
 
 There is no server of NodeDesk. The list of devices is in the Google account of the person, in the hidden folder that Google Drive keeps for each app. NodeDesk asks for one permission only, `https://www.googleapis.com/auth/drive.appdata`. With it NodeDesk sees this folder and the e-mail address, and nothing else of the account. Google counts the permission as harmless, so no review is needed.
 
-- **The list.** One empty file for each device. Its `properties` are the entry: `id` (the public key of the device), `name` (what the device calls itself), `called` (a name that a person gave it, if any), `platform` (`windows` or `android`), `version`, `machine`. A property has at most 124 bytes together with its key. A name is cut after 64 bytes. `machine` is a short hash that stays the same when NodeDesk is installed again. One request returns the whole list. Each device writes its own entry. Others only write `called` and delete.
+- **The list.** One empty file for each device. Its `properties` are the entry: `id` (the public key of the device), `name` (what the device calls itself), `called` (a name that a person gave it, if any), `platform` (`windows`, `android` or `browser`), `version`, `machine`. A property has at most 124 bytes together with its key. A name is cut after 64 bytes. `machine` is a short hash that stays the same when NodeDesk is installed again. One request returns the whole list. Each device writes its own entry. Others only write `called` and delete.
 - **Signing in** removes older entries of the same machine and writes the own entry.
 - **Signing out** deletes the own entry and what lets this device into the account. So does stopping a sign-in that has already begun to write. It never takes back the permission at Google, because that would sign out all other devices too. If Google does not answer within ten seconds, the entry stays for now: the others go on showing this device. The device says so (`leaving`), keeps what it needs to delete the entry, and tries again until that worked, also after a restart. Meanwhile it is signed out: it knows no other device, connects to none and lets none in.
 - **Removing** a device deletes its entry. A device whose entry is gone signs itself out as soon as it notices. Only a successful answer counts: the list without the entry, and then "not found" for the file itself. No answer changes nothing.
 - **On a PC** the person signs in with their browser. NodeDesk listens on `127.0.0.1` with a random port, opens the page of Google, and gets the answer back there (PKCE with S256, and a random `state`). The refresh token is in the credential store of Windows. When Google does not accept it any more, the PC is signed out and lets nobody in.
 - **On a phone** Android does the asking. The app gets a token for an hour from the services of Google on the phone and asks again when it needs a new one. Nothing is stored.
+- **In a browser** Google's token client asks for the same one permission. The token and the temporary key live only in memory and are forgotten when the tab closes, at sign-out, and one hour after the last yes. The page reads the same list and shows PCs, not phones. `enter` creates one file with only `browser`, `name` and `until`, all strings. The end is at most 60 minutes away and never later than the token's end. Leaving deletes that file once, with `keepalive` on `pagehide`; the PCs clean up one that stays behind. The page offers no files or folders, no sound-device choice, no virtual microphone, helper, waking or unlocking. Without the client id at build time, it says that the page is not ready yet.
 - **Looking again.** Every device reads the list at the start, after its network came back, every 15 seconds while somebody looks at it, and every five minutes otherwise. The last list is saved, so everything also works while Google cannot be reached.
 - **New devices.** Every PC shows a message of Windows when a device was added to the account, because this device can control the PC from now on.
 
@@ -80,6 +83,7 @@ Since 2.16.0. Whoever signs in on another device finds their own settings there.
 ## Link
 
 - Each installation makes one permanent Ed25519 key. Its public half is the device's id. Connections are QUIC with TLS 1.3 between these keys. They go directly between the devices when the networks allow it. Otherwise a public forwarding server passes on data it cannot read. Each device stays with a server that is near, measured by the time it needs to answer.
+- A browser makes a key that lives only in memory. It connects as a viewer through a forwarding server. It cannot accept connections, use UDP, look for a direct way or wake a PC. `crates/web` sends and receives the same messages and media records as the PC window.
 - **Connecting.** `nodedesk/session/1`. The viewer connects to the PC's id. A viewer can be connected to several PCs at once, each with a connection of its own.
 - **Several viewers on one PC.** Up to eight, and none of them notices the others. Each has its own pictures, screen, quality, sound and keys that are held. The PC is silent as long as one of them wants that. All move the one pointer of Windows, so the last one to move it wins.
   - The ninth one takes the place of the one that is there for the longest time, which hears `replaced`. One that only comes back by itself hears that instead of taking a place. The same device a second time also takes the place of its older connection.

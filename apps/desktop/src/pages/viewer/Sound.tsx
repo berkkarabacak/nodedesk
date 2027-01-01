@@ -112,15 +112,17 @@ export function SoundPanel({ pc, look, onLook, sound, silences }: Pick<Controls,
         </label>
       )}
     </Part>
-    <Part title={words.speak} icon={Mic} on={talks && hears} off={!hears} onChange={talk}>
-      {!hears && <p role="status" className="text-note text-soft">{cabling && cabling !== 'ready' ? words.cabling[cabling] : cable ? words.possible : words.deaf}</p>}
-      {!hears && cable && cabling !== 'restart' && (
-        <Button busy={cabling === 'working'} onClick={setUp} className="!h-9 !px-3">{words.setUp}</Button>
-      )}
-      {problem ? <p role="alert" className="text-note text-warn">{words.problems[problem]}</p> : line('here', 'microphone', 'Microphone here')}
-      {checks && line('there', 'microphone', words.microphoneThere, talks && hears ? words.mine : undefined)}
-      {checks && talks && hears && <p className="text-note text-soft">{words.mine}</p>}
-    </Part>
-    {!checks && <p className="border-t border-top p-4 text-note text-soft">{OLD_SOUND(pc)}</p>}
+    {!sound.browser && <>
+      <Part title={words.speak} icon={Mic} on={talks && hears} off={!hears} onChange={talk}>
+        {!hears && <p role="status" className="text-note text-soft">{cabling && cabling !== 'ready' ? words.cabling[cabling] : cable ? words.possible : words.deaf}</p>}
+        {!hears && cable && cabling !== 'restart' && (
+          <Button busy={cabling === 'working'} onClick={setUp} className="!h-9 !px-3">{words.setUp}</Button>
+        )}
+        {problem ? <p role="alert" className="text-note text-warn">{words.problems[problem]}</p> : line('here', 'microphone', 'Microphone here')}
+        {checks && line('there', 'microphone', words.microphoneThere, talks && hears ? words.mine : undefined)}
+        {checks && talks && hears && <p className="text-note text-soft">{words.mine}</p>}
+      </Part>
+      {!checks && <p className="border-t border-top p-4 text-note text-soft">{OLD_SOUND(pc)}</p>}
+    </>}
   </>
 }

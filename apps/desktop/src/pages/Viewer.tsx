@@ -41,6 +41,8 @@ type Props = {
   out: { pulled: boolean } | null
   /** This window has only this PC. */
   own?: boolean
+  /** Hides what only the installed app can do. */
+  browser?: boolean
 }
 
 /** The start page knows the choices already. If not, the connection does not wait longer for them, in milliseconds. */
@@ -92,7 +94,7 @@ type ConnectionProps = Omit<Props, 'kept'> & {
 }
 
 function Connection({
-  tab, pc, front, showing, tabs, several, handed, out, own = false, screen: { full, finger, whole, toggle }, barOpen, onBar, turn, otherPc,
+  tab, pc, front, showing, tabs, several, handed, out, own = false, browser = false, screen: { full, finger, whole, toggle }, barOpen, onBar, turn, otherPc,
   ready, look, mine, onward, touchpad, shared, folder, onLook, onAgain,
 }: ConnectionProps) {
   const bar = useRef<HTMLElement>(null)
@@ -121,7 +123,7 @@ function Connection({
   const connected = link.state === 'connected'
   const files = useFiles({ pc, otherPc, front, view, tell, folder, few: text || helperOpen ? 1 : 3 })
   const give = (order: Order) => session.current?.send({ t: 'helper', order })
-  const helper = view.helper && !ended ? { pc: pc.name, ...view.helper, there: connected, give } : null
+  const helper = !browser && view.helper && !ended ? { pc: pc.name, ...view.helper, there: connected, give } : null
 
   useEffect(() => {
     if (!ready) return
@@ -152,7 +154,7 @@ function Connection({
   }, [seeing, ready])
 
   // After the pause is over, and before the next one begins.
-  const heard = useSound({ session, otherPc, id: pc.id, view, tell, live: connected && seeing, latest: useLatest(tab) })
+  const heard = useSound({ session, otherPc, id: pc.id, view, tell, live: connected && seeing, latest: useLatest(tab), browser })
 
   // First the page hears its last word, and then the next one gets everything that this one knows by then.
   const leaves = !!out
@@ -256,7 +258,7 @@ function Connection({
   const controls: Controls | null = connected && displays.length && (seen || screen !== 'shown') ? {
     pc: pc.name, displays, display, look, zoom, speed, road: view.road, silences: view.quiet, sound: heard,
     clipboard: {
-      pc: pc.name, shared, there: shares, get: otherPc.board, nth: view.boards,
+      pc: pc.name, shared, there: shares, get: otherPc.board, nth: view.boards, textOnly: browser,
       share: on => void files.attempt(() => choices.change({ clipboard: on })),
     },
     dark: view.dims ? {
@@ -272,7 +274,7 @@ function Connection({
       void files.attempt(() => choices.change({ pcs: { [pc.id]: { ...look, ...change } } }))
     },
     onZoom: setZoom,
-    move: { own, go: () => turn({ t: 'out', tab, pulled: false }) },
+    move: browser ? null : { own, go: () => turn({ t: 'out', tab, pulled: false }) },
     mine,
     onKeys(keys) {
       const press = (down: boolean) => (vk: number) => session.current?.send({ t: 'input', event: { k: 'key', vk, down } })

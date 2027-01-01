@@ -15,6 +15,8 @@ export type ClipboardControls = {
   get: () => Promise<Board | null>
   /** Another number means that something else was copied. */
   nth: number
+  /** A browser shares text but no files or pictures. */
+  textOnly?: boolean
 }
 
 const signs: Record<Board['kind'], LucideIcon> = { text: Type, picture: Image, files: Files, long: Lock, kept: Lock }
@@ -68,21 +70,21 @@ function Content({ board, pc }: { board: Board; pc: string }) {
   }
 }
 
-function Nothing({ pc }: { pc: string }) {
+function Nothing({ pc, textOnly }: { pc: string; textOnly: boolean }) {
   const words = boards(pc, true)
   return (
     <div className="space-y-1 py-4 text-center">
       <div aria-hidden="true" className="flex justify-center gap-2 pb-3">
-        {[Type, Image, Files].map((Sign, n) => <span key={n} className="grid h-11 w-11 place-items-center rounded-tile bg-top text-soft"><Sign size={20} strokeWidth={1.8} /></span>)}
+        {(textOnly ? [Type] : [Type, Image, Files]).map((Sign, n) => <span key={n} className="grid h-11 w-11 place-items-center rounded-tile bg-top text-soft"><Sign size={20} strokeWidth={1.8} /></span>)}
       </div>
       <p className="font-semibold">{words.none}</p>
-      <p className="text-note text-soft">{words.kinds}</p>
+      <p className="text-note text-soft">{textOnly ? 'Copy text on one PC and paste it on the other one.' : words.kinds}</p>
     </div>
   )
 }
 
 /** What can be pasted on both PCs now. */
-export function ClipboardPanel({ pc, shared, share, there, get, nth }: ClipboardControls) {
+export function ClipboardPanel({ pc, shared, share, there, get, nth, textOnly = false }: ClipboardControls) {
   const [got, setGot] = useState<{ nth: number; board: Board | null }>()
   useEffect(() => {
     let over = false
@@ -108,7 +110,7 @@ export function ClipboardPanel({ pc, shared, share, there, get, nth }: Clipboard
             </div>
             <Content board={board} pc={pc} />
           </div>
-        ) : got && <Nothing pc={pc} />}
+        ) : got && <Nothing pc={pc} textOnly={textOnly} />}
     </div>
     <label className="flex items-center gap-3 border-t border-top px-4 py-3">
       <span className="flex-1">Share the clipboard</span>

@@ -8,31 +8,44 @@
 //! Whether two devices belong together is not decided here: a [`Knock`] says
 //! who is at the door.
 
+mod clock;
+#[cfg(not(target_family = "wasm"))]
 pub mod copied;
 mod fair;
+#[cfg(not(target_family = "wasm"))]
 pub mod files;
+#[cfg(not(target_family = "wasm"))]
 mod ground;
 mod mend;
+#[cfg(not(target_family = "wasm"))]
 mod near;
+#[cfg(not(target_family = "wasm"))]
 pub mod pasted;
 mod session;
+#[cfg(not(target_family = "wasm"))]
 mod wake;
 #[cfg(any(test, feature = "pretend"))]
 pub mod slow;
 
 #[cfg(feature = "pretend")]
 pub use session::{DETOUR, FORWARDED, NO_PATCHES};
-pub use session::{Arrival, ConnectError, Gone, Knock, PostError, Reader, Session, Way, Writer};
+#[cfg(not(target_family = "wasm"))]
+pub use session::{Arrival, Knock};
+pub use session::{ConnectError, Gone, PostError, Reader, Session, Way, Writer};
 
+use clock::{spawn, Duration};
 use iroh::address_lookup::memory::MemoryLookup;
 #[cfg(feature = "pretend")]
 use iroh::endpoint::transports::CustomTransport;
 use iroh::endpoint::{presets, QuicTransportConfig, VarInt};
 use iroh::{Endpoint, EndpointId, SecretKey};
 use nodedesk_wire::window::MOST_ALONE;
-use std::sync::{Arc, PoisonError};
-use std::time::Duration;
-use tokio::sync::{watch, Mutex, Notify};
+use std::sync::Arc;
+#[cfg(not(target_family = "wasm"))]
+use std::sync::PoisonError;
+use tokio::sync::{watch, Mutex};
+#[cfg(not(target_family = "wasm"))]
+use tokio::sync::Notify;
 
 const SESSION: &[u8] = b"nodedesk/session/1";
 /// Only asks whether this device could connect.
@@ -104,8 +117,10 @@ struct Inner {
     /// The one that counts. Another one can take its place, see [`Link::renew`].
     endpoint: watch::Sender<Endpoint>,
     /// Looks for a near forwarding server for this endpoint.
+    #[cfg(not(target_family = "wasm"))]
     near: std::sync::Mutex<Option<near::Near>>,
     /// Tells it that a device waits for a direct way.
+    #[cfg(not(target_family = "wasm"))]
     asked: Arc<Notify>,
     /// True after [`Link::close`]. Held while the endpoint is replaced or closed.
     closed: Mutex<bool>,
@@ -133,7 +148,9 @@ impl Link {
             key,
             net,
             endpoint,
+            #[cfg(not(target_family = "wasm"))]
             near: std::sync::Mutex::default(),
+            #[cfg(not(target_family = "wasm"))]
             asked: Arc::default(),
             closed: Mutex::new(false),
             #[cfg(any(test, feature = "pretend"))]
@@ -145,8 +162,11 @@ impl Link {
 
     /// The one before ends.
     fn look_near(&self) {
-        let near = matches!(self.0.net, Net::Public).then(|| near::Near::keep(&self.endpoint(), self.0.asked.clone()));
-        *self.0.near.lock().unwrap_or_else(PoisonError::into_inner) = near;
+        #[cfg(not(target_family = "wasm"))]
+        {
+            let near = matches!(self.0.net, Net::Public).then(|| near::Near::keep(&self.endpoint(), self.0.asked.clone()));
+            *self.0.near.lock().unwrap_or_else(PoisonError::into_inner) = near;
+        }
     }
 
     pub fn id(&self) -> String {
@@ -161,6 +181,7 @@ impl Link {
     /// Connections stay open.
     pub async fn network_changed(&self) {
         let endpoint = self.endpoint();
+        #[cfg(not(target_family = "wasm"))]
         if let Ok(names) = endpoint.dns_resolver() {
             // It would go on asking the name servers from before.
             names.reset();
@@ -181,7 +202,7 @@ impl Link {
                 let old = self.0.endpoint.send_replace(new);
                 self.look_near();
                 // This takes seconds if the old network is gone.
-                tokio::spawn(async move { old.close().await });
+                spawn(async move { old.close().await });
             }
             Err(_) => self.network_changed().await,
         }
@@ -191,6 +212,7 @@ impl Link {
     pub async fn close(&self) {
         let mut closed = self.0.closed.lock().await;
         *closed = true;
+        #[cfg(not(target_family = "wasm"))]
         self.0.near.lock().unwrap_or_else(PoisonError::into_inner).take();
         self.endpoint().close().await;
     }

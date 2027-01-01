@@ -13,7 +13,7 @@ use noq_proto::congestion::{Cubic, CubicConfig};
 use std::any::Any;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use crate::clock::{Duration, Instant};
 
 /// The shortest trip counts for so long. The way may become a longer one.
 const MEMORY: Duration = Duration::from_secs(10);
