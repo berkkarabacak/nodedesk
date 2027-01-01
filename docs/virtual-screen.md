@@ -1,6 +1,8 @@
 # Plan: a picture with the lid closed
 
-The owner asked for this plan on 25 December 2026. Step 1, the trial, was done on 27 December and did not work on the owner's laptop, see [below](#what-the-trial-showed). Nothing is built, and the next step needs a yes.
+**Dropped on 2 January 2027.** Windows only takes such a driver with the signature of an outside group, and the owner wants NodeDesk to depend on nobody new. What follows stays as a record.
+
+The owner asked for this plan on 25 December 2026. Step 1, the trial, was done on 27 December and did not work on the owner's laptop, see [below](#what-the-trial-showed). Nothing is built.
 
 ## The problem
 
