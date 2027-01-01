@@ -105,6 +105,20 @@ describe('The groups of the settings', () => {
     expect(asked('choices_change')).toEqual([{ patch: { quality: 'sharp' } }, { patch: { sound: false } }, { patch: { keys: false } }, { patch: { touchpad: true } }])
   })
 
+  it('turn the microphone on PCs that are opened off and on again', async () => {
+    const { user } = await settings()
+    await user.click(await screen.findByRole('button', { name: /^Using another PC/ }))
+    const automatic = () => row('Use my microphone on PCs I open')
+    expect(automatic()).toBeChecked()
+    expect(automatic()).toHaveAccessibleDescription('Programs there hear you, as if you sat in front of them. You can turn it off for one PC in its sound panel.')
+    await user.click(automatic())
+    expect(automatic()).not.toBeChecked()
+    expect(localStorage.getItem('microphoneDefault')).toBe('off')
+    await user.click(automatic())
+    expect(automatic()).toBeChecked()
+    expect(localStorage.getItem('microphoneDefault')).toBeNull()
+  })
+
   it('turn the shared clipboard off and on again', async () => {
     const { user, asked } = await settings()
     const shared = () => within(screen.getByRole('region', { name: 'This PC' })).getByRole('switch', { name: SHARE[0] })

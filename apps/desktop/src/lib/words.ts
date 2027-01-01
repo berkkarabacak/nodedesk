@@ -272,6 +272,10 @@ export const HEAR = ['Programs on this PC cannot hear your phone yet. NodeDesk c
 export const CABLE_FROM = ['NodeDesk brings VB-CABLE by VB-Audio for it, a donationware. All participations are welcome:', 'www.vb-cable.com'] as const // names-ok: its licence asks for it
 
 /** For the sound of both PCs. */
+export const MICROPHONE_DEFAULT: Notice = [
+  'Use my microphone on PCs I open',
+  'Programs there hear you, as if you sat in front of them. You can turn it off for one PC in its sound panel.',
+]
 export const sounds = (pc: string) => ({
   hear: `Hear ${pc} here`,
   speakerThere: `Speakers on ${pc}`,
