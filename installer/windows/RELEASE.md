@@ -15,8 +15,8 @@ You need Windows 10 (64-bit, version 2004) or later and Android 9 or later. The 
 
 **Reach a PC that is locked, or that has just started again.**
 
-- **The lock screen.** You see it on your other devices, and you unlock the PC with its PIN or password, as if you sat in front of it. NodeDesk never saves them.
-- **After a restart** you can sign in to Windows from another device. Before, somebody had to do that at the PC first.
+- **The lock screen.** You see it on your other devices, and you unlock the PC with its PIN or password, as if you sat in front of it. NodeDesk never saves them. If Windows waits for your face, NodeDesk picks the PIN or the password for you.
+- **After a restart** you can sign in to Windows from another device. Before, somebody had to do that at the PC first. This has not been tried on a real PC yet.
 - **The permission questions of Windows** can be seen and answered from another device too, if programs that run as administrator are on.
 - **It is on by itself.** Windows has to approve it once on each PC: open NodeDesk there and choose **Yes**. Where Windows is set up to approve without a question, you have nothing to do.
 - **What that costs:** NodeDesk adds a small service to Windows. Whoever gets into your Google account, or holds your unlocked phone, can then try to sign in to this PC, but needs its PIN or password. You can turn it off under **Settings → This PC**. Read [what it means](https://github.com/berkkarabacak/nodedesk/blob/main/docs/security.md#the-lock-screen).

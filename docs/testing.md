@@ -117,11 +117,13 @@ Write each result into the table below with the date, version, devices, network 
 
 **Reach a PC that is locked, or that has just started again.**
 
-- **Automatic tests:** 457 tests of the pages, 114 of the app's own part, 6 of the new service, 8 of the part that looks at the lock screen, 11 of the part for administrator programs, 32 of the account and 158 of the PC's side, all good. New ones: only people in the list get in, a silent visitor has to go, the kept data belongs to one person, and a browser may do less than a device.
+- **Automatic tests:** 457 tests of the pages, 114 of the app's own part, 6 of the new service, 12 of the part that looks at the lock screen, 11 of the part for administrator programs, 32 of the account and 158 of the PC's side, all good. New ones: only people in the list get in, a silent visitor has to go, the kept data belongs to one person, and a browser may do less than a device.
 - **A look for weak places** before it was finished found ten. Nine are closed, and [the contract](one-app.md) names what is left.
 - **On a real laptop, with the lid closed:** the service was turned on, a viewer of a pretended account connected, the laptop was locked, and the service was turned off again. The viewer stayed connected and saw the lock screen with its picture and name, keys arrived there, and nothing of the service was left behind. Two things were not right:
-  - For eight seconds there was no picture. Behind a closed lid Windows switches the screen off when it locks, and only the first key switched it on. Now the part that looks at the lock screen wakes it as soon as a viewer wants the picture. Not tried on the real lock screen yet.
-  - **Open:** the field for the PIN is not in the picture, and so nobody can see whether a digit arrived. Why is not known yet.
+  - For eight seconds there was no picture. A locked PC first shows a clock, which is an ordinary window, and behind a closed lid the screen is off. Now NodeDesk gets past it by itself. On the real lock screen the picture came after one to two seconds.
+  - The field for the PIN was not there. Windows had chosen the face of the person, and behind a closed lid the camera sees nobody. Now the part that looks at the lock screen picks the PIN, or the password if there is no PIN, when no field has come after about a second.
+- **The same laptop once more with both changes:** the field for the PIN came by itself, about two seconds after the picture. One digit was typed, it was seen as a dot, and it was deleted again. After half a minute Windows went back to the clock, and the picture and the field were there again about two seconds later. Afterwards nothing of the service was left.
+- **Not tried yet:** unlocking a PC with the real PIN, the sign-in screen after a restart, a PC with several people, and the real phone. The 13 tests for copying and pasting cannot run while the PC is locked. That part has not changed since 2.21.0.
 
 ### 1 January 2027, version 2.21.0
 

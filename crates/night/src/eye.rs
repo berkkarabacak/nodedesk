@@ -1,5 +1,6 @@
 //! Looks at the lock screen and clicks there, for whoever is at the other end.
 
+use crate::field;
 use crate::state::{self, State};
 use crate::talk::{hear, say, say_picture, Answer, Ask};
 use nodedesk_controls::controls::Controls;
@@ -137,6 +138,7 @@ pub fn serve(way: &mut (impl Read + Write), rule: Rule) -> io::Result<()> {
                         Ok(open) => {
                             let (size, steps, about) = (open.size(), open.steps(), open.describe());
                             screen = Some(open);
+                            field::bring(rule);
                             Answer::Opened { size, steps, about }
                         }
                         Err(error) => error.into(),
