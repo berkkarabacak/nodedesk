@@ -6,7 +6,7 @@ use crate::hurry::{hurry, never_doze};
 use crate::win::Notice;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use windows::core::{w, PWSTR};
 use windows::Win32::Foundation::{CloseHandle, HANDLE};
 use windows::Win32::System::Power::*;
@@ -188,6 +188,15 @@ pub(crate) fn wake() {
     });
     if thread.is_err() {
         BUSY.store(false, SeqCst);
+    }
+}
+
+/// Ends a screen saver and waits for that, but not for long. While one runs, Windows lets nobody change a screen.
+pub(crate) fn no_screen_saver() {
+    let begun = Instant::now();
+    while input_desktop().as_deref() == Some(SCREEN_SAVER) && begun.elapsed() < Duration::from_secs(2) {
+        wake();
+        std::thread::sleep(Duration::from_millis(20));
     }
 }
 

@@ -5,6 +5,7 @@
 //! file until it is so again. What the person or Windows changes meanwhile is left alone, for example when a monitor is
 //! connected.
 
+use crate::awake::no_screen_saver;
 use crate::keeper::{Keeper, SCREEN};
 use nodedesk_wire::PLAIN;
 use std::path::{Path, PathBuf};
@@ -83,6 +84,7 @@ pub struct Fit(u64);
 impl Fit {
     /// What has to be undone goes to `file`. The program must call [`crate::keeper::keeper`] first of all.
     pub fn begin(file: &Path, display: u32, wish: &Wish) -> Result<(Self, Shape), Refused> {
+        no_screen_saver();
         let _aware = Aware::now();
         let mut now = hold();
         if now.as_ref().is_some_and(|held| held.owner.as_ref().is_some_and(|who| *who != wish.who)) {
@@ -121,6 +123,7 @@ impl Fit {
 
     /// The device was turned, or the person chose something else.
     pub fn change(&self, wish: &Wish) -> Result<Shape, Refused> {
+        no_screen_saver();
         let _aware = Aware::now();
         match hold().as_mut().filter(|held| held.turn == self.0) {
             Some(held) => held.shape(wish).map_err(Refused::Not),
