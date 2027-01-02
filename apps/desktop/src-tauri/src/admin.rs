@@ -18,13 +18,19 @@ pub async fn admin_status() -> bool {
 }
 
 /// The window is in front, and nobody has decided yet: now is the moment for the question of Windows. It says
-/// so only once: true for both parts, false for the lock screen alone, because somebody has decided about this one.
+/// so only once: `both` parts, the `lock` screen alone, because somebody has decided about this one, or a new part for
+/// the lock screen, which makes the picture quick with the `lid` closed.
 #[tauri::command]
-pub async fn admin_first(remote: State<'_, Remote>) -> Answer<Option<bool>> {
+pub async fn admin_first(remote: State<'_, Remote>) -> Answer<Option<&'static str>> {
+    let what = match () {
+        () if undecided(&remote) => "both",
+        () if guard::undecided(&remote) => "lock",
+        () if guard::lacks_screen(&remote) => "lid",
+        () => return Ok(None),
+    };
     // Somebody far away would only see that the picture stops.
-    let (both, lock) = (undecided(&remote), guard::undecided(&remote));
-    let now = (both || lock) && remote.guests().is_empty() && approval() == Approval::Asks;
-    Ok((now && decided(&remote) && guard::decided(&remote)).then_some(both))
+    let now = remote.guests().is_empty() && approval() == Approval::Asks;
+    Ok((now && decided(&remote) && guard::decided(&remote)).then_some(what))
 }
 
 /// After [`admin_first`]: turns on what it said, with one approval.

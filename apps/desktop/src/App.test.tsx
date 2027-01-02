@@ -233,7 +233,7 @@ describe('This PC', () => {
     const front = vi.spyOn(document, 'hasFocus').mockReturnValue(false)
     const { calls, answers } = pretend()
     const asked = (what: string) => calls.filter(([name]) => name === what).length
-    answers.admin_first = () => true
+    answers.admin_first = () => 'both'
     vi.useFakeTimers({ shouldAdvanceTime: true })
     render(<App />)
     await screen.findByText('Office PC')
@@ -253,7 +253,7 @@ describe('This PC', () => {
   it('says where to turn that on after somebody refused it', async () => {
     const front = vi.spyOn(document, 'hasFocus').mockReturnValue(true)
     const { answers, calls } = pretend()
-    answers.admin_first = () => false
+    answers.admin_first = () => 'lock'
     answers.admin_all = () => { throw 'Windows did not get your approval, so nothing has changed.' }
     vi.useFakeTimers({ shouldAdvanceTime: true })
     render(<App />)

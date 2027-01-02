@@ -97,6 +97,8 @@ pub async fn serve(
     if hello.mends {
         session.mend();
     }
+    // With the lid closed there may be no screen yet.
+    tokio::task::spawn_blocking({ let desk = desk.clone(); move || desk.light() }).await.ok();
     let mut displays = desk.displays();
     // The one that the viewer had before can be gone.
     let wanted = wanted.filter(|id| displays.iter().any(|d| d.id == *id));

@@ -1,24 +1,34 @@
 //! This PC while nobody is signed in to Windows: a picture, a pointer and a keyboard. No files, no clipboard, no sound
 //! and no helper, because there is nobody whom they belong to.
 
+use crate::screen::Need;
 use crate::{child, door};
 use nodedesk_controls::awake::Awake;
 use nodedesk_host::desk::{Desk, Hands, Screen, Sound, Voice};
 use nodedesk_night::glass::{self, Glass, Way};
+use nodedesk_night::lit::SIZE;
 use nodedesk_night::state::console;
 use nodedesk_screen::{Part, ScreenError, Still};
 use nodedesk_wire::files::Target;
 use nodedesk_wire::{Display, Input, ToViewer};
 use std::io::ErrorKind;
 use std::path::PathBuf;
+use std::sync::{Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-pub struct Entrance(Awake);
+pub struct Entrance {
+    awake: Awake,
+    /// With the lid closed Windows may have no screen for the sign-in.
+    lit: Mutex<Option<Need>>,
+}
+
+/// So long Windows may need until a new screen is part of the desktop.
+const ARRIVAL: Duration = Duration::from_secs(4);
 
 impl Entrance {
     pub fn new() -> Self {
-        Self(Awake::new())
+        Self { awake: Awake::new(), lit: Mutex::default() }
     }
 }
 
@@ -33,6 +43,18 @@ fn eye() -> Option<Way> {
 impl Desk for Entrance {
     fn displays(&self) -> Vec<Display> {
         eye().map(glass::displays).unwrap_or_default()
+    }
+
+    fn light(&self) {
+        let mut lit = self.lit.lock().unwrap_or_else(PoisonError::into_inner);
+        if lit.is_some() || !self.displays().is_empty() {
+            return;
+        }
+        *lit = Need::new(SIZE).ok();
+        let begun = Instant::now();
+        while lit.is_some() && self.displays().is_empty() && begun.elapsed() < ARRIVAL {
+            thread::sleep(Duration::from_millis(200));
+        }
     }
 
     fn screen(&self, display: u32, limit: (u32, u32), fps: u32, rate: u32) -> Result<Box<dyn Screen>, ScreenError> {
@@ -69,7 +91,7 @@ impl Desk for Entrance {
     }
 
     fn awake(&self, wanted: bool, session: bool) {
-        self.0.set(wanted, session);
+        self.awake.set(wanted, session);
     }
 
     fn save(&self, _: &str, _: u64) -> std::io::Result<Box<dyn Target>> {

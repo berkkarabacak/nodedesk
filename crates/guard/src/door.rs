@@ -1,6 +1,6 @@
 //! Where NodeDesk comes in.
 
-use crate::{alone, child, place};
+use crate::{alone, child, place, screen};
 use nodedesk_night::state;
 use nodedesk_night::talk::{self, hear, say, Answer, Hello};
 use std::fs::File;
@@ -138,6 +138,7 @@ fn receive(mut way: File) -> io::Result<()> {
             };
             say(&mut way, &answer)
         }
+        Hello::Screen { width, height } => screen::serve(way, (width, height)),
     }
 }
 

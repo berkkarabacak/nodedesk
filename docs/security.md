@@ -89,7 +89,8 @@ Windows does not show its lock screen to ordinary programs, and NodeDesk is one.
 - If programs that run as administrator are on as well, your devices also see the permission questions of Windows and can answer them.
 - **What you give up.** Whoever gets into your Google account, or holds your unlocked phone, can try to sign in to this PC from far away. They need your PIN or password for it, and Windows allows only a few wrong tries. Choose one that nobody can guess.
 - **Also good to know.** While nobody is signed in, this service talks to the network with all rights of Windows. It lets nobody in who is not in your list, but a mistake in it would weigh more than one in NodeDesk itself. And only approve it when NodeDesk has just said why Windows asks: a harmful program that already runs in your account could put itself in its place.
-- Turning it off, or uninstalling NodeDesk, removes what it kept for you. The service goes with the last person on this PC who uses it.
+- **The virtual screen** (since 2.25.0). If no screen of the PC is lit, for example with the lid closed, this service makes one that is not really there, so that the picture is quick. That takes a small driver. It runs outside the core of Windows with few rights, takes no commands and does not look at the picture. Windows only takes a driver that is signed. So NodeDesk makes a certificate on each PC, signs this one driver with it, and forgets the key at once, without ever writing it down. You find it as "NodeDesk virtual screen" among the trusted certificates of Windows. Nobody can sign anything else with it. Every program of your account can ask for the screen, and all it gets is another empty screen.
+- Turning it off, or uninstalling NodeDesk, removes what it kept for you, the driver and the certificate. The service goes with the last person on this PC who uses it.
 
 ## Control from a browser
 

@@ -1,9 +1,9 @@
 //! Turning the guard on and off. This runs with the rights of an administrator, after an approval of Windows.
 
-use crate::secret;
+use crate::{driver, secret};
 use crate::service::NAME;
 use nodedesk_admin::{clear, level, person, ADMIN};
-use nodedesk_night::glass::program;
+use nodedesk_night::glass::{program, SCREEN};
 use nodedesk_night::talk::VERSION;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -52,6 +52,9 @@ pub fn turn_on(person: &str) -> io::Result<()> {
     fs::copy(std::env::current_exe()?, &program)?;
     fs::write(program.with_file_name("version.txt"), VERSION.to_string())?;
     fs::write(program.with_file_name("people.txt"), people.join("\n"))?;
+    // The lock screen works without it. Whoever needs the virtual screen finds out here why there is none.
+    let problem = driver::set_up(folder).err().map(|error| error.to_string());
+    fs::write(program.with_file_name(SCREEN), problem.unwrap_or_default())?;
     let made = make(&program);
     if made.is_err() {
         remove(folder).ok();
@@ -115,6 +118,7 @@ fn remove(folder: &Path) -> io::Result<()> {
             DeleteService(*service)?;
         }
     }
+    driver::remove();
     clear(folder)
 }
 

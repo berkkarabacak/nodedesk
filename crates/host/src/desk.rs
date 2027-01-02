@@ -20,6 +20,9 @@ pub use nodedesk_controls::speech::Heard;
 pub trait Desk: Send + Sync + 'static {
     /// The main screen first.
     fn displays(&self) -> Vec<Display>;
+    /// Somebody is connecting. Returns when there is something to see, if that is possible at all. Takes a few seconds
+    /// at the most.
+    fn light(&self) {}
     fn screen(
         &self,
         display: u32,
@@ -218,6 +221,8 @@ type Notice = Box<dyn Fn(&str, &[String]) + Send + Sync>;
 /// The PC NodeDesk runs on.
 pub struct ThisPc {
     awake: nodedesk_controls::awake::Awake,
+    /// Nobody in tests, because it changes the screens of the PC.
+    lit: Option<nodedesk_night::lit::Lit>,
     downloads: Box<dyn Fn() -> PathBuf + Send + Sync>,
     /// Remembers this PC's own microphone while the one of a viewer is on.
     own_microphone: PathBuf,
@@ -247,7 +252,7 @@ impl ThisPc {
         let awake = nodedesk_controls::awake::Awake::new();
         let (own_microphone, silent, shape) = (data.join("microphone"), data.join("loudspeakers"), data.join("screen"));
         let (downloads, shares, arrived) = (Box::new(downloads), Box::new(shares), Box::new(arrived));
-        let this = Self { awake, downloads, own_microphone, silent, shape, arrived, shares, cards: Arc::default(), tools: None, night: Arc::default() };
+        let this = Self { awake, lit: None, downloads, own_microphone, silent, shape, arrived, shares, cards: Arc::default(), tools: None, night: Arc::default() };
         this.mend();
         this.look_for_cards();
         this
@@ -257,6 +262,14 @@ impl ThisPc {
     #[must_use]
     pub fn with_tools(mut self, folder: PathBuf) -> Self {
         self.tools = Some(folder);
+        self
+    }
+
+    /// There is a virtual screen while no real one is lit, if the part for the lock screen is on. `say` gets lines for
+    /// the log.
+    #[must_use]
+    pub fn with_light(mut self, say: impl Fn(&str) + Send + 'static) -> Self {
+        self.lit = Some(nodedesk_night::lit::Lit::new(say));
         self
     }
 
@@ -287,6 +300,12 @@ pub fn only_waits() -> bool {
 impl Desk for ThisPc {
     fn displays(&self) -> Vec<Display> {
         nodedesk_screen::displays()
+    }
+
+    fn light(&self) {
+        if let Some(lit) = &self.lit {
+            lit.wait();
+        }
     }
 
     fn screen(
@@ -400,6 +419,9 @@ impl Desk for ThisPc {
 
     fn awake(&self, wanted: bool, session: bool) {
         self.awake.set(wanted, session);
+        if let Some(lit) = &self.lit {
+            lit.set(wanted, session);
+        }
         self.mend();
     }
 

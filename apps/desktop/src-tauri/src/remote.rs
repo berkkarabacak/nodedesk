@@ -435,10 +435,12 @@ impl Remote {
         let app = self.app.clone();
         let shares = move || app.state::<Remote>().home.shares_clipboard();
         let desk = ThisPc::new(&self.home.data, downloads, shares, arrived);
-        let desk = Arc::new(match crate::cable::tools() {
+        let desk = match crate::cable::tools() {
             Some(tools) => desk.with_tools(tools),
             None => desk,
-        });
+        };
+        // A NodeDesk that is being tested must not change the screens of this PC.
+        let desk = Arc::new(if self.home.test { desk } else { desk.with_light(log::say) });
         let log = Log::new(log::say);
         let host = Host::start(link.clone(), &self.home.data, account.clone(), desk, log, changed);
         host.keep_awake(host.keeps_awake());

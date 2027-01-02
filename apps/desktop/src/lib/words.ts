@@ -276,13 +276,14 @@ export const ADMIN = {
   asking: {
     both: 'Windows asks for your approval, so that your devices can use this PC as if you sat in front of it: also when it is locked, and also programs that run as administrator.',
     lock: 'Windows asks for your approval, so that your devices can use this PC also when it is locked.',
+    lid: 'Windows asks for your approval, so that your devices get a fast picture of this PC also with the lid closed.',
   },
   refused: 'Nothing has changed for your devices. You can turn that on in the settings.',
 }
 /** The lock screen of this PC, in the settings. */
 export const GUARD: Notice = [
   'Reach this PC when it is locked',
-  'Your devices can then unlock it, and sign in after a restart. Windows asks for your approval here. NodeDesk adds a small service to Windows for it, which keeps what this PC needs to be in your account.',
+  'Your devices can then unlock it, and sign in after a restart. With the lid closed, they get a fast picture from a virtual screen. Windows asks for your approval here. NodeDesk adds a small service to Windows for it, which keeps what this PC needs to be in your account.',
 ]
 /** A browser on any computer may control this PC, in the settings. */
 export const BROWSERS: Notice = [

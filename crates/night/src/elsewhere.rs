@@ -13,6 +13,10 @@ pub fn is_on() -> bool {
     false
 }
 
+pub fn lacks_screen() -> bool {
+    false
+}
+
 pub fn reach(_hello: &Hello) -> Option<Way> {
     None
 }

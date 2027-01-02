@@ -7,6 +7,7 @@ use crate::home::Home;
 use crate::remote::{hold, Answer, Remote};
 use crate::{admin, log, signin};
 use nodedesk_admin::Trouble;
+use nodedesk_controls::desk::lid_closed;
 use nodedesk_night::glass::{self, knows, program};
 use nodedesk_night::talk::{hear, Answer as Said, Hello, Keep};
 use std::path::PathBuf;
@@ -131,9 +132,14 @@ pub fn undecided(remote: &Remote) -> bool {
     !remote.home.test && there && !remote.home.settings().guard_asked && !knows()
 }
 
+/// The guard of this laptop is from before the virtual screen. Without that the picture is slow with the lid closed.
+pub fn lacks_screen(remote: &Remote) -> bool {
+    !remote.home.test && !remote.home.settings().lit_asked && glass::lacks_screen() && lid_closed().is_some()
+}
+
 /// False if that could not be saved, see `admin.rs`.
 pub fn decided(remote: &Remote) -> bool {
-    remote.home.change(|settings| settings.guard_asked = true).is_ok()
+    remote.home.change(|settings| (settings.guard_asked, settings.lit_asked) = (true, true)).is_ok()
 }
 
 /// A new version may bring a new guard. Where Windows has no question about it, it is replaced at once. Elsewhere the

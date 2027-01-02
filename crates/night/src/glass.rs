@@ -42,6 +42,14 @@ fn read(file: &str) -> Option<String> {
     std::fs::read_to_string(program()?.with_file_name(file)).ok()
 }
 
+/// The guard leaves it beside itself: empty, or why it could not set up the driver of the virtual screen.
+pub const SCREEN: &str = "screen.txt";
+
+/// The guard is on, but it is from before 2.25.0 and has no virtual screen.
+pub fn lacks_screen() -> bool {
+    is_on() && read(SCREEN).is_none()
+}
+
 /// A way to the guard of this PC. `None` if there is none or if it is not the real one.
 pub fn reach(hello: &Hello) -> Option<Way> {
     program().filter(|program| program.is_file())?;

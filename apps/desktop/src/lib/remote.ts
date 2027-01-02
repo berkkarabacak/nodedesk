@@ -456,8 +456,8 @@ export const admin = {
   status: () => invoke<boolean>('admin_status'),
   /** Windows asks the person at this PC first. */
   change: (on: boolean) => invoke<void>('admin_change', { on }),
-  /** Not null if nobody has decided yet and Windows would ask now. It says so only once. True for this and the lock screen, false for the lock screen alone. */
-  first: () => invoke<boolean | null>('admin_first'),
+  /** Not null if nobody has decided yet and Windows would ask now. It says so only once: about this and the lock screen, about the lock screen alone, or about a newer part for a closed lid. */
+  first: () => invoke<'both' | 'lock' | 'lid' | null>('admin_first'),
   /** Turns on what `first` said, with one approval. */
   all: (both: boolean) => invoke<void>('admin_all', { both }),
 }

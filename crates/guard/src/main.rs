@@ -8,6 +8,8 @@
 //!   looks at the lock screen, see `crates/night`, and ends with the connection.
 //! - [`alone`]: while nobody is signed in to Windows, NodeDesk itself does not run. Then the guard is this PC for the
 //!   devices of the account, with nothing but the sign-in screen. What it needs for that is in [`secret`].
+//! - [`screen`]: a virtual screen while no real one is lit, for example with the lid closed. Its driver comes from
+//!   [`driver`].
 //! - [`place`]: turning it on and off, which takes an approval of Windows.
 //!
 //! Without a word Windows starts it as a service. `on <person>`, `off <person>` and `gone <person>` change this
@@ -25,7 +27,11 @@ mod desk;
 #[cfg(windows)]
 mod door;
 #[cfg(windows)]
+mod driver;
+#[cfg(windows)]
 mod place;
+#[cfg(windows)]
+mod screen;
 #[cfg(windows)]
 mod secret;
 #[cfg(windows)]

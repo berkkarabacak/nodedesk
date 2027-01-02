@@ -1,6 +1,6 @@
 //! Other systems than Windows: there is no screen to read.
 
-use crate::{Checks, Encoded, Part, ScreenError, Still};
+use crate::{Checks, Encoded, Own, Part, ScreenError, Still};
 use nodedesk_wire::Display;
 use std::time::Duration;
 
@@ -16,6 +16,22 @@ pub fn now() -> u64 {
 
 pub fn still(_: u32, _: Option<Part>) -> Result<Still, ScreenError> {
     Err(ScreenError::Failed("not supported here".into()))
+}
+
+pub fn own() -> Own {
+    Own::Missing
+}
+
+pub fn lit() -> bool {
+    true
+}
+
+pub fn monitors() -> usize {
+    0
+}
+
+pub fn alone() -> std::io::Result<()> {
+    Err(std::io::ErrorKind::Unsupported.into())
 }
 
 impl Screen {

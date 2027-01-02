@@ -1,0 +1,63 @@
+; The virtual screen of NodeDesk, see screen.cpp.
+[Version]
+Signature = "$Windows NT$"
+Class = Display
+ClassGuid = {4D36E968-E325-11CE-BFC1-08002BE10318}
+ClassVer = 2.0
+Provider = %NodeDesk%
+CatalogFile = nodedesk-screen.cat
+DriverVer = 01/02/2027,1.0.0.2
+PnpLockdown = 1
+
+[Manufacturer]
+%NodeDesk% = Models,NTamd64.10.0...18362
+
+[Models.NTamd64.10.0...18362]
+%Screen% = Install, NodeDeskScreen
+
+[SourceDisksNames]
+1 = %Disk%
+
+[SourceDisksFiles]
+nodedesk-screen.dll = 1
+
+[DestinationDirs]
+Files = 13
+
+[Files]
+nodedesk-screen.dll
+
+[Install.NT]
+Include = WUDFRD.inf
+Needs = WUDFRD.NT
+CopyFiles = Files
+
+[Install.NT.hw]
+Include = WUDFRD.inf
+Needs = WUDFRD.NT.HW
+AddReg = Settings
+
+[Settings]
+HKR,, "UpperFilters", 0x00010000, "IndirectKmd"
+HKR, "WUDF", "DeviceGroupId", 0x00000000, "NodeDeskScreen"
+; Only Windows itself and administrators may open the device.
+HKR,, Security,, "D:P(A;;GA;;;SY)(A;;GA;;;BA)"
+
+[Install.NT.Services]
+Include = WUDFRD.inf
+Needs = WUDFRD.NT.Services
+
+[Install.NT.Wdf]
+UmdfService = NodeDeskScreen, Service
+UmdfServiceOrder = NodeDeskScreen
+UmdfKernelModeClientPolicy = AllowKernelModeClients
+
+[Service]
+UmdfLibraryVersion = 2.25.0
+ServiceBinary = %13%\nodedesk-screen.dll
+UmdfExtensions = IddCx0102
+
+[Strings]
+NodeDesk = "NodeDesk"
+Screen = "NodeDesk virtual screen"
+Disk = "NodeDesk"

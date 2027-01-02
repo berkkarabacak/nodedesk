@@ -1631,9 +1631,15 @@ async fn a_device_that_was_removed_elsewhere_is_thrown_out() {
     assert!(pc.account.knows(&id));
     let begun = Instant::now();
     phone.connect(&pc);
-    phone.link("connected").await;
+    // The list can be so quick that the phone is out again before it says that it is in.
+    let first = phone.wait("an answer", |seen| match seen {
+        Seen::Event(e) if e["e"] == "link" && (e["state"] == "connected" || e["state"] == "ended") => Some(e.clone()),
+        _ => None,
+    });
+    let first = first.await;
     assert!(begun.elapsed() < Duration::from_secs(3), "{:?}", begun.elapsed());
-    assert_eq!(phone.link("ended").await.as_deref(), Some("removed"));
+    let why = if first["state"] == "ended" { first["why"].as_str().map(str::to_string) } else { phone.link("ended").await };
+    assert_eq!(why.as_deref(), Some("removed"));
     assert!(begun.elapsed() < Duration::from_secs(8), "{:?}", begun.elapsed());
 }
 

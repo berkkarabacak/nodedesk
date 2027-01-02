@@ -13,6 +13,8 @@ use std::path::PathBuf;
 pub const VERSION: u32 = 1;
 /// The longest question or answer, which has a text that somebody types or the picture of a pointer.
 const LONGEST: usize = 4 << 20;
+/// The virtual screen is no larger than this in any direction.
+pub const LARGEST_SCREEN: u32 = 7680;
 /// The largest picture.
 const LARGEST: usize = 64 << 20;
 
@@ -25,6 +27,10 @@ pub enum Hello {
     /// What the guard needs while nobody is signed in to Windows. NodeDesk says it at each start and when something of
     /// it has changed. The guard answers [`Answer::Done`] as soon as it has that and is not online itself any more.
     Keep(Box<Keep>),
+    /// No screen of this PC is lit, so Windows needs one that is not really there, in this size. It answers
+    /// [`Answer::Done`] when it is there. A single byte ends it at once. If the connection just ends, the guard waits
+    /// for NodeDesk a while before it takes the screen away.
+    Screen { width: u32, height: u32 },
 }
 
 /// What the guard needs to be this PC while nobody is signed in to Windows.

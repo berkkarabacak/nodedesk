@@ -1,6 +1,6 @@
 # Study: the screen of the PC fits the phone
 
-The owner asked on 1 January 2027 whether the desktop of the PC can take the size and the shape of the device that controls it, with text that stays readable, and go back to how it was at the end ([issue 86](https://github.com/berkkarabacak/nodedesk/issues/86)). This page has the answer. The first part, without a driver, is in 2.18.0: [what it does](one-app.md#what-people-see) and [`fit.rs`](../crates/controls/src/fit.rs). The second one, a virtual screen, is not built.
+The owner asked on 1 January 2027 whether the desktop of the PC can take the size and the shape of the device that controls it, with text that stays readable, and go back to how it was at the end ([issue 86](https://github.com/berkkarabacak/nodedesk/issues/86)). This page has the answer. The first part, without a driver, is in 2.18.0: [what it does](one-app.md#what-people-see) and [`fit.rs`](../crates/controls/src/fit.rs). The virtual screen is there since 2.25.0, but only for a PC on which no screen is lit, and in a fixed size.
 
 ## In short
 
@@ -48,11 +48,9 @@ The second row shows the limit: many windows need a height of about 600. So the 
 
 ## A virtual screen
 
-Open again since 2 January 2027, see [the plan](virtual-screen.md).
+It is built, for [the picture with the lid closed](virtual-screen.md). Its driver takes any size up to 7680, but only when the screen is made. What is missing: telling it the size of the phone, a change while it is on, and a switch for a PC whose own screen is lit.
 
 Windows has a kind of driver for this that runs [outside the core of Windows](https://learn.microsoft.com/en-us/windows-hardware/drivers/display/indirect-display-driver-model-overview) and tells Windows itself which sizes its screen has. The list can be [changed while it runs](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/iddcx/nf-iddcx-iddcxmonitorupdatemodes). That was only read, not tried.
-
-It is the same driver that [the picture with the lid closed](virtual-screen.md) needs. The ways to get one, the signature and the safety are written there. So one driver would solve both. The hard part is not the code but the signature: free from a foundation, if it accepts NodeDesk, or for money from Microsoft.
 
 While a phone is connected, the virtual screen would be the only one, and the real one goes dark. Otherwise windows could open where the phone does not see them.
 
@@ -82,4 +80,4 @@ On the owner's laptop, 1 January 2027:
 ## Proposal
 
 1. **Without a driver, for all PCs.** "Fit to this phone" in the menu: nearest size, turned with the phone, scaling by the formula, both to be changed by hand, everything back at the end. No cost, nothing to install. First a trial on one PC: does the scaling change at once, how long does it take, and do the windows come back.
-2. **The exact shape**, once there is a [virtual screen](virtual-screen.md).
+2. **The exact shape**, with the [virtual screen](virtual-screen.md) that is there now.

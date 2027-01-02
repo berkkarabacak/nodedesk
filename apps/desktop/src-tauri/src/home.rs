@@ -48,6 +48,8 @@ pub struct Settings {
     pub admin_asked: bool,
     /// The same for the lock screen.
     pub guard_asked: bool,
+    /// The same for a newer guard, which has the virtual screen.
+    pub lit_asked: bool,
     /// The picture of a PC for which the person has not chosen one.
     #[serde(deserialize_with = "or_usual")]
     pub quality: Quality,

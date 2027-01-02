@@ -58,7 +58,7 @@ pub fn find(id: u32) -> Option<Monitor> {
     })
 }
 
-type Device = [u16; 32];
+pub(super) type Device = [u16; 32];
 
 /// A screen that is part of the desktop. The size is that of the picture on it.
 struct Active {
@@ -97,17 +97,17 @@ fn describe(handle: HMONITOR) -> Option<Active> {
     })
 }
 
-fn text(wide: &[u16]) -> String {
+pub(super) fn text(wide: &[u16]) -> String {
     String::from_utf16_lossy(wide.split(|c| *c == 0).next().unwrap_or_default())
 }
 
 /// The way from a graphics card to a screen.
-struct Path {
-    device: Device,
+pub(super) struct Path {
+    pub(super) device: Device,
     info: DISPLAYCONFIG_PATH_INFO,
 }
 
-fn paths() -> Vec<Path> {
+pub(super) fn paths() -> Vec<Path> {
     let mut paths = vec![];
     // The arrangement can change between the two questions.
     for _ in 0..3 {
@@ -143,7 +143,7 @@ fn paths() -> Vec<Path> {
 }
 
 /// Asks Windows for one fact about a screen. `header` is the first field of `question`.
-fn ask<T>(
+pub(super) fn ask<T>(
     question: &mut T,
     header: fn(&mut T) -> &mut DISPLAYCONFIG_DEVICE_INFO_HEADER,
     kind: DISPLAYCONFIG_DEVICE_INFO_TYPE,
@@ -155,7 +155,7 @@ fn ask<T>(
 }
 
 impl Path {
-    fn target(&self) -> (LUID, u32) {
+    pub(super) fn target(&self) -> (LUID, u32) {
         (self.info.targetInfo.adapterId, self.info.targetInfo.id)
     }
 

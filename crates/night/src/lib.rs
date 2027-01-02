@@ -8,6 +8,7 @@
 //! - `eye`: looks at the lock screen and clicks there. It only does that while the PC is locked or nobody is signed
 //!   in. Permission questions of Windows stay out of reach.
 //! - `field`: brings the field for the PIN or the password when Windows shows none.
+//! - `lit`: asks the guard for a virtual screen while no real one is lit.
 //! - `glass`: NodeDesk's end of it. To the rest of NodeDesk it is a screen like the others.
 
 pub mod talk;
@@ -21,6 +22,23 @@ pub mod glass;
 #[cfg(not(windows))]
 #[path = "elsewhere.rs"]
 pub mod glass;
+#[cfg(windows)]
+pub mod lit;
+#[cfg(not(windows))]
+pub mod lit {
+    /// Only Windows can have a screen that is not really there.
+    pub struct Lit;
+
+    impl Lit {
+        pub fn new(_say: impl Fn(&str) + Send + 'static) -> Self {
+            Self
+        }
+
+        pub fn set(&self, _wanted: bool, _session: bool) {}
+
+        pub fn wait(&self) {}
+    }
+}
 #[cfg(windows)]
 pub mod state;
 #[cfg(not(windows))]

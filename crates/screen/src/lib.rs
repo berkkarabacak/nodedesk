@@ -68,6 +68,37 @@ pub fn displays() -> Vec<Display> {
     pc::displays()
 }
 
+/// The virtual screen that the guard can make for this PC.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Own {
+    /// Windows does not have it.
+    Missing,
+    /// It is there, and so are others, or it is not part of the desktop yet.
+    Beside,
+    /// It is the only screen of the desktop.
+    Alone,
+}
+
+pub fn own() -> Own {
+    pc::own()
+}
+
+/// Whether any other screen of the desktop than the virtual one is lit.
+pub fn lit() -> bool {
+    pc::lit()
+}
+
+/// How many monitors are plugged in, also those that are off. The screen of a laptop itself does not count.
+pub fn monitors() -> usize {
+    pc::monitors()
+}
+
+/// Makes the virtual screen the only one of the desktop. Windows does not remember this: as soon as the screen is gone,
+/// everything is arranged as before.
+pub fn alone() -> std::io::Result<()> {
+    pc::alone()
+}
+
 /// Takes a single picture, also while the screen is open. It is as large as the screen would be if Windows did not
 /// enlarge everything, and at most 1920 x 1080. A part is as sharp as the screen itself, as far as this size allows.
 pub fn still(display: u32, part: Option<Part>) -> Result<Still, ScreenError> {
