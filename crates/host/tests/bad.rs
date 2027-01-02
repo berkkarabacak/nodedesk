@@ -485,6 +485,8 @@ async fn both_sides_say_that_there_is_no_direct_way() {
     // The other side has said by then what it knows.
     assert!(about[0].starts_with("No direct way after 1") && about[0].contains("There: "), "{about:?}");
     assert!(about.len() == 2 && about[1].starts_with("Direct for 0 of 1"), "{about:?}");
+    // Once by itself, also if there was a direct way.
+    assert_eq!(took.said.iter().filter(|line| line.starts_with("Here: ")).count(), 1, "{:?}", took.said);
     let stats: Vec<_> = took.events.iter().filter(|event| event.contains(r#""e":"stats""#)).collect();
     let far = |event: &String| event.contains(r#""detour":""#);
     assert!(!far(stats[5]) && far(stats[stats.len() - 1]), "{stats:?}");

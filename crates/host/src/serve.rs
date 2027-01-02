@@ -277,6 +277,8 @@ pub async fn serve(
     // What both sides know about their networks, and whether they found a direct way.
     let (begun, mut watch) = (Instant::now(), Watch::default());
     let (mut here, mut there) = (None, None);
+    // What the log said last about the two networks.
+    let mut networks = String::new();
     let (open, mut opened) = mpsc::channel(1);
     let (mut offered, mut film): (bool, Option<Film>) = (false, None);
     loop {
@@ -320,6 +322,14 @@ pub async fn serve(
                     if here.as_ref() != Some(&ground) {
                         here = Some(ground.clone());
                         say.send(ToViewer::Ground { ground }).ok();
+                    }
+                }
+                // Also when it is direct, because a long way there and back mostly means two networks.
+                if let (Some(here), Some(there)) = (&here, &there) {
+                    let words = here.compare(Some(there));
+                    if words != networks {
+                        log.say(&words);
+                        networks = words;
                     }
                 }
                 if says {
