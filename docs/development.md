@@ -90,7 +90,7 @@ cd crates/helper
 cargo run --example service -- 8900     # listens on http://127.0.0.1:8900 until you stop it
 ```
 
-Its first lines list everything it understands. Start `pc` with `--helper http://127.0.0.1:8900` to use it. The Windows app uses it with `NODEDESK_HELPER=http://127.0.0.1:8900` when it was built with `--features pretend`, and then accepts every key but `wrong`.
+Its first lines list everything it understands. Start `pc` with `--helper http://127.0.0.1:8900` to use it. The Windows app uses it with `NODEDESK_HELPER=http://127.0.0.1:8900` when it was built with `--features pretend`, and then accepts every key but `wrong`. It also pretends to be [SkyCUA](skycua.md).
 
 ## Programs that run as administrator
 

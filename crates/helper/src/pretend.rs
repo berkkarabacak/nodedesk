@@ -1,6 +1,6 @@
 //! A pretended AI service on this computer, for tests and for trying the helper at no cost.
 //!
-//! It speaks as Anthropic, OpenAI and Google do, keeps conversations and objects to mistakes as the real ones do. What it answers comes from a script.
+//! It speaks as Anthropic, OpenAI, Google and SkyCUA do, keeps conversations and objects to mistakes as the real ones do. What it answers comes from a script.
 //! [`obey`] is one that does what the person writes: `click 500 300; type hello & key Return; ask Shall I go on?`
 
 use serde_json::{json, Value};
@@ -14,6 +14,7 @@ use std::time::Duration;
 use crate::{hold, Maker};
 
 mod others;
+mod skycua;
 
 pub enum Answer {
     /// Blocks as the real service writes them. It waits for the PC if there is a call among them.
@@ -42,6 +43,8 @@ struct World {
     kept: Mutex<HashMap<String, Option<Vec<Value>>>>,
     /// It does not know this part of a question, and says so with this code.
     refused: Mutex<Option<(&'static str, Option<&'static str>)>>,
+    /// So often it still says that it is starting, as an AI on a rented computer.
+    dozes: Mutex<u32>,
 }
 
 type Reply = (u16, Value);
@@ -51,8 +54,8 @@ impl Server {
     pub fn start(port: u16, script: impl Fn(&[Value]) -> Answer + Send + Sync + 'static) -> std::io::Result<Self> {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, port))?;
         let port = listener.local_addr()?.port();
-        let (asked, kept, refused) = Default::default();
-        let world = Arc::new(World { script: Box::new(script), asked, kept, refused });
+        let (asked, kept, refused, dozes) = Default::default();
+        let world = Arc::new(World { script: Box::new(script), asked, kept, refused, dozes });
         let doors = world.clone();
         spawn(move || {
             for stream in listener.incoming().flatten() {
@@ -75,6 +78,11 @@ impl Server {
     /// Does not accept questions with this part any more, as a service that has changed.
     pub fn refuse(&self, part: &'static str, code: Option<&'static str>) {
         *hold(&self.world.refused) = Some((part, code));
+    }
+
+    /// SkyCUA is asleep, and somebody has to look so often before it is awake.
+    pub fn doze(&self, times: u32) {
+        *hold(&self.world.dozes) = times;
     }
 
     /// Forgets every conversation, as the real service does after some minutes.
@@ -113,9 +121,17 @@ impl World {
             "/v1/responses" => Some(Maker::OpenAi),
             _ if path.starts_with("/v1/models/gpt-") => Some(Maker::OpenAi),
             _ if path.starts_with("/v1beta/") => Some(Maker::Google),
+            "/readyz" | "/v1/cua/act" => Some(Maker::SkyCua),
             _ => None,
         };
         let (status, body) = match path {
+            _ if other == Some(Maker::SkyCua) => {
+                if key.is_none_or(|key| key == "wrong") {
+                    (401, json!({ "error": "missing credentials for proxy authorization" }))
+                } else {
+                    self.skycua(path == "/readyz", serde_json::from_slice(&body).unwrap_or_default())
+                }
+            }
             _ if other.is_some() => {
                 let maker = other?;
                 match path {
@@ -162,6 +178,25 @@ impl World {
         match others::talk(maker, &ask) {
             Err(words) => others::error(maker, 400, "invalid_request", &words),
             Ok(talk) => others::reply(maker, (self.script)(&talk)),
+        }
+    }
+
+    fn skycua(&self, look: bool, ask: Value) -> Reply {
+        let mut dozes = hold(&self.dozes);
+        if *dozes > 0 {
+            *dozes -= u32::from(look);
+            let state = json!({ "ready": false, "status": "pending" });
+            return (503, if look { state } else { json!({ "error": "not ready" }) });
+        }
+        drop(dozes);
+        if look {
+            return (200, json!({ "ready": true, "status": "ok", "backend": "pretended", "protocol_version": 1 }));
+        }
+        hold(&self.asked).push(ask.clone());
+        match skycua::talk(&ask) {
+            // The real one says no more than this.
+            Err(words) => (422, json!({ "error": "invalid v1 request or image parts", "why": words })),
+            Ok(talk) => skycua::reply(&ask, (self.script)(&talk)),
         }
     }
 
@@ -277,9 +312,9 @@ fn objection(talk: &[Value]) -> Option<String> {
     None
 }
 
-/// What was asked at OpenAI or Google, as the scripts get it.
+/// What was asked at OpenAI, Google or SkyCUA, as the scripts get it.
 pub fn talk(maker: Maker, ask: &Value) -> Vec<Value> {
-    others::talk(maker, ask).unwrap_or_default()
+    if maker == Maker::SkyCua { skycua::talk(ask) } else { others::talk(maker, ask) }.unwrap_or_default()
 }
 
 /// What the person or this PC said last, in one line each.

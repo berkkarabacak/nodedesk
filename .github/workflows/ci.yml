@@ -225,6 +225,19 @@ jobs:
       - run: npm ci
       - run: npm run build
 
+  skycua:
+    name: Setup for SkyCUA (test)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      # The same version as in deploy/skycua/setup.ps1.
+      - run: python -m pip install modal==1.7.1
+      - run: python deploy/skycua/test_setup.py
+
   names:
     name: No other product is named to people
     runs-on: ubuntu-latest

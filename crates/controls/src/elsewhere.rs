@@ -247,6 +247,12 @@ pub mod field {
     }
 }
 
+pub mod thing {
+    pub fn thing(_display: u32, _place: Option<(u16, u16)>) -> Option<crate::Thing> {
+        None
+    }
+}
+
 pub mod check {
     use nodedesk_wire::{SoundDevice, SoundKind};
 

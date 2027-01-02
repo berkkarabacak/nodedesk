@@ -1,9 +1,10 @@
 //! What the helper does, from an order to its end.
 
 use crate::action::Action;
+use crate::guard::{self, Verdict, Where};
 use crate::talk::Talk;
-use crate::{hold, Gate, Part, Pc, Problem, Service, Still};
-use nodedesk_wire::{cut, HelperState, ToViewer, Who, MAX_LINE};
+use crate::{hold, Gate, Part, Pc, Problem, Service, Still, Thing};
+use nodedesk_wire::{cut, HelperState, Input, ToViewer, Who, MAX_LINE};
 use std::collections::VecDeque;
 use std::future::{pending, Future};
 use std::pin::pin;
@@ -27,6 +28,10 @@ const BEFORE: usize = 6000;
 const REASON: usize = 1000;
 /// Windows open and pages change within this time, as a rule.
 const SETTLE: Duration = Duration::from_millis(350);
+/// Some things change as soon as the pointer is on them.
+const HOVER: Duration = Duration::from_millis(80);
+/// A program that does not say within this time what is there has not said it.
+const ANSWER: Duration = Duration::from_secs(3);
 
 const ENOUGH: &str = "The helper stopped after many steps so that it does not go on forever. Write “go on” to continue.";
 const BLIND: &str = "The helper cannot see the screen of the PC right now. Write “go on” to try again.";
@@ -39,8 +44,10 @@ const NO_PICTURE: &str = "Error: Failed to capture screenshot. Display may be lo
 const STOPPED: &str = "(The person pressed Stop before this was finished.)";
 const TAKEN: &str = "(The person used the PC themselves in the meantime.)";
 const ALONE: &str = "(Nobody watched for a while, so you had to wait.)";
-const NOT_AGREED: &str = "Error: Not executed. The person has not agreed to this. Read what they say instead.";
+pub const NOT_AGREED: &str = "Error: Not executed. The person has not agreed to this. Read what they say instead.";
 const AGREED_LATE: &str = "Error: Not executed. The person agreed, but they used the PC in the meantime, so the screen may have changed. Look at the new picture and try again.";
+const CHANGED: &str = "Error: Not executed. The person agreed, but something else is there now. Look at the new picture and try again.";
+const THEIRS: &str = "Error: Not executed. Only the person may do this.";
 const GO_ON: &str = "Go on with what you were doing.";
 
 pub enum Event {
@@ -63,6 +70,13 @@ const YES: &[&str] = &[
     "yes", "yes please", "yes go ahead", "yes do it", "yeah", "yep", "ok", "okay", "sure", "go ahead", "do it", "i agree", "ja",
     "ja bitte", "ja mach das", "evet", "evet lütfen", "tamam", "olur", "oui", "oui vas y", "d accord", "sí", "si", "sim", "da", "tak", "ano", "да", "はい", "是", "是的", "好的", "네",
 ];
+
+/// What waits for a yes of the person.
+struct Held {
+    calls: Vec<Result<Action, String>>,
+    /// What was there when NodeDesk asked. `None` if the AI service asked.
+    there: Option<Option<Thing>>,
+}
 
 /// Why the work is over.
 enum Over {
@@ -111,8 +125,7 @@ pub struct Worker {
     /// So many of the lines must not get into a new conversation.
     refused: usize,
     talk: Option<Talk>,
-    /// What waits for a yes of the person.
-    held: Option<Vec<Result<Action, String>>>,
+    held: Option<Held>,
     /// What the AI has to know before the person's next words.
     note: Option<&'static str>,
     /// What the person said while the helper worked.
@@ -219,18 +232,31 @@ impl Worker {
         &mut self,
         talk: &mut Talk,
         text: Option<String>,
-        held: Option<Vec<Result<Action, String>>>,
+        held: Option<Held>,
         touched: bool,
     ) -> Over {
         // Before anything that can end it, so that an order is never lost.
         if let Some(note) = self.note.take() {
-            talk.say(note);
+            talk.hint(note);
         }
-        talk.say(text.as_deref().unwrap_or(GO_ON));
+        match &text {
+            Some(text) => talk.say(text),
+            None => talk.hint(GO_ON),
+        }
         let mut seen = false;
-        if let Some(calls) = held {
+        if let Some(Held { calls, there }) = held {
             let agreed = text.as_deref().is_some_and(agrees);
-            if agreed && !touched {
+            let same = match (there, calls.first()) {
+                (Some(there), Some(Ok(action))) if agreed && !touched => match self.thing(action).await {
+                    Ok(now) => now == there,
+                    Err(over) => {
+                        talk.take(vec![Err(CHANGED.into())], false);
+                        return over;
+                    }
+                },
+                _ => true,
+            };
+            if agreed && !touched && same {
                 let (results, over) = self.act(calls).await;
                 seen = matches!(results.last(), Some(Ok(Some(_))));
                 talk.take(results, true);
@@ -238,7 +264,11 @@ impl Worker {
                     return over;
                 }
             } else {
-                let why = if agreed { AGREED_LATE } else { NOT_AGREED };
+                let why = match agreed {
+                    false => NOT_AGREED,
+                    true if touched => AGREED_LATE,
+                    true => CHANGED,
+                };
                 talk.take(calls.iter().map(|_| Err(why.into())).collect(), false);
             }
         }
@@ -266,9 +296,34 @@ impl Worker {
                 self.add(Who::Helper, note);
             }
             if let Some(why) = reply.ask {
-                self.add(Who::Helper, &question(&reply.calls, &why));
-                self.held = Some(reply.calls);
+                let steps: Vec<_> = reply.calls.iter().filter_map(|call| call.as_ref().ok()?.line()).collect();
+                self.add(Who::Helper, &question("The AI service", &steps.join(", "), &why));
+                self.held = Some(Held { calls: reply.calls, there: None });
                 return Over::Asked;
+            }
+            // Such an AI wants one thing after the other.
+            if let (true, [Ok(action)]) = (talk.never_asks(), &reply.calls[..]) {
+                let thing = match self.thing(action).await {
+                    Ok(thing) => thing,
+                    Err(over) => {
+                        talk.take(vec![Err(STOPPED.into())], false);
+                        return over;
+                    }
+                };
+                match guard::judge(action, thing.as_ref()) {
+                    Verdict::Free => {}
+                    Verdict::Ask(why) => {
+                        let step = guard::step(action, thing.as_ref()).unwrap_or_default();
+                        self.add(Who::Helper, &question("NodeDesk", &step, why));
+                        self.held = Some(Held { calls: reply.calls, there: Some(thing) });
+                        return Over::Asked;
+                    }
+                    Verdict::Never(why) => {
+                        self.add(Who::Helper, why);
+                        talk.take(vec![Err(THEIRS.into())], false);
+                        return Over::Done;
+                    }
+                }
             }
             let done = reply.calls.is_empty();
             if done && self.said.is_empty() {
@@ -352,6 +407,27 @@ impl Worker {
             Err(Cut::Failed(_)) => Ok(None),
             still => still.map(Some),
         }
+    }
+
+    /// What this action would reach. The pointer goes there first, so that the person sees what is meant.
+    async fn thing(&mut self, action: &Action) -> Result<Option<Thing>, Over> {
+        let at = match guard::whereabouts(action) {
+            None => return Ok(None),
+            Some(Where::Keyboard) => None,
+            Some(Where::At(at)) => Some(at),
+        };
+        let (seat, pc) = self.watched().await?;
+        let display = self.display;
+        if let Some((x, y)) = at.filter(|_| pc.display() == display) {
+            let passed = hold(&self.gate).pass(seat, vec![Input::Move { x, y }]);
+            if let Some(done) = passed {
+                // If the connection is gone, the action itself finds out.
+                self.unless(done).await?.ok();
+            }
+            self.unless(sleep(HOVER)).await?;
+        }
+        let answer = timeout(ANSWER, spawn_blocking(move || pc.thing(display, at)));
+        Ok(self.unless(answer).await?.ok().and_then(Result::ok).flatten())
     }
 
     async fn look(&mut self, part: Option<Part>) -> Result<Still, Cut> {
@@ -518,12 +594,11 @@ fn agrees(text: &str) -> bool {
     YES.contains(&words.as_str())
 }
 
-/// What the person reads when the service wants their yes.
-fn question(calls: &[Result<Action, String>], why: &str) -> String {
-    let steps: Vec<_> = calls.iter().filter_map(|call| call.as_ref().ok()?.line()).collect();
-    let mut text = String::from("The AI service wants your yes before the next step.");
+/// What the person reads when somebody wants their yes.
+fn question(who: &str, steps: &str, why: &str) -> String {
+    let mut text = format!("{who} wants your yes before the next step.");
     if !steps.is_empty() {
-        text += &format!("\nNext step: {}", steps.join(", "));
+        text += &format!("\nNext step: {steps}");
     }
     if !why.is_empty() {
         text += &format!("\nReason: {}", cut(why, REASON));

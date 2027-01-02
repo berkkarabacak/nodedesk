@@ -3,7 +3,7 @@
 use crate::desk::Desk;
 use crate::hands::Touch;
 use crate::Log;
-use nodedesk_helper::{Part, Pc, Still};
+use nodedesk_helper::{Part, Pc, Still, Thing};
 use nodedesk_wire::{Input, ToViewer};
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::sync::{mpsc, Arc};
@@ -31,6 +31,10 @@ impl Pc for Place {
             return None;
         }
         self.desk.still(display, part).inspect_err(|error| self.log.say(&format!("Helper: no picture: {error:?}"))).ok()
+    }
+
+    fn thing(&self, display: u32, at: Option<(u16, u16)>) -> Option<Thing> {
+        if self.desk.locked() { None } else { self.desk.thing(display, at) }
     }
 
     fn touch(&self, inputs: Vec<Input>) -> oneshot::Receiver<()> {

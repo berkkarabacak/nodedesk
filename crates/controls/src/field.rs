@@ -63,7 +63,7 @@ const MORE: [UIA_PROPERTY_ID; 3] =
 /// Edge, Chrome and the many programs that are made of one.
 const BROWSER: &str = "Chrome";
 /// Windows in which everything is a place for text, although it cannot be seen from the answers.
-const TERMINALS: [&str; 3] = ["ConsoleWindowClass", "VirtualConsoleClass", "mintty"];
+pub(crate) const TERMINALS: [&str; 3] = ["ConsoleWindowClass", "VirtualConsoleClass", "mintty"];
 
 /// What has the focus, as far as it matters here.
 #[derive(Debug, Clone, Default, PartialEq)]
