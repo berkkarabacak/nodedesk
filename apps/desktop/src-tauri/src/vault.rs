@@ -16,6 +16,8 @@ pub const SIGN_IN: &str = "google-sign-in.dev.nodedesk.app";
 pub const HELPER: &str = "helper-key.dev.nodedesk.app";
 pub const HELPER_OPENAI: &str = "helper-key-openai.dev.nodedesk.app";
 pub const HELPER_GOOGLE: &str = "helper-key-google.dev.nodedesk.app";
+/// With the address of the computer that the person rents for it.
+pub const HELPER_SKYCUA: &str = "helper-key-skycua.dev.nodedesk.app";
 
 /// One entry in the credential store of Windows. It stays on this PC, also where
 /// a company lets such entries follow a person to other PCs.

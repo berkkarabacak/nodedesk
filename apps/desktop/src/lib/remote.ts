@@ -62,7 +62,8 @@ export type Remote = {
   lidSleeps: boolean
 }
 
-export type Maker = 'anthropic' | 'openai' | 'google'
+/** `skycua` is an AI that the person runs themselves, on a computer that they rent. */
+export type Maker = 'anthropic' | 'openai' | 'google' | 'skycua'
 
 /** The settings of the helper of this PC. The key for the AI service stays in the native half. */
 export type Helper = {

@@ -117,7 +117,7 @@ Say what you want done on the PC, for example "Open the newest file in Downloads
 2. **On the phone or another PC**, connect and choose **AI helper**: on the phone in the toolbar, on a PC behind the three dots at the top. Write what you want. On the phone you can also speak.
 3. **Watch it.** It is told to ask before it sends, buys, deletes or installs something. **Stop** ends the task, and the helper pauses as soon as you click or type yourself.
 
-The AI is Claude by Anthropic, GPT by OpenAI or Gemini by Google. You pay that company for what it does: roughly 2 to 65 US cents for a task with 20 steps, depending on the model. While it works, pictures of the whole screen go there. OpenAI and Google need 2.0.0-preview.7 on the PC that does the work. It can make mistakes, and websites or mails can try to trick it, so read [what to think of](docs/security.md#the-ai-helper) before you turn it on. Both devices need version 2.0.0-preview.5 or later.
+The AI is Claude by Anthropic, GPT by OpenAI or Gemini by Google. You pay that company for what it does: roughly 2 to 65 US cents for a task with 20 steps, depending on the model. While it works, pictures of the whole screen go there. In versions after 2.25.0 it can also be [SkyCUA](docs/skycua.md), a free AI on a computer that you rent by the second. OpenAI and Google need 2.0.0-preview.7 on the PC that does the work. It can make mistakes, and websites or mails can try to trick it, so read [what to think of](docs/security.md#the-ai-helper) before you turn it on. Both devices need version 2.0.0-preview.5 or later.
 
 ## Reach your laptop while you are away
 
@@ -152,5 +152,6 @@ Whoever gets into your Google account can add a device and control your PCs. Pro
 | [`website/`](website/) | The download page |
 | [`docs/`](docs/) | Documentation. Start with [one app on each device](docs/one-app.md) |
 | [`services/relay/`](services/relay/), [`deploy/relay/`](deploy/relay/) | Support server of version 1. Version 2 does not use it |
+| [`deploy/skycua/`](deploy/skycua/) | Sets up [SkyCUA](docs/skycua.md) for the AI helper on a rented computer |
 
 Changes are welcome, see [CONTRIBUTING.md](CONTRIBUTING.md). NodeDesk is licensed under [GPL-3.0](LICENSE), with [one additional permission](LICENSE-EXCEPTION.md) for the sign-in libraries of Google in the phone app. The licences of the software inside it are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

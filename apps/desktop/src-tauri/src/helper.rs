@@ -4,7 +4,7 @@
 use crate::home::Home;
 use crate::log;
 use crate::remote::{Answer, Remote};
-use crate::vault::{Paper, Vault, HELPER, HELPER_GOOGLE, HELPER_OPENAI};
+use crate::vault::{Paper, Vault, HELPER, HELPER_GOOGLE, HELPER_OPENAI, HELPER_SKYCUA};
 use nodedesk_account::Safe;
 use nodedesk_host::helper::{check, Maker, Model, Problem, Service, MODELS};
 use serde::Serialize;
@@ -53,6 +53,7 @@ fn safe(home: &Home, maker: Maker) -> Box<dyn Safe> {
         Maker::Anthropic => HELPER,
         Maker::OpenAi => HELPER_OPENAI,
         Maker::Google => HELPER_GOOGLE,
+        Maker::SkyCua => HELPER_SKYCUA,
     };
     Box::new(Vault(name.into()))
 }
@@ -126,6 +127,7 @@ fn sentence(problem: Problem) -> &'static str {
         Problem::Model => "This key does not work for this model. Choose another model.",
         Problem::Busy => "The AI service has too much to do right now. Try again in a minute.",
         Problem::Unreachable => "This PC cannot reach the AI service. Check your internet connection and try again.",
+        Problem::Asleep => "Nobody starts at this address. Look at the computer that you rent for the AI, and go through the guide again.",
         Problem::Refused | Problem::Long | Problem::Other => {
             "The AI service gave an answer that NodeDesk does not understand. Try again in a moment."
         }
@@ -177,6 +179,7 @@ mod tests {
             Problem::Model,
             Problem::Busy,
             Problem::Unreachable,
+            Problem::Asleep,
             Problem::Other,
         ];
         for text in problems.map(sentence).into_iter().chain([KEPT, GONE, SAVED]) {
@@ -198,7 +201,7 @@ mod tests {
         let off = serde_json::to_value(status(&home())).unwrap();
         assert_eq!((&off["on"], &off["model"]), (&json!(false), &json!(MODELS[0].id)));
         let makers: Vec<_> = off["makers"].as_array().unwrap().iter().map(|maker| (&maker["id"], &maker["key"])).collect();
-        assert_eq!(json!(makers), json!([["anthropic", false], ["openai", false], ["google", false]]));
+        assert_eq!(json!(makers), json!([["anthropic", false], ["openai", false], ["google", false], ["skycua", false]]));
         assert_eq!(off["makers"][0]["models"][0], json!({ "id": MODELS[0].id, "name": MODELS[0].name }));
         let has = |maker: Maker| key(&home(), maker).is_some();
         assert!(service(&home()).is_none());
@@ -227,7 +230,7 @@ mod tests {
         let first = |maker| MODELS.iter().position(|model| model.maker == maker).unwrap();
         choose(&home(), true, MODELS[first(Maker::OpenAi)].id.into()).unwrap();
         assert!(!status(&home()).on && service(&home()).is_none());
-        for (maker, key) in [(Maker::OpenAi, "one"), (Maker::Google, "two")] {
+        for (maker, key) in [(Maker::OpenAi, "one"), (Maker::Google, "two"), (Maker::SkyCua, "three")] {
             begin(&home(), with(key, first(maker))).await.unwrap();
             assert_eq!(service(&home()).unwrap().key, key);
         }

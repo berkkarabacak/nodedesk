@@ -6,11 +6,13 @@
 mod action;
 mod claude;
 mod google;
+mod guard;
 mod keys;
 mod openai;
 #[cfg(feature = "pretend")]
 pub mod pretend;
 mod run;
+mod skycua;
 mod talk;
 mod whole;
 
@@ -30,6 +32,7 @@ const PATIENCE: Duration = Duration::from_secs(20);
 /// Which AI does the work, and with whose key. It has no `Debug` on purpose.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Service {
+    /// For an AI that people run themselves, this is its address and its key: `https://address#key`.
     pub key: String,
     /// The `id` of one of [`MODELS`].
     pub model: String,
@@ -43,16 +46,19 @@ pub enum Maker {
     Anthropic,
     OpenAi,
     Google,
+    /// The person runs it themselves, on a computer that they rent or own.
+    SkyCua,
 }
 
 impl Maker {
-    pub const ALL: [Self; 3] = [Self::Anthropic, Self::OpenAi, Self::Google];
+    pub const ALL: [Self; 4] = [Self::Anthropic, Self::OpenAi, Self::Google, Self::SkyCua];
 
     pub fn id(self) -> &'static str {
         match self {
             Self::Anthropic => "anthropic",
             Self::OpenAi => "openai",
             Self::Google => "google",
+            Self::SkyCua => "skycua",
         }
     }
 }
@@ -72,7 +78,7 @@ pub struct Model {
 }
 
 /// The best one of each service first. Prices of December 2026.
-pub static MODELS: [Model; 9] = [
+pub static MODELS: [Model; 10] = [
     Model { maker: Maker::Anthropic, id: "claude-opus-5-6", name: "Claude Opus 5.6", price: [4.0, 5.0, 0.2, 20.0], long: 1.0, extras: true },
     Model { maker: Maker::Anthropic, id: "claude-sonnet-5-6", name: "Claude Sonnet 5.6", price: [2.0, 2.5, 0.1, 10.0], long: 1.0, extras: true },
     Model { maker: Maker::Anthropic, id: "claude-haiku-5-5", name: "Claude Haiku 5.5", price: [0.1, 0.125, 0.01, 0.5], long: 5.0, extras: false },
@@ -82,6 +88,8 @@ pub static MODELS: [Model; 9] = [
     Model { maker: Maker::Google, id: "gemini-4-carbon", name: "Gemini 4 Carbon", price: [4.0, 4.0, 0.2, 20.0], long: 1.0, extras: false },
     Model { maker: Maker::Google, id: "gemini-4-neon", name: "Gemini 4 Neon", price: [3.0, 3.0, 0.15, 15.0], long: 1.0, extras: false },
     Model { maker: Maker::Google, id: "gemini-helium", name: "Gemini Helium", price: [1.5, 1.5, 0.075, 7.5], long: 1.0, extras: false },
+    // The computer that it runs on costs something and not its tokens, see `skycua.rs`.
+    Model { maker: Maker::SkyCua, id: "skycua-27b", name: "SkyCUA 27B", price: [0.0; 4], long: 1.0, extras: false },
 ];
 
 impl Model {
@@ -98,7 +106,7 @@ impl Model {
     }
 }
 
-/// Asks the service whether this key works. It costs nothing.
+/// Asks the service whether this key works. It costs nothing, but it wakes an AI that the person runs themselves.
 pub async fn check(service: &Service) -> Result<(), Problem> {
     timeout(PATIENCE, talk::check(service)).await.unwrap_or(Err(Problem::Unreachable))
 }
@@ -122,6 +130,8 @@ pub enum Problem {
     Refused,
     /// The conversation or the answer became too long.
     Long,
+    /// The computer that the person rents for it does not start.
+    Asleep,
     Other,
 }
 
@@ -138,9 +148,41 @@ impl Problem {
             Self::Unreachable => "The PC cannot reach the AI service. Check its internet connection, then write “go on”.",
             Self::Refused => "The AI service does not want to do this. Try to say it in another way.",
             Self::Long => "This became too long for the AI service. Write “go on” to continue.",
+            Self::Asleep => "The AI did not start. Look at the computer that you rent for it, then write “go on”.",
             Self::Other => "The AI service gave an answer that NodeDesk does not understand. Write “go on” to try again.",
         }
     }
+}
+
+/// One thing on the screen, as its program describes it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Thing {
+    pub kind: Kind,
+    /// What people read on it. It can be empty, and whoever made the program or the page can write anything there.
+    pub name: String,
+    /// Where a link leads. For a field in a browser, what is in it, because Enter may open that.
+    pub address: String,
+    /// A field for a password.
+    pub secret: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    /// Pressing it does something at once: a button, a box to tick, a command in a menu.
+    Button,
+    /// It only opens or closes something, such as a menu.
+    Opens,
+    Link,
+    /// A place for text.
+    Field,
+    /// One of several, such as a file in a folder, a tab or a line of a list.
+    Item,
+    /// For scrolling.
+    Bar,
+    /// A window for commands. What is written there can do anything.
+    Commands,
+    /// Anything else, also what the program does not explain.
+    Other,
 }
 
 /// The PC on the connection of one device that watches it.
@@ -149,6 +191,11 @@ pub trait Pc: Send + Sync + 'static {
     fn display(&self) -> u32;
     /// Takes a picture. This may take a second. `None` if that is not possible right now.
     fn look(&self, display: u32, part: Option<Part>) -> Option<Still>;
+    /// What is at this place of the screen, or what the keyboard belongs to. This may take a second. `None` if nobody
+    /// knows, and then the helper asks the person more often.
+    fn thing(&self, _display: u32, _at: Option<(u16, u16)>) -> Option<Thing> {
+        None
+    }
     /// Passes this on to Windows after everything before it. The answer comes when that is done, and never if the
     /// connection ends.
     fn touch(&self, inputs: Vec<Input>) -> oneshot::Receiver<()>;

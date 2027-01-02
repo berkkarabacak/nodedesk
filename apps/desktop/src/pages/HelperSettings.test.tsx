@@ -93,4 +93,22 @@ describe('The helper of this PC', () => {
     await waitFor(() => expect(on()).toBeChecked())
     expect(asked('helper_settings')).toEqual([{ on: true, model: 'gpt-6.1-terra' }])
   })
+
+  it('works with an AI on a computer that the person rents', async () => {
+    const { user, asked } = await open()
+    await user.click(screen.getByRole('radio', { name: 'SkyCUA' }))
+    const risks = within(screen.getByRole('region', { name: 'Before you turn it on' }))
+    for (const risk of [/^It never asks you by itself\. So NodeDesk asks you before/, /go to the computer that you rent from Modal/, /^You rent the computer from Modal/]) {
+      expect(risks.getByText(risk)).toBeVisible()
+    }
+    expect(risks.queryByText(/^It is told to ask you/)).toBeNull()
+    expect(screen.getByRole('link', { name: 'Set up the computer' })).toHaveAttribute('href', expect.stringMatching(/docs\/skycua\.md$/))
+    expect(risks.getByRole('link', { name: 'Set a monthly limit' })).toHaveAttribute('href', 'https://modal.com/settings/usage')
+    await user.type(screen.getByLabelText(/^The address and key of your computer/), 'https://ann.example.com#key')
+    await user.click(button('Turn on the helper'))
+    await waitFor(() => expect(on()).toBeChecked())
+    expect(asked('helper_start')).toEqual([{ key: 'https://ann.example.com#key', model: 'skycua-27b' }])
+    await user.click(button('Remove key'))
+    expect(screen.getByText(/until you delete it at Modal\./)).toBeVisible()
+  })
 })

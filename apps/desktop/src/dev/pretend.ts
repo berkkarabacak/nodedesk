@@ -50,6 +50,7 @@ const models: Record<Maker, { id: string; name: string }[]> = {
     { id: 'gemini-4-neon', name: 'Gemini 4 Neon' },
     { id: 'gemini-helium', name: 'Gemini Helium' },
   ],
+  skycua: [{ id: 'skycua-27b', name: 'SkyCUA 27B' }],
 }
 const makers = Object.keys(models) as Maker[]
 const maker = (model: string) => makers.find(id => models[id].some(({ id }) => id === model))

@@ -2,6 +2,7 @@
 
 use nodedesk_screen::{Encoded, Part, ScreenError, Still};
 use nodedesk_controls::clipboard::Copied;
+use nodedesk_helper::{Kind, Thing};
 use nodedesk_night::glass::{self, Glass};
 use nodedesk_night::state;
 use nodedesk_night::talk::Hello;
@@ -32,6 +33,10 @@ pub trait Desk: Send + Sync + 'static {
     ) -> Result<Box<dyn Screen>, ScreenError>;
     /// One sharp picture of a screen or of a part of it.
     fn still(&self, display: u32, part: Option<Part>) -> Result<Still, ScreenError>;
+    /// What is at this place of the screen, or what the keyboard belongs to. `None` if nobody knows.
+    fn thing(&self, _display: u32, _at: Option<(u16, u16)>) -> Option<Thing> {
+        None
+    }
     fn hands(&self, display: u32) -> Box<dyn Hands>;
     fn sound(&self) -> Result<Box<dyn Sound>, String>;
     /// While this exists, the PC plays nothing aloud. What it plays can be heard with [`Desk::sound`] all the same.
@@ -327,6 +332,22 @@ impl Desk for ThisPc {
 
     fn still(&self, display: u32, part: Option<Part>) -> Result<Still, ScreenError> {
         nodedesk_screen::still(display, part)
+    }
+
+    fn thing(&self, display: u32, at: Option<(u16, u16)>) -> Option<Thing> {
+        use nodedesk_controls::Kind as Found;
+        let nodedesk_controls::Thing { kind, name, address, secret } = nodedesk_controls::thing::thing(display, at)?;
+        let kind = match kind {
+            Found::Button => Kind::Button,
+            Found::Opens => Kind::Opens,
+            Found::Link => Kind::Link,
+            Found::Field => Kind::Field,
+            Found::Item => Kind::Item,
+            Found::Bar => Kind::Bar,
+            Found::Commands => Kind::Commands,
+            Found::Other => Kind::Other,
+        };
+        Some(Thing { kind, name, address, secret })
     }
 
     fn hands(&self, display: u32) -> Box<dyn Hands> {

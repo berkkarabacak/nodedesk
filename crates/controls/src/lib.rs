@@ -14,6 +14,36 @@ pub enum Copied {
     Other,
 }
 
+/// One thing on the screen, as its program describes it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Thing {
+    pub kind: Kind,
+    /// What people read on it. Whoever made the program or the page can write anything there.
+    pub name: String,
+    /// Where a link leads. For a field in a browser, what is in it, because Enter may open that.
+    pub address: String,
+    /// A field for a password.
+    pub secret: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    /// Pressing it does something at once.
+    Button,
+    /// It only opens or closes something, such as a menu.
+    Opens,
+    Link,
+    /// A place for text.
+    Field,
+    /// One of several, such as a file, a tab or a line of a list.
+    Item,
+    /// For scrolling.
+    Bar,
+    /// A window for commands. What is written there can do anything.
+    Commands,
+    Other,
+}
+
 #[cfg(windows)]
 pub mod awake;
 #[cfg(windows)]
@@ -59,6 +89,8 @@ pub mod sound;
 #[cfg(windows)]
 pub mod speech;
 #[cfg(windows)]
+pub mod thing;
+#[cfg(windows)]
 pub mod voice;
 #[cfg(windows)]
 mod win;
@@ -66,4 +98,4 @@ mod win;
 #[cfg(not(windows))]
 mod elsewhere;
 #[cfg(not(windows))]
-pub use elsewhere::{awake, cable, cards, check, clipboard, controls, cursor, dark, desk, field, fit, keeper, marked, pasted, quiet, sound, speech, voice};
+pub use elsewhere::{awake, cable, cards, check, clipboard, controls, cursor, dark, desk, field, fit, keeper, marked, pasted, quiet, sound, speech, thing, voice};
