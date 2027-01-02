@@ -22,6 +22,8 @@ import grpclib.server
 from modal_proto import api_pb2
 from modal_proto.api_grpc import ModalClientBase
 
+import skycua_modal
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 # What the setup would start as programs: it signs in, and everything else just works.
@@ -96,9 +98,10 @@ Modal.__abstractmethods__ = frozenset()
 
 
 class SkyCua:
-    """Modal's door and SkyCUA behind it. `story` is what somebody with the key gets, one after the other."""
+    """Modal's door and SkyCUA behind it. `story` is what somebody with the key gets, one after the other. Without a
+    door, everybody gets it."""
 
-    def __init__(self, story, without=401):
+    def __init__(self, story, without=None):
         self.keys = []
         story = list(story)
         outer = self
@@ -110,7 +113,7 @@ class SkyCua:
             def do_GET(self):
                 key = self.headers.get("Authorization")
                 outer.keys.append(key)
-                status, body = (story.pop(0) if len(story) > 1 else story[0]) if key else (without, "")
+                status, body = (story.pop(0) if len(story) > 1 else story[0]) if key or not without else (without, "")
                 body = body.encode()
                 self.send_response(status)
                 self.send_header("Content-Length", str(len(body)))
@@ -190,6 +193,26 @@ class Setup(unittest.TestCase):
         code, said, _ = self.run_it([AWAKE], without=503)
         self.assertEqual(code, 1)
         self.assertNotIn("app stop", said)
+
+
+class Start(unittest.TestCase):
+    """What the rented computer does before Modal may take it for ready."""
+
+    def start(self, story, program="import time; time.sleep(20)"):
+        sky = SkyCua(story)
+        server = subprocess.Popen([sys.executable, "-c", program])
+        self.addCleanup(server.wait)
+        self.addCleanup(server.kill)
+        skycua_modal.awake(server, sky.address, again=0.02)
+        return len(sky.keys)
+
+    def test_it_waits_until_the_ai_is_awake_or_says_that_it_failed(self):
+        self.assertEqual(self.start([STARTS, STARTS, AWAKE]), 3)
+        self.assertEqual(self.start([STARTS, FAILED]), 2)
+
+    def test_it_notices_an_ai_that_ends(self):
+        with self.assertRaisesRegex(RuntimeError, "ended .3"):
+            self.start([STARTS], "raise SystemExit(3)")
 
 
 if __name__ == "__main__":

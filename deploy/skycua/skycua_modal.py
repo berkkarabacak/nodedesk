@@ -3,7 +3,11 @@
 setup.ps1 puts it there. The computer starts when NodeDesk asks for it, and is off again three minutes after the last
 question. Only somebody with the key gets in: Modal looks at it before anything starts.
 """
+import json
 import subprocess
+import time
+import urllib.error
+import urllib.request
 
 import modal
 
@@ -44,6 +48,26 @@ def fetch():
     model.commit()
 
 
+def state(address):
+    """What SkyCUA says about itself: ok, pending or failed."""
+    try:
+        with urllib.request.urlopen(address + "/readyz", timeout=10) as answer:
+            return json.load(answer)["status"]
+    except urllib.error.HTTPError as error:
+        return json.load(error)["status"]
+    except OSError:
+        return "pending"  # It does not listen yet.
+
+
+def awake(server, address, again=2):
+    """Comes back when the AI is awake, or says itself that it failed. SkyCUA listens minutes before that. If Modal then
+    took it for ready, it could turn it off in the middle of a long start, because nobody gives it work yet."""
+    while state(address) == "pending":
+        if server.poll() is not None:
+            raise RuntimeError(f"SkyCUA has ended ({server.returncode}).")
+        time.sleep(again)
+
+
 # crates/helper/src/skycua.rs counts with this graphics card, cpu, memory and scaledown_window. Change both together.
 @app.server(
     image=image,
@@ -54,7 +78,7 @@ def fetch():
     min_containers=0,
     max_containers=1,
     scaledown_window=180,
-    startup_timeout=10 * 60,
+    startup_timeout=20 * 60,
     port=8000,
     routing_region=NEAR,
 )
@@ -65,6 +89,7 @@ class SkyCua:
     def start(self):
         serve = ["skycua-serve", "--model", "/model", "--backend", "vllm", "--host", "0.0.0.0", "--port", "8000"]
         self.server = subprocess.Popen(serve)
+        awake(self.server, "http://127.0.0.1:8000")
 
     @modal.exit()
     def stop(self):
