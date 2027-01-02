@@ -60,12 +60,13 @@ def wait(address, key):
             return None
         if state.get("status") == "failed":
             return "The AI did not start."
-        turned_away = (turned_away or now) if status in (401, 403) else None
+        refused = 400 <= status < 500 and status not in (408, 429)
+        turned_away = (turned_away or now) if refused else None
         if turned_away and now - turned_away >= KNOWN:
-            return "Modal does not take the new key."
+            return f"Modal does not take the new key ({status})."
         print(f"\r   It starts. {int((now - began) / 60)} min ", end="", flush=True)
         time.sleep(AGAIN)
-    return "The AI has not started in time."
+    return f"The AI has not started in time ({status})."
 
 
 def without_key(address):
@@ -78,22 +79,35 @@ def without_key(address):
     return status
 
 
-def key_of(workspace):
+def key_of(client):
     """The key from last time, if Modal still knows it, or a new one. Modal never shows a key again, so it is kept
     beside the sign-in, in the folder that the guide tells people to delete."""
+    tokens = client.Workspace.from_context().proxy_tokens
     folder = os.path.dirname(os.environ.get("MODAL_CONFIG_PATH", ""))
     kept = os.path.join(folder, "key.txt") if folder else None
     if kept and os.path.exists(kept):
         with open(kept, encoding="ascii") as file:
             key = file.read().strip()
-        if any(key.startswith(token.token_id + ".") for token in workspace.proxy_tokens.list()):
+        if let_in(client, tokens, key):
             return key
-    token = workspace.proxy_tokens.create(name="NodeDesk")
+    token = tokens.create(name="NodeDesk")
     key = f"{token.token_id}.{token.token_secret}"
     if kept:
         with open(os.open(kept, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="ascii") as file:
             file.write(key)
+    let_in(client, tokens, key)
     return key
+
+
+def let_in(client, tokens, key):
+    """Whether Modal knows the key. An account can have environments with rules of their own, and a new key opens none
+    of them by itself. So it gets the one that the AI is in, and no other."""
+    token = next((token for token in tokens.list() if key.startswith(token.token_id + ".")), None)
+    if token and token.scoped:
+        here = client.Environment.from_context().hydrate().name
+        if all(other.token_id != token.token_id for other in tokens.list(environment_name=here)):
+            tokens.allow(token.token_id, here)
+    return token is not None
 
 
 def copied(text):
@@ -134,7 +148,7 @@ def main():
     address = address.rstrip("/")
     say()
     say("4. The key. Only who has it can use the AI.")
-    key = key_of(client.Workspace.from_context())
+    key = key_of(client)
     say("   It is there.")
     say()
     say("5. The first start. It takes longer than the later ones, which need about five minutes.")

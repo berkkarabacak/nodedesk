@@ -19,6 +19,7 @@ import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import grpclib.server
+from google.protobuf.empty_pb2 import Empty
 from modal_proto import api_pb2
 from modal_proto.api_grpc import ModalClientBase
 
@@ -52,6 +53,8 @@ class Modal(ModalClientBase):
 
     def __init__(self):
         self.tokens, self.address, self.asked = [], "", set()
+        # With rules for environments, a new key opens nothing until it is allowed somewhere.
+        self.rules, self.allowed = False, []
         loop = asyncio.new_event_loop()
         threading.Thread(target=loop.run_forever, daemon=True).start()
         self.url = asyncio.run_coroutine_threadsafe(self.open(), loop).result()
@@ -85,7 +88,24 @@ class Modal(ModalClientBase):
     async def WebhookTokenCreate(self, stream):
         number = len(self.tokens) + 1
         await self.answer(stream, api_pb2.TokenCreateResponse(token_id=f"wk-{number}", token_secret=f"ws-{number}"))
-        self.tokens.append({"token_id": f"wk-{number}", "name": "NodeDesk"})
+        self.tokens.append({"token_id": f"wk-{number}", "name": "NodeDesk", "scoped": self.rules})
+
+    async def EnvironmentGetOrCreate(self, stream):
+        about = api_pb2.EnvironmentMetadata(name="main")
+        await self.answer(stream, api_pb2.EnvironmentGetOrCreateResponse(environment_id="en-1", metadata=about))
+
+    async def WebhookTokenListForEnvironment(self, stream):
+        there = [token for token in self.tokens if token["token_id"] in self.allowed]
+        asked = await self.answer(stream, api_pb2.WebhookTokenListResponse(tokens=there))
+        assert asked.environment_name == "main", asked
+
+    async def WebhookTokenEnvironmentAdd(self, stream):
+        asked = await self.answer(stream, Empty())
+        assert asked.environment_id == "en-1", asked
+        self.allowed.append(asked.token_id)
+
+    def opens(self, key):
+        return not self.rules or key.removeprefix("Bearer ").split(".")[0] in self.allowed
 
     async def answer(self, stream, reply):
         self.asked.add(stream.metadata.get("x-modal-token-id"))
@@ -101,7 +121,7 @@ class SkyCua:
     """Modal's door and SkyCUA behind it. `story` is what somebody with the key gets, one after the other. Without a
     door, everybody gets it."""
 
-    def __init__(self, story, without=None):
+    def __init__(self, story, without=None, opens=lambda key: True):
         self.keys = []
         story = list(story)
         outer = self
@@ -113,7 +133,10 @@ class SkyCua:
             def do_GET(self):
                 key = self.headers.get("Authorization")
                 outer.keys.append(key)
-                status, body = (story.pop(0) if len(story) > 1 else story[0]) if key or not without else (without, "")
+                if without and not (key and opens(key)):
+                    status, body = without, ""
+                else:
+                    status, body = story.pop(0) if len(story) > 1 else story[0]
                 body = body.encode()
                 self.send_response(status)
                 self.send_header("Content-Length", str(len(body)))
@@ -139,7 +162,7 @@ class Setup(unittest.TestCase):
         self.modal = Modal()
 
     def run_it(self, story, without=401):
-        sky = SkyCua(story, without)
+        sky = SkyCua(story, without, self.modal.opens)
         self.modal.address = sky.address
         about = {name: text for name, text in os.environ.items() if not name.startswith("MODAL_") and "proxy" not in name.lower()}
         about |= {"MODAL_CONFIG_PATH": os.path.join(self.folder.name, "modal.toml"), "MODAL_SERVER_URL": self.modal.url, "PYTHONUTF8": "1"}
@@ -174,8 +197,21 @@ class Setup(unittest.TestCase):
         began = time.monotonic()
         code, said, _ = self.run_it([UNKNOWN])
         self.assertEqual(code, 1)
-        self.assertIn("Modal does not take the new key.", said)
+        self.assertIn("Modal does not take the new key (401).", said)
         self.assertLess(time.monotonic() - began, 20)
+
+    def test_a_new_key_opens_the_environment_of_the_ai(self):
+        self.modal.rules = True
+        code, said, _ = self.run_it([AWAKE])
+        self.assertEqual(code, 0, said)
+        self.assertEqual(self.modal.allowed, ["wk-1"])
+        code, said, _ = self.run_it([AWAKE])
+        self.assertEqual((code, self.modal.allowed), (0, ["wk-1"]), said)
+        # A setup that did not know this left a key that opens nothing.
+        self.modal.allowed.clear()
+        code, said, _ = self.run_it([AWAKE])
+        self.assertEqual((code, self.modal.allowed), (0, ["wk-1"]), said)
+        self.assertIn("#wk-1.ws-1\n", said)
 
     def test_a_start_that_fails_shows_why(self):
         code, said, _ = self.run_it([STARTS, FAILED])
