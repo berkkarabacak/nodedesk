@@ -82,6 +82,10 @@ fn query(what: QUERY_DISPLAY_CONFIG_FLAGS) -> io::Result<Paths> {
         // SAFETY: Windows fills in no more than there is room for.
         unsafe {
             GetDisplayConfigBufferSizes(what, &mut path_count, &mut mode_count).ok()?;
+            // Without any screen the next question would be an error.
+            if path_count == 0 {
+                return Ok(Paths::default());
+            }
             let mut paths = vec![DISPLAYCONFIG_PATH_INFO::default(); path_count as usize];
             let mut modes = vec![DISPLAYCONFIG_MODE_INFO::default(); mode_count as usize];
             let (to_paths, to_modes) = (paths.as_mut_ptr(), modes.as_mut_ptr());

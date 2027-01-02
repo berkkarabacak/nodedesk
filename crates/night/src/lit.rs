@@ -24,8 +24,8 @@ const LID: Duration = Duration::from_millis(300);
 const ARRIVAL: Duration = Duration::from_secs(4);
 /// Whoever connects waits no longer than this for the first look.
 const PATIENCE: Duration = Duration::from_secs(5);
-/// After the guard did not help.
-const AGAIN: Duration = Duration::from_secs(60);
+/// After the guard did not help. It may only be on its way to a newer version.
+const AGAIN: Duration = Duration::from_secs(15);
 
 type Say = Box<dyn Fn(&str) + Send>;
 

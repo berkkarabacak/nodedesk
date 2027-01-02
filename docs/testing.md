@@ -128,6 +128,8 @@ All on the owner's laptop, with the lid closed and no monitor, Windows 11 build 
 - **Setting up:** the guard made its certificate, signed the driver and gave it to Windows without a question. Of the certificate there is one copy each among the trusted roots and publishers, and no key anywhere.
 - **The screen comes by itself** 0.6 seconds after NodeDesk asked, and 0.9 seconds after it began to look.
 - **An update of NodeDesk:** the program that asked for the screen was ended and another one started. The screen stayed and was still there more than a minute later.
+- **Turning the guard off** took 1.1 seconds and left nothing: no certificate, no driver, no device, no folder. Turning it on again took 3.4 seconds, and the screen came back by itself within 15 seconds. The first try of this found a mistake: without any screen Windows answers a question with an error, and NodeDesk then did nothing.
+- **The owner's phone in use,** before the release but with the screen of this version, while the laptop was building: 708 clicks and keys, a new picture left after 24 ms (54 to 60 in the morning) and was shown after 94 ms (150 to 159), with a trip of 35 ms (20 to 22).
 - **Without a service that helps:** in one try the driver could not be set up. NodeDesk said so and went on as before.
 - **Not tried yet:** opening the lid meanwhile, a monitor that is turned on meanwhile, the sign-in screen after a restart, other PCs and Windows 10.
 
