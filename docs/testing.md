@@ -128,6 +128,7 @@ On the owner's laptop, with the lid closed and no monitor, Windows 11 build 2630
 - **Afterwards** the screen has 1920 x 1080 again.
 - **An update from 2.25.0:** the new guard was put over the published one. The driver is replaced, and the screen comes back by itself and learns the shape.
 - **With the guard of 2.25.0** the screen takes the nearest size. The first try waits 2 seconds, and from then on for ten minutes nothing waits. Before this was mended, every turn of the phone took 2 seconds longer.
+- **The trial of the phone app** ([`try.sh`](../apps/android/try.sh)): all 42 steps on a simulated phone. The first run found a mistake: who changed from "With the lid closed" to "Always" got the old shape back at once. It is mended and has a test.
 - **Somebody opened the lid** of the laptop while the virtual screen was on and no device was connected. NodeDesk took the virtual screen away by itself within a few seconds, and the built-in screen had its 2880 x 1800 again. After that `shape` left the real screen as it was.
 - **Not tried yet:** a real phone in the hand, a real foldable phone, and opening the lid while a phone is connected.
 
