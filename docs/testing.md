@@ -116,7 +116,7 @@ Write each result into the table below with the date, version, devices, network 
 
 ### 2 January 2027, version 2.27.0: a Wi-Fi that stays awake
 
-- **Where the time goes:** see [the time on the way](networking.md#the-time-on-the-way). Measured on the owner's laptop, with two devices on one PC, and in the log of its real connections.
+- **Where the time goes:** see [the time on the way](networking.md#the-time-on-the-way). The first guess, a Wi-Fi that sleeps, was wrong for the slow connection that was looked at: the two laptops were in different networks. The mode stays, because it costs little.
 - **In pretended networks** (`crates/host/tests/bad.rs`, `USUAL=1` shows how it was). At home a click is seen after 19 ms. If the cards sleep for 20 ms in between, after 40. With a film on the screen the slowest 1 of 20 clicks took 48 to 56 ms on a good Wi-Fi, now 44, and with 1 % lost 70 to 78, now 64. On a page that stands still precise timers change nothing.
 - **The mode of Windows** turns on without administrator, stays while one of two needs it, and is off afterwards. A test of `crates/controls` looks at that on the real card.
 - **Not tried:** two real laptops, one of them on battery, and a real phone. The laptop of the trial is plugged in, and its Wi-Fi never sleeps then.
