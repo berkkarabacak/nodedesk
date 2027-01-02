@@ -18,8 +18,8 @@ pub fn still(_: u32, _: Option<Part>) -> Result<Still, ScreenError> {
     Err(ScreenError::Failed("not supported here".into()))
 }
 
-pub fn own() -> Own {
-    Own::Missing
+pub fn own() -> std::io::Result<Own> {
+    Ok(Own::Missing)
 }
 
 pub fn lit() -> bool {

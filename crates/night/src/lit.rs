@@ -193,8 +193,10 @@ impl Keeper {
             self.dark = None;
             return false;
         }
+        // Without an answer nothing is known, so everything stays as it is.
+        let Ok(state) = own() else { return false };
         let real = lit();
-        let there = own() != Own::Missing;
+        let there = state != Own::Missing;
         if !there {
             self.way = None;
         }
@@ -221,7 +223,7 @@ impl Keeper {
         match step(view) {
             Step::Nothing => {
                 // Somebody has to see everything in one picture, and not on a monitor that is off.
-                if own() == Own::Beside && self.way.is_some() {
+                if state == Own::Beside && self.way.is_some() {
                     alone().ok();
                 }
                 false
@@ -256,13 +258,13 @@ impl Keeper {
         let came = ask().and_then(|way| {
             while begun.elapsed() < ARRIVAL {
                 match own() {
-                    Own::Alone => break,
-                    Own::Beside => drop(alone()),
-                    Own::Missing => {}
+                    Ok(Own::Alone) => break,
+                    Ok(Own::Beside) => drop(alone()),
+                    _ => {}
                 }
                 thread::sleep(Duration::from_millis(50));
             }
-            if own() == Own::Missing { Err("Windows does not show it".into()) } else { Ok(way) }
+            if matches!(own(), Ok(Own::Missing)) { Err("Windows does not show it".into()) } else { Ok(way) }
         });
         match came {
             Ok(way) => {

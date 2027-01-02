@@ -79,7 +79,8 @@ pub enum Own {
     Alone,
 }
 
-pub fn own() -> Own {
+/// An error if Windows does not say it at the moment.
+pub fn own() -> std::io::Result<Own> {
     pc::own()
 }
 

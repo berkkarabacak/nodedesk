@@ -27,13 +27,13 @@ const AT_ONCE: Duration = Duration::from_millis(2);
 
 type Paths = (Vec<DISPLAYCONFIG_PATH_INFO>, Vec<DISPLAYCONFIG_MODE_INFO>);
 
-pub fn own() -> Own {
-    let active = query(QDC_ONLY_ACTIVE_PATHS).map(|(paths, _)| paths).unwrap_or_default();
-    match active.iter().filter(|path| is_own(path)).count() {
+pub fn own() -> io::Result<Own> {
+    let (active, _) = query(QDC_ONLY_ACTIVE_PATHS)?;
+    Ok(match active.iter().filter(|path| is_own(path)).count() {
         1 if active.len() == 1 => Own::Alone,
-        0 if !query(QDC_ALL_PATHS).is_ok_and(|(all, _)| all.iter().any(is_own)) => Own::Missing,
+        0 if !query(QDC_ALL_PATHS)?.0.iter().any(is_own) => Own::Missing,
         _ => Own::Beside,
-    }
+    })
 }
 
 /// Makes it the only screen of the desktop. Windows does not remember this: as soon as the screen is gone, everything is
