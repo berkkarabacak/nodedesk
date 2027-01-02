@@ -623,7 +623,8 @@ class Model(
                 one.fit = Fitting.Off
                 one.size = null
                 one.scale = null
-                engine.send(one.id, Say.unfit())
+                // The new wish takes the place of the old one. An answer to this would look like a no to the new one.
+                if (wanted != Suits.Always) engine.send(one.id, Say.unfit())
             }
             fit(one)
         }
