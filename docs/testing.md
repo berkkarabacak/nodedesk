@@ -117,6 +117,7 @@ Write each result into the table below with the date, version, devices, network 
 ### 2 January 2027, version 2.24.0: files over a Wi-Fi
 
 - **Before, between two real laptops (2.23.0 and older):** three files of 400 MB over the Wi-Fi at home, direct, 26 to 37 MB a second with everything, and about 45 while the bytes travel.
+- **After, with 2.24.0 on the sending laptop:** two files of 400 MB one and a half hours later in the same Wi-Fi, 62 and 69 MB a second with everything, 81 and 91 while the bytes travel. One lost 1 % of its packets, the other none. So a part of the gain may come from a quieter network at that hour.
 - **Pretended networks that can carry a known amount,** 300 MB each, in a build as for a release. "Used" is the part of what the network can carry:
 
 | Network | 2.23.0 | 2.24.0 | Used now |
@@ -127,7 +128,7 @@ Write each result into the table below with the date, version, devices, network 
 | Cable, 940 Mbit/s | 108 MB/s | 109 MB/s | 93 % |
 
 - **A network that breaks off:** 2 GB over the restless Wi-Fi, which was gone four times for 43 seconds in all. The file went on by itself each time and was the same at the end.
-- **Not tried yet:** the new version between two real PCs, 100 GB, and a phone.
+- **Not tried yet:** a real cable, 100 GB, and a phone.
 
 ### 2 January 2027, version 2.23.0: control from a browser
 
