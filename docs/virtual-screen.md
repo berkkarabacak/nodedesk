@@ -43,7 +43,7 @@ A test of the guard fails if the files and the source do not belong together.
 
 ## Not tried yet
 
-- Opening the lid while the virtual screen is on, and a monitor that is turned on meanwhile. The rules for it have tests, but nobody was at the laptop.
+- Opening the lid while a device is connected, and a monitor that is turned on meanwhile. The rules for it have tests. Opening the lid without a device worked on 2 January 2027: the virtual screen was gone after a few seconds.
 - Other PCs, Windows 10, and the sign-in screen after a restart.
 - The exact shape with a real phone in the hand. It was tried with sizes of real phones on the owner's laptop, and with a simulated phone.
 
