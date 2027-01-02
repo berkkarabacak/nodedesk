@@ -3,6 +3,7 @@
 use crate::controls;
 use crate::desk::{input_desktop, plugged_in, SCREEN_SAVER};
 use crate::hurry::{hurry, never_doze};
+use crate::quick::Quick;
 use crate::win::Notice;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -35,6 +36,7 @@ impl Awake {
             closed: false,
             request: Request::new(),
             held: (false, false),
+            quick: None,
         }));
         // Windows says what is true now and what changes later, on threads of its own.
         let note = |change: fn(&mut Needs, u32)| {
@@ -71,6 +73,7 @@ impl Awake {
         needs.update();
         if session != before {
             hurry(session);
+            needs.quick = session.then(Quick::new);
         }
         if session && !before {
             wake();
@@ -104,6 +107,8 @@ struct Needs {
     request: Option<Request>,
     /// What Windows was asked for last.
     held: (bool, bool),
+    /// While someone is connected.
+    quick: Option<Quick>,
 }
 
 /// Whether the PC and its display must stay on.
@@ -267,7 +272,7 @@ mod tests {
     #[test]
     fn after_a_sleep_windows_is_asked_again_for_the_same() {
         let (request, held) = (Request::new(), (false, false));
-        let mut needs = Needs { wanted: true, session: false, files: false, plugged: true, closed: false, request, held };
+        let mut needs = Needs { wanted: true, session: false, files: false, plugged: true, closed: false, request, held, quick: None };
         needs.update();
         let before = needs.request.as_ref().unwrap().0;
         needs.renew();

@@ -66,6 +66,10 @@ pub trait Stage: Send + Sync + 'static {
     fn restart(&self);
     /// Answer with [`Viewer::shown`] once the picture is on the screen.
     fn picture(&self, picture: Picture);
+    /// What makes this device quick, for as long as it is connected or tries to be.
+    fn quick(&self) -> Option<Box<dyn Send>> {
+        None
+    }
     /// Comes before the first packet and again whenever the format changes.
     fn sound_format(&self, format: SoundFormat);
     fn sound(&self, packet: SoundPacket);
@@ -535,6 +539,7 @@ impl Drop for Helper {
 impl Run {
     async fn go(mut self) {
         self.state(State::Connecting, None);
+        let _quick = self.viewer.0.stage.quick();
         let wakes = self.viewer.can_wake(&self.id);
         self.waker = wakes.then(|| Helper(tokio::spawn(self.viewer.clone().wake(self.id.clone()))));
         let mut since = Instant::now();

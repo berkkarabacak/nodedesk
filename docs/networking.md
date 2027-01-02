@@ -13,6 +13,17 @@ There are forwarding servers in Europe, America and Asia. NodeDesk measures how 
 
 The directory and the forwarding servers are public ones that another company runs free of charge. They are meant for trying things out, limit how much they pass on, and promise no availability. The code that uses them is [`crates/link`](../crates/link/src/lib.rs). It can be pointed at own servers later without changing anything else.
 
+### The time on the way
+
+At home a packet needs 2 to 5 ms there and back. The log of a real PC said 20 to 55 ms, although both devices were in the same Wi-Fi and the connection was direct. The PC itself reached the router in 1 to 2 ms, and two devices on one PC need 0.2 ms. What is left is the Wi-Fi of the other device. On battery, and on most phones, it sleeps between two packets, and what comes meanwhile waits at the router.
+
+Since 2.27.0 both sides keep their Wi-Fi awake while somebody is connected:
+
+- **Windows:** the mode for live pictures of `wlanapi.h`, in [`quick.rs`](../crates/controls/src/quick.rs). It needs no administrator and ends with the last program that asked for it. The same file asks for precise timers, because Windows otherwise makes 16 ms out of each short wait, and a large picture leaves in several parts with such waits in between.
+- **Android:** a lock for a quick Wi-Fi, in [`QuickWifi.kt`](../apps/android/app/src/main/kotlin/dev/nodedesk/app/QuickWifi.kt), from Android 10. Android only follows it while the app is in front and the screen is on.
+
+In the log of the PC, **Trip 22 ms (3 to 48)** is the way there and back at that moment, and the shortest and the longest since the line before. Far apart means that something still sleeps or that the Wi-Fi is busy.
+
 ### Is my connection direct?
 
 On a PC, press the three dots over the picture. On the phone, open the menu of the toolbar. The last line says it. Two devices in the same Wi-Fi should be connected directly. If they are not, one of these is the usual reason:

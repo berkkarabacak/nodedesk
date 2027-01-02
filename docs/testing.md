@@ -114,6 +114,14 @@ Write each result into the table below with the date, version, devices, network 
 
 ## Results
 
+### 2 January 2027, version 2.27.0: a Wi-Fi that stays awake
+
+- **Where the time goes:** see [the time on the way](networking.md#the-time-on-the-way). Measured on the owner's laptop, with two devices on one PC, and in the log of its real connections.
+- **In pretended networks** (`crates/host/tests/bad.rs`, `USUAL=1` shows how it was). At home a click is seen after 19 ms. If the cards sleep for 20 ms in between, after 40. With a film on the screen the slowest 1 of 20 clicks took 48 to 56 ms on a good Wi-Fi, now 44, and with 1 % lost 70 to 78, now 64. On a page that stands still precise timers change nothing.
+- **The mode of Windows** turns on without administrator, stays while one of two needs it, and is off afterwards. A test of `crates/controls` looks at that on the real card.
+- **Not tried:** two real laptops, one of them on battery, and a real phone. The laptop of the trial is plugged in, and its Wi-Fi never sleeps then.
+- `show::tests::a_decoder_that_keeps_pictures_gets_three_pushes` failed once while the PC was busy and worked nine times afterwards. It allows 40 ms.
+
 ### 2 January 2027, version 2.26.0: the exact shape of the phone
 
 On the owner's laptop, with the lid closed and no monitor, Windows 11 build 26300. [`shape`](../crates/host/examples/shape.rs) does there what a visit of a phone does. The sizes are those of real phones, but no real phone was used.

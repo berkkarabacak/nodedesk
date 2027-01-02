@@ -11,6 +11,16 @@ Your PC is in the list on the phone. Tap it, and its screen appears. Do the same
 
 You need Windows 10 (64-bit, version 2004) or later and Android 9 or later. The setup is not signed yet. If Windows warns, choose **More info → Run anyway**. Android asks once whether you allow the installation. `SHA256SUMS.txt` has the checksums of both files.
 
+### New in 2.27.0
+
+**The Wi-Fi no longer sleeps between two clicks.**
+
+- **Shorter waits.** To save power, the Wi-Fi of a laptop or a phone sleeps between two packets. Each click and each picture then waits until it wakes up. While you control a PC, NodeDesk now asks Windows and Android to keep it awake. Both have a mode for that. It ends with the connection.
+- **Steadier moving pictures.** Windows makes 16 ms out of a very short wait unless a program asks for precise ones. NodeDesk does that now while somebody is connected. In pretended networks at home the slowest clicks were seen after 44 instead of 48 to 56 ms.
+- **The shape of your phone also after a screen saver.** If a screen saver went on behind the closed lid, the screen of the PC could keep its usual shape.
+- **The log says more:** the shortest and the longest way there and back.
+- **Update both devices.** Each one only looks after its own Wi-Fi. How much it brings depends on the Wi-Fi card. It was not measured between two real laptops yet.
+
 ### New in 2.26.0
 
 **The screen of the PC takes the exact shape of your phone.**

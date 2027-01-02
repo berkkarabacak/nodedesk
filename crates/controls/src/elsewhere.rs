@@ -15,6 +15,17 @@ pub mod awake {
     }
 }
 
+pub mod quick {
+    #[derive(Default)]
+    pub struct Quick {}
+
+    impl Quick {
+        pub fn new() -> Self {
+            Self {}
+        }
+    }
+}
+
 pub mod cards {
     pub fn wakers() -> Vec<String> {
         vec![]

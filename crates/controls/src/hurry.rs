@@ -3,7 +3,7 @@
 use windows::Win32::System::Threading::{
     GetCurrentProcess, ProcessPowerThrottling, SetPriorityClass, SetProcessInformation, HIGH_PRIORITY_CLASS,
     NORMAL_PRIORITY_CLASS, PROCESS_POWER_THROTTLING_CURRENT_VERSION, PROCESS_POWER_THROTTLING_EXECUTION_SPEED,
-    PROCESS_POWER_THROTTLING_STATE,
+    PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION, PROCESS_POWER_THROTTLING_STATE,
 };
 
 /// While nobody sits at the PC, Windows runs programs without an open window with a small part of the speed to save
@@ -12,7 +12,8 @@ use windows::Win32::System::Threading::{
 pub(crate) fn never_doze() {
     let power = PROCESS_POWER_THROTTLING_STATE {
         Version: PROCESS_POWER_THROTTLING_CURRENT_VERSION,
-        ControlMask: PROCESS_POWER_THROTTLING_EXECUTION_SPEED,
+        // The second one: otherwise it also ignores that somebody needs precise timers, see `quick.rs`.
+        ControlMask: PROCESS_POWER_THROTTLING_EXECUTION_SPEED | PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION,
         StateMask: 0,
     };
     let size = size_of_val(&power) as u32;

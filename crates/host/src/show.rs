@@ -587,6 +587,7 @@ impl Run {
                 self.decoder.answered(self.last_id.wrapping_sub(id) as usize, self.way.trip, Instant::now());
                 self.pacer.answered(id, self.way, pace, self.begun.elapsed());
                 self.show.delay.shown(id, Instant::now());
+                self.show.delay.trip(self.way.trip);
             }
             Order::NeedKey => {
                 // The viewer answers every picture, even one that it cannot show. A large one takes a while on a
