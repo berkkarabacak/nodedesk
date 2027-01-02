@@ -5,7 +5,7 @@ use crate::desk::{Desk, Screen};
 use crate::Log;
 use nodedesk_screen::ScreenError;
 use nodedesk_wire::pacer::Pacer;
-use nodedesk_wire::{Pace, Picture, Quality, ScreenState, ToViewer, Way};
+use nodedesk_wire::{Pace, Picture, Quality, ScreenState, ToViewer, Way, PLAIN};
 use std::collections::VecDeque;
 use std::ops::ControlFlow::{self, Break, Continue};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, TryRecvError};
@@ -404,7 +404,16 @@ impl Run {
 
     /// The largest picture and the pictures per second that are right at the moment.
     fn wishes(&mut self) -> ((u32, u32), u32) {
-        let (limit, most, fps) = bounds(self.quality, self.fit.small, self.show.size, self.show.fps);
+        let (mut limit, most, fps) = bounds(self.quality, self.fit.small, self.show.size, self.show.fps);
+        if self.quality == Quality::Auto && !self.fit.small {
+            // A long screen can have a side that is too long, and still it is not too large.
+            let all = self.show.desk.displays();
+            let whole = all.iter().find(|one| one.id == self.show.display).filter(|one| one.width.saturating_mul(one.height) <= PLAIN);
+            if let Some(one) = whole {
+                let edge = one.width.max(one.height);
+                limit = (limit.0.max(edge.min(self.show.size.0)), limit.1.max(edge.min(self.show.size.1)));
+            }
+        }
         self.quick = quick(self.quick, self.pacer.rate());
         let fps = if self.quick { fps } else { fps.min(USUAL) };
         self.pacer.set_range(MIN, most);

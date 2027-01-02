@@ -304,7 +304,15 @@ private fun PicturePage(model: Model, back: () -> Unit) {
                     listOf(Choice(Turning.Phone, text(R.string.turning_phone)), Choice(Turning.Upright, text(R.string.turning_upright)), Choice(Turning.Lying, text(R.string.turning_lying))),
                     choices.turning,
                 ) { choices.turning = it }
-                switch(text(R.string.fit), text(R.string.fit_text), choices.fits, model::fits)
+                choice(
+                    text(R.string.fit), text(R.string.fit_text),
+                    listOf(
+                        Choice(Suits.Unseen, text(R.string.fit_unseen), text(R.string.fit_unseen_text)),
+                        Choice(Suits.Always, text(R.string.fit_always), text(R.string.fit_always_text)),
+                        Choice(Suits.Never, text(R.string.fit_never), text(R.string.fit_off_text)),
+                    ),
+                    choices.suits, model::suits,
+                )
             }
         }
     }

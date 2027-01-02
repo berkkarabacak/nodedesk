@@ -918,6 +918,7 @@ class ModelTest {
             model.on(Event.Link(LinkState.Connected, null))
             model.on(pc)
         }
+        model.suits(Suits.Never)
         open()
         val remote = model.remote!!
         assertTrue(remote.fits)
@@ -925,7 +926,7 @@ class ModelTest {
         assertEquals("nobody wants it", emptyList<String>(), said())
         model.on(now)
         assertEquals(Fitting.Off, remote.fit)
-        model.fits(true)
+        model.suits(Suits.Always)
         assertEquals(listOf(Say.fit(wide)), said())
         assertEquals(Fitting.Asked, remote.fit)
         model.on(now)
@@ -953,20 +954,47 @@ class ModelTest {
         val next = model.remote!!
         model.on(Event.Fit(false, taken = true))
         assertEquals(Fitting.Off to R.string.notice_fit_taken, next.fit to model.notice)
-        model.fits(true)
+        model.suits(Suits.Always)
         model.on(Event.Fit(false))
         assertEquals(R.string.notice_not_fit, model.notice)
-        model.fits(true)
+        model.suits(Suits.Always)
         model.on(now)
         said()
         model.notice = null
-        model.fits(false)
+        model.suits(Suits.Never)
         model.on(Event.Fit(false))
         assertEquals(listOf(Say.unfit()), said())
         assertNull("the person knows that", model.notice)
         model.leave()
         open()
         assertEquals("off stays off", emptyList<String>(), said())
+    }
+
+    @Test
+    fun aScreenThatNobodySeesSuitsThePhoneByItself() {
+        val room = Space(2712, 1220, 446)
+        val now = Event.Fit(true, size = Size(2000, 900), scale = 150, sizes = listOf(Size(2000, 900)), scales = listOf(100, 150))
+        fun said() = engine.calls.filter { "\"fit\"" in it }.also { engine.calls.clear() }
+        assertEquals(Suits.Unseen, model.choices.suits)
+        model.room(room)
+        model.connect("a")
+        assertEquals("before the PC has answered", listOf(Say.fit(room, unseen = true)), said())
+        model.on(Event.Link(LinkState.Connecting, null))
+        model.on(Event.Link(LinkState.Connected, null))
+        model.on(Event.Displays(emptyList(), 1, fit = true))
+        assertEquals("once is enough", emptyList<String>(), said())
+        val remote = model.remote!!
+        // The screen there is a real one. Then somebody closes the lid, and opens it again.
+        model.on(Event.Fit(false))
+        assertEquals(Fitting.Off to null, remote.fit to model.notice)
+        model.on(now)
+        assertEquals(Fitting.On to now, remote.fit to remote.fitted)
+        model.on(Event.Fit(false))
+        assertEquals(Fitting.Off to null, remote.fit to model.notice)
+        model.suits(Suits.Never)
+        assertEquals(listOf(Say.unfit()), said())
+        model.on(now)
+        assertEquals("the answer came too late", Fitting.Off, remote.fit)
     }
 
     @Test

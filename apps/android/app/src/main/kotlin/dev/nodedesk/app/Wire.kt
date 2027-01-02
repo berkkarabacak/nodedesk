@@ -81,10 +81,11 @@ object Say {
     fun dark(on: Boolean) = message("dark", "on", on)
 
     /** The screen of the PC gets a size and letters that suit this [room], or what the person has chosen of them. */
-    fun fit(room: Space, size: Size? = null, scale: Int? = null): String {
+    fun fit(room: Space, size: Size? = null, scale: Int? = null, unseen: Boolean = false): String {
         val json = JSONObject().put("t", "fit").put("on", true).put("width", room.width).put("height", room.height).put("dots", room.dots)
         if (size != null) json.put("size", JSONArray(listOf(size.width, size.height)))
         if (scale != null) json.put("scale", scale)
+        if (unseen) json.put("unseen", true)
         return json.toString()
     }
 

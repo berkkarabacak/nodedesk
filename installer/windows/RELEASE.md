@@ -11,6 +11,15 @@ Your PC is in the list on the phone. Tap it, and its screen appears. Do the same
 
 You need Windows 10 (64-bit, version 2004) or later and Android 9 or later. The setup is not signed yet. If Windows warns, choose **More info → Run anyway**. Android asks once whether you allow the installation. `SHA256SUMS.txt` has the checksums of both files.
 
+### New in 2.26.0
+
+**The screen of the PC takes the exact shape of your phone.**
+
+- **No black bars, and larger text.** With the lid closed and no monitor, the screen of the PC only exists for NodeDesk. Now it gets the shape of your phone to the dot, upright, on its side or unfolded, with text at 150 %. The picture is sent as it is, so letters stay sharp.
+- **You do nothing for it.** It happens by itself when you connect with the phone, and it follows when you turn or unfold it. When you leave, the PC has its usual size again.
+- **A real screen is never changed by itself.** If you want that as well, choose **Settings → Picture → Fit to this phone → Always**. There it still takes the nearest size that the monitor knows.
+- **PC and phone both need this version.** On the PC it belongs to **Settings → Reach this PC when it is locked**, which is on by itself.
+
 ### New in 2.25.0
 
 **A fast picture with the lid closed.**

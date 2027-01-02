@@ -118,6 +118,9 @@ struct Pretend {
     dark: AtomicU32,
     /// Every shape that a viewer wanted for a screen, and `None` when the screen got its own one back at once.
     shapes: Mutex<Vec<(u32, Option<Wish>)>>,
+    /// Which screen is the virtual one, and which sizes it was told.
+    unseen: AtomicU32,
+    learned: Mutex<Vec<(u32, (u32, u32))>>,
     /// Another device has the screen in its shape.
     taken: AtomicBool,
     /// Files of a viewer that can be pasted here.
@@ -252,6 +255,14 @@ impl Desk for PretendDesk {
         let fit = PretendFit(self.0.clone(), display);
         let shape = fit.change(wish)?;
         Ok((Box::new(fit), shape))
+    }
+
+    fn unseen(&self, display: u32) -> bool {
+        self.0.unseen.load(SeqCst) == display
+    }
+
+    fn learn(&self, display: u32, wish: &Wish) {
+        self.0.learned.lock().unwrap().push((display, wish.room));
     }
 
     fn promise(&self, files: Vec<Entry>, fetch: Fetch) -> Option<Box<dyn Send>> {
@@ -870,7 +881,7 @@ impl Phone {
         let (name, platform) = ("Phone".into(), "android".into());
         let hello = ToHost::Hello {
             version: VERSION, name, platform, width: 1280, height: 1280, fps: 30, sound: false, again, files,
-            quality: Quality::Auto, display: None, paused: false, copied: false, pastes: false, mends: true,
+            quality: Quality::Auto, display: None, paused: false, copied: false, pastes: false, mends: true, fit: None,
         };
         out.send(&frame(&hello)).await.unwrap();
         Bare { session, out, inn }
@@ -1174,7 +1185,7 @@ async fn a_browser_gets_in_for_a_while_if_the_pc_wants_that_and_may_do_less() {
     let (name, platform) = ("Edge".into(), "windows".into());
     let hello = ToHost::Hello {
         version: VERSION, name, platform, width: 1280, height: 1280, fps: 30, sound: false, again: false, files: false,
-        quality: Quality::Auto, display: None, paused: false, copied: false, pastes: false, mends: true,
+        quality: Quality::Auto, display: None, paused: false, copied: false, pastes: false, mends: true, fit: None,
     };
     out.send(&frame(&hello)).await.unwrap();
     assert!(matches!(parse(&inn.next().await.unwrap()), Some(ToViewer::Welcome { .. })));
@@ -1217,7 +1228,7 @@ async fn a_browser_that_claims_everything_gets_no_files_and_no_microphone() {
     let (name, platform) = ("Edge".into(), "android".into());
     let hello = ToHost::Hello {
         version: VERSION, name, platform, width: 1280, height: 1280, fps: 30, sound: false, again: false, files: true,
-        quality: Quality::Auto, display: None, paused: false, copied: true, pastes: true, mends: true,
+        quality: Quality::Auto, display: None, paused: false, copied: true, pastes: true, mends: true, fit: None,
     };
     out.send(&frame(&hello)).await.unwrap();
     assert!(matches!(parse(&inn.next().await.unwrap()), Some(ToViewer::Welcome { .. })));
@@ -1268,7 +1279,7 @@ async fn choosing_a_screen_and_a_quality() {
 }
 
 fn fit(width: u32, height: u32) -> ToHost {
-    ToHost::Fit { on: true, width, height, dots: 367, size: None, scale: None }
+    ToHost::Fit { on: true, width, height, dots: 367, size: None, scale: None, unseen: false }
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -1288,7 +1299,7 @@ async fn the_screen_takes_the_shape_of_the_phone() {
     // Turned, and then the person chooses something.
     phone.viewer.send(fit(1968, 2184));
     assert_eq!(phone.message("fit").await["size"], serde_json::json!([1968, 2184]));
-    let own = ToHost::Fit { on: true, width: 1968, height: 2184, dots: 367, size: Some((800, 600)), scale: Some(100) };
+    let own = ToHost::Fit { on: true, width: 1968, height: 2184, dots: 367, size: Some((800, 600)), scale: Some(100), unseen: false };
     phone.viewer.send(own);
     let chosen = phone.message("fit").await;
     assert_eq!((&chosen["size"], &chosen["scale"]), (&serde_json::json!([800, 600]), &serde_json::json!(100)));
@@ -1299,7 +1310,7 @@ async fn the_screen_takes_the_shape_of_the_phone() {
     phone.viewer.send(ToHost::Display { id: 2 });
     assert_eq!(phone.message("fit").await["on"], true);
     assert_eq!(wanted(), [(1, None), (2, Some(last))]);
-    phone.viewer.send(ToHost::Fit { on: false, width: 0, height: 0, dots: 0, size: None, scale: None });
+    phone.viewer.send(ToHost::Fit { on: false, width: 0, height: 0, dots: 0, size: None, scale: None, unseen: false });
     assert_eq!(phone.message("fit").await, off);
     assert_eq!(wanted(), [(2, None)]);
 
@@ -1314,6 +1325,44 @@ async fn the_screen_takes_the_shape_of_the_phone() {
     phone.viewer.send(fit(300, 300));
     assert_eq!(phone.message("fit").await, serde_json::json!({ "t": "fit", "on": false, "taken": true }));
     assert_eq!(wanted(), []);
+}
+
+/// Nobody asked for it, so a real screen stays as it is.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_screen_that_nobody_sees_takes_the_shape_by_itself() {
+    let world = World::new().await;
+    let (pc, mut phone) = world.both().await;
+    let off = serde_json::json!({ "t": "fit", "on": false });
+    phone.connect(&pc);
+    assert_eq!(phone.message("welcome").await["unseen"], cfg!(windows));
+    let ToHost::Fit { on, width, height, dots, size, scale, .. } = fit(2184, 1968) else { unreachable!() };
+    phone.viewer.send(ToHost::Fit { on, width, height, dots, size, scale, unseen: true });
+    assert_eq!(phone.message("fit").await, off);
+    assert!(pc.pretend.shapes.lock().unwrap().is_empty() && pc.pretend.learned.lock().unwrap().is_empty());
+    // The lid is closed, and the virtual screen takes over.
+    pc.pretend.unseen.store(2, SeqCst);
+    phone.viewer.send(ToHost::Display { id: 2 });
+    assert_eq!(phone.message("fit").await["on"], true);
+    assert_eq!(*pc.pretend.learned.lock().unwrap(), [(2, (2184, 1968))]);
+    // And opened again.
+    phone.viewer.send(ToHost::Display { id: 1 });
+    assert_eq!(phone.message("fit").await, off);
+    assert!(pc.pretend.shapes.lock().unwrap().last().unwrap().1.is_none());
+}
+
+/// The phone says it in the greeting. So nobody sees the old shape first, and the screen is opened once.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_first_picture_has_the_shape_already() {
+    let world = World::new().await;
+    let (pc, mut phone) = world.both().await;
+    pc.pretend.unseen.store(1, SeqCst);
+    phone.connect(&pc);
+    let ToHost::Fit { on, width, height, dots, size, scale, .. } = fit(2184, 1968) else { unreachable!() };
+    phone.viewer.send(ToHost::Fit { on, width, height, dots, size, scale, unseen: true });
+    phone.picture().await;
+    assert_eq!(pc.pretend.shapes.lock().unwrap().len(), 1, "before the picture");
+    phone.listen(Duration::from_millis(300)).await;
+    assert_eq!(pc.pretend.shapes.lock().unwrap().len(), 1, "once is enough");
 }
 
 /// It would jump twice otherwise.
@@ -1943,7 +1992,7 @@ async fn the_phone_leaves_a_connection_that_went_deaf() {
     let (session, out, inn) = deaf.accept().await.unwrap().knock().await.unwrap().welcome().await.unwrap();
     let mut pc = Bare { session, out, inn };
     assert!(matches!(pc.hear().await, ToHost::Hello { again: false, .. }));
-    pc.out.send(&frame(&ToViewer::Welcome { version: VERSION, name: "PC".into(), displays: vec![], display: 1, files: false, microphone: false, door: false, copied: false, quiet: false, dark: false, check: false, mends: false, wake: vec![], cable: false, speech: vec![], marked: false, fit: false, film: false })).await.unwrap();
+    pc.out.send(&frame(&ToViewer::Welcome { version: VERSION, name: "PC".into(), displays: vec![], display: 1, files: false, microphone: false, door: false, copied: false, quiet: false, dark: false, check: false, mends: false, wake: vec![], cable: false, speech: vec![], marked: false, fit: false, unseen: false, film: false })).await.unwrap();
     phone.link("connected").await;
     let begun = Instant::now();
     phone.viewer.send(input(Input::Release));
@@ -2904,7 +2953,7 @@ async fn bare_pc(world: &World, phone: &mut Phone, files: bool) -> (Link, Bare) 
     let (session, out, inn) = link.accept().await.unwrap().knock().await.unwrap().welcome().await.unwrap();
     let mut pc = Bare { session, out, inn };
     assert!(matches!(pc.hear().await, ToHost::Hello { files: true, .. }));
-    let welcome = ToViewer::Welcome { version: VERSION, name: "PC".into(), displays: vec![], display: 1, files, microphone: false, door: false, copied: false, quiet: false, dark: false, check: false, mends: false, wake: vec![], cable: false, speech: vec![], marked: false, fit: false, film: false };
+    let welcome = ToViewer::Welcome { version: VERSION, name: "PC".into(), displays: vec![], display: 1, files, microphone: false, door: false, copied: false, quiet: false, dark: false, check: false, mends: false, wake: vec![], cable: false, speech: vec![], marked: false, fit: false, unseen: false, film: false };
     pc.out.send(&frame(&welcome)).await.unwrap();
     phone.message("welcome").await;
     (link, pc)

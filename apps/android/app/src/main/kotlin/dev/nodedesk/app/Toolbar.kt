@@ -588,8 +588,8 @@ private fun Menu(hands: Hands, width: Dp, height: Dp, modifier: Modifier) {
                     Part.Fit -> {
                         Head(R.string.fit) { part = Part.Main }
                         val on = remote.fit != Fitting.Off
-                        Option(stringResource(R.string.on), stringResource(R.string.fit_text), on) { model.fits(true) }
-                        Option(stringResource(R.string.off_short), stringResource(R.string.fit_off_text), !on) { model.fits(false) }
+                        Option(stringResource(R.string.on), stringResource(R.string.fit_text), on) { if (!on) model.suits(Suits.Always) }
+                        Option(stringResource(R.string.off_short), stringResource(R.string.fit_off_text), !on) { if (on) model.suits(Suits.Never) }
                         remote.fitted?.takeIf { on }?.let { now ->
                             Several(R.string.fit_size, now.sizes, remote.size?.let { now.size }, { stringResource(R.string.screen_size, "${it.width}", "${it.height}") }) { model.size(it) }
                             Several(R.string.fit_scale, now.scales, remote.scale?.let { now.scale }, { stringResource(R.string.percent, "$it") }) { model.scale(it) }

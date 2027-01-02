@@ -6,7 +6,7 @@ ClassGuid = {4D36E968-E325-11CE-BFC1-08002BE10318}
 ClassVer = 2.0
 Provider = %NodeDesk%
 CatalogFile = nodedesk-screen.cat
-DriverVer = 01/02/2027,1.0.0.2
+DriverVer = 01/02/2027,1.0.0.3
 PnpLockdown = 1
 
 [Manufacturer]
@@ -62,5 +62,5 @@ NodeDesk = "NodeDesk"
 Screen = "NodeDesk virtual screen"
 Disk = "NodeDesk"
 
-; screen.cpp 0b24689f05fbf3f34e07a98dc42f97fd02d5bd7c2d9c08a5a9f7a7e110182970
-; nodedesk-screen.dll 95fbbaf53bd2a2a393678c8c660db3f71185dc0af7c75ac48531ee350f3ddf2a
+; screen.cpp e27385d1e0b6bdaec40ab19003361198aacfaab2e78a804798b1ce68fa3a39f0
+; nodedesk-screen.dll dde24001052ebc21ac18cc59edd8e735dbc110f5dc9cd45af8a2ca49fdbc3e31

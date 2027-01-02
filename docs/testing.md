@@ -114,6 +114,22 @@ Write each result into the table below with the date, version, devices, network 
 
 ## Results
 
+### 2 January 2027, version 2.26.0: the exact shape of the phone
+
+On the owner's laptop, with the lid closed and no monitor, Windows 11 build 26300. [`shape`](../crates/host/examples/shape.rs) does there what a visit of a phone does. The sizes are those of real phones, but no real phone was used.
+
+| Phone | Screen of the PC | Scaling | Until it has that shape, the first time and later |
+|---|---|---|---|
+| On its side (2712 x 1220) | 2000 x 900 | 150 % | 0.5 to 2.6 s, then 0.12 to 0.15 s |
+| Upright (1220 x 2712) | 900 x 2000 | 150 % | 0.13 to 0.16 s |
+| Foldable phone, open (2184 x 1968) | 1558 x 1404 | 150 % | 0.8 to 1.2 s |
+
+- **The picture is sent as it is,** not made smaller. The first one comes 1.0 to 1.9 seconds after the change.
+- **Afterwards** the screen has 1920 x 1080 again.
+- **An update from 2.25.0:** the new guard was put over the published one. The driver is replaced, and the screen comes back by itself and learns the shape.
+- **With the guard of 2.25.0** the screen takes the nearest size. The first try waits 2 seconds, and from then on for ten minutes nothing waits. Before this was mended, every turn of the phone took 2 seconds longer.
+- **Not tried yet:** a real phone in the hand, a real foldable phone, and opening the lid while a phone is connected.
+
 ### 2 January 2027, version 2.25.0: the lid is closed
 
 All on the owner's laptop, with the lid closed and no monitor, Windows 11 build 26300.

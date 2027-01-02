@@ -142,6 +142,14 @@ pub mod dark {
 pub mod fit {
     use std::path::Path;
 
+    pub fn exact(room: (u32, u32), _dots: u32) -> ((u32, u32), u32) {
+        (room, 100)
+    }
+
+    pub fn knows(_display: u32, _size: (u32, u32)) -> bool {
+        true
+    }
+
     #[derive(Debug, Clone, PartialEq)]
     pub struct Wish {
         pub who: String,

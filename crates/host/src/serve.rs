@@ -17,7 +17,7 @@ use nodedesk_link::{copied, pasted, Link, Reader, Session, Writer};
 use nodedesk_wire::ground::Watch;
 use nodedesk_wire::{
     frame, parse, Button, Cable, Display, End, Input, Pace, Quality, ToHost, ToViewer, COPIED, FILES, FIRST_COPIED,
-    Way, MAX_CLIPBOARD, PASTED, PICTURES, SOUND, SPEECH, VERSION, VOICE,
+    Way, MAX_CLIPBOARD, PASTED, PICTURES, SOUND, SPEECH, VERSION, VOICE, Room,
 };
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
@@ -58,8 +58,16 @@ pub struct Greeting {
     pastes: bool,
     /// It knows patches for lost packets.
     mends: bool,
+    /// The shape that it wants for the screen from the beginning.
+    fit: Option<Room>,
     /// Somebody who signed in with a browser, and no device of the account.
     pub browser: bool,
+}
+
+/// The second part: only while nobody sees the screen.
+fn wish(session: &Session, room: Room) -> (Wish, bool) {
+    let Room { width, height, dots, size, scale, unseen } = room;
+    (Wish { who: session.id().to_string(), room: (width, height), dots, size, scale }, unseen)
 }
 
 /// `browser`: what it says about itself does not count for that.
@@ -67,9 +75,9 @@ pub async fn greeting(inn: &mut Reader, browser: bool) -> Result<Greeting, End> 
     let record = timeout(GREETING, inn.next()).await.ok().and_then(Result::ok);
     match record.and_then(|record| parse(&record)) {
         Some(ToHost::Hello {
-            version: VERSION, width, height, fps, sound, again, files, quality, display, paused, copied, pastes, mends, platform, ..
+            version: VERSION, width, height, fps, sound, again, files, quality, display, paused, copied, pastes, mends, fit, platform, ..
         }) => Ok(Greeting {
-            size: (width, height), fps, sound, again, phone: platform == "android", quality, display, paused, mends, browser,
+            size: (width, height), fps, sound, again, phone: platform == "android", quality, display, paused, mends, fit, browser,
             // No files and no pictures for a browser, whatever it says.
             files: files && !browser, copied: copied && !browser, pastes: pastes && !browser,
         }),
@@ -93,7 +101,7 @@ pub async fn serve(
     (mut out, mut inn): (Writer, Reader),
     mouth: Mouth,
 ) {
-    let Greeting { size, fps, sound: loud, files: with_files, quality, display: wanted, mut paused, copied: with_copied, pastes, browser, .. } = hello;
+    let Greeting { size, fps, sound: loud, files: with_files, quality, display: wanted, mut paused, copied: with_copied, pastes, fit, browser, .. } = hello;
     if hello.mends {
         session.mend();
     }
@@ -126,6 +134,7 @@ pub async fn serve(
         speech: languages,
         marked: cfg!(windows),
         fit: cfg!(windows),
+        unseen: cfg!(windows),
         film: browser && cfg!(windows),
     };
     if out.send(&frame(&welcome)).await.is_err() {
@@ -151,6 +160,13 @@ pub async fn serve(
     let (pasting, paste_box) = mpsc::unbounded_channel();
     switch.send(Hearing { on: loud && !paused, quiet: false }).ok();
 
+    // The first picture waits for the right shape. Otherwise the person would see two of them, one after the other.
+    let shaped = fit.filter(|room| !browser && room.width > 0 && room.height > 0).map(|room| {
+        let (done, shaped) = oneshot::channel();
+        touches.send(Touch::Fit(Some(wish(session, room)))).ok();
+        touches.send(Touch::Done(done)).ok();
+        shaped
+    });
     let (pulse, delay) = (Pulse::default(), Delay::default());
     // The short way to a browser, and whether it is in use.
     let short = Arc::new(Short::default());
@@ -173,7 +189,11 @@ pub async fn serve(
     };
     let vital = |part| Vital { part, session: session.clone(), log: log.clone() };
     let started = [
-        thread("pictures", { let vital = vital("Pictures"); move || { let _vital = vital; show.run() } }),
+        thread("pictures", { let vital = vital("Pictures"); move || {
+            let _vital = vital;
+            shaped.map(oneshot::Receiver::blocking_recv);
+            show.run()
+        } }),
         thread("hands", {
             let (desk, say, vital, counter) = (desk.clone(), say.clone(), vital("Input"), counter.clone());
             let (delay, pasting) = (delay.clone(), pasting.clone());
@@ -405,8 +425,8 @@ pub async fn serve(
             ToHost::Dark { on } => touch = Some(Touch::Dark(on)),
             ToHost::Fit { on: false, .. } => touch = Some(Touch::Fit(None)),
             // Without a size there is nothing to fit.
-            ToHost::Fit { width, height, dots, size, scale, .. } if width > 0 && height > 0 => {
-                touch = Some(Touch::Fit(Some(Wish { who: session.id().to_string(), room: (width, height), dots, size, scale })));
+            ToHost::Fit { width, height, dots, size, scale, unseen, .. } if width > 0 && height > 0 => {
+                touch = Some(Touch::Fit(Some(wish(session, Room { width, height, dots, size, scale, unseen }))));
             }
             ToHost::Fields { on } => {
                 fields = on;

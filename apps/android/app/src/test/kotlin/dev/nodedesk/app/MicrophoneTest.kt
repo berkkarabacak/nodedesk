@@ -762,6 +762,13 @@ class MicrophoneTest {
         assertEquals(Hears.ByItself, Choices(saved).hears)
         saved.map += "microphoneHeld" to "yes"
         assertEquals("nonsense", Hears.ByItself, Choices(saved).hears)
+        // The screen that suits the phone was only on or off.
+        for ((once, now) in listOf(true to Suits.Always, false to Suits.Unseen, "yes" to Suits.Unseen)) {
+            saved.map.clear()
+            saved.map += "fits" to once
+            assertEquals("$once", now, Choices(saved).suits)
+            assertEquals("$once, after a restart", now, Choices(saved).suits)
+        }
     }
 
     @Test

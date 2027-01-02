@@ -86,6 +86,9 @@ class Remote(val id: String, val name: String) {
     var fit by mutableStateOf(Fitting.Off)
     var fitted by mutableStateOf<Event.Fit?>(null)
 
+    /** What the engine knows of it. */
+    var suits = Suits.Never
+
     /** What the person has chosen of it. The PC chooses the rest. */
     var size by mutableStateOf<Size?>(null)
     var scale by mutableStateOf<Int?>(null)
@@ -481,6 +484,7 @@ class Model(
         if (quality != Quality.Auto) engine.send(id, Say.quality(quality))
         if (choices.opens) engine.send(id, Say.fields(true))
         if (choices.silentPc) engine.send(id, Say.quiet(true))
+        if (choices.suits == Suits.Unseen) remote?.let(::fit)
         if (before != null) engine.send(id, Say.display(before.display))
         // Every open one needs a decoder of this phone.
         if (pcs.size > MOST_PCS) {
@@ -606,18 +610,22 @@ class Model(
                 one.size = null
                 one.scale = null
             }
-            if (choices.fits) fit(one)
+            fit(one)
         }
     }
 
     /** The screen of the PC suits this phone, now and at the next connections. */
-    fun fits(on: Boolean) {
-        choices.fits = on
-        for (one in pcs) if (on) fit(one) else if (one.fit != Fitting.Off) {
-            one.fit = Fitting.Off
-            one.size = null
-            one.scale = null
-            engine.send(one.id, Say.unfit())
+    fun suits(wanted: Suits) {
+        choices.suits = wanted
+        for (one in pcs) {
+            if (one.suits != Suits.Never && one.suits != wanted) {
+                one.suits = Suits.Never
+                one.fit = Fitting.Off
+                one.size = null
+                one.scale = null
+                engine.send(one.id, Say.unfit())
+            }
+            fit(one)
         }
     }
 
@@ -634,9 +642,20 @@ class Model(
 
     private fun fit(one: Remote) {
         val room = room ?: return
-        if (!one.fits || one.asleep) return
-        if (one.fit == Fitting.Off) one.fit = Fitting.Asked
-        engine.send(one.id, Say.fit(room, one.size, one.scale))
+        if (one.asleep) return
+        when (choices.suits) {
+            Suits.Never -> {}
+            // The engine keeps it for PCs that know this, and says it in the greeting. Nobody has to hear of it.
+            Suits.Unseen -> {
+                one.suits = Suits.Unseen
+                engine.send(one.id, Say.fit(room, one.size, one.scale, unseen = true))
+            }
+            Suits.Always -> if (one.fits) {
+                one.suits = Suits.Always
+                if (one.fit == Fitting.Off) one.fit = Fitting.Asked
+                engine.send(one.id, Say.fit(room, one.size, one.scale))
+            }
+        }
     }
 
     /** The keyboard opens by itself for a field for text. Without that the PC does not look for any. */
@@ -665,7 +684,7 @@ class Model(
         // If it goes on now, nobody has asked for that. So its sign says it in words.
         if (remote?.mic == Mic.Off) remote?.told = false
         settle()
-        fits(choices.fits)
+        suits(choices.suits)
         sayAll(Say.quality(quality))
         sayAll(Say.sound(choices.sound))
         sayAll(Say.quiet(choices.silentPc))
@@ -1228,7 +1247,7 @@ class Model(
                 event.fit?.let {
                     remote.fits = it
                     // After a break the engine asks again by itself.
-                    if (it && choices.fits && remote.fit == Fitting.Off) fit(remote)
+                    if (it && choices.suits == Suits.Always && remote.fit == Fitting.Off) fit(remote)
                 }
                 event.check?.let {
                     remote.checks = it
@@ -1270,8 +1289,9 @@ class Model(
                 if (shown) notice = if (event.on) R.string.notice_dark else if (remote.dark == Dark.On) R.string.notice_lit else R.string.notice_not_dark
                 remote.dark = if (event.on) Dark.On else Dark.Off
             }
-            is Event.Fit -> if (remote.fit != Fitting.Off) {
-                if (shown && !event.on) notice = if (event.taken) R.string.notice_fit_taken else R.string.notice_not_fit
+            is Event.Fit -> if (remote.fit != Fitting.Off || choices.suits == Suits.Unseen) {
+                // Nobody asked for it just now, so nobody misses it.
+                if (shown && !event.on && choices.suits == Suits.Always) notice = if (event.taken) R.string.notice_fit_taken else R.string.notice_not_fit
                 remote.fit = if (event.on) Fitting.On else Fitting.Off
                 remote.fitted = event.takeIf { it.on }
             }

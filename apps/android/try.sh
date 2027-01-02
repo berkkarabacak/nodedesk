@@ -255,6 +255,8 @@ sees "Online"
 step "Open a PC and close the help for the touchpad. Then the PC hears the phone, and a sign says so"
 tap "Connect to Office"
 hears '"t":"fields","on":true'
+# A screen that nobody sees there shall have the shape of this phone.
+hears '"unseen":true'
 sees "Your phone as a touchpad"
 [ "$(count 'microphone true')" = 0 ] || fail "the microphone was on before the help was closed"
 tap "Got it"

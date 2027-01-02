@@ -25,7 +25,7 @@ use nodedesk_wire::files::{clean, Source, Target};
 use nodedesk_wire::ground::{self, Detour, Ground};
 use nodedesk_wire::{
     frame, parse, Button, Cable, End, Entry, FileInfo, Input, News, Pace, Picture, Quality, SoundFormat, SoundPacket, ToHost,
-    ToViewer, COPIED, FILES, FIRST_COPIED, MAX_FILES, PASTED, PICTURES, SOUND, VERSION,
+    ToViewer, COPIED, FILES, FIRST_COPIED, MAX_FILES, PASTED, PICTURES, SOUND, VERSION, Room,
 };
 use overview::Watch;
 use serde::Serialize;
@@ -455,13 +455,18 @@ impl Wish {
             copied: true,
             pastes,
             mends: true,
+            fit: match self.fit {
+                Some(ToHost::Fit { width, height, dots, size, scale, unseen, .. }) => Some(Room { width, height, dots, size, scale, unseen }),
+                _ => None,
+            },
         }
     }
 
     /// What a new connection must be told on top of the greeting, which said `told`. The person may have changed
     /// their mind since then. An older PC does not find quality, display and pause in there, and for a newer one
     /// they change nothing.
-    fn rest(&self, told: &Self) -> Vec<ToHost> {
+    /// `unseen`: the PC knows that in [`ToHost::Fit`], and then it also finds the whole wish in the greeting.
+    fn rest(&self, told: &Self, unseen: bool) -> Vec<ToHost> {
         let mut out = vec![];
         let Want { width, height, sound, .. } = self.want;
         if (width, height) != (told.want.width, told.want.height) {
@@ -485,12 +490,22 @@ impl Wish {
         if self.dark {
             out.push(ToHost::Dark { on: true });
         }
-        out.extend(self.fit.clone());
+        if !unseen || self.fit != told.fit {
+            out.extend(self.fit.clone().filter(|fit| known(fit, unseen)));
+            if self.fit.is_none() && told.fit.is_some() {
+                out.push(ToHost::Fit { on: false, width: 0, height: 0, dots: 0, size: None, scale: None, unseen: false });
+            }
+        }
         if self.fields {
             out.push(ToHost::Fields { on: true });
         }
         out
     }
+}
+
+/// An older PC would change a screen that somebody sees.
+fn known(message: &ToHost, unseen: bool) -> bool {
+    unseen || !matches!(message, ToHost::Fit { unseen: true, .. })
 }
 
 struct Run {
@@ -612,12 +627,12 @@ impl Run {
             Some(Ok(Err(_))) => return ended(&session).await,
             Some(Err(_)) => None,
         };
-        let Some(ToViewer::Welcome { version, name, displays, display, files, microphone, door, copied, quiet, dark, check, mends, wake, cable, speech, marked, fit, .. }) = welcome else {
+        let Some(ToViewer::Welcome { version, name, displays, display, files, microphone, door, copied, quiet, dark, check, mends, wake, cable, speech, marked, fit, unseen, .. }) = welcome else {
             session.end(End::Closed);
             return Outcome::Again(Why::Unreachable);
         };
         // The numbers of the network cards stay in here.
-        let message = ToViewer::Welcome { version, name, displays, display, files, microphone, door, copied, quiet, dark, check, mends, wake: vec![], cable, speech, marked, fit, film: false };
+        let message = ToViewer::Welcome { version, name, displays, display, files, microphone, door, copied, quiet, dark, check, mends, wake: vec![], cable, speech, marked, fit, unseen, film: false };
         if mends {
             session.mend();
         }
@@ -631,7 +646,7 @@ impl Run {
         self.state(State::Connected, None);
         self.viewer.0.memory.note_wakers(&self.id, wake);
         self.viewer.tell(Event::Message { message });
-        for message in self.wish.rest(&told) {
+        for message in self.wish.rest(&told, unseen) {
             out.send(&frame(&message)).await.ok();
         }
         let (say, said) = mpsc::unbounded_channel();
@@ -646,9 +661,10 @@ impl Run {
         };
         let files = files.then(|| Files::start(&self.viewer, &session, say.clone(), streams));
         let copies = copied.then(|| Copies::start(&self.viewer, &session, say, pictures));
-        self.talk(&session, &mut out, &mut inn, (files, copies, pasting), said, microphone).await
+        self.talk(&session, &mut out, &mut inn, (files, copies, pasting), said, microphone, unseen).await
     }
 
+    #[allow(clippy::too_many_arguments)]
     async fn talk(
         &mut self,
         session: &Session,
@@ -657,6 +673,7 @@ impl Run {
         (files, copies, pasting): (Option<Files>, Option<Copies>, mpsc::UnboundedSender<pasted::Order>),
         mut said: mpsc::UnboundedReceiver<ToHost>,
         mut microphone: bool,
+        unseen: bool,
     ) -> Outcome {
         // The microphone of this device, as long as it is on.
         let mut speaking: Option<Helper> = None;
@@ -688,7 +705,7 @@ impl Run {
                         if let ToHost::Input { event: Input::Button { button: Button::Left, down: true }, at } = message {
                             clicked = Some(at);
                         }
-                        if out.send(&frame(&message)).await.is_err() {
+                        if known(&message, unseen) && out.send(&frame(&message)).await.is_err() {
                             return ended(session).await;
                         }
                     }

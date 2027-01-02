@@ -270,6 +270,11 @@
     <string name="screen_size">%1$s × %2$s</string>
     <string name="fit">Fit to this phone</string>
     <string name="fit_text">The screen of the PC takes a shape and a size of text that suit your phone while you are connected</string>
+    <string name="fit_unseen">With the lid closed</string>
+    <string name="fit_unseen_text">Only when nobody can see the screen of the PC</string>
+    <string name="fit_always">Always</string>
+    <string name="fit_always_text">Also when somebody can see it there</string>
+    <string name="fit_never">Never</string>
     <string name="fit_off_text">The screen of the PC stays as it is</string>
     <string name="fit_size">Size</string>
     <string name="fit_scale">Size of text</string>
