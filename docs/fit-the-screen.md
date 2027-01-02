@@ -48,7 +48,7 @@ The second row shows the limit: many windows need a height of about 600. So the 
 
 ## A virtual screen
 
-**Dropped on 2 January 2027**, see [why](virtual-screen.md).
+Open again since 2 January 2027, see [the plan](virtual-screen.md).
 
 Windows has a kind of driver for this that runs [outside the core of Windows](https://learn.microsoft.com/en-us/windows-hardware/drivers/display/indirect-display-driver-model-overview) and tells Windows itself which sizes its screen has. The list can be [changed while it runs](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/iddcx/nf-iddcx-iddcxmonitorupdatemodes). That was only read, not tried.
 
@@ -82,4 +82,4 @@ On the owner's laptop, 1 January 2027:
 ## Proposal
 
 1. **Without a driver, for all PCs.** "Fit to this phone" in the menu: nearest size, turned with the phone, scaling by the formula, both to be changed by hand, everything back at the end. No cost, nothing to install. First a trial on one PC: does the scaling change at once, how long does it take, and do the windows come back.
-2. **The exact shape**, with the virtual screen, was dropped.
+2. **The exact shape**, once there is a [virtual screen](virtual-screen.md).

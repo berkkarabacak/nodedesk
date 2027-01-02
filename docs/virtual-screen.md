@@ -1,6 +1,6 @@
 # Plan: a picture with the lid closed
 
-**Dropped on 2 January 2027.** Windows only takes such a driver with the signature of an outside group, and the owner wants NodeDesk to depend on nobody new. What follows stays as a record.
+**Open again since 2 January 2027.** It was dropped for a few hours, because a signature of an outside group seemed to be needed. Then the owner asked for it: the lids are closed most of the time, and the picture must be quick then. Way F below needs nobody outside. It is not tried yet.
 
 The owner asked for this plan on 25 December 2026. Step 1, the trial, was done on 27 December and did not work on the owner's laptop, see [below](#what-the-trial-showed). Nothing is built.
 
@@ -15,9 +15,10 @@ With a closed lid and no monitor, some laptops have no screen at all, and NodeDe
 | Way | Installs | Costs | Works on | Verdict |
 | --- | --- | --- | --- | --- |
 | A. Ask the graphics driver that is already there | Nothing | Nothing | PCs with Intel graphics and a free monitor connection on it | Did not work in the trial |
-| B. A small driver of our own, signed by a foundation for open source | A driver, one approval by an administrator | Nothing, if the foundation accepts NodeDesk | All PCs | **Next** |
+| B. A small driver of our own, signed by a foundation for open source | A driver, one approval by an administrator | Nothing, if the foundation accepts NodeDesk | All PCs | Only if F fails, depends on others |
 | C. The same driver, signed through Microsoft | The same | A special certificate, price not looked up | All PCs | Only if B is refused |
 | D. Pass on a finished open-source driver as it is | The same | Nothing | All PCs | No, see below |
+| F. A small driver of our own, signed on each PC by NodeDesk itself | A driver, and a certificate that only fits this driver | Nothing | Not known for the newest Windows, to be tried | **Next** |
 | E. A small plug that pretends to be a monitor | Nothing | A little, price not looked up | PCs with a free monitor connection | Should help until then, not tried |
 
 **A.** The control library of Intel, `ControlLib.dll`, comes with the graphics driver and is on the owner's laptop. Its function `ctlEdidManagement` can "make an output always connected", also without a monitor. Then Windows should behave as with a real monitor, and that already works with a closed lid. Intel names HDMI and ordinary DisplayPort connections for it. [Its description](https://github.com/intel/drivers.gpu.control-library/blob/master/include/igcl_api.h) does not say which graphics chips can do it or whether it needs an administrator.
@@ -31,6 +32,17 @@ With a closed lid and no monitor, some laptops have no screen at all, and NodeDe
 **C.** Microsoft wants [an extended certificate and a registration](https://learn.microsoft.com/en-us/windows-hardware/drivers/dashboard/code-signing-attestation). It calls the simpler of its two signatures one for testing.
 
 **D.** The best finished driver has a free licence (MIT) and is looked after. But its source lets every program on the PC send it commands, among them to restart it or to change the number of screens. That is not safe enough. Parts of it can be a start for B.
+
+**F.** The driver runs outside the core of Windows, so the strict rule for drivers in the core does not apply to it. Other drivers of this kind are installed with a certificate that [nobody outside has signed](https://github.com/MolotovCherry/virtual-display-rs). Such a certificate is a danger if somebody has its key, because the PC then trusts everything that is signed with it. So the setup makes a new one on each PC, signs the driver once and destroys the key at once. A tool for USB drivers [does the same](https://github.com/pbatard/libwdi/wiki/Certification-Practice-Statement). Nothing else can ever be signed with it. Secure Boot stays on, and there is no test mode. To build the driver, the driver kit of Microsoft is needed on the PC of the developer.
+
+## Why Windows draws so seldom
+
+Measured on 2 January 2027, lid closed, a monitor connected but switched off:
+
+- The screen has no rhythm at all: waiting for its next picture (`WaitForVBlank`) returns at once, more than a million times a second. The clock of the desktop answers that the screen is hidden (`0xC01E0006`).
+- Windows then draws after a pause of its own, about 75 ms: 13 times a second. `grab` gets 12.8 to 13.2 pictures a second of a window that moves all the time.
+- Setting the same size again, or another rate, changes nothing. Waking the display does not either.
+- From the phone at that time: a new picture left 54 to 60 ms after a click and was shown after 150 ms, with a trip of 20 ms.
 
 ## What the trial showed
 

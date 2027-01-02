@@ -19,7 +19,7 @@
 | [Included software](upstream.md) | Licences and their rules |
 | [Handover](HANDOVER.md) | Current state and next steps |
 | [Plan for a better phone app](phone-app.md) | Own gestures, settings, the microphone and the first minutes. The first of six steps is built |
-| [Plan for a closed lid](virtual-screen.md) | How a laptop with a closed lid and no monitor could still show a picture, and what a trial showed. Dropped |
+| [Plan for a closed lid](virtual-screen.md) | How a laptop with a closed lid and no monitor could show a picture quickly, and what a trial showed. Not built |
 | [Plan for a browser page](browser.md) | How a PC could be controlled from a browser, and what a trial showed. Not built |
 
 Decisions: [0001 technology](adr/0001-technology-stack.md), [0002 own engine](adr/0002-own-engine.md), [0003 Google account](adr/0003-google-account.md), [0004 automatic updates](adr/0004-automatic-updates.md).
