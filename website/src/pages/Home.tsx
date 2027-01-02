@@ -6,7 +6,7 @@ import {
 import Devices from '../sections/Devices'
 
 const repo = 'https://github.com/berkkarabacak/nodedesk'
-const version = '2.24.0'
+const version = '2.25.0'
 const release = `${repo}/releases/download/v${version}/`
 const windows = release + 'NodeDesk-Setup-x64.exe'
 const android = release + 'NodeDesk-Android.apk'
@@ -160,7 +160,7 @@ const questions = [
   ['Is NodeDesk really free?', <>Yes. It is open source under the <a href={repo + '/blob/main/LICENSE'}>GNU GPLv3</a>. There is no subscription.</>],
   ['Why do I sign in with Google?', <>So that your devices know each other without a code. NodeDesk keeps the list of your devices and your settings in a hidden folder of your own Google account. It sees only this folder and your e-mail address: no files, no mail, no contacts. NodeDesk has no server of its own. Read more about <a href="privacy.html">privacy</a> and <a href={docs + 'security.md'}>security</a>.</>],
   ['Can I reach my laptop when nobody is there?', <>Yes. Leave it plugged in, online and signed in to Windows. NodeDesk keeps it awake and starts with Windows. After a restart, somebody has to sign in to Windows once. If the laptop sleeps, NodeDesk tries to wake it when you open it. That needs another device of yours in the same network, and it does not work with every laptop. Try it before you travel.</>],
-  ['Can I close the lid?', <>On many laptops, while they are plugged in. If Windows would go to sleep, NodeDesk shows a hint with a button that changes this. Some laptops have no screen at all with a closed lid. Leave the lid open there, or connect a monitor.</>],
+  ['Can I close the lid?', <>On many laptops, while they are plugged in. If Windows would go to sleep, NodeDesk shows a hint with a button that changes this. Since 2.25.0 the picture is fast then too: when no screen is lit, NodeDesk gives Windows <a href={docs + 'virtual-screen.md'}>one that is not really there</a>.</>],
   ['Does it work from another network?', <>Yes. The two devices look for a direct way to each other. If their networks do not allow one, a public server passes the encrypted data on. It cannot read it. The picture can be slower then.</>],
   ['Who can connect to my PC?', <>Only devices that are signed in to NodeDesk with your Google account. Your PC shows a message when one is added, and you can remove each of them. Whoever gets into your Google account can add a device, so protect it with <a href="https://myaccount.google.com/signinoptions/twosv">two-step verification</a>.</>],
   ['How do I stop access?', <>Open NodeDesk on the PC. <strong>End connection</strong> stops the running connection. If several devices are there, <strong>Disconnect</strong> lets you choose which one leaves. <strong>Remove</strong> in the menu of a device signs it out. <strong>Allow connections to this PC</strong> under <strong>Settings</strong> turns everything off.</>],
