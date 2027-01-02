@@ -30,10 +30,10 @@ You do this once, on a Windows PC. It takes up to an hour, and nearly all of it 
    ```
 
 2. Your browser opens twice. First sign in at Modal, or make an account there. Then add a card if Modal wants one, and set the **spend limit** to 0 dollars, or as low as it goes. Modal then stops the computer when the free dollars of the month are used up. Go back to PowerShell and press Enter.
-3. Wait. The setup brings the AI to Modal, makes a key, sees that nobody gets in without it, and starts the AI once. This probably costs about a dollar of the free ones. At the end it copies one line with the address and the key.
+3. Wait. The setup brings the AI to Modal, makes a key, starts the AI once, and sees that nobody gets in without the key. This probably costs about a dollar of the free ones. At the end it copies one line with the address and the key.
 4. In NodeDesk, on the PC that the helper should use, go to **Settings → AI helper**, choose **SkyCUA**, paste the line and choose **Turn on the helper**.
 
-The line is a key. Whoever has it can use the computer that you pay for, so give it to nobody. If something stops the setup, run it again: what is done already stays.
+The line is a key. Whoever has it can use the computer that you pay for, so give it to nobody. If something stops the setup, run it again: what is done already stays, and so does the key.
 
 ## Use it
 
@@ -51,7 +51,7 @@ This does not make it safe. Close what it must not see or touch, and watch it. [
 
 - **Remove key** in the settings of the helper deletes the line from the PC. Nothing starts the computer any more.
 - On [modal.com/apps](https://modal.com/apps), stop **nodedesk-skycua**. Under **Storage**, delete the two volumes whose names begin with it. In the settings of Modal, under **Proxy auth tokens**, delete **NodeDesk**.
-- The setup left one folder on the PC where you ran it: `%LOCALAPPDATA%\NodeDesk-SkyCUA`. It has your sign-in to Modal. You can delete it at any time.
+- The setup left one folder on the PC where you ran it: `%LOCALAPPDATA%\NodeDesk-SkyCUA`. It has your sign-in to Modal and the key. You can delete it at any time.
 
 ## On a computer of your own
 
@@ -68,5 +68,6 @@ SkyCUA's [own guide](https://github.com/Accio-org/SkyCUA#readme) says how to sta
 
 On 2 January 2027:
 
-- **Tried:** the whole helper with a pretended SkyCUA that checks every question like the real one: steps, waiting for the start, questions before risky steps, what counts as a yes, pause and Stop. The setup with a pretended Modal, and its file with Modal's own program.
-- **Not tried yet:** the real SkyCUA, an account at Modal, the real time and price of a start, and the questions to Windows on a real PC.
+- **Tried:** the whole helper with a pretended SkyCUA that checks every question like the real one: steps, waiting for the start, questions before risky steps, what counts as a yes, pause and Stop. The setup with Modal's own program and [a pretended Modal](../deploy/skycua/test_setup.py), from the sign-in to the line with the key.
+- **Done for real, on one Windows PC:** signing in at Modal, bringing the AI there, and putting the computer in place.
+- **Not tried yet:** the first start of the real SkyCUA, its real time and price, and the questions to Windows on a real PC.

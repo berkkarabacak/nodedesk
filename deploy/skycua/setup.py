@@ -15,6 +15,8 @@ APP, SERVER = "nodedesk-skycua", "SkyCua"
 LIMIT = "https://modal.com/settings/usage"
 # A start takes about five minutes. The first one has more to prepare.
 PATIENCE, AGAIN = 30 * 60, 10
+# So long a new key may still be unknown to the computer that looks at it.
+KNOWN = 3 * 60
 
 
 def say(text=""):
@@ -50,28 +52,48 @@ def ask(address, key=None):
 
 
 def wait(address, key):
-    """Starts the AI once, because only then it is sure that it works."""
-    began = time.monotonic()
-    while time.monotonic() - began < PATIENCE:
+    """Starts the AI once, because only then it is sure that it works. Returns what is wrong, if something is."""
+    began, turned_away = time.monotonic(), None
+    while (now := time.monotonic()) - began < PATIENCE:
         status, state = ask(address, key)
         if status == 200 and state.get("ready") is True:
-            return True
-        if status in (401, 403) or state.get("status") == "failed":
-            return False
-        minutes = int((time.monotonic() - began) / 60)
-        print(f"\r   It starts. {minutes} min", end="", flush=True)
+            return None
+        if state.get("status") == "failed":
+            return "The AI did not start."
+        turned_away = (turned_away or now) if status in (401, 403) else None
+        if turned_away and now - turned_away >= KNOWN:
+            return "Modal does not take the new key."
+        print(f"\r   It starts. {int((now - began) / 60)} min ", end="", flush=True)
         time.sleep(AGAIN)
-    return False
+    return "The AI has not started in time."
 
 
-def refused(address):
-    """What somebody without a key gets. It has to be 401. A new address needs a moment until it is known."""
-    for _ in range(12):
+def without_key(address):
+    """What somebody without a key gets while the AI is on. It has to be 401."""
+    for _ in range(6):
         status, _ = ask(address)
-        if status in (200, 401, 503):
+        if status in (200, 401, 403):
             break
         time.sleep(AGAIN)
     return status
+
+
+def key_of(workspace):
+    """The key from last time, if Modal still knows it, or a new one. Modal never shows a key again, so it is kept
+    beside the sign-in, in the folder that the guide tells people to delete."""
+    folder = os.path.dirname(os.environ.get("MODAL_CONFIG_PATH", ""))
+    kept = os.path.join(folder, "key.txt") if folder else None
+    if kept and os.path.exists(kept):
+        with open(kept, encoding="ascii") as file:
+            key = file.read().strip()
+        if any(key.startswith(token.token_id + ".") for token in workspace.proxy_tokens.list()):
+            return key
+    token = workspace.proxy_tokens.create(name="NodeDesk")
+    key = f"{token.token_id}.{token.token_secret}"
+    if kept:
+        with open(os.open(kept, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="ascii") as file:
+            file.write(key)
+    return key
 
 
 def copied(text):
@@ -82,8 +104,6 @@ def copied(text):
 
 
 def main():
-    import modal as client
-
     here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "skycua_modal.py")
     say("This puts SkyCUA on a computer that you rent at Modal. It is off when you do not use it.")
     say("While it is on, it costs about 4 US dollars an hour. Modal gives you 30 dollars a month for nothing.")
@@ -93,6 +113,9 @@ def main():
         say("   Your browser opens. Sign in there, or make an account.")
         if not modal("token", "new"):
             return "That did not work. Run this again."
+    # Not earlier: it reads the sign-in only once, while it is loaded.
+    import modal as client
+
     say("   Signed in.")
     say()
     say("2. Your limit")
@@ -111,22 +134,24 @@ def main():
     address = address.rstrip("/")
     say()
     say("4. The key. Only who has it can use the AI.")
-    if (status := refused(address)) != 401:
-        if status in (200, 503):
-            modal("app", "stop", APP, "--yes")
-            return "Modal let somebody in without a key, so the AI is off again. Please tell us, at github.com/berkkarabacak/nodedesk/issues."
-        return f"The address does not answer yet ({status}). Run this again in a few minutes."
-    token = client.Workspace.from_context().proxy_tokens.create(name="NodeDesk")
-    key = f"{token.token_id}.{token.token_secret}"
-    say("   Modal turns away everybody who has no key.")
+    key = key_of(client.Workspace.from_context())
+    say("   It is there.")
     say()
     say("5. The first start. It takes longer than the later ones, which need about five minutes.")
-    works = wait(address, key)
+    wrong = wait(address, key)
     say()
-    if not works:
-        return f"The AI did not start. https://modal.com/apps shows under {APP} what it says. Run this again when it is solved."
+    if wrong:
+        say("   The last words of the computer:")
+        modal("app", "logs", APP, "--tail", "60")
+        return f"{wrong} Run this again when it is solved. What is done already stays."
+    status = without_key(address)
+    if status == 200:
+        modal("app", "stop", APP, "--yes")
+        return "Modal let somebody in without a key, so the AI is off again. Please tell us, at github.com/berkkarabacak/nodedesk/issues."
+    if status not in (401, 403):
+        return f"It works, but Modal did not say that it turns away others ({status}). Run this again."
     line, place = f"{address}#{key}", "Settings, AI helper, SkyCUA"
-    say("   It works. It turns itself off after three minutes.")
+    say("   It works, and Modal turns away everybody who has no key. It turns itself off after three minutes.")
     say()
     say("This line is the key for NodeDesk. Give it to nobody:")
     say()
