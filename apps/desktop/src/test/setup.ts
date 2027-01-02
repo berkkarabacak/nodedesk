@@ -17,5 +17,6 @@ vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
 afterEach(() => {
   cleanup()
   transferSpeeds.forget()
+  sessionStorage.clear()
   vi.useRealTimers()
 })

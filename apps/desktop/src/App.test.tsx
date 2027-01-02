@@ -4,12 +4,7 @@ import type { UserEvent } from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import App from './App'
 import { out, pretend, tablet, usual } from './dev/pretend'
-import { button, list, rows, show, title } from './test/show'
-
-/** What stands on the card of every PC, and of every phone. */
-const BUTTONS = 'ConnectSend files'
-/** Nobody can see a phone, but it takes files. */
-const PHONE = 'Send files'
+import { button, list, rows, show, title, sendTo } from './test/show'
 
 const here = () => within(screen.getByRole('region', { name: 'This PC' }))
 const reach = () => here().getByRole('switch', { name: 'Allow connections to this PC' })
@@ -43,7 +38,7 @@ describe('This PC', () => {
     const { user, asked } = await show({ connected: ['phone'] })
     expect(here().getByText('My phone is connected to this PC')).toBeVisible()
     expect(here().getByText('It sees this screen and can use the pointer and the keyboard.')).toBeVisible()
-    expect(rows()[1]).toBe('My phoneConnected to this PC now' + PHONE)
+    expect(rows()[1]).toBe('My phoneConnected to this PC now')
     await user.click(button('End connection'))
     expect(asked('remote_end')).toHaveLength(1)
     expect(await screen.findByText('Your devices can connect')).toBeVisible()
@@ -107,13 +102,13 @@ describe('This PC', () => {
     expect(screen.getByText('This PC has no internet connection. Your devices can connect again as soon as it is back.')).toBeVisible()
     expect(here().getByText('No internet connection')).toBeVisible()
     // Whoever answers is there all the same. Silence says nothing now.
-    expect([rows()[0], rows()[2]]).toEqual(['Office PCOnline' + BUTTONS, 'Living roomLast online yesterday' + BUTTONS])
+    expect([rows()[0], rows()[2]]).toEqual(['Office PCOnline', 'Living roomLast online yesterday'])
     // Nobody could connect then either.
     await act(() => change({ access: false }))
     expect(screen.getByText('This PC has no internet connection.')).toBeVisible()
     await act(() => change({ online: true, access: true }))
     expect(screen.getByText('Your devices can connect')).toBeVisible()
-    expect(rows()[0]).toBe('Office PCOnline' + BUTTONS)
+    expect(rows()[0]).toBe('Office PCOnline')
   })
 
   it('shows what went wrong in the words of the native half', async () => {
@@ -200,7 +195,7 @@ describe('This PC', () => {
     await screen.findByText(lid)
     await act(() => offer({ state: 'ready', version: '2.1.0' }))
     expect(said()).toEqual([ready])
-    await user.click(button('Send files to Living room'))
+    await sendTo(user, 'Living room')
     expect(said()).toEqual([grey])
     await user.click(button('Dismiss'))
     expect(said()).toEqual([ready])
@@ -303,10 +298,10 @@ describe('The other devices', () => {
   it('are listed with what is known about them', async () => {
     await show()
     expect(rows()).toEqual([
-      'Office PCOnline' + BUTTONS, 'My phoneUsed today' + PHONE, 'Living roomOffline · last online yesterday' + BUTTONS,
-      'Travel laptopConnections are turned off there' + BUTTONS,
+      'Office PCOnline', 'My phoneUsed today', 'Living roomOffline · last online yesterday',
+      'Travel laptopConnections are turned off there',
     ])
-    expect(screen.getByText('ann@example.com')).toBeVisible()
+    expect(button('Your account')).toHaveTextContent('A')
   })
 
   it('say at once what they said last, and not as if it were now', async () => {
@@ -314,7 +309,7 @@ describe('The other devices', () => {
     const { change } = await show({ devices: before, asking: true })
     const lights = () => list().getAllByRole('listitem').map(row => row.querySelector('[data-light]')?.getAttribute('data-light'))
     expect(rows().slice(0, 3)).toEqual([
-      'Office PCLast online just now' + BUTTONS, 'My phoneUsed today' + PHONE, 'Living roomLast online yesterday' + BUTTONS,
+      'Office PCLast online just now', 'My phoneUsed today', 'Living roomLast online yesterday',
     ])
     expect(lights()).toEqual(['asking', undefined, 'asking', 'asking'])
     await act(() => change({ asking: false }))
@@ -322,7 +317,7 @@ describe('The other devices', () => {
     await act(() => change({ devices: usual.devices }))
     expect(lights()).toEqual(['on', undefined, 'ring', 'warn'])
     await act(() => change({ devices: [{ ...usual.devices[0], here: null, last: null, seen: null }] }))
-    expect(rows()).toEqual(['Office PCChecking…' + BUTTONS])
+    expect(rows()).toEqual(['Office PCChecking…'])
   })
 
   it('are missed kindly while there are none', async () => {
@@ -363,25 +358,27 @@ describe('The other devices', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     const { change } = await show()
     await act(() => change({ devices: [tablet, ...usual.devices] }))
-    expect(rows()[4]).toBe('Kitchen tabletAdded just now' + PHONE)
+    expect(rows()[4]).toBe('Kitchen tabletAdded just now')
     expect(list().getByRole('status')).toHaveTextContent('Kitchen tablet was added to your devices.')
     await act(() => vi.advanceTimersByTimeAsync(8500))
-    expect(rows()[4]).toBe('Kitchen tabletNot used yet' + PHONE)
+    expect(rows()[4]).toBe('Kitchen tabletNot used yet')
     expect(list().getByRole('status')).toBeEmptyDOMElement()
     // Somebody removed it on another device and then signed in there again.
     await act(() => change({ devices: usual.devices }))
     await act(() => change({ devices: [tablet, ...usual.devices] }))
-    expect(rows()[4]).toBe('Kitchen tabletAdded just now' + PHONE)
+    expect(rows()[4]).toBe('Kitchen tabletAdded just now')
   })
 
   it('keep their places while somebody looks at them', async () => {
     const { user, change } = await show()
-    const [office, phone, ...rest] = usual.devices
-    await act(() => change({ connected: ['phone'], devices: [phone, office, ...rest] }))
-    expect(rows().slice(0, 2)).toEqual(['Office PCOnline' + BUTTONS, 'My phoneConnected to this PC now' + PHONE])
+    const [office, phone, living, laptop] = usual.devices
+    await act(() => change({ connected: ['living'], devices: [living, phone, office, laptop] }))
+    await act(() => change({ connected: [] }))
+    const names = () => rows().map(row => usual.devices.find(({ name }) => row?.startsWith(name))?.id)
+    expect(names()).toEqual(['office', 'phone', 'living', 'laptop'])
     await user.click(button('Settings'))
     await user.click(button('Back'))
-    expect(rows().slice(0, 2)).toEqual(['My phoneConnected to this PC now' + PHONE, 'Office PCOnline' + BUTTONS])
+    expect(names()).toEqual(['office', 'living', 'phone', 'laptop'])
   })
 
   it('have a name that the person chooses', async () => {
@@ -416,7 +413,7 @@ describe('The other devices', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('That did not work. Try again in a moment.')
     expect(screen.getByRole('textbox', { name: 'Name on all your devices' })).toHaveValue('Mine')
     await user.click(button('Cancel'))
-    expect(rows()[1]).toBe('My phoneUsed today' + PHONE)
+    expect(rows()[1]).toBe('My phoneUsed today')
   })
 
   it('are removed only after a question', async () => {
@@ -460,7 +457,7 @@ describe('The other devices', () => {
     await user.click(button('Keep'))
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(asked('device_cancel')).toHaveLength(2)
-    expect(rows()[1]).toBe('My phoneUsed today' + PHONE)
+    expect(rows()[1]).toBe('My phoneUsed today')
 
     // Nothing has begun, so there is nothing to stop.
     await more(user, 'My phone', 'Rename')
@@ -480,13 +477,13 @@ describe('The other devices', () => {
   it('open their menu with a right-click too, and get the focus back', async () => {
     const { user } = await show()
     await user.pointer({ keys: '[MouseRight]', target: screen.getByText('Office PC') })
-    expect(within(screen.getByRole('menu', { name: 'More for Office PC' })).getAllByRole('menuitem').map(one => one.textContent)).toEqual(['Rename', 'Remove'])
+    expect(within(screen.getByRole('menu', { name: 'More for Office PC' })).getAllByRole('menuitem').map(one => one.textContent)).toEqual(['Send files', 'Show folders', 'Rename', 'Remove'])
     await user.keyboard('{Escape}')
     expect(screen.queryByRole('menu')).toBeNull()
     await user.click(button('More for Office PC'))
     await user.keyboard('{Escape}')
     expect(button('More for Office PC')).toHaveFocus()
-    await user.keyboard('{Enter}{Enter}')
+    await user.keyboard('{Enter}{ArrowDown}{ArrowDown}{Enter}')
     expect(screen.getByRole('dialog', { name: 'Rename Office PC' })).toBeVisible()
   })
 
@@ -501,28 +498,30 @@ describe('The other devices', () => {
     expect(button('Connect to Living room')).toHaveFocus()
     await user.keyboard('{ArrowRight}')
     expect(button('Connect to Travel laptop')).toHaveFocus()
-    // A phone has only its menu.
+    // Nobody connects to a phone, but it takes files.
     await user.keyboard('{ArrowUp}')
-    expect(button('More for My phone')).toHaveFocus()
+    expect(button('Send files to My phone')).toHaveFocus()
     await user.keyboard('{ArrowLeft}')
-    expect(button('More for Office PC')).toHaveFocus()
+    expect(button('Connect to Office PC')).toHaveFocus()
     await user.keyboard('{ArrowLeft}{ArrowUp}')
-    expect(button('More for Office PC')).toHaveFocus()
+    expect(button('Connect to Office PC')).toHaveFocus()
   })
 
   it('say why files cannot go there', async () => {
     const { user, change } = await show()
-    expect(button('Send files to Office PC')).not.toHaveAttribute('aria-disabled')
+    expect(button('Folders of Office PC')).not.toHaveAttribute('aria-disabled')
     const off = 'Connections are turned off on Travel laptop. Turn them on in NodeDesk there.'
-    expect(button('Send files to Travel laptop')).toHaveAccessibleDescription(off)
+    await user.click(button('More for Travel laptop'))
+    for (const name of ['Send files', 'Show folders']) expect(screen.getByRole('menuitem', { name })).toHaveAccessibleDescription(off)
+    await user.keyboard('{Escape}')
     expect(screen.queryByText(off)).toBeNull()
-    await user.click(button('Send files to Travel laptop'))
+    await sendTo(user, 'Travel laptop')
     expect(screen.getByText(off)).toBeVisible()
     // With the keyboard, the way back leads to the same button.
     await user.click(button('Dismiss'))
     expect(screen.queryByText(off)).toBeNull()
-    expect(button('Send files to Travel laptop')).toHaveFocus()
-    await user.keyboard('{Enter}')
+    expect(button('More for Travel laptop')).toHaveFocus()
+    await user.keyboard('{Enter}{Enter}')
     expect(screen.getByText(off)).toBeVisible()
     // Somebody turned them on there.
     await act(() => change({ devices: usual.devices.map(device => ({ ...device, here: 'yes' as const })) }))
@@ -537,8 +536,8 @@ describe('The other devices', () => {
     try {
       const { user } = await show()
       expect(shown).not.toHaveBeenCalled()
-      await user.click(button('Send files to Living room'))
-      await user.click(button('Send files to Living room'))
+      await sendTo(user, 'Living room')
+      await sendTo(user, 'Living room')
       expect(shown.mock.results.map(({ value }) => value)).toEqual(Array(2).fill('Living room is not there at the moment.'))
     } finally {
       delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView
@@ -548,14 +547,15 @@ describe('The other devices', () => {
   it('say how long ago something was, also when the window stays open', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     await show({ devices: [{ ...usual.devices[0], here: 'no', seen: Math.floor(Date.now() / 1000) - 90 }] })
-    expect(rows()).toEqual(['Office PCOffline · last online a minute ago' + BUTTONS])
+    expect(rows()).toEqual(['Office PCOffline · last online a minute ago'])
     await act(() => vi.advanceTimersByTimeAsync(61_000))
-    expect(rows()).toEqual(['Office PCOffline · last online 2 minutes ago' + BUTTONS])
+    expect(rows()).toEqual(['Office PCOffline · last online 2 minutes ago'])
   })
 
   it('can be found by their names when there are many', async () => {
     const { user, change } = await show()
     expect(screen.queryByRole('searchbox')).toBeNull()
+    await user.click(button('Find a device'))
     const many = [...usual.devices, ...['Attic', 'Garage', 'Kitchen', 'Studio'].map(name => ({ ...usual.devices[0], id: name, name }))]
     await act(() => change({ devices: many }))
     const find = screen.getByRole('searchbox', { name: 'Find a device' })
@@ -564,9 +564,75 @@ describe('The other devices', () => {
     await user.type(find, ' x')
     expect(list().queryAllByRole('listitem')).toEqual([])
     expect(screen.getByText('No device has “LIVING x” in its name.')).toBeVisible()
-    // The field is gone, so what was typed there does not count any more.
     await act(() => change({ devices: usual.devices }))
+    // Closed, what was typed there does not count any more.
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('searchbox')).toBeNull()
+    expect(button('Find a device')).toHaveFocus()
     expect(rows()).toHaveLength(4)
+  })
+
+  it('have a card if they are PCs that are there, and one row opens for all others', async () => {
+    const { user } = await show({}, true)
+    expect(screen.getByText('1 online')).toBeVisible()
+    expect(rows()).toEqual(['Office PCOnline'])
+    const others = () => button('Other devices3')
+    expect(others()).toHaveAttribute('aria-expanded', 'false')
+    await user.click(others())
+    expect(rows()).toHaveLength(4)
+    await user.click(others())
+    expect(rows()).toHaveLength(1)
+    await user.click(others())
+    // It stays as somebody left it.
+    await user.click(button('Settings'))
+    await user.click(button('Back'))
+    expect(others()).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  it('are all to be seen when none is there', async () => {
+    await show({ devices: usual.devices.slice(2) }, true)
+    expect(screen.getByText('None online')).toBeVisible()
+    expect(button('Other computers2')).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  it('are found behind the closed row too, and it closes again afterwards', async () => {
+    const { user } = await show({}, true)
+    await user.keyboard('/')
+    await user.type(screen.getByRole('searchbox'), 'living')
+    expect(rows()).toEqual(['Living roomOffline · last online yesterday'])
+    await user.keyboard('{Escape}')
+    expect(rows()).toEqual(['Office PCOnline'])
+  })
+
+  it('are connected to only once, and a card has one button for each thing', async () => {
+    const { user, asked } = await show()
+    const card = within(list().getAllByRole('listitem')[0])
+    expect(card.getAllByRole('button').map(one => one.getAttribute('aria-label'))).toEqual(['Folders of Office PC', 'Connect to Office PC', 'More for Office PC'])
+    await user.click(button('Folders of Office PC'))
+    expect(asked('computer_connect')).toEqual([])
+    await user.click(button('Back'))
+    await user.click(button('Connect to Office PC'))
+    await waitFor(() => expect(asked('computer_connect')).toHaveLength(1))
+  })
+
+  it('come with the plus, which says how and goes away when one is there', async () => {
+    const { user, change } = await show()
+    await user.click(button('Add a computer'))
+    const steps = within(screen.getByRole('dialog', { name: 'Add a computer' }))
+    expect(steps.getByText('Install NodeDesk on your phone or on another PC')).toBeVisible()
+    expect(steps.getByText('ann@example.com')).toBeVisible()
+    await act(() => change({ devices: [...usual.devices, tablet] }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(rows()).toContain('Kitchen tabletAdded just now')
+  })
+
+  it('say whose they are', async () => {
+    const { user } = await show()
+    await user.click(button('Your account'))
+    const account = within(screen.getByRole('dialog', { name: 'Your account' }))
+    expect(account.getByText('ann@example.com')).toBeVisible()
+    await user.click(account.getByRole('button', { name: 'Settings' }))
+    expect(title()).toHaveTextContent('Settings')
   })
 })
 

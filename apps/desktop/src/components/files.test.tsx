@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { job, past, usual } from '../dev/pretend'
 import type { Device, Remote } from '../lib/remote'
-import { button, rows, show, title } from '../test/show'
+import { button, rows, show, title, sendTo } from '../test/show'
 import { SendTo } from './SendTo'
 
 const [office, phone, living, laptop] = usual.devices
@@ -29,16 +29,16 @@ afterEach(() => { Reflect.deleteProperty(document, 'elementFromPoint') })
 describe('Sending files with buttons', () => {
   it('asks whether files or a folder, and Windows does the rest', async () => {
     const { user, asked } = await show()
-    await user.click(button('Send files to Office PC'))
+    await sendTo(user, 'Office PC')
     expect(dialog('Send to Office PC').getByText('Choose files or a whole folder. You can also drop them on the name of a device.')).toBeVisible()
     expect(screen.queryByText(/Open NodeDesk on the phone/)).toBeNull()
     expect(button('Choose files')).toHaveFocus()
     await user.click(button('Choose files'))
     expect(screen.queryByRole('dialog')).toBeNull()
-    await user.click(button('Send files to Office PC'))
+    await sendTo(user, 'Office PC')
     await user.click(button('Choose a folder'))
     expect(asked('files_pick')).toEqual([{ to: 'office', folder: false }, { to: 'office', folder: true }])
-    await user.click(button('Send files to Office PC'))
+    await sendTo(user, 'Office PC')
     await user.click(button('Cancel'))
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(asked('files_pick')).toHaveLength(2)
@@ -57,7 +57,7 @@ describe('Sending files with buttons', () => {
   it('says below the title what went wrong, until somebody has read it', async () => {
     const { user, answers } = await show({ devices: [office, living] })
     answers.files_pick = () => { throw 'These are too many files at once.' }
-    await user.click(button('Send files to Office PC'))
+    await sendTo(user, 'Office PC')
     await user.click(button('Choose files'))
     await waitFor(() => expect(news()).toHaveTextContent('These are too many files at once.'))
     await user.click(within(news()!).getByRole('button', { name: 'Dismiss' }))
@@ -66,7 +66,7 @@ describe('Sending files with buttons', () => {
 
   it('closes the question when that PC is removed meanwhile', async () => {
     const { user, change } = await show()
-    await user.click(button('Send files to Office PC'))
+    await sendTo(user, 'Office PC')
     await act(() => change({ devices: [phone, living] }))
     expect(screen.queryByRole('dialog')).toBeNull()
   })
@@ -131,16 +131,16 @@ describe('Dropping files', () => {
     const { asked } = await show()
     await hold('Office PC')
     expect(rows()).toEqual([
-      'Office PCOnlineLet go to send', 'My phoneUsed todaySend to My phone',
-      'Living roomOffline · last online yesterdayLiving room is not there at the moment.',
-      'Travel laptopConnections are turned off thereConnections are turned off on Travel laptop. Turn them on in NodeDesk there.',
+      'Let go to sendOffice PCOnline', 'My phoneSend to My phone',
+      'Living roomLiving room is not there at the moment.',
+      'Travel laptopConnections are turned off on Travel laptop. Turn them on in NodeDesk there.',
     ])
     expect(strips()).toEqual(['Let go to send the files to Office PC.They land in the Downloads folder there.'])
     await hold('My phone', 'over')
-    expect(rows()[0]).toBe('Office PCOnlineSend to Office PC')
+    expect(rows()[0]).toBe('Send to Office PCOffice PCOnline')
     expect(strips()).toEqual(['Let go to send the files to My phone.They land in the Downloads folder there.'])
     await hold(null, 'leave')
-    expect(rows()[0]).toBe('Office PCOnlineConnectSend files')
+    expect(rows()[0]).toBe('Office PCOnline')
     noStrip()
     expect(asked('files_send')).toEqual([])
   })
@@ -181,7 +181,7 @@ describe('Dropping files', () => {
 
   it('makes room when its own question is open, but not for another one', async () => {
     const { user, asked } = await show()
-    await user.click(button('Send files to Office PC'))
+    await sendTo(user, 'Office PC')
     await hold('Office PC')
     expect(screen.queryByRole('dialog')).toBeNull()
     await hold(null, 'leave')

@@ -38,9 +38,9 @@ describe('Signing in', () => {
     await user.click(button('Show the page again'))
     expect(asked('account_sign_in')).toHaveLength(2)
     await act(() => change({ account: usual.account, devices: usual.devices }))
-    expect(title()).toHaveTextContent('Your devices')
+    expect(title()).toHaveTextContent('Computers')
     expect(title()).toHaveFocus()
-    expect(rows()).toHaveLength(4)
+    expect(rows()).toEqual(['Office PCOnline'])
     // They were there before.
     expect(screen.queryByText(/was added to your devices/)).toBeNull()
   })
@@ -113,7 +113,7 @@ describe('No other devices', () => {
     expect(screen.getByText('The other device appears here by itself.')).toBeVisible()
     await act(() => change({ devices: usual.devices }))
     expect(screen.queryByText('No other devices yet')).toBeNull()
-    expect(rows()).toHaveLength(4)
+    expect(rows()).toEqual(['Office PCOnline'])
   })
 })
 

@@ -2,6 +2,50 @@
 @tailwind components;
 @tailwind utilities;
 
+@font-face {
+  font-family: Inter;
+  src: url('./assets/Inter_400Regular.ttf') format('truetype');
+  font-weight: 400;
+}
+
+@font-face {
+  font-family: Inter;
+  src: url('./assets/Inter_700Bold.ttf') format('truetype');
+  font-weight: 600 700;
+}
+
+/* The sizes of the start page grow with the window. */
+:root {
+  --gap: clamp(16px, 1.56vw, 24px);
+  --round: clamp(20px, 2.34vw, 36px);
+  --act: clamp(44px, 4.56vw, 70px);
+  --glyph: clamp(22px, 2.6vw, 40px);
+  --bar: clamp(76px, 7.8vw, 120px);
+  --side: clamp(14px, 1.95vw, 30px);
+  --called: clamp(18px, 2.2vw, 34px);
+  --sign: clamp(28px, 3.4vw, 54px);
+}
+
+@media (max-width: 599px) {
+  :root {
+    --round: 18px;
+    --bar: 64px;
+    --side: 12px;
+    --sign: 26px;
+  }
+}
+
+/* In a low window the pictures are the part that gives way. */
+@media (max-height: 600px) {
+  :root {
+    --act: 44px;
+    --glyph: 22px;
+    --bar: 64px;
+    --called: 18px;
+    --sign: 28px;
+  }
+}
+
 :root {
   color-scheme: dark;
   scrollbar-color: #3f3f46 transparent;

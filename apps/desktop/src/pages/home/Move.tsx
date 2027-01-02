@@ -64,11 +64,8 @@ export function useMove(remote: Remote, offline: boolean): Move {
 
   useCtrlO(() => {
     if (document.querySelector('dialog[open]')) return
-    // The button of the PC with the focus also says why it cannot be used now.
-    const own = document.activeElement?.closest('[data-device]')?.querySelector<HTMLElement>('[data-do="send"]')
-    if (!own) return begin(goal(devices, null, why))
-    setProblem('')
-    own.click()
+    // The one with the focus, if there is one.
+    begin(goal(devices, document.activeElement?.closest<HTMLElement>('[data-device]')?.dataset.device ?? null, why))
   })
 
   const to = asked && 'to' in asked ? devices.find(({ id }) => id === asked.to) : undefined

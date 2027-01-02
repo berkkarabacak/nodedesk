@@ -1,4 +1,4 @@
-/** The colours are those of the phone app, apps/android/app/src/main/kotlin/dev/nodedesk/app/Look.kt. */
+/** The colours, the letters and the sizes of the start page come from a design kit of January 2027 (issue 95). */
 /** @type {import('tailwindcss').Config} */
 export default {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
@@ -6,25 +6,24 @@ export default {
     /** Widths of the page. From `two` on, two devices stand beside each other. */
     screens: { two: '600px', mid: '860px', wide: '1008px', full: '1440px', huge: '1900px' },
     extend: {
-      // The page is 1776 wide at most. In a wider window title, cards, strip and this PC keep the same two edges.
-      padding: { page: 'max(2rem, calc(50% - 888px))' },
-      // Windows 10 has only the second one.
+      // The page is 1440 wide at most. In a wider window title, cards, strip and this PC keep the same two edges.
+      padding: { page: 'max(clamp(2rem, 3.125vw, 3rem), calc(50% - 720px))' },
       fontFamily: {
-        sans: ['"Segoe UI Variable Text"', '"Segoe UI"', 'system-ui', 'sans-serif'],
-        display: ['"Segoe UI Variable Display"', '"Segoe UI"', 'system-ui', 'sans-serif'],
+        sans: ['Inter', '"Segoe UI"', 'system-ui', 'sans-serif'],
+        display: ['Inter', '"Segoe UI"', 'system-ui', 'sans-serif'],
       },
       fontSize: {
         title: ['28px', '36px'], name: ['18px', '24px'], head: ['16px', '24px'],
         sm: ['14px', '20px'], note: ['13px', '18px'], tiny: ['12px', '16px'],
       },
       colors: {
-        ground: '#09090b', low: '#121215', card: '#1c1c20', high: '#27272c', top: '#323238',
+        ground: '#050c11', low: '#0a141b', card: '#101b23', high: '#1d303b', top: '#294250',
         /** `edge` is for the edge of a text field and never for text. `off` is a switch that is off. */
-        line: '#27272a', edge: '#71717a', off: '#8a8a94',
-        ink: '#fafafa', soft: '#c9c9d1', quiet: '#a1a1aa',
-        accent: { DEFAULT: '#6ee7b7', ink: '#022c22', deep: '#0f3d31', soft: '#a7f3d0' },
-        warn: { DEFAULT: '#fcd34d', deep: '#3a2e05' },
-        fail: { DEFAULT: '#fca5a5', deep: '#4a1b1b' },
+        line: '#26343d', edge: '#6b818c', off: '#8499a3',
+        ink: '#f7f9fa', soft: '#cfdbe1', quiet: '#abc0ca',
+        accent: { DEFAULT: '#50f5b7', ink: '#031912', deep: '#0b382b', soft: '#83ffd1' },
+        warn: { DEFAULT: '#f1c16f', deep: '#362a10' },
+        fail: { DEFAULT: '#ffaba9', deep: '#471c20' },
       },
       borderRadius: { part: '6px', key: '10px', tile: '14px', card: '20px' },
       boxShadow: { over: '0 0 0 1px rgb(255 255 255 / 0.06), 0 12px 32px rgb(0 0 0 / 0.55)' },

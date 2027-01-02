@@ -11,6 +11,17 @@ Your PC is in the list on the phone. Tap it, and its screen appears. Do the same
 
 You need Windows 10 (64-bit, version 2004) or later and Android 9 or later. The setup is not signed yet. If Windows warns, choose **More info → Run anyway**. Android asks once whether you allow the installation. `SHA256SUMS.txt` has the checksums of both files.
 
+### New in 2.28.0
+
+**A new start page on the PC.**
+
+- **A card with a picture for each PC that is there.** Click anywhere on it to connect. The folder shows its files, and **...** has sending files, renaming and removing. You can still drop files on a card.
+- **Everything else in one row.** PCs that are not there, and your phones, are behind **Other computers** or **Other devices**. Click the row to open it. You can still wake a sleeping PC from there.
+- **Search** with the symbol at the top or the key **/**. It also finds what is behind the closed row.
+- **The plus** says how you add another PC or phone. There is still no code.
+- **New colours, letters and logo** in the whole PC app. The phone app looks as before.
+- **The log says more** about the networks of both devices, to find out why a connection is slow.
+
 ### New in 2.27.0
 
 **Steadier moving pictures, and a Wi-Fi that stays awake.**

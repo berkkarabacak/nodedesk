@@ -129,7 +129,7 @@ export function reachable(remote: Remote, offline = false): [title: string, text
 
 /** Where to get NodeDesk, as somebody types it on another device. */
 export const PLACE = WEBSITE.replace(/^https:\/\/|\/$/g, '')
-export const WELCOME = 'Connect to see and control a PC. Drop files on it to send them.'
+export const COMPUTERS = 'Computers'
 export const FIND = 'Find a device'
 export const EXIT = 'Exit full screen'
 
@@ -157,6 +157,7 @@ export const second = (email: string): Notice[] => [
   ['Install NodeDesk on your phone or on another PC', `Open ${PLACE} there.`],
   ['Sign in there with the same account', email],
 ]
+export const ADD_PC = 'Add a computer'
 export const APPEARS = 'The other device appears here by itself.'
 
 export const SAVE_IN = 'Save received files in'
@@ -631,3 +632,15 @@ export const NONE = 'None of your PCs is there at the moment.'
 export const PHONE = 'Open NodeDesk on the phone. The files go as soon as it is open.'
 export const copied = (pc: string) => `Copied on ${pc}. Save it on this PC?`
 export const quitting: Notice = ['Quit NodeDesk?', 'Files are still on their way. They go on when NodeDesk is open again.']
+
+/** Beside the title: how many PCs are there. */
+export const there = (count: number, asking: boolean) => (count ? `${count} online` : asking ? 'Looking…' : 'None online')
+/** The row with what has no card. A phone is no computer. */
+export const others = (devices: Pick<Device, 'platform'>[]) =>
+  devices.some(({ platform }) => platform !== 'windows') ? 'Other devices' : 'Other computers'
+
+/** One or two letters for the account, out of its address. */
+export function initials(email: string | null): string {
+  const parts = (email ?? '').split('@')[0].split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+  return parts.slice(0, 2).map(part => [...part][0]).join('').toLocaleUpperCase()
+}

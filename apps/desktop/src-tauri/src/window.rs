@@ -357,6 +357,6 @@ mod tests {
     fn the_title_bar_gets_the_colour_of_the_page() {
         let config: tauri::Config = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
         let window = config.app.windows.iter().find(|window| window.label == MAIN).unwrap();
-        assert_eq!(window.background_color.map(for_windows), Some(0x000b_0909));
+        assert_eq!(window.background_color.map(for_windows), Some(0x0011_0c05));
     }
 }

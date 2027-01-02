@@ -65,6 +65,7 @@ const states: Record<string, Partial<Remote>> = {
   two: { devices: [office, phone] },
   many: { devices: [...usual.devices, tablet, ...['Workshop', 'Studio', 'Server in the basement'].map((name): Device => ({ ...living, id: name, name }))] },
   online: { devices: [...usual.devices, ...['Workshop', 'Studio with a rather long name'].map((name): Device => ({ ...office, id: name, name }))] },
+  away: { devices: [living, laptop] },
   long: {
     name: 'WORKSTATION-IN-THE-BASEMENT-NEXT-TO-THE-PRINTER',
     account: { ...signedIn, email: 'ann.catherine.montgomery-featherstone@mail.a-rather-long-company-name.example.com' },
@@ -422,6 +423,8 @@ export function pretend(remote = usual, connect?: (args: Args) => Other, signing
  * menu of its tab. Everything can stand together: ?pc=connected&files=sending.
  */
 export async function start(address: string) {
+  // What a page before this one left behind.
+  sessionStorage.clear()
   const asked = new URLSearchParams(address)
   const word = (name: string) => asked.get(name) ?? ''
   const { desktop } = await import('./desktop')

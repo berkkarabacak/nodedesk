@@ -3,10 +3,10 @@ import { describe, expect, it } from 'vitest'
 import { job, past, usual } from '../dev/pretend'
 import type { Account, Device, Files, HelperLine, HelperState, Link, PostJob, PostPast, PostWhy, Problem, Trouble, Why } from './remote'
 import {
-  ALL_DEVICES, GET, APPEARS, BESIDE, DROP, EXIT, FIND, HERE, HOME, KEYS, LAND, LID, LOOKING, LOOKS, MENU, MICROPHONE_DEFAULT, MORE_PCS, NEWEST, NO_MORE_PCS, NO_VISITS, NONE, OLD_SOUND, PICTURES, RECEIVED, SAVE_IN, SAVE_PICTURE, SHARE, SIZES, SPEEDS, STAYS_HERE,
-  TELL, UPDATES, WELCOME, WHICH,
-  ago, amount, apart, asks, boards, copied, dark, finished, first, grey, helping, lastUsed, letGo, lit, more, news, next, nobody, offered, openFolder, pictureSaved, progress, quitting,
-  reachable, received, refused, removing, road, second, sending, sides, signingIn, silent, sounds, standing, timeLeft, told, underway, unheard, visited, whereabouts, type Notice,
+  ADD_PC, ALL_DEVICES, COMPUTERS, GET, APPEARS, BESIDE, DROP, EXIT, FIND, HERE, HOME, KEYS, LAND, LID, LOOKING, LOOKS, MENU, MICROPHONE_DEFAULT, MORE_PCS, NEWEST, NO_MORE_PCS, NO_VISITS, NONE, OLD_SOUND, PICTURES, RECEIVED, SAVE_IN, SAVE_PICTURE, SHARE, SIZES, SPEEDS, STAYS_HERE,
+  TELL, UPDATES, WHICH,
+  ago, amount, apart, asks, boards, copied, dark, finished, first, grey, helping, initials, lastUsed, letGo, lit, more, news, next, nobody, offered, openFolder, others, pictureSaved, progress, quitting,
+  reachable, received, refused, removing, road, second, sending, sides, signingIn, silent, sounds, standing, there, timeLeft, told, underway, unheard, visited, whereabouts, type Notice,
 } from './words'
 
 /** The table of sentences in the contract, as this PC says them. */
@@ -399,9 +399,18 @@ describe('What a card says about a device', () => {
   })
 })
 
+describe('The letters of an account', () => {
+  it('come from its address', () => {
+    expect(['ann@example.com', 'ann.lee@example.com', 'ann_b-c@example.com', '7days@example.com', null].map(initials)).toEqual(['A', 'AL', 'AB', '7', ''])
+  })
+})
+
 describe('The words of the new look', () => {
+  const pc = usual.devices[0], phone = usual.devices[1]
   it('are those of docs/one-app.md', () => {
-    expect(WELCOME).toBe(agreedOn('look: line at the top'))
+    expect([COMPUTERS, ADD_PC]).toEqual([agreedOn('start: title'), agreedOn('start: the plus')])
+    expect([there(2, false), there(0, true), there(0, false)]).toEqual([agreedOn('start: how many are there').replace('{count}', '2'), agreedOn('start: not known yet'), agreedOn('start: none is there')])
+    expect([others([pc]), others([pc, phone])]).toEqual([agreedOn('start: the row with the others'), agreedOn('start: the same, with a phone in it')])
     expect(FIND).toBe(agreedOn('look: many devices'))
     expect(EXIT).toBe(agreedOn('look: full screen'))
     expect(copied('Office')).toBe(agreedOn('look: an offer of files'))

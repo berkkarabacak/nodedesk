@@ -48,7 +48,7 @@ export function TheOneLine({ remote, offline, problem, why, onClose }: Props) {
     : rights ?? update ?? lid ?? hear
   return (
     <div role="status" id="news" className="shrink-0" {...kept}>
-      {line && <div className="mb-3"><Notice {...line} /></div>}
+      {line && <div className="mb-[var(--gap)]"><Notice {...line} /></div>}
     </div>
   )
 }

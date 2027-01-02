@@ -3,7 +3,7 @@
 // the page. Then it goes through each page with the Tab key alone and reads it the way a screen reader does.
 //
 //   npm run look                      everything
-//   npm run look -- settings          only pages with this in their name
+//   npm run look -- settings          only pages with this in their name, or "^(tabs|own)"
 //   npm run look -- "" C:/pictures    also saves a picture of each
 
 import { spawn } from 'node:child_process'
@@ -33,12 +33,20 @@ const open = '&press=Using another PCAutomatic picture, sound on, touch&press=Ab
 const other = (more = '', then = '') => `pc=two&press=Connect to Office PC${more}${then && `&press=${then}`}`
 
 /** Three PCs are open. `then` is what gets pressed after that. */
-const tabs = (...then) => ['Connect to Office PC', 'Home', 'Connect to Living room', 'Home', 'Connect to Travel laptop', ...then]
+const tabs = (...then) => ['Connect to Office PC', 'Home', 'Other devices3', 'Connect to Living room', 'Home', 'Connect to Travel laptop', ...then]
   .map(name => `press=${name}`).join('&') + '&other=single'
 
 /** Name, what the page is asked for, and sizes. What there is to ask for stands in src/dev/pretend.ts. */
 const pages = [
   ['home', '', all],
+  // The widths where the page changes its shape.
+  ['home-widths', 'pc=online', [[320, 700], [390, 844], [599, 700], [600, 700], [739, 700], [740, 700], [1024, 768], [1536, 1024], [1920, 1080]]],
+  ['home-others', 'pc=online&press=Other devices3', all],
+  ['home-search', 'pc=online&press=Find a device', [small, usual, larger]],
+  ['home-add', 'press=Add a computer', all],
+  ['home-account', 'pc=long&press=Your account', [small, usual, large]],
+  ['home-menu', 'press=More for Office PC', [small, usual, larger]],
+  ['home-nobody-there', 'pc=away', [small, usual, larger]],
   ['home-long', 'pc=long', all],
   ['home-many', 'pc=many&files=several', all],
   ['home-remembered', 'pc=remembered', [small]],
@@ -68,8 +76,8 @@ const pages = [
   ['pc', other(), [small, [1008, 700], [1280, 768], larger]],
   ['pc-long', other().replace('pc=two', 'pc=two&files=several&other=offer'), [small, [1280, 768], larger]],
   ['pc-more', other('', 'More'), [small, [1280, 768], larger]],
-  ['pc-sound', other('', 'Sound'), [small, [1008, 700], [1280, 768]]],
-  ['pc-sound-narrow', other('', 'More&press=Sound'), [large, larger]],
+  ['pc-sound', other('', 'Sound, microphone on'), [small, [1008, 700], [1280, 768]]],
+  ['pc-sound-narrow', other('', 'Sound, microphone on'), [large, larger]],
   ['pc-sound-older', other('&other=older', 'Sound'), [[1280, 768]]],
   ['pc-sound-deaf', other('&other=deaf', 'Sound'), [[1280, 768]]],
   ['pc-clipboard', other('', 'Clipboard'), [small, [1280, 768], wide]],
@@ -144,7 +152,7 @@ try {
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
   if (pictures) mkdirSync(pictures, { recursive: true })
   for (const [name, asked, sizes] of pages) {
-    if (!name.includes(only)) continue
+    if (!new RegExp(only).test(name)) continue
     for (const [width, height, scale = 1] of sizes) {
       errors = []
       await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: scale, mobile: false })

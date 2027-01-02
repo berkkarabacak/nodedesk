@@ -135,12 +135,12 @@ describe('The folders of two PCs', () => {
     await user.keyboard('{End} ')
     expect(mine().getByRole('button', { name: 'Copy 1 to Office PC' })).toBeEnabled()
     await user.keyboard('{Escape}')
-    expect(title()).toHaveTextContent('Your devices')
+    expect(title()).toHaveTextContent('Computers')
   })
 
   it('go away with the PC', async () => {
     const { change } = await open()
     await act(() => change({ devices: [] }))
-    expect(title()).toHaveTextContent('Your devices')
+    expect(title()).toHaveTextContent('Computers')
   })
 })

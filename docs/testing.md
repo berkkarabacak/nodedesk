@@ -114,6 +114,14 @@ Write each result into the table below with the date, version, devices, network 
 
 ## Results
 
+### 2 January 2027, version 2.28.0: the new start page
+
+- **With a pretended PC** in a hidden browser: the start page in 26 states and in windows from 320 to 1920 wide, with letters at 200 %, and all other pages because they have the new colours too. Looked at: cut and pale text, names of buttons, the way through the page with the keyboard alone. Found and repaired: a long name in the menu of the plus could not be read whole.
+- **Compared** with the picture of the design kit at 1536 x 1024. Different on purpose: the line for news, **Sent and received** and the row of this PC stay, and the row is called **Other devices** when a phone is in it.
+- **466 tests** of the pages. New: cards and the closed row, search behind it, one button for each thing on a card, the plus, the account.
+- **Not tried:** the page with the real devices of an account.
+
+
 ### 2 January 2027, version 2.27.0: a Wi-Fi that stays awake
 
 - **Where the time goes:** see [the time on the way](networking.md#the-time-on-the-way). The first guess, a Wi-Fi that sleeps, was wrong for the slow connection that was looked at: the two laptops were in different networks. The mode stays, because it costs little.

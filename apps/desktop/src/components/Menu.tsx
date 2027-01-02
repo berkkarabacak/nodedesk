@@ -89,19 +89,27 @@ export function Popup({ label, at, from, role = 'dialog', onClose, onKeyDown, cl
 }
 
 /** `chosen`: whether this is the one of several that counts now. */
-export type Item = { icon?: LucideIcon; label: string; bad?: boolean; chosen?: boolean; onSelect: () => void }
+export type Item = {
+  icon?: LucideIcon
+  label: string
+  bad?: boolean
+  chosen?: boolean
+  /** Why it cannot be done now. It can be pressed all the same, and `onSelect` has to say so. */
+  off?: string
+  onSelect: () => void
+}
 
 export function Items({ items, onClose }: { items: Item[]; onClose: () => void }) {
-  return items.map(({ icon: Symbol = Check, label, bad, chosen, onSelect }, n) => (
+  return items.map(({ icon: Symbol = Check, label, bad, chosen, off, onSelect }, n) => (
     <button
-      key={n} type="button" role={chosen === undefined ? 'menuitem' : 'menuitemradio'} aria-checked={chosen}
+      key={n} type="button" role={chosen === undefined ? 'menuitem' : 'menuitemradio'} aria-checked={chosen} aria-disabled={!!off || undefined} aria-description={off} title={off}
       // The menu opens with the focus on what counts now.
       tabIndex={chosen === false ? -1 : undefined}
       // First closed, so that a question that comes now gives the focus back to the button and not to this.
       onClick={() => { onClose(); onSelect() }}
-      className={`flex h-10 w-full items-center gap-3 rounded-key px-3 text-left hover:bg-top focus-visible:bg-top focus-visible:-outline-offset-2 ${bad ? 'text-fail' : ''}`}
+      className={`flex h-10 w-full items-center gap-3 rounded-key px-3 text-left hover:bg-top focus-visible:bg-top focus-visible:-outline-offset-2 ${bad ? 'text-fail' : off ? 'text-quiet' : ''}`}
     >
-      <Symbol aria-hidden="true" size={17} className={`shrink-0 ${chosen === false ? 'invisible' : ''}`} /><span className="truncate">{label}</span>
+      <Symbol aria-hidden="true" size={17} className={`shrink-0 ${chosen === false ? 'invisible' : ''}`} /><span title={label} className="truncate">{label}</span>
     </button>
   ))
 }
