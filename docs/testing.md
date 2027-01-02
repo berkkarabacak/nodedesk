@@ -114,6 +114,23 @@ Write each result into the table below with the date, version, devices, network 
 
 ## Results
 
+### 2 January 2027, version 2.25.0: the lid is closed
+
+All on the owner's laptop, with the lid closed and no monitor, Windows 11 build 26300.
+
+| | Before | Now |
+|---|---|---|
+| Pictures a second of a window that moves all the time | 12.8 to 13.2 | 59.6 to 60.1, in four runs of 8 to 10 seconds |
+| A picture is ready after Windows drew it, in the middle | not written down | 8 to 10 ms |
+| A key is pressed, and a new picture leaves the PC | 54 to 60 ms, with a real phone | 21 ms, with a test viewer on the same PC |
+| Opening the screen for a device | 5.7 s, once; often about 1 s | 0.75 to 0.77 s |
+
+- **Setting up:** the guard made its certificate, signed the driver and gave it to Windows without a question. Of the certificate there is one copy each among the trusted roots and publishers, and no key anywhere.
+- **The screen comes by itself** 0.6 seconds after NodeDesk asked, and 0.9 seconds after it began to look.
+- **An update of NodeDesk:** the program that asked for the screen was ended and another one started. The screen stayed and was still there more than a minute later.
+- **Without a service that helps:** in one try the driver could not be set up. NodeDesk said so and went on as before.
+- **Not tried yet:** opening the lid meanwhile, a monitor that is turned on meanwhile, the sign-in screen after a restart, other PCs and Windows 10.
+
 ### 2 January 2027, version 2.24.0: files over a Wi-Fi
 
 - **Before, between two real laptops (2.23.0 and older):** three files of 400 MB over the Wi-Fi at home, direct, 26 to 37 MB a second with everything, and about 45 while the bytes travel.

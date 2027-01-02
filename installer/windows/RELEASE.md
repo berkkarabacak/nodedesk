@@ -11,6 +11,15 @@ Your PC is in the list on the phone. Tap it, and its screen appears. Do the same
 
 You need Windows 10 (64-bit, version 2004) or later and Android 9 or later. The setup is not signed yet. If Windows warns, choose **More info → Run anyway**. Android asks once whether you allow the installation. `SHA256SUMS.txt` has the checksums of both files.
 
+### New in 2.25.0
+
+**A fast picture with the lid closed.**
+
+- **60 pictures a second instead of 13.** When no screen of a PC is lit, Windows hardly draws any more, and no program can show more than Windows draws. NodeDesk now gives Windows a screen that is not really there. Measured on a real laptop with the lid closed.
+- **You do nothing for it.** The screen comes when a device connects, and that takes less than a second. It goes when you open the lid or turn a monitor on.
+- **It belongs to the part for the lock screen** (**Settings → Reach this PC when it is locked**), which is on by itself. On a laptop where Windows asks before it changes something, NodeDesk asks once for the new part, when its window is open there.
+- **NodeDesk brings the small driver itself.** It is made for this only, runs outside the core of Windows, and is signed on your PC with a key that is never written down. Turning the part off or uninstalling NodeDesk removes it. [How it works](https://github.com/berkkarabacak/nodedesk/blob/main/docs/virtual-screen.md)
+
 ### New in 2.24.0
 
 **Files travel much faster over a Wi-Fi that is not perfect.**

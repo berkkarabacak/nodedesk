@@ -26,6 +26,10 @@ Speak to type
   voices.onnx is models/silero_vad.onnx.gz, unpacked: Silero VAD, MIT
   https://github.com/snakers4/silero-vad
 
+Virtual screen
+  A driver of NodeDesk itself, inside nodedesk-guard.exe. Its source is in the
+  folder driver of NodeDesk. It was built with the driver kit of Microsoft.
+
 Virtual microphone
   The folder Cable contains VB-CABLE by VB-Audio, unchanged. It is not a part of
   NodeDesk and not free software. Nothing of it is installed until somebody asks
