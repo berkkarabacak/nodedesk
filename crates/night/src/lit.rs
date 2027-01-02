@@ -22,6 +22,8 @@ const MONITOR: Duration = Duration::from_secs(6);
 const LID: Duration = Duration::from_millis(300);
 /// Windows takes about half a second until a new screen is part of the desktop.
 const ARRIVAL: Duration = Duration::from_secs(4);
+/// For a size that it knows the guard needs less.
+const QUICK: Duration = Duration::from_millis(60);
 /// Whoever connects waits no longer than this for the first look.
 const PATIENCE: Duration = Duration::from_secs(5);
 /// After the guard did not help. It may only be on its way to a newer version.
@@ -42,6 +44,8 @@ struct Now {
     /// This PC has to be reachable, and somebody is connected.
     wanted: bool,
     session: bool,
+    /// Our screen has to know this size too.
+    shape: Option<(u32, u32)>,
     /// How often that changed, and for which of these changes the work is done.
     turn: u64,
     done: u64,
@@ -84,6 +88,19 @@ impl Lit {
             now.turn += 1;
             self.0.changed.notify_all();
         }
+        self.done(now);
+    }
+
+    /// Our screen can have this size from now on, if it is there. If the size is new, the screen is away for a moment.
+    pub fn shape(&self, size: (u32, u32)) {
+        let mut now = self.0.now();
+        now.shape = Some(size);
+        now.turn += 1;
+        self.0.changed.notify_all();
+        self.done(now);
+    }
+
+    fn done(&self, now: MutexGuard<'_, Now>) {
         let turn = now.turn;
         let _ = self.0.changed.wait_timeout_while(now, PATIENCE, |now| now.done < turn && !now.over);
     }
@@ -171,14 +188,18 @@ impl Keeper {
     fn stay(mut self, shared: &Shared) {
         let mut now = shared.now();
         loop {
-            let (turn, wanted, session) = (now.turn, now.wanted, now.session);
+            let (turn, wanted, session, shape) = (now.turn, now.wanted, now.session, now.shape);
             if now.over {
                 return;
             }
             drop(now);
             let soon = self.look(wanted, session);
+            if let Some(size) = shape.filter(|_| !soon) {
+                self.shape(size);
+            }
             now = shared.now();
             if !soon {
+                now.shape = now.shape.filter(|_| now.turn != turn);
                 now.done = now.done.max(turn);
                 shared.changed.notify_all();
             }
@@ -235,7 +256,7 @@ impl Keeper {
             }
             Step::TakeAway => {
                 if self.way.is_none() {
-                    self.way = ask().ok();
+                    self.way = ask(SIZE).ok();
                 }
                 if let Some(mut way) = self.way.take() {
                     if way.write_all(&[0]).is_ok() {
@@ -250,23 +271,29 @@ impl Keeper {
         }
     }
 
+    fn shape(&mut self, size: (u32, u32)) {
+        if self.way.is_none() {
+            return;
+        }
+        let begun = Instant::now();
+        match ask(size).and_then(arrived) {
+            Ok(way) => {
+                self.way = Some(way);
+                // Otherwise it knew the size already.
+                if begun.elapsed() > QUICK {
+                    (self.say)(&format!("The virtual screen has learned {}x{} in {} ms", size.0, size.1, begun.elapsed().as_millis()));
+                }
+            }
+            Err(why) => (self.say)(&format!("The virtual screen cannot learn {}x{}: {why}", size.0, size.1)),
+        }
+    }
+
     fn plug_in(&mut self) {
         if self.failed.is_some_and(|at| at.elapsed() < AGAIN) {
             return;
         }
         let begun = Instant::now();
-        let came = ask().and_then(|way| {
-            while begun.elapsed() < ARRIVAL {
-                match own() {
-                    Ok(Own::Alone) => break,
-                    Ok(Own::Beside) => drop(alone()),
-                    _ => {}
-                }
-                thread::sleep(Duration::from_millis(50));
-            }
-            if matches!(own(), Ok(Own::Missing)) { Err("Windows does not show it".into()) } else { Ok(way) }
-        });
-        match came {
+        match ask(SIZE).and_then(arrived) {
             Ok(way) => {
                 (self.way, self.failed, self.monitors) = (Some(way), None, monitors());
                 let time = begun.elapsed().as_millis();
@@ -283,8 +310,22 @@ impl Keeper {
     }
 }
 
-fn ask() -> Result<Way, String> {
-    let hello = Hello::Screen { width: SIZE.0, height: SIZE.1 };
+/// Waits until Windows shows it.
+fn arrived(way: Way) -> Result<Way, String> {
+    let begun = Instant::now();
+    while begun.elapsed() < ARRIVAL {
+        match own() {
+            Ok(Own::Alone) => break,
+            Ok(Own::Beside) => drop(alone()),
+            _ => {}
+        }
+        thread::sleep(Duration::from_millis(50));
+    }
+    if matches!(own(), Ok(Own::Missing)) { Err("Windows does not show it".into()) } else { Ok(way) }
+}
+
+fn ask((width, height): (u32, u32)) -> Result<Way, String> {
+    let hello = Hello::Screen { width, height };
     let mut way = reach(&hello).ok_or("the part for the lock screen is off")?;
     match hear(&mut way) {
         Ok(Answer::Done) => Ok(way),

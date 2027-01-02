@@ -1,6 +1,6 @@
 # Study: the screen of the PC fits the phone
 
-The owner asked on 1 January 2027 whether the desktop of the PC can take the size and the shape of the device that controls it, with text that stays readable, and go back to how it was at the end ([issue 86](https://github.com/berkkarabacak/nodedesk/issues/86)). This page has the answer. The first part, without a driver, is in 2.18.0: [what it does](one-app.md#what-people-see) and [`fit.rs`](../crates/controls/src/fit.rs). The virtual screen is there since 2.25.0, but only for a PC on which no screen is lit, and in a fixed size.
+The owner asked on 1 January 2027 whether the desktop of the PC can take the size and the shape of the device that controls it, with text that stays readable, and go back to how it was at the end ([issue 86](https://github.com/berkkarabacak/nodedesk/issues/86)). This page has the answer. The first part, without a driver, is in 2.18.0: [what it does](one-app.md#what-people-see) and [`fit.rs`](../crates/controls/src/fit.rs). The virtual screen is there since 2.25.0, for a PC on which no screen is lit. Since 2.26.0 it takes the exact shape of the phone.
 
 ## In short
 
@@ -48,9 +48,17 @@ The second row shows the limit: many windows need a height of about 600. So the 
 
 ## A virtual screen
 
-It is built, for [the picture with the lid closed](virtual-screen.md). Its driver takes any size up to 7680, but only when the screen is made. What is missing: telling it the size of the phone, a change while it is on, and a switch for a PC whose own screen is lit.
+It is built, for [the picture with the lid closed](virtual-screen.md), and it takes the exact shape of the phone since 2.26.0, by itself. What is missing is a switch for a PC whose own screen is lit.
 
-Windows has a kind of driver for this that runs [outside the core of Windows](https://learn.microsoft.com/en-us/windows-hardware/drivers/display/indirect-display-driver-model-overview) and tells Windows itself which sizes its screen has. The list can be [changed while it runs](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/iddcx/nf-iddcx-iddcxmonitorupdatemodes). That was only read, not tried.
+| Phone | Size of the screen | Scaling | Room that is left |
+| --- | --- | --- | --- |
+| On its side (2712 x 1220) | 2000 x 900 | 150 % | 1333 x 600 |
+| Upright (1220 x 2712) | 900 x 2000 | 150 % | 600 x 1333 |
+| Foldable phone, open (2184 x 1968) | 1558 x 1404 | 150 % | 1039 x 936 |
+
+Measured on the owner's laptop, lid closed: a new size takes about half a second the first time, and then the change takes 0.1 to 0.2 seconds, for the foldable phone 0.8. The first picture comes 1 to 1.9 seconds later, because Windows needs longer than usual to open a screen that has just changed. So the phone says its shape in its greeting, and the PC opens the screen only once.
+
+Windows has a kind of driver for this that runs [outside the core of Windows](https://learn.microsoft.com/en-us/windows-hardware/drivers/display/indirect-display-driver-model-overview) and tells Windows itself which sizes its screen has. Its function for [changing the list while it runs](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/iddcx/nf-iddcx-iddcxmonitorupdatemodes) did not add a size in the trial. Pulling the screen out and plugging it in again with a longer list works, and it stays the same screen for Windows.
 
 While a phone is connected, the virtual screen would be the only one, and the real one goes dark. Otherwise windows could open where the phone does not see them.
 
@@ -80,4 +88,4 @@ On the owner's laptop, 1 January 2027:
 ## Proposal
 
 1. **Without a driver, for all PCs.** "Fit to this phone" in the menu: nearest size, turned with the phone, scaling by the formula, both to be changed by hand, everything back at the end. No cost, nothing to install. First a trial on one PC: does the scaling change at once, how long does it take, and do the windows come back.
-2. **The exact shape**, with the [virtual screen](virtual-screen.md) that is there now.
+2. **The exact shape**, with the [virtual screen](virtual-screen.md). Done in 2.26.0 for a PC on which no screen is lit. For the others the real screen would have to go dark, and that needs a choice by the person.

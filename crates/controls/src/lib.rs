@@ -83,6 +83,8 @@ mod picture;
 #[cfg(windows)]
 pub mod preview;
 #[cfg(windows)]
+pub mod quick;
+#[cfg(windows)]
 pub mod quiet;
 #[cfg(windows)]
 pub mod sound;
@@ -98,4 +100,4 @@ mod win;
 #[cfg(not(windows))]
 mod elsewhere;
 #[cfg(not(windows))]
-pub use elsewhere::{awake, cable, cards, check, clipboard, controls, cursor, dark, desk, field, fit, keeper, marked, pasted, quiet, sound, speech, thing, voice};
+pub use elsewhere::{awake, cable, cards, check, clipboard, controls, cursor, dark, desk, field, fit, keeper, marked, pasted, quick, quiet, sound, speech, thing, voice};

@@ -37,6 +37,8 @@ struct State {
     keys: u32,
     /// Clicks and keys that came too late for Windows, see [`crate::late`].
     dropped: u32,
+    /// The shortest and the longest trip. If they are far apart in one home, the Wi-Fi of one device sleeps in between.
+    trips: Option<(Duration, Duration)>,
 }
 
 struct Click {
@@ -97,6 +99,13 @@ impl Delay {
         });
     }
 
+    /// How long the trip there and back takes at the moment.
+    pub fn trip(&self, trip: Duration) {
+        let mut state = self.lock();
+        let (least, most) = state.trips.unwrap_or((trip, trip));
+        state.trips = Some((least.min(trip), most.max(trip)));
+    }
+
     /// Whether the link has no room for the next picture at the moment.
     pub fn full(&self, full: bool, now: Instant) {
         let mut state = self.lock();
@@ -148,11 +157,14 @@ impl Delay {
         };
         let gap = std::mem::take(&mut state.longest);
         let (keys, dropped) = (std::mem::take(&mut state.keys), std::mem::take(&mut state.dropped));
+        let (least, most) = state.trips.take().unwrap_or((way.trip, way.trip));
         state.said = Some(now);
         Some(format!(
-            "{what}. Trip {} ms, {}, {} kbit/s, {}x{}, no room for a picture for up to {} ms, key pictures asked \
+            "{what}. Trip {} ms ({} to {}), {}, {} kbit/s, {}x{}, no room for a picture for up to {} ms, key pictures asked \
              for: {keys}, late clicks and keys dropped: {dropped}",
             way.trip.as_millis(),
+            least.min(way.trip).as_millis(),
+            most.max(way.trip).as_millis(),
             if way.direct { "direct" } else { "forwarded" },
             rate / 1000,
             size.0,
@@ -194,6 +206,7 @@ mod tests {
         for (n, extra) in [(1, 0), (2, 5), (3, 300), (4, 1)] {
             click(&delay, n * 10, start + ms(u64::from(n) * 1000), 20 + extra, 45 + extra);
         }
+        [14, 3, 48, 20].into_iter().for_each(|trip| delay.trip(ms(trip)));
         delay.full(true, start + ms(5000));
         delay.full(true, start + ms(5020));
         delay.full(false, start + ms(5035));
@@ -204,8 +217,8 @@ mod tests {
             line(&delay, false, start + ms(42_000)).as_deref(),
             Some(
                 "5 clicks and keys: Windows had them after 2 ms (at worst 2), a new picture left after 22 ms \
-                 (at worst 320) and was shown after 47 ms (at worst 345). Trip 12 ms, direct, 8000 kbit/s, \
-                 1920x1200, no room for a picture for up to 35 ms, key pictures asked for: 0, late clicks and keys \
+                 (at worst 320) and was shown after 47 ms (at worst 345). Trip 12 ms (3 to 48), direct, \
+                 8000 kbit/s, 1920x1200, no room for a picture for up to 35 ms, key pictures asked for: 0, late clicks and keys \
                  dropped: 0"
             )
         );
@@ -233,7 +246,7 @@ mod tests {
         delay.dropped();
         assert_eq!(line(&delay, false, start + ms(60_000)), None);
         let said = line(&delay, true, start + ms(60_000)).unwrap();
-        assert!(said.starts_with("No click or key was measured. Trip 12 ms"), "{said}");
+        assert!(said.starts_with("No click or key was measured. Trip 12 ms (12 to 12)"), "{said}");
         assert!(said.ends_with("asked for: 0, late clicks and keys dropped: 1"), "{said}");
     }
 

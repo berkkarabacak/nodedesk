@@ -12,6 +12,9 @@ import kotlin.reflect.KProperty
 /** Whether the picture turns with the phone. */
 enum class Turning { Phone, Upright, Lying }
 
+/** When the screen of a PC takes the shape of this phone. `Unseen`: only the virtual one, with the lid closed. */
+enum class Suits { Unseen, Always, Never }
+
 /** Whether the pages are dark. The page of a PC always is. */
 enum class Shade { Dark, Light, Phone }
 
@@ -43,8 +46,9 @@ private val SHARED = setOf(
     "tools", "shortcuts", "buttonSize", "buttonRight", "shade", "wallpaper",
 )
 
-/** The name of a choice that is not saved any more. */
+/** The names of choices that are not saved any more. */
 private const val ONCE_HELD = "microphoneHeld"
+private const val ONCE_FITS = "fits"
 
 /**
  * What the person chose and what was explained already. It is the same after a restart: every new value is saved at
@@ -214,9 +218,6 @@ class Choices(private val saved: SharedPreferences, usualHold: Float = 0.4f) {
     var fills by flag("fills", false)
     var turning by one("turning", Turning.Phone)
 
-    /** The screen of a PC gets a size and letters that suit this phone. Every phone is another one, so the others do not hear of it. */
-    var fits by flag("fits", false)
-
     /** The phone's screen stays on while a PC is shown. */
     var awake by flag("awake", true)
 
@@ -261,7 +262,14 @@ class Choices(private val saved: SharedPreferences, usualHold: Float = 0.4f) {
         if (runCatching { saved.getBoolean(ONCE_HELD, false) }.getOrDefault(false) && !saved.contains("hears"))
             saved.edit { putString("hears", Hears.Held.name) }
         if (saved.contains(ONCE_HELD)) saved.edit { remove(ONCE_HELD) }
+        // The same here. Who never turned it on gets the new start.
+        if (runCatching { saved.getBoolean(ONCE_FITS, false) }.getOrDefault(false) && !saved.contains("suits"))
+            saved.edit { putString("suits", Suits.Always.name) }
+        if (saved.contains(ONCE_FITS)) saved.edit { remove(ONCE_FITS) }
     }
+
+    /** The screen of a PC gets a size and letters that suit this phone. Every phone is another one, so the others do not hear of it. */
+    var suits by one("suits", Suits.Unseen)
 
     /** When the PC hears this phone. */
     var hears by one("hears", Hears.ByItself)

@@ -28,7 +28,7 @@ pub enum Touch {
     /// Whether the screens of the PC should be black.
     Dark(bool),
     /// The screen takes the shape of the viewer, or gets its own one back.
-    Fit(Option<Wish>),
+    Fit(Option<(Wish, bool)>),
     /// Whether [`Touch::Clicked`] is going to come.
     Fields(bool),
     /// The input just before was a click of the person, at this time of their viewer. They want to hear if it went
@@ -70,7 +70,8 @@ pub fn hands(
     let mut came = None;
     let mut shared = true;
     let mut dark: Option<Box<dyn Dark>> = None;
-    let mut fit: Option<(Box<dyn Fit>, Wish)> = None;
+    let mut fit: Option<Box<dyn Fit>> = None;
+    let mut wanted: Option<(Wish, bool)> = None;
     let mut display = display;
     let mut promise: Option<Box<dyn Send>> = None;
     while !over() {
@@ -96,9 +97,9 @@ pub fn hands(
                 hands.show(id);
                 // The screen that the person looks at now is the one that has to fit.
                 let other = std::mem::replace(&mut display, id) != id;
-                if let Some((old, wish)) = fit.take_if(|_| other) {
-                    old.end();
-                    fit = shape(&*desk, id, None, Some(wish), &say, log);
+                if other && (fit.is_some() || wanted.as_ref().is_some_and(|(_, unseen)| *unseen)) {
+                    fit.take().into_iter().for_each(|old| old.end());
+                    fit = shape(&*desk, id, None, wanted.as_ref(), &say, log);
                 }
             }
             Ok(Touch::Paste(text)) if desk.shares() => hands.paste(&text),
@@ -115,7 +116,10 @@ pub fn hands(
                 dark = if on { dark.or_else(|| desk.dark()) } else { None };
                 say.send(ToViewer::Dark { on: dark.is_some() }).ok();
             }
-            Ok(Touch::Fit(wish)) => fit = shape(&*desk, display, fit.take(), wish, &say, log),
+            Ok(Touch::Fit(wish)) => {
+                wanted = wish;
+                fit = shape(&*desk, display, fit.take(), wanted.as_ref(), &say, log);
+            }
             Ok(Touch::Fields(on)) => hands.fields(on),
             Ok(Touch::Clicked(at)) => hands.clicked(at),
             Ok(Touch::Done(done)) => drop(done.send(())),
@@ -160,35 +164,35 @@ pub fn hands(
 fn shape(
     desk: &dyn Desk,
     display: u32,
-    fit: Option<(Box<dyn Fit>, Wish)>,
-    wish: Option<Wish>,
+    fit: Option<Box<dyn Fit>>,
+    wish: Option<&(Wish, bool)>,
     say: &UnboundedSender<ToViewer>,
     log: &Log,
-) -> Option<(Box<dyn Fit>, Wish)> {
+) -> Option<Box<dyn Fit>> {
     let off = |taken| drop(say.send(ToViewer::Fit { on: false, taken, size: None, scale: 0, sizes: vec![], scales: vec![] }));
-    let Some(wish) = wish else {
-        if let Some((fit, _)) = fit {
-            fit.end();
-        }
+    // The person at the PC sees a real screen.
+    let Some((wish, _)) = wish.filter(|(_, unseen)| !unseen || desk.unseen(display)) else {
+        fit.into_iter().for_each(|fit| fit.end());
         off(false);
         return None;
     };
+    desk.learn(display, wish);
     let done = match fit {
-        Some((fit, _)) => match fit.change(&wish) {
+        Some(fit) => match fit.change(wish) {
             Ok(shape) => Ok((fit, shape)),
             Err(why) => {
                 fit.end();
                 Err(why)
             }
         },
-        None => desk.fit(display, &wish),
+        None => desk.fit(display, wish),
     };
     match done {
         Ok((fit, now)) => {
             log.say(&format!("Screen {display} fits the viewer: {}x{} at {} %", now.size.0, now.size.1, now.scale));
             let (size, scale, sizes, scales) = (Some(now.size), now.scale, now.sizes, now.scales);
             say.send(ToViewer::Fit { on: true, taken: false, size, scale, sizes, scales }).ok();
-            Some((fit, wish))
+            Some(fit)
         }
         Err(why) => {
             if let Refused::Not(why) = why {

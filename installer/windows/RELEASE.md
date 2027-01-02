@@ -11,6 +11,25 @@ Your PC is in the list on the phone. Tap it, and its screen appears. Do the same
 
 You need Windows 10 (64-bit, version 2004) or later and Android 9 or later. The setup is not signed yet. If Windows warns, choose **More info → Run anyway**. Android asks once whether you allow the installation. `SHA256SUMS.txt` has the checksums of both files.
 
+### New in 2.27.0
+
+**Steadier moving pictures, and a Wi-Fi that stays awake.**
+
+- **Steadier moving pictures.** Windows makes 16 ms out of a very short wait unless a program asks for precise ones. NodeDesk does that now while somebody is connected. In pretended networks at home the slowest clicks were seen after 44 instead of 48 to 56 ms.
+- **A Wi-Fi that stays awake.** To save power, the Wi-Fi of a laptop or a phone may sleep between two packets. While you control a PC, NodeDesk now asks Windows and Android to keep it awake. Both have a mode for that, and it ends with the connection. How much it brings depends on the Wi-Fi card, and it was not measured between two real devices yet.
+- **The shape of your phone also after a screen saver.** If a screen saver went on behind the closed lid, the screen of the PC could keep its usual shape.
+- **The log says more:** the shortest and the longest way there and back.
+- **Update both devices.** Each one only looks after its own Wi-Fi.
+
+### New in 2.26.0
+
+**The screen of the PC takes the exact shape of your phone.**
+
+- **No black bars, and larger text.** With the lid closed and no monitor, the screen of the PC only exists for NodeDesk. Now it gets the shape of your phone to the dot, upright, on its side or unfolded, with text at 150 %. The picture is sent as it is, so letters stay sharp.
+- **You do nothing for it.** It happens by itself when you connect with the phone, and it follows when you turn or unfold it. When you leave, the PC has its usual size again.
+- **A real screen is never changed by itself.** If you want that as well, choose **Settings → Picture → Fit to this phone → Always**. There it still takes the nearest size that the monitor knows.
+- **PC and phone both need this version.** On the PC it belongs to **Settings → Reach this PC when it is locked**, which is on by itself.
+
 ### New in 2.25.0
 
 **A fast picture with the lid closed.**

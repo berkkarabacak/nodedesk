@@ -119,6 +119,10 @@ pub enum ToHost {
         /// The viewer knows patches for lost packets, see [`mend`].
         #[serde(default, deserialize_with = "lenient", skip_serializing_if = "std::ops::Not::not")]
         mends: bool,
+        /// What [`ToHost::Fit`] says later, so that the first picture has the right shape at once. A PC that knows this
+        /// also knows `unseen`.
+        #[serde(default, deserialize_with = "lenient", skip_serializing_if = "Option::is_none")]
+        fit: Option<Room>,
     },
     /// This picture and every earlier one has been shown or dropped. The host
     /// waits for this, so a viewer answers every picture it receives. It also
@@ -169,6 +173,10 @@ pub enum ToHost {
         size: Option<(u32, u32)>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         scale: Option<u32>,
+        /// Only while the screen is the virtual one, so that nobody at the PC sees it change. The PC keeps the wish and
+        /// follows when that begins or ends.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        unseen: bool,
     },
     Quality { level: Quality },
     Input {
@@ -252,6 +260,9 @@ pub enum ToViewer {
         /// The PC knows [`ToHost::Fit`].
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         fit: bool,
+        /// The PC knows `unseen` in [`ToHost::Fit`].
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        unseen: bool,
         /// The PC knows [`ToHost::Film`].
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         film: bool,
@@ -373,6 +384,21 @@ pub enum ToViewer {
     Direct,
     #[serde(other)]
     Unknown,
+}
+
+/// The same as in [`ToHost::Fit`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Room {
+    pub width: u32,
+    pub height: u32,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub dots: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<(u32, u32)>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scale: Option<u32>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unseen: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -814,6 +840,10 @@ pub fn cut(text: &str, max: usize) -> &str {
     &text[..end]
 }
 
+/// The automatic quality sends a screen with no more pixels than this as it is. A larger one is made smaller, which
+/// blurs small text.
+pub const PLAIN: u32 = 1920 * 1200;
+
 /// The largest even size inside `limit` with the shape of `screen`. Never larger than the screen.
 pub fn fit(screen: (u32, u32), limit: (u32, u32)) -> (u32, u32) {
     let (w, h) = (screen.0.max(2) as f64, screen.1.max(2) as f64);
@@ -846,6 +876,7 @@ mod tests {
                 version: VERSION, name: "Phone".into(), platform: "android".into(),
                 width: 2712, height: 1220, fps: 60, sound: true, again: true, files: true,
                 quality: Quality::Sharp, display: Some(2), paused: true, copied: true, pastes: true, mends: true,
+                fit: Some(Room { width: 2712, height: 1220, dots: 446, size: None, scale: Some(150), unseen: true }),
             },
             ToHost::Fetch { offer: 3, file: 0, id: 9 },
             ToHost::File { id: 9, news: News::Got { bytes: 5_000_000_000, held: 12 } },

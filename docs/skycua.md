@@ -69,5 +69,5 @@ SkyCUA's [own guide](https://github.com/Accio-org/SkyCUA#readme) says how to sta
 On 2 January 2027:
 
 - **Tried:** the whole helper with a pretended SkyCUA that checks every question like the real one: steps, waiting for the start, questions before risky steps, what counts as a yes, pause and Stop. The setup with Modal's own program and [a pretended Modal](../deploy/skycua/test_setup.py), from the sign-in to the line with the key.
-- **Done for real, on one Windows PC:** signing in at Modal, bringing the AI there, and putting the computer in place.
-- **Not tried yet:** the first start of the real SkyCUA, its real time and price, and the questions to Windows on a real PC.
+- **Done for real, on one Windows PC:** the whole setup. Signing in at Modal, bringing the AI there, the key, and the first start: the real SkyCUA woke up, and Modal turned away whoever had no key.
+- **Not tried yet:** NodeDesk with the real SkyCUA, the real time and price of a start, and the questions to Windows on a real PC.

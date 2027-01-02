@@ -717,6 +717,8 @@ object Pretend : Engine {
 
     /** Like a PC with a usual monitor. */
     private fun fit(said: JSONObject) {
+        // Somebody can see this one.
+        if (said.optBoolean("unseen")) return
         if (!said.getBoolean("on")) {
             message("""{"t":"fit","on":false}""")
             return message("""{"t":"picture","width":1920,"height":1200}""")

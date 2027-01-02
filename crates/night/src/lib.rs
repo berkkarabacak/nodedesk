@@ -37,6 +37,8 @@ pub mod lit {
         pub fn set(&self, _wanted: bool, _session: bool) {}
 
         pub fn wait(&self) {}
+
+        pub fn shape(&self, _size: (u32, u32)) {}
     }
 }
 #[cfg(windows)]

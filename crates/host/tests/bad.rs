@@ -268,7 +268,10 @@ const fn case(name: &'static str, mbps: f64, delay: u64, loss: f64, event: Event
     Case { name, forwarded: false, weather: Weather { rate: mbps * 1e6, delay: ms(delay), loss, queue: ms(120) }, event }
 }
 
-const CASES: [Case; 10] = [
+const CASES: [Case; 12] = [
+    case("at home", 300.0, 2, 0.0, Event::Nothing),
+    // Cards that save power between two packets.
+    case("at home, dozing", 300.0, 12, 0.0, Event::Nothing),
     case("good Wi-Fi", 50.0, 4, 0.0, Event::Nothing),
     case("1 % lost", 30.0, 12, 0.01, Event::Nothing),
     case("3 % lost", 30.0, 12, 0.03, Event::Nothing),
@@ -451,6 +454,8 @@ fn before() -> bool {
 }
 
 async fn table(film: bool) {
+    // As in the real thing. The pretended line keeps its own time.
+    let _quick = std::env::var_os("USUAL").is_none().then(nodedesk_controls::quick::Quick::new);
     NO_PATCHES.store(before(), SeqCst);
     let rules = before().then(|| Rules(Arc::new(CubicConfig::default())));
     let runs: Vec<_> = CASES.iter().map(|case| (case.name, tokio::spawn(look(*case, film, rules.clone(), LOOK)))).collect();
@@ -459,7 +464,7 @@ async fn table(film: bool) {
     }
 }
 
-/// Half a minute. `BEFORE=1` shows how it was up to version 2.7.0.
+/// Half a minute. `BEFORE=1` shows how it was up to version 2.7.0, `USUAL=1` how it is without precise timers.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "only prints a table"]
 async fn table_with_a_film() {
@@ -480,6 +485,8 @@ async fn both_sides_say_that_there_is_no_direct_way() {
     // The other side has said by then what it knows.
     assert!(about[0].starts_with("No direct way after 1") && about[0].contains("There: "), "{about:?}");
     assert!(about.len() == 2 && about[1].starts_with("Direct for 0 of 1"), "{about:?}");
+    // Once by itself, also if there was a direct way.
+    assert_eq!(took.said.iter().filter(|line| line.starts_with("Here: ")).count(), 1, "{:?}", took.said);
     let stats: Vec<_> = took.events.iter().filter(|event| event.contains(r#""e":"stats""#)).collect();
     let far = |event: &String| event.contains(r#""detour":""#);
     assert!(!far(stats[5]) && far(stats[stats.len() - 1]), "{stats:?}");

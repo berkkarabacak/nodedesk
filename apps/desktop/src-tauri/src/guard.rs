@@ -147,7 +147,8 @@ pub fn decided(remote: &Remote) -> bool {
 pub async fn renew(remote: &Remote) {
     let other = || Some(std::fs::read(own()?).ok()? != std::fs::read(program()?).ok()?);
     let silent = nodedesk_admin::approval() == nodedesk_admin::Approval::Silent;
-    if knows() && silent && spawn_blocking(other).await.is_ok_and(|other| other == Some(true)) {
+    // A trial must not replace the one of the person, which would end their connection.
+    if !remote.home.test && knows() && silent && spawn_blocking(other).await.is_ok_and(|other| other == Some(true)) {
         change(remote, "on").await.ok();
     }
 }

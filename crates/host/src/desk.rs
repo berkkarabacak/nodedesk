@@ -52,6 +52,12 @@ pub trait Desk: Send + Sync + 'static {
     fn fit(&self, _display: u32, _wish: &Wish) -> Result<(Box<dyn Fit>, Shape), Refused> {
         Err(Refused::Not("it cannot be changed here"))
     }
+    /// This screen is the virtual one, so nobody at the PC sees what happens to it.
+    fn unseen(&self, _display: u32) -> bool {
+        false
+    }
+    /// The virtual screen gets to know the size that suits the viewer best, before [`Self::fit`] or [`Fit::change`].
+    fn learn(&self, _display: u32, _wish: &Wish) {}
     /// The network cards that may wake this PC, see [`nodedesk_controls::cards::wakers`].
     fn wakers(&self) -> Vec<String> {
         vec![]
@@ -223,11 +229,20 @@ pub trait Check {
 /// Tells the person at this PC about files that arrived: from which device, and their names.
 type Notice = Box<dyn Fn(&str, &[String]) + Send + Sync>;
 
+/// Windows needs a moment until it offers a size that the virtual screen has just learned.
+const LEARNING: Duration = Duration::from_secs(2);
+/// A guard from before 2.26.0 cannot teach it any. Turning a phone must not take so long every time.
+const DULL: Duration = Duration::from_secs(600);
+
 /// The PC NodeDesk runs on.
 pub struct ThisPc {
     awake: nodedesk_controls::awake::Awake,
     /// Nobody in tests, because it changes the screens of the PC.
     lit: Option<nodedesk_night::lit::Lit>,
+    /// The screens from before, while the virtual one is plugged in again. Otherwise everybody would look for another.
+    before: Mutex<Option<Vec<Display>>>,
+    /// When the virtual screen did not learn a size.
+    dull: Mutex<Option<Instant>>,
     downloads: Box<dyn Fn() -> PathBuf + Send + Sync>,
     /// Remembers this PC's own microphone while the one of a viewer is on.
     own_microphone: PathBuf,
@@ -257,7 +272,7 @@ impl ThisPc {
         let awake = nodedesk_controls::awake::Awake::new();
         let (own_microphone, silent, shape) = (data.join("microphone"), data.join("loudspeakers"), data.join("screen"));
         let (downloads, shares, arrived) = (Box::new(downloads), Box::new(shares), Box::new(arrived));
-        let this = Self { awake, lit: None, downloads, own_microphone, silent, shape, arrived, shares, cards: Arc::default(), tools: None, night: Arc::default() };
+        let this = Self { awake, lit: None, before: Mutex::default(), dull: Mutex::default(), downloads, own_microphone, silent, shape, arrived, shares, cards: Arc::default(), tools: None, night: Arc::default() };
         this.mend();
         this.look_for_cards();
         this
@@ -304,7 +319,8 @@ pub fn only_waits() -> bool {
 
 impl Desk for ThisPc {
     fn displays(&self) -> Vec<Display> {
-        nodedesk_screen::displays()
+        let before = self.before.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        before.unwrap_or_else(nodedesk_screen::displays)
     }
 
     fn light(&self) {
@@ -384,6 +400,35 @@ impl Desk for ThisPc {
     fn fit(&self, display: u32, wish: &Wish) -> Result<(Box<dyn Fit>, Shape), Refused> {
         let (fit, shape) = nodedesk_controls::fit::Fit::begin(&self.shape, display, wish)?;
         Ok((Box::new(fit), shape))
+    }
+
+    fn unseen(&self, _display: u32) -> bool {
+        // It is the only one then.
+        matches!(nodedesk_screen::own(), Ok(nodedesk_screen::Own::Alone))
+    }
+
+    fn learn(&self, display: u32, wish: &Wish) {
+        let Some(lit) = self.lit.as_ref().filter(|_| self.unseen(display)) else { return };
+        let (w, h) = nodedesk_controls::fit::exact(wish.room, wish.dots).0;
+        let mut dull = self.dull.lock().unwrap_or_else(PoisonError::into_inner);
+        if nodedesk_controls::fit::knows(display, (w, h)) || dull.is_some_and(|at| at.elapsed() < DULL) {
+            return;
+        }
+        let keep = |list| *self.before.lock().unwrap_or_else(PoisonError::into_inner) = list;
+        keep(Some(nodedesk_screen::displays()));
+        // Windows turns it if the device stands upright.
+        lit.shape((w.max(h), w.min(h)));
+        let begun = Instant::now();
+        *dull = loop {
+            if nodedesk_controls::fit::knows(display, (w, h)) {
+                break None;
+            }
+            if begun.elapsed() > LEARNING {
+                break Some(Instant::now());
+            }
+            std::thread::sleep(Duration::from_millis(30));
+        };
+        keep(None);
     }
 
     fn wakers(&self) -> Vec<String> {

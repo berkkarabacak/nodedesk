@@ -55,6 +55,7 @@ class WireTest {
         val room = Space(2184, 1968, 367)
         assertJson("""{"t":"fit","on":true,"width":2184,"height":1968,"dots":367}""", Say.fit(room))
         assertJson("""{"t":"fit","on":true,"width":2184,"height":1968,"dots":367,"size":[1920,1440],"scale":175}""", Say.fit(room, Size(1920, 1440), 175))
+        assertJson("""{"t":"fit","on":true,"width":2184,"height":1968,"dots":367,"unseen":true}""", Say.fit(room, unseen = true))
         assertJson("""{"t":"fit","on":false}""", Say.unfit())
         assertJson("""{"t":"display","id":4294967295}""", Say.display(4294967295))
         assertJson("""{"t":"quality","level":"saver"}""", Say.quality(Quality.Saver))
@@ -107,7 +108,7 @@ class WireTest {
         val inputs = Button.entries.map { Input.Press(it, true) } +
             listOf(Input.Move(1, 2), Input.Nudge(1, 2), Input.Press(Button.Left, false), Input.Wheel(1, 2), Input.Key(9, true), Input.Text("a"), Input.Release)
         val said = inputs.map { it.json() } + Quality.entries.map(Say::quality) + listOf(true, false).flatMap { listOf(Say.pause(it), Say.sound(it), Say.quiet(it), Say.dark(it), Say.fields(it)) } +
-            listOf(Say.display(2), Say.clipboard("a"), Say.tell("a"), Say.goOn(), Say.stop(), Say.fit(Space(1, 2, 3)), Say.fit(Space(1, 2, 3), Size(4, 5), 100), Say.unfit())
+            listOf(Say.display(2), Say.clipboard("a"), Say.tell("a"), Say.goOn(), Say.stop(), Say.fit(Space(1, 2, 3)), Say.fit(Space(1, 2, 3), unseen = true), Say.fit(Space(1, 2, 3), Size(4, 5), 100), Say.unfit())
         for (json in said) assertTrue("$json has no line in messages.json", form("", JSONObject(json)) in understood)
     }
 

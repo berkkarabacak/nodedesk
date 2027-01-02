@@ -6,7 +6,7 @@ ClassGuid = {4D36E968-E325-11CE-BFC1-08002BE10318}
 ClassVer = 2.0
 Provider = %NodeDesk%
 CatalogFile = nodedesk-screen.cat
-DriverVer = 01/02/2027,1.0.0.2
+DriverVer = 01/02/2027,1.0.0.3
 PnpLockdown = 1
 
 [Manufacturer]

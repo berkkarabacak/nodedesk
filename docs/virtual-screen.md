@@ -11,16 +11,17 @@ Measured on the owner's laptop, lid closed, no monitor, a window that moves all 
 | Pictures a second | 13 | 60 |
 | Ready to send after Windows drew it | | 8 ms |
 | Until the screen is there | | 0.6 to 0.9 s, once |
-| Size | of a monitor that was not there any more | 1920 x 1080 |
+| Size | of a monitor that was not there any more | 1920 x 1080, or the shape of the phone (since 2.26.0) |
 
 ## How it works
 
-- **The driver** is [`driver/screen.cpp`](../driver/screen.cpp), written for NodeDesk. It runs outside the core of Windows, in a process of its own with few rights. It can do one thing: show Windows one screen with 60 or 120 pictures a second, and give every picture back at once. It takes no commands. NodeDesk reads the picture in the same way as from every other screen.
+- **The driver** is [`driver/screen.cpp`](../driver/screen.cpp), written for NodeDesk. It runs outside the core of Windows, in a process of its own with few rights. It can do one thing: show Windows one screen with 60 or 120 pictures a second, and give every picture back at once. It takes one command, a size that the screen shall know as well (`ALSO`), and only from the system and administrators. NodeDesk reads the picture in the same way as from every other screen.
 - **The screen is a device that the guard makes** ([`screen.rs`](../crates/guard/src/screen.rs)), the part for the lock screen. Windows lets only the system and administrators do that. The device lives exactly as long as the guard holds it, so nothing is left after a crash. The wanted size goes along as a property of the device.
 - **NodeDesk decides** ([`lit.rs`](../crates/night/src/lit.rs)). Every second while somebody is connected it looks whether a real screen is lit: Windows waits for the next picture of a monitor, but it does not wait at all if the monitor is off. If none is lit, it asks the guard for the screen and makes it the only one. Whoever connects waits for that.
 - **It goes away** as soon as the lid opens, a monitor is turned on or plugged in, or, if a monitor is there that was off, when the device leaves. Windows then arranges everything as before. A monitor gets six seconds to wake up before it counts as off. If the lid is closed and there is nothing else, the virtual screen stays, because otherwise Windows would have no screen at all.
 - **After an update** of NodeDesk the guard keeps the screen for a minute, until the new NodeDesk asks for it.
 - **While nobody is signed in** the guard makes the screen itself, if there is none.
+- **It takes the shape of a phone** that is connected ([how](one-app.md#what-people-see)). Windows asks a screen for its sizes only when it is plugged in. So for a new size the driver pulls its screen out and plugs it in again at once. That takes about half a second. It keeps the last eight sizes, so turning the phone is quick. When the phone leaves, the screen is 1920 x 1080 again.
 - **If the lid is open**, it never comes.
 - **If the guard is off**, or the driver could not be set up, everything is as before. The log says why.
 
@@ -42,9 +43,9 @@ A test of the guard fails if the files and the source do not belong together.
 
 ## Not tried yet
 
-- Opening the lid while the virtual screen is on, and a monitor that is turned on meanwhile. The rules for it have tests, but nobody was at the laptop.
+- Opening the lid while a device is connected, and a monitor that is turned on meanwhile. The rules for it have tests. Opening the lid without a device worked on 2 January 2027: the virtual screen was gone after a few seconds.
 - Other PCs, Windows 10, and the sign-in screen after a restart.
-- A size that fits the phone exactly, see [the plan](fit-the-screen.md). The driver can already do any size up to 7680.
+- The exact shape with a real phone in the hand. It was tried with sizes of real phones on the owner's laptop, and with a simulated phone.
 
 # What was tried before
 

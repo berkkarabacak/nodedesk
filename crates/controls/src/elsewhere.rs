@@ -15,6 +15,17 @@ pub mod awake {
     }
 }
 
+pub mod quick {
+    #[derive(Default)]
+    pub struct Quick {}
+
+    impl Quick {
+        pub fn new() -> Self {
+            Self {}
+        }
+    }
+}
+
 pub mod cards {
     pub fn wakers() -> Vec<String> {
         vec![]
@@ -141,6 +152,14 @@ pub mod dark {
 
 pub mod fit {
     use std::path::Path;
+
+    pub fn exact(room: (u32, u32), _dots: u32) -> ((u32, u32), u32) {
+        (room, 100)
+    }
+
+    pub fn knows(_display: u32, _size: (u32, u32)) -> bool {
+        true
+    }
 
     #[derive(Debug, Clone, PartialEq)]
     pub struct Wish {

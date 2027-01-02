@@ -12,6 +12,7 @@ use crate::ways::{Page, Ways, FORMAT, PICTURE, RESTART, SOUND};
 use crate::{admin, autostart, choices, files, guard, helper, key, log, post, rightclick, toast, tray, window};
 use nodedesk_account::{Device, Problem, Safe, State as Signed, Status as Account, Visitor};
 use nodedesk_controls::pasted::Promise;
+use nodedesk_controls::quick::Quick;
 use nodedesk_controls::{clipboard, desk};
 use nodedesk_files::Files;
 use nodedesk_host::desk::ThisPc;
@@ -865,6 +866,10 @@ impl Stage for Screen {
     fn event(&self, json: String) {
         self.app.state::<Remote>().notice(self.tab, &json);
         self.ways.event(json);
+    }
+
+    fn quick(&self) -> Option<Box<dyn Send>> {
+        Some(Box::new(Quick::new()))
     }
 
     fn picture(&self, picture: Picture) {

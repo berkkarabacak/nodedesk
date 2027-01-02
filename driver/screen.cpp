@@ -4,7 +4,9 @@
 // screen that is always lit. It does nothing else:
 //
 // - The screen is there as long as its device. Only a program with the rights of Windows can make the device, and it
-//   goes away with that program. So there are no commands, and nobody can send any.
+//   goes away with that program.
+// - There is one command, and only a program with the rights of Windows or of an administrator can send it: the screen
+//   can have one more size from now on.
 // - The pictures that Windows draws for it are given back at once. Nothing looks at them or keeps them. NodeDesk sees
 //   this screen the way it sees every other.
 // - Whoever makes the device may say which size the screen should have. Everything else is fixed.
@@ -27,6 +29,11 @@ using Microsoft::WRL::ComPtr;
 // {5B0F2D6E-3C57-4E0B-9B4A-6C1D8E7A2F90}, 2: width << 32 | height, as UINT64.
 DEFINE_DEVPROPKEY(WANTED_SIZE, 0x5b0f2d6e, 0x3c57, 0x4e0b, 0x9b, 0x4a, 0x6c, 0x1d, 0x8e, 0x7a, 0x2f, 0x90, 2);
 
+// How the guard finds the device: {8D0E5C1B-2A64-4F0D-9E37-51B7C4D2A6F3}
+DEFINE_GUID(DOOR, 0x8d0e5c1b, 0x2a64, 0x4f0d, 0x9e, 0x37, 0x51, 0xb7, 0xc4, 0xd2, 0xa6, 0xf3);
+// The one thing that it may say: this size too, as in WANTED_SIZE.
+static const ULONG ALSO = CTL_CODE(FILE_DEVICE_UNKNOWN, 0x800, METHOD_BUFFERED, FILE_WRITE_ACCESS);
+
 // The same every time, like everything by which Windows knows a monitor again.
 // {C2A3B1F4-7D1E-4B7C-8C55-0E4F6A9D3B21}
 static const GUID CONTAINER = {0xc2a3b1f4, 0x7d1e, 0x4b7c, {0x8c, 0x55, 0x0e, 0x4f, 0x6a, 0x9d, 0x3b, 0x21}};
@@ -45,7 +52,9 @@ static const Size SIZES[] = {
 };
 static const UINT32 RATES[] = {60, 120};
 static const Size USUAL = {1920, 1080};
-static const UINT MOST_MODES = (ARRAYSIZE(SIZES) + 1) * ARRAYSIZE(RATES);
+// So many sizes of phones and other devices it knows at the same time.
+static const UINT MOST_MORE = 8;
+static const UINT MOST_MODES = (ARRAYSIZE(SIZES) + 1 + MOST_MORE) * ARRAYSIZE(RATES);
 
 // How a monitor introduces itself. `describe` fills in the rest.
 static BYTE s_edid[128] = {
@@ -64,6 +73,19 @@ static BYTE s_edid[128] = {
 
 // There is only one such device, see the guard.
 static Size s_wanted = USUAL;
+// What devices asked for since then, the newest first.
+static Size s_more[MOST_MORE];
+static UINT s_count = 0;
+static SRWLOCK s_lock = SRWLOCK_INIT;
+
+static bool operator==(const Size& a, const Size& b) {
+    return a.width == b.width && a.height == b.height;
+}
+
+static bool sensible(const Size& size) {
+    return size.width >= 640 && size.width <= 7680 && size.height >= 480 && size.height <= 7680 &&
+           size.width % 2 == 0 && size.height % 2 == 0;
+}
 
 // Each size is a monitor with a number of its own. So Windows remembers for each what a person set, such as the size of
 // the text, and a new one begins with the wanted size and not with the one from last time.
@@ -78,14 +100,38 @@ static void describe() {
 }
 
 // Every size that the screen can have, the wanted one first.
-static UINT modes(Mode (&to)[MOST_MODES]) {
+static UINT sizes(Size (&to)[MOST_MODES]) {
     UINT count = 0;
-    for (UINT32 rate : RATES) to[count++] = {s_wanted, rate};
-    for (const Size& size : SIZES) {
-        if (size.width == s_wanted.width && size.height == s_wanted.height) continue;
-        for (UINT32 rate : RATES) to[count++] = {size, rate};
-    }
+    auto add = [&](const Size& size) {
+        for (UINT i = 0; i < count; i++) if (to[i] == size) return;
+        to[count++] = size;
+    };
+    add(s_wanted);
+    AcquireSRWLockShared(&s_lock);
+    for (UINT i = 0; i < s_count; i++) add(s_more[i]);
+    ReleaseSRWLockShared(&s_lock);
+    for (const Size& size : SIZES) add(size);
     return count;
+}
+
+static UINT modes(Mode (&to)[MOST_MODES]) {
+    Size all[MOST_MODES];
+    UINT known = sizes(all), count = 0;
+    for (UINT i = 0; i < known; i++) for (UINT32 rate : RATES) to[count++] = {all[i], rate};
+    return count;
+}
+
+// False if the screen has this size already.
+static bool learn(const Size& size) {
+    Size all[MOST_MODES];
+    UINT known = sizes(all);
+    for (UINT i = 0; i < known; i++) if (all[i] == size) return false;
+    AcquireSRWLockExclusive(&s_lock);
+    if (s_count < MOST_MORE) s_count++;
+    for (UINT i = s_count - 1; i > 0; i--) s_more[i] = s_more[i - 1];
+    s_more[0] = size;
+    ReleaseSRWLockExclusive(&s_lock);
+    return true;
 }
 
 static DISPLAYCONFIG_VIDEO_SIGNAL_INFO signal(const Mode& mode, bool monitor) {
@@ -176,8 +222,12 @@ private:
 
 struct Device {
     IDDCX_ADAPTER adapter;
+    IDDCX_MONITOR monitor;
 };
 WDF_DECLARE_CONTEXT_TYPE(Device);
+
+// There is only one, see `s_wanted`.
+static Device* s_device = nullptr;
 
 struct Monitor {
     Taker* taker;
@@ -187,6 +237,7 @@ WDF_DECLARE_CONTEXT_TYPE(Monitor);
 static EVT_WDF_DRIVER_DEVICE_ADD add;
 static EVT_WDF_DEVICE_D0_ENTRY begin;
 static EVT_WDF_OBJECT_CONTEXT_CLEANUP forget;
+static EVT_IDD_CX_DEVICE_IO_CONTROL hear;
 static EVT_IDD_CX_ADAPTER_INIT_FINISHED ready;
 static EVT_IDD_CX_ADAPTER_COMMIT_MODES commit;
 static EVT_IDD_CX_PARSE_MONITOR_DESCRIPTION parse;
@@ -214,6 +265,7 @@ static NTSTATUS add(WDFDRIVER, PWDFDEVICE_INIT init) {
 
     IDD_CX_CLIENT_CONFIG config;
     IDD_CX_CLIENT_CONFIG_INIT(&config);
+    config.EvtIddCxDeviceIoControl = hear;
     config.EvtIddCxAdapterInitFinished = ready;
     config.EvtIddCxAdapterCommitModes = commit;
     config.EvtIddCxParseMonitorDescription = parse;
@@ -229,6 +281,8 @@ static NTSTATUS add(WDFDRIVER, PWDFDEVICE_INIT init) {
     WDFDEVICE device;
     status = WdfDeviceCreate(&init, &attributes, &device);
     if (!NT_SUCCESS(status)) return status;
+    status = WdfDeviceCreateDeviceInterface(device, &DOOR, nullptr);
+    if (!NT_SUCCESS(status)) return status;
     return IddCxDeviceInitialize(device);
 }
 
@@ -241,9 +295,7 @@ static Size wanted(WDFDEVICE device) {
     DEVPROPTYPE type = DEVPROP_TYPE_EMPTY;
     NTSTATUS status = WdfDeviceQueryPropertyEx(device, &which, sizeof(value), &value, &length, &type);
     Size size = {static_cast<UINT32>(value >> 32), static_cast<UINT32>(value)};
-    bool good = NT_SUCCESS(status) && type == DEVPROP_TYPE_UINT64 && length == sizeof(value) &&
-                size.width >= 640 && size.width <= 7680 && size.height >= 480 && size.height <= 7680 &&
-                size.width % 2 == 0 && size.height % 2 == 0;
+    bool good = NT_SUCCESS(status) && type == DEVPROP_TYPE_UINT64 && length == sizeof(value) && sensible(size);
     return good ? size : USUAL;
 }
 
@@ -269,6 +321,8 @@ static NTSTATUS begin(WDFDEVICE device, WDF_POWER_DEVICE_STATE) {
     caps.EndPointDiagnostics.pFirmwareVersion = &version;
     caps.EndPointDiagnostics.pHardwareVersion = &version;
 
+    // Windows can be ready before the call below is over.
+    s_device = own;
     IDARG_IN_ADAPTER_INIT in = {};
     in.WdfDevice = device;
     in.pCaps = &caps;
@@ -278,9 +332,7 @@ static NTSTATUS begin(WDFDEVICE device, WDF_POWER_DEVICE_STATE) {
     return status;
 }
 
-// The one screen is plugged in as soon as Windows is ready for it.
-static NTSTATUS ready(IDDCX_ADAPTER adapter, const IDARG_IN_ADAPTER_INIT_FINISHED* in) {
-    if (!NT_SUCCESS(in->AdapterInitStatus)) return STATUS_SUCCESS;
+static NTSTATUS plug_in(Device* own) {
     IDDCX_MONITOR_INFO info = {};
     info.Size = sizeof(info);
     info.MonitorType = DISPLAYCONFIG_OUTPUT_TECHNOLOGY_HDMI;
@@ -296,10 +348,41 @@ static NTSTATUS ready(IDDCX_ADAPTER adapter, const IDARG_IN_ADAPTER_INIT_FINISHE
     attributes.EvtCleanupCallback = forget;
     IDARG_IN_MONITORCREATE create = {&attributes, &info};
     IDARG_OUT_MONITORCREATE created = {};
-    NTSTATUS status = IddCxMonitorCreate(adapter, &create, &created);
+    NTSTATUS status = IddCxMonitorCreate(own->adapter, &create, &created);
     if (!NT_SUCCESS(status)) return status;
     IDARG_OUT_MONITORARRIVAL arrived = {};
-    return IddCxMonitorArrival(created.MonitorObject, &arrived);
+    status = IddCxMonitorArrival(created.MonitorObject, &arrived);
+    if (NT_SUCCESS(status)) own->monitor = created.MonitorObject;
+    else WdfObjectDelete(created.MonitorObject);
+    return status;
+}
+
+// The one screen is plugged in as soon as Windows is ready for it.
+static NTSTATUS ready(IDDCX_ADAPTER adapter, const IDARG_IN_ADAPTER_INIT_FINISHED* in) {
+    if (!NT_SUCCESS(in->AdapterInitStatus)) return STATUS_SUCCESS;
+    s_device->adapter = adapter;
+    return plug_in(s_device);
+}
+
+// The guard wants one more size. Windows reads the sizes of a screen only when it is plugged in.
+static NTSTATUS also(WDFDEVICE device, WDFREQUEST request) {
+    void* value = nullptr;
+    NTSTATUS status = WdfRequestRetrieveInputBuffer(request, sizeof(UINT64), &value, nullptr);
+    if (!NT_SUCCESS(status)) return status;
+    UINT64 both = *static_cast<UINT64*>(value);
+    Size size = {static_cast<UINT32>(both >> 32), static_cast<UINT32>(both)};
+    if (!sensible(size)) return STATUS_INVALID_PARAMETER;
+    Device* own = WdfObjectGet_Device(device);
+    if (!own->monitor) return STATUS_DEVICE_NOT_READY;
+    if (!learn(size)) return STATUS_SUCCESS;
+    status = IddCxMonitorDeparture(own->monitor);
+    if (!NT_SUCCESS(status)) return status;
+    own->monitor = nullptr;
+    return plug_in(own);
+}
+
+static VOID hear(WDFDEVICE device, WDFREQUEST request, size_t, size_t, ULONG what) {
+    WdfRequestComplete(request, what == ALSO ? also(device, request) : STATUS_INVALID_DEVICE_REQUEST);
 }
 
 static NTSTATUS commit(IDDCX_ADAPTER, const IDARG_IN_COMMITMODES*) {

@@ -245,6 +245,7 @@ fun RemotePage(model: Model, remote: Remote, choose: () -> Unit, listen: () -> U
     }
     LaunchedEffect(view.typing) { if (view.typing) remote.helperOpen = false }
     LaunchedEffect(remote.link, choices.awake) { view.keepScreenOn = choices.awake && remote.link != LinkState.Ended }
+    QuickWifi(remote.link != LinkState.Ended)
     LaunchedEffect(remote.link) { if (remote.link == LinkState.Ended) settings = false }
     // The link is stuck when nothing is heard for a while.
     LaunchedEffect(remote.link, remote.heard) {

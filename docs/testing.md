@@ -115,6 +115,33 @@ Write each result into the table below with the date, version, devices, network 
 
 ## Results
 
+### 2 January 2027, version 2.27.0: a Wi-Fi that stays awake
+
+- **Where the time goes:** see [the time on the way](networking.md#the-time-on-the-way). The first guess, a Wi-Fi that sleeps, was wrong for the slow connection that was looked at: the two laptops were in different networks. The mode stays, because it costs little.
+- **In pretended networks** (`crates/host/tests/bad.rs`, `USUAL=1` shows how it was). At home a click is seen after 19 ms. If the cards sleep for 20 ms in between, after 40. With a film on the screen the slowest 1 of 20 clicks took 48 to 56 ms on a good Wi-Fi, now 44, and with 1 % lost 70 to 78, now 64. On a page that stands still precise timers change nothing.
+- **The mode of Windows** turns on without administrator, stays while one of two needs it, and is off afterwards. A test of `crates/controls` looks at that on the real card.
+- **Not tried:** two real laptops, one of them on battery, and a real phone. The laptop of the trial is plugged in, and its Wi-Fi never sleeps then.
+- `show::tests::a_decoder_that_keeps_pictures_gets_three_pushes` failed once while the PC was busy and worked nine times afterwards. It allows 40 ms.
+
+### 2 January 2027, version 2.26.0: the exact shape of the phone
+
+On the owner's laptop, with the lid closed and no monitor, Windows 11 build 26300. [`shape`](../crates/host/examples/shape.rs) does there what a visit of a phone does. The sizes are those of real phones, but no real phone was used.
+
+| Phone | Screen of the PC | Scaling | Until it has that shape, the first time and later |
+|---|---|---|---|
+| On its side (2712 x 1220) | 2000 x 900 | 150 % | 0.5 to 2.6 s, then 0.12 to 0.15 s |
+| Upright (1220 x 2712) | 900 x 2000 | 150 % | 0.13 to 0.16 s |
+| Foldable phone, open (2184 x 1968) | 1558 x 1404 | 150 % | 0.8 to 1.2 s |
+
+- **The picture is sent as it is,** not made smaller. The first one comes 1.0 to 1.9 seconds after the change.
+- **Afterwards** the screen has 1920 x 1080 again.
+- **An update from 2.25.0:** the new guard was put over the published one. The driver is replaced, and the screen comes back by itself and learns the shape.
+- **With the guard of 2.25.0** the screen takes the nearest size. The first try waits 2 seconds, and from then on for ten minutes nothing waits. Before this was mended, every turn of the phone took 2 seconds longer.
+- **The trial of the phone app** ([`try.sh`](../apps/android/try.sh)): all 42 steps on a simulated phone. The first run found a mistake: who changed from "With the lid closed" to "Always" got the old shape back at once. It is mended and has a test.
+- **The published version on the owner's laptop**: it updated itself after about 25 minutes, and its own part for the screen does the shapes. One thing was wrong: a screen saver that began with the lid open goes on behind the closed lid, and while one runs Windows lets nobody change a screen, so the screen kept its usual shape. Mended after 2.26.0: the shape waits up to 2 s for the end of the screen saver. Tried once with a real one (right after 0.6 s). One that is started by a program has no window there and does not end, so it is no good for trials.
+- **Somebody opened the lid** of the laptop while the virtual screen was on and no device was connected. NodeDesk took the virtual screen away by itself within a few seconds, and the built-in screen had its 2880 x 1800 again. After that `shape` left the real screen as it was.
+- **Not tried yet:** a real phone in the hand, a real foldable phone, and opening the lid while a phone is connected.
+
 ### 2 January 2027, version 2.25.0: the lid is closed
 
 All on the owner's laptop, with the lid closed and no monitor, Windows 11 build 26300.

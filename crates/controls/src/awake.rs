@@ -3,10 +3,11 @@
 use crate::controls;
 use crate::desk::{input_desktop, plugged_in, SCREEN_SAVER};
 use crate::hurry::{hurry, never_doze};
+use crate::quick::Quick;
 use crate::win::Notice;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use windows::core::{w, PWSTR};
 use windows::Win32::Foundation::{CloseHandle, HANDLE};
 use windows::Win32::System::Power::*;
@@ -35,6 +36,7 @@ impl Awake {
             closed: false,
             request: Request::new(),
             held: (false, false),
+            quick: None,
         }));
         // Windows says what is true now and what changes later, on threads of its own.
         let note = |change: fn(&mut Needs, u32)| {
@@ -71,6 +73,7 @@ impl Awake {
         needs.update();
         if session != before {
             hurry(session);
+            needs.quick = session.then(Quick::new);
         }
         if session && !before {
             wake();
@@ -104,6 +107,8 @@ struct Needs {
     request: Option<Request>,
     /// What Windows was asked for last.
     held: (bool, bool),
+    /// While someone is connected.
+    quick: Option<Quick>,
 }
 
 /// Whether the PC and its display must stay on.
@@ -191,6 +196,15 @@ pub(crate) fn wake() {
     }
 }
 
+/// Ends a screen saver and waits for that, but not for long. While one runs, Windows lets nobody change a screen.
+pub(crate) fn no_screen_saver() {
+    let begun = Instant::now();
+    while input_desktop().as_deref() == Some(SCREEN_SAVER) && begun.elapsed() < Duration::from_secs(2) {
+        wake();
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
 fn touch_until_awake() {
     if input_desktop().as_deref() != Some(SCREEN_SAVER) {
         return controls::touch();
@@ -258,7 +272,7 @@ mod tests {
     #[test]
     fn after_a_sleep_windows_is_asked_again_for_the_same() {
         let (request, held) = (Request::new(), (false, false));
-        let mut needs = Needs { wanted: true, session: false, files: false, plugged: true, closed: false, request, held };
+        let mut needs = Needs { wanted: true, session: false, files: false, plugged: true, closed: false, request, held, quick: None };
         needs.update();
         let before = needs.request.as_ref().unwrap().0;
         needs.renew();

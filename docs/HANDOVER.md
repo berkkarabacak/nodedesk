@@ -1,6 +1,6 @@
 # Handover
 
-**2 January 2027 · version 2.25.0 · test release, open to every Google account**
+**2 January 2027 · version 2.27.0 · test release, open to every Google account**
 
 NodeDesk 2 is one app on the PC and one app on the phone, and people sign in to both with their Google account. Everything that version 1 needed around it is gone: other programs, a private network, services with administrator rights. Read [one app on each device](one-app.md) for the rules and the structure, and [testing](testing.md#results) for what was really tried.
 
@@ -19,7 +19,7 @@ The other goal is to use a PC by talking to it. [Voice control](voice.md) covers
 - After an hour of use, clicks did not arrive any more while the picture went on. Windows keeps all input away while a window of a program that runs as administrator is in front. Since 2.0.0-preview.4 NodeDesk steps in front by itself, so only such windows stay out of reach, see `crates/controls/src/front.rs`. Since 2.0.0-preview.6 somebody at the PC can turn on that they work too, with one approval of Windows. [The contract](one-app.md#contract-cratesadmin) says how, and [the security page](security.md#programs-that-run-as-administrator) what that costs. If clicks ever stop again, look into the log file of the controlled PC first: it says whether this was the reason.
 - **The AI helper** is new in 2.0.0-preview.5. It runs on the PC that is controlled, in [`crates/helper`](../crates/helper/src/lib.rs), and asks Claude, GPT or Gemini (the last two since 2.0.0-preview.7) with a key that every person brings themselves. It is off until somebody turns it on there. [The contract](one-app.md#helper) says what it may and may not do. So far it was only tried with [a program that pretends to be the AI service](../crates/helper/examples/service.rs), never with a real AI.
 
-- With a closed lid and no monitor, some laptops have no screen at all, and NodeDesk has nothing to show. The owner's laptop was in that state on 25 December 2026, and Windows did not let a program turn the built-in screen on again. On 27 December, after a restart of Windows, it had its screen with the lid closed. Since 2.25.0 NodeDesk makes [a virtual screen](virtual-screen.md) then, if the part for the lock screen is on. Opening the lid meanwhile is not tried yet.
+- With a closed lid and no monitor, some laptops have no screen at all, and NodeDesk has nothing to show. The owner's laptop was in that state on 25 December 2026, and Windows did not let a program turn the built-in screen on again. On 27 December, after a restart of Windows, it had its screen with the lid closed. Since 2.25.0 NodeDesk makes [a virtual screen](virtual-screen.md) then, if the part for the lock screen is on. Since 2.26.0 it takes the exact shape of the phone. Opening the lid takes it away again. With a device connected meanwhile that is not tried yet.
 
 ## Next steps, in this order
 

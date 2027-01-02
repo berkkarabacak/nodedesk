@@ -1,10 +1,13 @@
 //! Gives a screen of this PC the shape of the device that shows it, and text that can be read there.
 //!
-//! Nothing is installed: it takes the size that fits best out of those that the screen knows. What it was before is in a
+//! It takes the size that fits best out of those that the screen knows. Only the virtual screen can learn the exact one,
+//! see [`exact`]. What it was before is in a
 //! file until it is so again. What the person or Windows changes meanwhile is left alone, for example when a monitor is
 //! connected.
 
+use crate::awake::no_screen_saver;
 use crate::keeper::{Keeper, SCREEN};
+use nodedesk_wire::PLAIN;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -22,7 +25,9 @@ const PATIENCE: Duration = Duration::from_secs(60);
 const SETTLE: Duration = Duration::from_millis(400);
 /// Many windows do not fit into less, counted in points as large as a pixel at 100 percent.
 const ROOM: u32 = 600;
-/// The automatic quality sends no larger picture, and text that was made smaller on the way is blurred.
+/// A phone is held about half as far away as a monitor stands.
+const NEAR: f64 = 0.55;
+/// The automatic quality sends no larger picture of a large screen, and text that was made smaller on the way is blurred.
 const SENT: u32 = 1920;
 /// Every size of text and icons that Windows knows, in percent.
 const SCALES: [u32; 12] = [100, 125, 150, 175, 200, 225, 250, 300, 350, 400, 450, 500];
@@ -79,6 +84,7 @@ pub struct Fit(u64);
 impl Fit {
     /// What has to be undone goes to `file`. The program must call [`crate::keeper::keeper`] first of all.
     pub fn begin(file: &Path, display: u32, wish: &Wish) -> Result<(Self, Shape), Refused> {
+        no_screen_saver();
         let _aware = Aware::now();
         let mut now = hold();
         if now.as_ref().is_some_and(|held| held.owner.as_ref().is_some_and(|who| *who != wish.who)) {
@@ -117,6 +123,7 @@ impl Fit {
 
     /// The device was turned, or the person chose something else.
     pub fn change(&self, wish: &Wish) -> Result<Shape, Refused> {
+        no_screen_saver();
         let _aware = Aware::now();
         match hold().as_mut().filter(|held| held.turn == self.0) {
             Some(held) => held.shape(wish).map_err(Refused::Not),
@@ -180,7 +187,9 @@ impl Held {
         let display = self.change.display;
         let mode = Mode::of(display).ok_or("the screen is gone")?;
         let sizes = sizes(display, wish.room);
-        let size = chosen(&sizes, wish.size).or_else(|| best(&sizes, wish.room)).ok_or("the screen knows no other size")?;
+        let (own, letters) = exact(wish.room, wish.dots);
+        let right = || Some(own).filter(|own| sizes.contains(own)).or_else(|| best(&sizes, wish.room));
+        let size = chosen(&sizes, wish.size).or_else(right).ok_or("the screen knows no other size")?;
         let new = mode.turned_to(size);
         if (new.size, new.turn) != (mode.size, mode.turn) {
             // Written down first. Otherwise nobody could tell after a crash whose size that is.
@@ -194,7 +203,8 @@ impl Held {
         // It depends on the size, so Windows has to be asked again.
         if let Some(scale) = Scale::of(display) {
             shape.scales = scale.all().to_vec();
-            shape.scale = wish.scale.filter(|one| shape.scales.contains(one)).unwrap_or_else(|| readable(size, wish.room, wish.dots, &shape.scales));
+            let wanted = wish.scale.or((size == own).then_some(letters));
+            shape.scale = wanted.filter(|one| shape.scales.contains(one)).unwrap_or_else(|| readable(size, wish.room, wish.dots, &shape.scales));
             self.change.our_scale = shape.scale;
             write(&self.file, &self.change).map_err(|_| "its present size cannot be remembered")?;
             if scale.now() != shape.scale && !scale.set(shape.scale) {
@@ -300,10 +310,30 @@ fn best(sizes: &[(u32, u32)], room: (u32, u32)) -> Option<(u32, u32)> {
     best(&mut sizes.iter().copied().filter(|(w, h)| *w.max(h) <= SENT)).or_else(|| best(&mut sizes.iter().copied()))
 }
 
+/// The size with exactly the shape of the room, and how large text is there. The text is as large as it is good for the
+/// device and leaves enough room for windows. There are as many pixels as the automatic quality sends without making
+/// them fewer.
+pub fn exact(room: (u32, u32), dots: u32) -> ((u32, u32), u32) {
+    let (across, down) = (f64::from(room.0.max(2)), f64::from(room.1.max(2)));
+    // Pixels of the device for each point.
+    let text = (f64::from(dots) * NEAR / 96.0).min(across.min(down) / f64::from(ROOM)).max(1.0);
+    let all = across * down;
+    let fits = |by: f64| by <= 1.0 && all * by * by <= f64::from(PLAIN);
+    let good = SCALES.iter().rev().map(|scale| (f64::from(*scale) / 100.0 / text, *scale)).find(|(by, _)| fits(*by));
+    let (by, scale) = good.unwrap_or(((f64::from(PLAIN) / all).sqrt().min(1.0), SCALES[0]));
+    let even = |side: f64| (side * by / 2.0).round() as u32 * 2;
+    ((even(across), even(down)), scale)
+}
+
+/// Whether this screen can have this size, turned or not.
+pub fn knows(display: u32, size: (u32, u32)) -> bool {
+    chosen(&sizes(display, size), Some(size)).is_some()
+}
+
 /// How large text has to be so that it can be read there. A phone is held about half as far away as a monitor stands,
 /// and there it is right with 96 dots in an inch.
 fn readable(size: (u32, u32), room: (u32, u32), dots: u32, scales: &[u32]) -> u32 {
-    let wanted = f64::from(dots) * fills(size, room).1 / 96.0 * 55.0;
+    let wanted = f64::from(dots) * fills(size, room).1 / 96.0 * 100.0 * NEAR;
     let most = size.0.min(size.1) * 100 / ROOM;
     let near = |scale: &u32| (f64::from(*scale) - wanted).abs();
     let fit = scales.iter().copied().filter(|scale| *scale <= most).min_by(|a, b| near(a).total_cmp(&near(b)));
@@ -551,6 +581,28 @@ mod tests {
         assert_eq!(fitted((FOLD.1, FOLD.0), 367), ((1440, 1920), 175));
         assert_eq!(fitted(PHONE, 446), ((1080, 1920), 175));
         assert_eq!(fitted((PHONE.1, PHONE.0), 446), ((1920, 1080), 175));
+    }
+
+    #[test]
+    fn the_exact_shape_has_large_text_and_is_sent_as_it_is() {
+        for (room, dots, size, scale) in [
+            ((PHONE.1, PHONE.0), 446, (2000, 900), 150),
+            (PHONE, 446, (900, 2000), 150),
+            (FOLD, 367, (1558, 1404), 150),
+            ((1080, 2424), 420, (900, 2020), 150),
+            ((1920, 1080), 96, (1920, 1080), 100),
+            ((3840, 2160), 96, (2024, 1138), 100),
+        ] {
+            assert_eq!(exact(room, dots), (size, scale), "{room:?}");
+        }
+        for room in [PHONE, FOLD, (1080, 1080), (720, 1600), (4000, 300), (0, 0), (u32::MAX, u32::MAX)] {
+            for dots in [0, 160, 600, u32::MAX] {
+                let ((w, h), scale) = exact(room, dots);
+                assert!(w % 2 == 0 && h % 2 == 0 && w >= 2 && h >= 2 && w as f64 * h as f64 <= f64::from(PLAIN) * 1.01, "{w}x{h}");
+                // The rest is the rounding to whole pixels.
+                assert!(scale == 100 || w.min(h) * 100 / scale >= ROOM - 2, "{room:?} {dots}: {w}x{h} at {scale}");
+            }
+        }
     }
 
     #[test]

@@ -1,7 +1,7 @@
 //! Does for a while what NodeDesk does while a device is connected: if no screen of this PC is lit, there is a virtual
 //! one. The guard must be on.
 //!
-//!     cargo run --example lit -- <seconds>
+//!     cargo run --example lit -- <seconds> [sizes]
 
 fn main() {
     #[cfg(windows)]
@@ -12,6 +12,12 @@ fn main() {
         lit.set(true, true);
         lit.wait();
         println!("{:?}  {:?}", begun.elapsed(), nodedesk_screen::displays());
+        // More words are sizes that it learns, such as 2002x900.
+        for word in std::env::args().skip(2) {
+            let size = word.split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?))).expect("a size");
+            lit.shape(size);
+            println!("{:?}  {:?}", begun.elapsed(), nodedesk_screen::displays());
+        }
         std::thread::sleep(std::time::Duration::from_secs(seconds));
     }
 }
